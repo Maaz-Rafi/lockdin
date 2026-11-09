@@ -1,0 +1,68 @@
+import { NextResponse, type NextRequest } from 'next/server';
+import { createServerClient } from '@supabase/ssr';
+import { ADMIN_COOKIE, isAllowedGoogleUser, verifyPasswordSession } from '@/lib/auth/password.mjs';
+import { isStudentPath, studentDecision } from '@/lib/auth/student-policy.mjs';
+import { authFetch } from '@/lib/supabase/request';
+
+export async function proxy(request: NextRequest) {
+  const path = request.nextUrl.pathname;
+  const adminPage = path === '/admin' || path.startsWith('/admin/');
+  const adminApi = path === '/api/admin' || path.startsWith('/api/admin/');
+  const studentPage = isStudentPath(path);
+  const studentApi = path === '/api/student' || path.startsWith('/api/student/');
+  const protectedAdmin = adminPage || adminApi;
+  const protectedStudent = studentPage || studentApi;
+  const pending = path === '/access-pending';
+  const sessionPage = pending || path === '/login' || path === '/admin-login';
+  let response = NextResponse.next({ request });
+  const cacheHeaders: Record<string, string> = {};
+  const finish = (result: NextResponse) => {
+    for (const cookie of response.cookies.getAll()) result.cookies.set(cookie);
+    for (const [key, value] of Object.entries(cacheHeaders)) result.headers.set(key, value);
+    result.headers.set('Cache-Control', 'private, no-store');
+    return result;
+  };
+  const denyAdmin = (status: 401 | 403) => finish(adminApi
+    ? NextResponse.json({ error: status === 403 ? 'Admin access denied.' : 'Admin sign-in required.' }, { status })
+    : NextResponse.redirect(new URL(status === 403 ? '/admin-login?error=forbidden' : '/admin-login', request.url)));
+  const denyStudent = (status: number) => finish(studentApi
+    ? NextResponse.json({ error: 'Approved student access required.' }, { status })
+    : NextResponse.redirect(new URL(status === 401 ? '/login?error=session' : '/access-pending', request.url)));
+  const config = { email: (process.env.ADMIN_EMAIL || '').trim().toLowerCase(), passwordHash: process.env.ADMIN_PASSWORD_HASH || '', secret: process.env.ADMIN_SESSION_SECRET || '' };
+  if (protectedAdmin && verifyPasswordSession(request.cookies.get(ADMIN_COOKIE)?.value, config)) return finish(response);
+  if (!protectedAdmin && !protectedStudent && !sessionPage) return response;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key || url.includes('your-project-id')) {
+    if (protectedAdmin) return denyAdmin(401);
+    if (protectedStudent) return denyStudent(503);
+    return finish(response);
+  }
+  try {
+    const supabase = createServerClient(url, key, { global: { fetch: authFetch }, cookies: {
+      getAll: () => request.cookies.getAll(),
+      setAll(cookies, headers) {
+        cookies.forEach(({ name, value }) => request.cookies.set(name, value));
+        response = NextResponse.next({ request });
+        cookies.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+        Object.assign(cacheHeaders, headers);
+      },
+    } });
+    const { data: { user }, error } = await supabase.auth.getUser();
+    if (protectedAdmin) {
+      if (error || !user) return denyAdmin(401);
+      return isAllowedGoogleUser(user, config.email) ? finish(response) : denyAdmin(403);
+    }
+    if (sessionPage) return finish(response);
+    if (error || !user) return denyStudent(401);
+    const { data: profile, error: lookupError } = await supabase.from('profiles').select('*').eq('id', user.id).maybeSingle();
+    const decision = studentDecision(user, profile, Boolean(lookupError));
+    return decision.authorized ? finish(response) : denyStudent(decision.status);
+  } catch {
+    if (protectedAdmin) return denyAdmin(401);
+    if (sessionPage) return finish(response);
+    return denyStudent(503);
+  }
+}
+
+export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'] };

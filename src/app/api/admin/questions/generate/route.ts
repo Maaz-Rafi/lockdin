@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server';
 import { generateQuestionsWithGemini } from '@/lib/gemini/client';
+import { getAdminAccess } from '@/lib/auth/admin';
 
 export async function POST(request: Request) {
+  const access = await getAdminAccess();
+  if (!access.authorized) return NextResponse.json({ error: 'Admin access required.' }, { status: access.status });
   try {
     const body = await request.json();
     const { subjectName, topicName, difficulty, count, sourceText } = body;

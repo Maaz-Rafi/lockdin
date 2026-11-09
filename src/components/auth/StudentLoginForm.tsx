@@ -1,0 +1,28 @@
+'use client';
+import Link from 'next/link';
+import { useState } from 'react';
+
+export function StudentLoginForm({ googleEnabled, error }: { googleEnabled: boolean; error?: string }) {
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState(error ? error === 'session' ? 'Please sign in to continue.' : 'Google sign-in did not complete. Please try again.' : '');
+  async function login() {
+    setLoading(true); setMessage('');
+    try {
+      const response = await fetch('/api/auth/student/google', { method: 'POST' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Sign-in failed.');
+      window.location.assign(data.url);
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Sign-in failed.'); setLoading(false); }
+  }
+  return <main className="min-h-screen flex items-center justify-center px-4 py-12">
+    <section className="w-full max-w-md rounded-2xl border border-[#2A2C35] bg-[#1D1F26] p-8 space-y-5">
+      <Link href="/" className="text-[#B6F36A] font-extrabold">LOCKD.IN</Link>
+      <h1 className="text-2xl font-bold">Student sign-in</h1>
+      <p className="text-sm text-[#9B9CAA]">Sign in with your Google account. New students need admin approval before accessing the study zone.</p>
+      {message && <p role="alert" className="text-sm text-[#FF826C]">{message}</p>}
+      <button onClick={login} disabled={loading || !googleEnabled} className="w-full p-3 rounded-lg bg-white text-black font-bold disabled:opacity-50">{loading ? 'Connecting…' : 'Continue with Google'}</button>
+      {!googleEnabled && <p className="text-sm text-[#FBBF24]">Google sign-in has not been configured. Please contact the website administrator.</p>}
+      <Link href="/admin-login" className="block text-sm text-[#A78BFA]">Admin sign-in</Link>
+    </section>
+  </main>;
+}

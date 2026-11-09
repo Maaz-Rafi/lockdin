@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   Brain,
@@ -17,8 +17,10 @@ import {
 import { PageShell } from '@/components/layout/PageShell';
 import { DEMO_ACCOUNTING_QUESTIONS, DEMO_SUBJECTS } from '@/lib/demo-data';
 import { Difficulty } from '@/types';
+import { usePracticeXpStore } from '@/lib/use-practice-xp';
 
 export default function QuizArenaPage() {
+  const practiceXpStore = usePracticeXpStore();
   const [inProgress, setInProgress] = useState(false);
   const [selectedSubject, setSelectedSubject] = useState('accounting');
   const [difficulty, setDifficulty] = useState<Difficulty>('medium');
@@ -29,6 +31,14 @@ export default function QuizArenaPage() {
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({});
   const [isSubmitted, setIsSubmitted] = useState<Record<number, boolean>>({});
   const [quizFinished, setQuizFinished] = useState(false);
+  const attemptId = useRef<string | null>(null);
+  const [xpAward, setXpAward] = useState<{ saved: boolean; amount: number } | null>(null);
+
+  const startQuiz = () => {
+    attemptId.current = crypto.randomUUID();
+    setXpAward(null);
+    setInProgress(true);
+  };
 
   const activeQuestions = DEMO_ACCOUNTING_QUESTIONS.slice(0, questionCount);
   const currentQ = activeQuestions[currentIndex];
@@ -44,9 +54,16 @@ export default function QuizArenaPage() {
   };
 
   const handleNext = () => {
+    if (quizFinished || !isSubmitted[currentIndex]) return;
     if (currentIndex < activeQuestions.length - 1) {
       setCurrentIndex(currentIndex + 1);
     } else {
+      if (!attemptId.current) return;
+      setXpAward(practiceXpStore.recordCompletion({
+        attemptId: attemptId.current,
+        correctAnswers: calculateScore(),
+        questionCount: activeQuestions.length,
+      }));
       setQuizFinished(true);
     }
   };
@@ -67,6 +84,8 @@ export default function QuizArenaPage() {
     setSelectedAnswers({});
     setIsSubmitted({});
     setQuizFinished(false);
+    setXpAward(null);
+    attemptId.current = null;
   };
 
   return (
@@ -178,7 +197,7 @@ export default function QuizArenaPage() {
             </div>
 
             <button
-              onClick={() => setInProgress(true)}
+              onClick={startQuiz}
               className="w-full py-3 rounded-xl bg-[#B6F36A] text-black font-bold text-xs hover:bg-[#B6F36A]/90 transition-all flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(182,243,106,0.3)]"
             >
               <Sparkles className="w-4 h-4" />
@@ -239,6 +258,7 @@ export default function QuizArenaPage() {
                   return (
                     <button
                       key={oIdx}
+                      data-testid={`quiz-option-${oIdx}`}
                       onClick={() => handleSelectOption(oIdx)}
                       disabled={isSubmittedCurrent}
                       className={`w-full p-4 rounded-xl border text-left text-xs transition-all flex items-center justify-between gap-3 ${borderClass}`}
@@ -328,12 +348,16 @@ export default function QuizArenaPage() {
               </div>
               <div className="w-px h-8 bg-[#2A2C35]" />
               <div>
-                <div className="text-2xl font-black text-[#A78BFA]">
-                  +{calculateScore() * 10}
+                <div data-testid="quiz-xp-award" className="text-2xl font-black text-[#A78BFA]">
+                  +{xpAward?.amount ?? 0}
                 </div>
-                <div className="text-[10px] text-[#9B9CAA] uppercase font-bold">XP Awarded</div>
+                <div className="text-[10px] text-[#9B9CAA] uppercase font-bold">{xpAward?.saved ? 'XP Awarded' : 'XP Earned (Not Saved)'}</div>
               </div>
             </div>
+
+            {xpAward && !xpAward.saved && (
+              <p role="alert" className="text-sm text-[#FF826C]">Your quiz is complete, but the XP reward could not be saved in this browser. Your profile total has not increased. Allow site storage before starting another practice.</p>
+            )}
 
             <div className="flex gap-3">
               <button

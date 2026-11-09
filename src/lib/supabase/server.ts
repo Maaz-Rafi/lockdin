@@ -3,7 +3,9 @@
 // ============================================
 
 import { createServerClient } from '@supabase/ssr';
+import 'server-only';
 import { cookies } from 'next/headers';
+import { authFetch } from './request';
 
 export async function createServerSupabaseClient() {
   const cookieStore = await cookies();
@@ -12,6 +14,7 @@ export async function createServerSupabaseClient() {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      global: { fetch: authFetch },
       cookies: {
         getAll() {
           return cookieStore.getAll();
@@ -30,30 +33,3 @@ export async function createServerSupabaseClient() {
     }
   );
 }
-
-/** Admin-level client using service role key — use only in server-side code */
-export async function createAdminClient() {
-  const cookieStore = await cookies();
-
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return cookieStore.getAll();
-        },
-        setAll(cookiesToSet) {
-          try {
-            cookiesToSet.forEach(({ name, value, options }) => {
-              cookieStore.set(name, value, options);
-            });
-          } catch {
-            // ignored in server components
-          }
-        },
-      },
-    }
-  );
-}
-

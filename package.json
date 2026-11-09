@@ -6,7 +6,13 @@
     "dev": "next dev --webpack",
     "build": "next build --webpack",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "admin:password": "node scripts/set-admin-password.mjs",
+    "test:auth": "node --test tests/auth/*.test.mjs",
+    "test:auth:integration": "node tests/auth/integration.mjs",
+    "test:xp": "node --test tests/xp/*.test.mjs",
+    "test:xp:browser": "node tests/auth/integration.mjs --xp",
+    "security:approvals": "node scripts/audit-approval-secret.mjs"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
@@ -23,6 +29,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.65.0",
+    "@tailwindcss/postcss": "^4.3.5",
     "@tailwindcss/turbopack": "^4",
     "@types/canvas-confetti": "^1.9.0",
     "@types/node": "^20",

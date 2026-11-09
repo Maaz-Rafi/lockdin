@@ -1,0 +1,14 @@
+export const STUDENT_PATHS = ['/dashboard', '/subjects', '/vault', '/prompts', '/rescue-kit', '/toppers', '/doubts', '/quiz', '/arena', '/leaderboard', '/offline-packs', '/profile', '/settings'];
+export const isStudentPath = path => STUDENT_PATHS.some(prefix => path === prefix || path.startsWith(`${prefix}/`));
+
+export function studentDecision(user, profile, lookupFailed = false) {
+  if (!user) return { authorized: false, status: 401, reason: 'session' };
+  const verified = typeof user.email === 'string' && user.email.length > 0 && user.email_confirmed_at && user.identities?.some(identity => identity.provider === 'google'
+    && identity.identity_data?.email?.toLowerCase() === user.email?.toLowerCase()
+    && identity.identity_data?.email_verified === true);
+  if (!verified) return { authorized: false, status: 403, reason: 'identity' };
+  if (lookupFailed) return { authorized: false, status: 503, reason: 'unavailable' };
+  if (!profile || profile.id !== user.id) return { authorized: false, status: 403, reason: 'profile' };
+  if (profile.status !== 'approved') return { authorized: false, status: 403, reason: ['pending', 'suspended', 'banned'].includes(profile.status) ? profile.status : 'profile' };
+  return { authorized: true, status: 200, reason: 'approved' };
+}

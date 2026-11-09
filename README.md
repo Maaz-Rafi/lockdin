@@ -43,10 +43,10 @@ npm install
 
 ### 2. Start Local Development Server
 ```bash
-npm run dev
+npm run dev -- --port 3001
 ```
 
-Visit [http://localhost:3000](http://localhost:3000) in your browser. The application includes a comprehensive built-in demonstration dataset, allowing you to immediately explore the entire platform as either a Student or Administrator without requiring external credentials.
+Visit [http://localhost:3001](http://localhost:3001) in your browser. Students use Google sign-in followed by admin approval. The admin panel supports your configured password or the owner Google account. Academic content currently uses sample data. See SETUP.md for required Google OAuth and approval-key configuration.
 
 ### 3. Run Automated Playwright Tests
 ```bash

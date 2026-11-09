@@ -1,13 +1,14 @@
-'use client';
-
 import React from 'react';
 import { AdminSidebar } from '@/components/layout/AdminSidebar';
+import { requireAdmin } from '@/lib/auth/admin';
+import { AdminLogout } from '@/components/auth/AdminLogout';
 
-export default function AdminLayout({
+export default async function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const access = await requireAdmin();
   return (
     <div className="min-h-screen bg-[#111218] text-[#F1F2F4] flex">
       {/* Dedicated Admin Sidebar */}
@@ -21,7 +22,8 @@ export default function AdminLayout({
             <span>Administrator Security Session Active</span>
           </div>
           <div className="text-[11px] text-[#9B9CAA]">
-            Signed in as <span className="text-[#F1F2F4] font-semibold">Prof. Vikram Rao (Admin)</span>
+            Signed in as <span className="text-[#F1F2F4] font-semibold">{access.email} ({access.method})</span>
+            <AdminLogout />
           </div>
         </header>
 

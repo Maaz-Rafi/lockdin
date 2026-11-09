@@ -1,64 +1,39 @@
-# LOCKD.IN — Testing & Quality Assurance Protocol
+# LOCKD.IN verification
 
-LOCKD.IN implements the **Playwright Verification Protocol** across all six lifecycle stages of web development.
+## Focused checks
 
----
-
-## 1. Running Automated End-to-End Tests
-
-To execute the automated Playwright test suite against the local development server:
-
-```bash
-cd "lockdin"
-npx playwright test
+```powershell
+npm run test:auth
+npm run test:xp
+npx tsc --noEmit
+npm run build
 ```
 
-To run with visual browser UI:
-```bash
-npx playwright test --ui
+## Browser and API integration
+
+Stop the normal development server before running either command; these tests create a temporary Next.js server on port 3001.
+
+```powershell
+npm run test:auth:integration
+npm run test:xp:browser
 ```
 
-To view HTML test reports:
-```bash
-npx playwright show-report
-```
+Microsoft Edge is required. Tests use a local Supabase test double and temporary runtime credentials. They never overwrite `.env.local` or change live accounts. The tests cover Google callbacks, pending/approved/revoked student access, admin password/Google login, real identity and settings, API authorization, self-approval rejection, unavailable providers, expired/forged sessions, logout, and throttling. The XP variant also checks per-student accumulation, navigation/reload/browser restart, cross-tab updates, malformed records and failed-save messaging.
 
----
+Auth unit tests cover verified Google identity, profile status handling, redirect safety, password hashing, session expiry, and login throttling. XP unit tests retain compatibility with stored demo records while verifying zero-balance real accounts and student isolation.
 
-## 2. Test Suite Coverage
+## Approval-key exposure audit
 
-The test suite (`tests/e2e/battle-arena.spec.ts`) verifies:
+Run `npm run security:approvals` to check the configured privileged key against public environment values, browser build assets, application log files, Git-visible working files, staged blobs, and reachable Git history. The script reports only booleans and counts; it never prints the key, matching contents, or its encoded forms. After starting localhost:3001, run `npm run security:approvals -- --live` to also inspect public login responses and verify anonymous GET/PATCH approval requests return 401 without exposing the key. Run it again after changing the key or rebuilding.
 
-- **Stage 1 (Boot & Scaffolding)**:
-  - HTTP 200 OK status on homepage
-  - Valid `<title>` and responsive `<meta name="viewport">`
-  - Zero unhandled JavaScript exceptions and zero console errors
+Privileged client creation is restricted to the `server-only` approval helper, which independently validates administrator access before reading the key. Both approval endpoints also authenticate first. Regression tests verify anonymous and student requests make no privileged calls, backend errors are sanitized, and server console output excludes the fixture credential.
 
-- **Stage 2 (Layout & Asset Integrity)**:
-  - Brand header landmark visibility
-  - Hero bento grid rendering
-  - Contrast and typography adherence (Midnight Charcoal `#111218`, Electric Lime `#B6F36A`)
+## Hosted database checks
 
-- **Stage 3 (Interactivity & State Management)**:
-  - Client-side routing between Landing, Dashboard, and Subject hubs
-  - Topic completion checkbox state tracking
-  - Document preview modal dismiss and activation
+The auth-only migration has been applied and checked using rollback-only synthetic users. Verified: profile defaults ignore role/status supplied in user metadata; RLS isolates users; students cannot approve themselves or escalate roles; approved users can update their own display fields. Supabase security advisors reported no issues after the migration.
 
-- **Stage 4 (Responsive & Viewport Testing)**:
-  - Validated across Mobile (`Pixel 5`, 393x851) and Desktop (1280x720)
-  - Bottom navigation bar on mobile viewports
+## Live acceptance after credential setup
 
-- **Stage 5 (Authoritative 1v1 Battle Arena Flow)**:
-  - Room generation (6-character code)
-  - Waiting lobby participant ready checks
-  - Synchronized countdown (`3, 2, 1, LOCK IN!`)
-  - Server-enforced 30-second timer
-  - Submission of MCQ choice for Financial Accounting Journal Entries
-  - Answer reveal and authoritative explanation display
-  - Results finalization and bounded XP award
+Configure Google OAuth and the server-only approval key using SETUP.md. Check: student Google login → pending → admin approval → access → revoke → blocked. Confirm your owner Google account can enter admin and another Google account cannot. Verify your real admin password privately in the browser; never share it in chat.
 
-- **Stage 6 (Admin Console Operations)**:
-  - Navigation across Admin Overview, Users, Questions, and Audit Logs
-  - Verification of seeded Accounting question bank (10 Medium MCQs)
-  - Inspection of security audit trail
-
+`npx playwright test` provides public-page and anonymous-route smoke checks against a production build on port 3005. Signed-in journeys are covered by the isolated integration commands above.

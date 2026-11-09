@@ -19,16 +19,18 @@ import {
   Bookmark,
   Zap,
 } from 'lucide-react';
+import { useStudent } from '@/components/auth/StudentProvider';
 import { PageShell } from '@/components/layout/PageShell';
+import { usePracticeXp } from '@/lib/use-practice-xp';
 import {
-  DEMO_PROFILE,
   DEMO_SUBJECTS,
   DEMO_ANNOUNCEMENTS,
   DEMO_RESCUE_KIT,
 } from '@/lib/demo-data';
 
 export default function DashboardPage() {
-  const profile = DEMO_PROFILE;
+  const totalXp = usePracticeXp();
+  const { profile } = useStudent();
   const subjects = DEMO_SUBJECTS;
   const announcements = DEMO_ANNOUNCEMENTS;
   const daysToExam = 24; // Admin-managed examination countdown
@@ -304,7 +306,7 @@ export default function DashboardPage() {
                   <Trophy className="w-4 h-4 text-[#FBBF24]" />
                   Weekly Gamification
                 </span>
-                <span className="text-xs font-bold text-[#B6F36A]">850 XP</span>
+                <span data-testid="dashboard-total-xp" className="text-xs font-bold text-[#B6F36A]">{totalXp} XP</span>
               </div>
 
               <div className="p-3 rounded-xl bg-[#111218] border border-[#2A2C35] flex items-center gap-3">

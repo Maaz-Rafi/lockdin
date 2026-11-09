@@ -13,18 +13,25 @@ import {
   Eye,
 } from 'lucide-react';
 import { PageShell } from '@/components/layout/PageShell';
-import { DEMO_PROFILE } from '@/lib/demo-data';
+import { useStudent } from '@/components/auth/StudentProvider';
 
 export default function SettingsPage() {
-  const [profile, setProfile] = useState(DEMO_PROFILE);
+  const { profile, setProfile } = useStudent();
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
   const [nickname, setNickname] = useState(profile.nickname || '');
   const [isPublic, setIsPublic] = useState(profile.is_public);
   const [saved, setSaved] = useState(false);
 
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault(); setError(''); setSaving(true); setSaved(false);
+    try {
+      const response = await fetch('/api/student/profile', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nickname, is_public: isPublic }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Settings could not be saved.');
+      setProfile(data.profile); setSaved(true);
+    } catch (error) { setError(error instanceof Error ? error.message : 'Settings could not be saved.'); }
+    finally { setSaving(false); }
   };
 
   return (
@@ -49,6 +56,7 @@ export default function SettingsPage() {
             </p>
           </div>
 
+          {error && <p role="alert" className="text-sm text-[#FF826C]">{error}</p>}
           {saved && (
             <div className="p-3 rounded-xl bg-[#4ADE80]/10 border border-[#4ADE80]/30 text-xs text-[#4ADE80] flex items-center gap-2 font-semibold">
               <CheckCircle2 className="w-4 h-4" />
@@ -58,10 +66,11 @@ export default function SettingsPage() {
 
           <form onSubmit={handleSave} className="space-y-5">
             <div>
-              <label className="text-[11px] font-semibold text-[#9B9CAA] block mb-1.5">
+              <label htmlFor="student-email" className="text-[11px] font-semibold text-[#9B9CAA] block mb-1.5">
                 Google Authenticated Email (Read-only)
               </label>
               <input
+                id="student-email"
                 type="text"
                 disabled
                 value={profile.email}
@@ -70,10 +79,10 @@ export default function SettingsPage() {
             </div>
 
             <div>
-              <label className="text-[11px] font-semibold text-[#9B9CAA] block mb-1.5">
+              <label htmlFor="student-name" className="text-[11px] font-semibold text-[#9B9CAA] block mb-1.5">
                 Official Student Name
               </label>
-              <input
+              <input id="student-name"
                 type="text"
                 disabled
                 value={profile.full_name || ''}
@@ -82,10 +91,10 @@ export default function SettingsPage() {
             </div>
 
             <div>
-              <label className="text-[11px] font-semibold text-[#9B9CAA] block mb-1.5">
+              <label htmlFor="student-nickname" className="text-[11px] font-semibold text-[#9B9CAA] block mb-1.5">
                 Display Nickname (Used in 1v1 Battle Arena & Doubt Drop)
               </label>
-              <input
+              <input id="student-nickname"
                 type="text"
                 value={nickname}
                 onChange={(e) => setNickname(e.target.value)}
@@ -123,6 +132,7 @@ export default function SettingsPage() {
 
             <button
               type="submit"
+              disabled={saving}
               className="w-full py-3 rounded-xl bg-[#B6F36A] text-black font-bold text-xs hover:bg-[#B6F36A]/90 transition-all flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(182,243,106,0.25)]"
             >
               <Save className="w-4 h-4" />

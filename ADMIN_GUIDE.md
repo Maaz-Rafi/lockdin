@@ -1,58 +1,15 @@
-# LOCKD.IN — Administrator Operations Guide
+# LOCKD.IN administrator access and approvals
 
-The **Admin Control Center** (`/admin`) allows non-technical course administrators, department coordinators, and student moderators to manage the entire platform through a user-friendly interface.
+Open http://localhost:3001/admin-login. Enter your separate admin password, or use Google as the configured owner (`maazrafi111@gmail.com`). There is no Demo Admin bypass. See SETUP.md for provider and server-key setup.
 
----
+## Student approvals
 
-## 1. Accessing the Admin Console
+`/admin/users` lists real profiles. New Google accounts start pending. **Approve** grants student access; **Revoke approval** returns the account to pending. Changes are saved to Supabase through server-side admin authorization. Students cannot approve themselves or change their role. Suspended/banned accounts stay blocked.
 
-Navigate to:
-```
-http://localhost:3000/admin
-```
-*(or click "Admin Console" from your profile dropdown on the top-right navbar).*
+The student can click **Check approval status** on `/access-pending` after your decision. Access is rechecked on each student page/API request, on tab focus, and once per minute for an already open page.
 
----
+Approval management requires the server-only `SUPABASE_SERVICE_ROLE_KEY` in `.env.local`. If missing or invalid, the screen shows an actionable error. No sample users or simulated approval decisions are shown. Role toggles and simulated invitation creation/redemption have been removed.
 
-## 2. Managing Student Approvals & Roles (`/admin/users`)
+## Other sections
 
-- **Approving Students**: When students sign in via Google OAuth, their status defaults to `pending`. In `/admin/users`, click **"Approve"** to unlock course materials and the Battle Arena for that student.
-- **Role Elevation**: Click any user's role badge to toggle between `student`, `moderator`, and `admin`.
-- **Issuing Activation Codes**: Generate unique activation strings (e.g. `TAPMI-SECTION-B`) so that an entire student cohort can bypass manual approval.
-
----
-
-## 3. Curriculum & Syllabus Management (`/admin/subjects`)
-
-- **Adding a Subject**: Click **"Add New Subject"** to define name, code (e.g. `BBA106`), semester, and syllabus scope.
-- **Managing Topics**: Organize units and topics. Checked topics automatically synchronize with student dashboard completion rings.
-
----
-
-## 4. The Notes Vault & Material Uploads (`/admin/resources`)
-
-- **Uploading Lecture Notes**: Click **"Upload Material"**, select the subject and unit, and choose the resource type (`notes`, `presentation`, `formula_sheet`, `past_paper`).
-- **Distribution Permissions**: Set content access to `Internal TAPMI Student Use Only` or open reference reading.
-
----
-
-## 5. Gemini AI Question Generator & Bank (`/admin/questions`)
-
-- **Drafting New MCQs**: Select the subject (e.g. Financial Accounting), topic (e.g. Journal Entries), and difficulty level.
-- **Grounding in Syllabus Excerpt**: Optionally paste a paragraph from professor slides to strictly eliminate hallucinations.
-- **Approving Questions**: Review the generated answer choices and pedagogical rationale, then click **"Approve for Arena"**. Only approved questions are delivered to live student matches.
-
----
-
-## 6. Real-Time 1v1 Battle Oversight (`/admin/battles`)
-
-- **Live Rooms**: View open waiting lobbies and completed 1v1 matches.
-- **Dispute Resolution**: Review authoritative server timestamps and participant submissions for disputed matches.
-
----
-
-## 7. Broadcast Notices (`/admin/content`)
-
-- **Publishing Notices**: Create campus notices with `normal`, `important`, or `urgent` priorities.
-- **Examination Deadlines**: Set examination countdown timers that display dynamically on student home screens.
-
+Academic content, quizzes, battle data, and other management screens retain their existing sample/demo implementations. This login change does not turn those screens into database-backed services. Sign out from the admin header when finished. To reset your admin password, run `npm run admin:password` locally and restart the server.

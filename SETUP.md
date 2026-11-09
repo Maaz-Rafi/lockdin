@@ -1,119 +1,61 @@
-# LOCKD.IN — Beginner Setup & Local Development Guide
+# LOCKD.IN local setup
 
-Welcome to **LOCKD.IN** ("Your semester. Your study zone. Lock in.").
+## Run the app
 
-This guide will walk you through setting up and running LOCKD.IN on your computer from scratch, even if you are a beginner.
-
----
-
-## 1. Prerequisites
-
-Before starting, make sure you have:
-
-- **Node.js**: Version 18.18 or higher (v20+ recommended). Check by opening a terminal and running:
-  ```bash
-  node -v
-  npm -v
-  ```
-- **A Web Browser**: Google Chrome, Edge, Brave, or Firefox.
-- **Git**: (Optional, for version control).
-
----
-
-## 2. Quick Local Demo Run (Zero Configuration Required)
-
-LOCKD.IN includes a built-in synthetic demonstration layer. You can immediately run and test the complete user experience, the 1v1 Battle Arena, the Notes Vault, and the Admin Control Center without setting up any cloud accounts first!
-
-1. Open your terminal in the `lockdin` folder:
-   ```bash
-   cd "lockdin"
-   ```
-
-2. Start the development server:
-   ```bash
-   npm run dev
-   ```
-
-3. Open your browser and navigate to:
-   ```
-   http://localhost:3000
-   ```
-
-4. Click **"Enter Study Zone"** or **"Launch Dashboard"**.
-   - To test as a **Student**, sign in with the 1-click **"Demo Student"** button.
-   - To test as an **Administrator**, sign in with the 1-click **"Demo Admin"** button.
-
----
-
-## 3. Connecting Your Own Dedicated Supabase Project (Production Setup)
-
-When you are ready to connect a real cloud PostgreSQL database with live Google OAuth:
-
-### Step 3.1: Create a Free Supabase Project
-1. Go to [supabase.com](https://supabase.com) and click **"Start your project"**.
-2. Sign up or log in.
-3. Click **"New Project"**.
-4. Name your project: `lockdin-tapmi`
-5. Set a strong Database Password and choose a region close to your users (e.g., `South Asia (Mumbai)`).
-6. Click **"Create new project"**.
-
-### Step 3.2: Apply Database Migrations & Seed Data
-1. In your Supabase dashboard, go to the **SQL Editor** tab (left sidebar icon with `>_`).
-2. Open each file from your `supabase/migrations/` directory in numerical order and run them:
-   - `00001_core_schema.sql`
-   - `00002_content_schema.sql`
-   - `00003_doubt_schema.sql`
-   - `00004_quiz_schema.sql`
-   - `00005_battle_schema.sql`
-   - `00006_gamification_schema.sql`
-   - `00007_rls_policies.sql`
-   - `00008_functions_triggers.sql`
-3. Finally, paste and run `supabase/seed.sql` to populate the 5 BBA subjects and Accounting 1v1 questions.
-
-### Step 3.3: Configure Google OAuth in Supabase
-1. In Supabase, go to **Authentication** > **Providers** > **Google**.
-2. Toggle Google to **Enabled**.
-3. Create a Google Cloud Project at [console.cloud.google.com](https://console.cloud.google.com).
-4. Create an **OAuth Client ID** (Web Application).
-5. Copy the **Authorized Redirect URI** provided by Supabase into your Google Cloud console.
-6. Copy your **Client ID** and **Client Secret** from Google Cloud into the Supabase Google Provider settings and click **Save**.
-
-### Step 3.4: Set Your Environment Variables
-In your `lockdin` folder, copy `.env.example` to `.env.local`:
-```bash
-cp .env.example .env.local
-```
-Fill in the values from your Supabase project settings (**Settings** > **API**):
-```env
-NEXT_PUBLIC_SUPABASE_URL=https://your-project-id.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key-here
-SUPABASE_SERVICE_ROLE_KEY=your-service-role-key-here
+```powershell
+npm install
+npm run dev -- --port 3001
 ```
 
----
+Open http://localhost:3001. The project uses Supabase **lockdin-tapmi** (`cbspfkhtjigovxjhfrst`). Admin password login works independently of Google. Real students sign in with Google and wait for admin approval; public demo access has been removed.
 
-## 4. Configuring Google Gemini AI Question Generation
+## Admin password
 
-1. Go to [aistudio.google.com](https://aistudio.google.com/apikey).
-2. Click **"Create API Key"**.
-3. Copy your key and add it to `.env.local`:
-   ```env
-   GEMINI_API_KEY=your-key-here
-   GEMINI_MODEL=gemini-2.0-flash
-   ```
+Your existing `.env.local` password hash and session secret are preserved. Open http://localhost:3001/admin-login and enter the password you chose. To change it later, run `npm run admin:password` in an interactive project terminal, then restart Next.js. The password is hidden during entry and saved only as a salted scrypt hash. Resetting it invalidates previous password sessions. Never enter your Gmail password into this form.
 
-*Note: If `GEMINI_API_KEY` is not provided, the platform functions normally, and the Admin Question Generator clearly indicates that AI integration is unconfigured rather than failing silently.*
+Password sessions last eight hours. Password login is limited to five attempts per fifteen minutes across this local server process. Multi-instance public hosting needs a shared durable limiter. Use HTTPS in production; session cookies are HttpOnly, SameSite, and Secure over HTTPS.
 
----
+## Finish Google sign-in setup
 
-## 5. Bootstrapping Your First Administrator
+Google sign-in stays disabled until the Supabase Google provider is enabled. This requires your own Google Cloud OAuth credentials; no credentials are generated by this repository.
 
-To promote your first authenticated user to Administrator:
-1. Log in once via Google.
-2. In Supabase **Authentication** > **Users**, copy your `User UID`.
-3. In the Supabase SQL Editor, run:
-   ```sql
-   SELECT public.bootstrap_admin('PASTE_YOUR_USER_UID_HERE');
-   ```
-4. Refresh LOCKD.IN — you now have full access to `/admin`.
+1. In Google Cloud Console, create/select your project and configure the OAuth consent screen. Create a **Web application** OAuth client.
+2. Add `https://cbspfkhtjigovxjhfrst.supabase.co/auth/v1/callback` as an authorized redirect URI. If Google asks for authorized JavaScript origins, use `http://localhost:3001` for local testing. While the consent screen is in testing, add `maazrafi111@gmail.com` and any student test accounts as test users.
+3. Open [Supabase Google provider settings](https://supabase.com/dashboard/project/cbspfkhtjigovxjhfrst/auth/providers). Enable Google and save the Google client ID and client secret there. Do not put the client secret in frontend code or chat.
+4. In [Supabase URL configuration](https://supabase.com/dashboard/project/cbspfkhtjigovxjhfrst/auth/url-configuration), set Site URL to `http://localhost:3001`. Add both `http://localhost:3001/auth/callback` and `http://localhost:3001/auth/callback?next=/admin` to allowed redirect URLs. Add the exact HTTPS equivalents when deploying.
+5. Restart Next.js and open `/login` for students or `/admin-login` for the owner. Google admin access is restricted to the server-only `ADMIN_EMAIL`, currently `maazrafi111@gmail.com`.
 
+The local Supabase URL and publishable key are already configured. `NEXT_PUBLIC_SUPABASE_ANON_KEY` retains its existing name but accepts the modern publishable key. No secret key belongs in a `NEXT_PUBLIC_` variable.
+
+## Enable real admin approvals
+
+1. Open [Supabase API keys](https://supabase.com/dashboard/project/cbspfkhtjigovxjhfrst/settings/api-keys).
+2. Copy a server-only secret key (or the legacy `service_role` key) privately into `.env.local`:
+
+```dotenv
+SUPABASE_SERVICE_ROLE_KEY=YOUR_SERVER_ONLY_KEY
+```
+
+3. Restart the development server on port 3001. Sign in at `/admin-login` using your configured password, then open `/admin/users`.
+4. Ask a student to sign in with Google. Their real account appears as pending. Click **Approve**; the student clicks **Check approval status** to enter. **Revoke approval** returns their account to pending and blocks future student page/API requests. Already open tabs recheck on focus and every minute.
+
+Keep `.env.local` private and out of version control. No key or password needs to be sent in chat. Without the server-only key, the admin panel remains accessible with your password, but the approvals screen explains the missing configuration and does not simulate success.
+
+## Database state and boundaries
+
+The reviewed auth-only migration `20261109133605_approved_student_auth.sql` has been applied to the selected hosted project. It creates `profiles`, safe profile triggers, and row-level security. Google users default to pending students, regardless of user-editable metadata. Students may read their own profile and update only nickname and privacy fields; approval status and role are server-controlled.
+
+The numbered legacy SQL files describe the broader demo product. Do **not** run them or blindly push all migrations against the hosted project as part of login setup. Only the reviewed auth migration was applied; academic content and other management features retain their existing sample data.
+
+Student identity is loaded from the authenticated profile. Practice XP is browser-local, scoped by the real student ID, and starts at zero for new accounts. Existing demo XP records are preserved separately and are not transferred to signed-in accounts. Different devices/browsers/origins have separate progress; clearing site storage resets local XP.
+
+## Verification
+
+```powershell
+npm run test:auth
+npm run test:xp
+npx tsc --noEmit
+npm run build
+```
+
+For the full login/approval browser test, stop the normal development server and run `npm run test:auth:integration`. Use `npm run test:xp:browser` to include full practice-XP browser checks. These commands use a local Supabase test double and temporary in-memory credentials on port 3001; they do not change real accounts or your saved password. Restart your normal server afterward. Live Google consent still requires the provider configuration above.

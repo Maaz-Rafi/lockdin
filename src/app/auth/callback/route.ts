@@ -1,0 +1,33 @@
+import { NextResponse } from 'next/server';
+import { adminConfig, googleConfigured, safeAdminDestination } from '@/lib/auth/admin';
+import { isAllowedGoogleUser } from '@/lib/auth/password.mjs';
+import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { studentDecision } from '@/lib/auth/student-policy.mjs';
+
+export async function GET(request: Request) {
+  const url = new URL(request.url);
+  const adminFlow = url.searchParams.get('next') !== null;
+  const failed = () => NextResponse.redirect(new URL(adminFlow ? '/admin-login?error=google' : '/login?error=google', url.origin));
+  const code = url.searchParams.get('code');
+  if (!code || url.searchParams.has('error') || !googleConfigured()) return failed();
+  try {
+    const supabase = await createServerSupabaseClient();
+    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    if (error) return failed();
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    if (userError || !user) return failed();
+    if (adminFlow && !isAllowedGoogleUser(user, adminConfig().email)) {
+      await supabase.auth.signOut({ scope: 'local' });
+      return NextResponse.redirect(new URL('/admin-login?error=forbidden', url.origin));
+    }
+    let destination = adminFlow ? safeAdminDestination(url.searchParams.get('next')) : '/dashboard';
+    if (!adminFlow) {
+      const { data: profile, error: profileError } = await supabase.from('profiles').select('*').eq('id', user.id).maybeSingle();
+      const decision = studentDecision(user, profile, Boolean(profileError));
+      if (!decision.authorized) destination = '/access-pending';
+    }
+    const response = NextResponse.redirect(new URL(destination, url.origin));
+    response.headers.set('Cache-Control', 'no-store');
+    return response;
+  } catch { return failed(); }
+}

@@ -2,7 +2,6 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import {
   Bell,
   Search,
@@ -14,30 +13,30 @@ import {
   ShieldCheck,
   ChevronDown,
 } from 'lucide-react';
-import { DEMO_PROFILE } from '@/lib/demo-data';
+import { useStudent } from '@/components/auth/StudentProvider';
+import { usePracticeXp } from '@/lib/use-practice-xp';
 
 interface NavbarProps {
   onMobileMenuOpen?: () => void;
 }
 
 export function Navbar({ onMobileMenuOpen }: NavbarProps) {
-  const router = useRouter();
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-  const [profile] = useState(DEMO_PROFILE);
+  const { profile } = useStudent();
+  const [logoutError, setLogoutError] = useState(false);
+  const totalXp = usePracticeXp();
 
   const handleLogout = async () => {
     try {
-      const { createClient } = await import('@/lib/supabase/client');
-      const supabase = createClient();
-      await supabase.auth.signOut();
-    } catch {
-      // ignore
-    }
-    router.push('/login');
+      const response = await fetch('/api/auth/logout', { method: 'POST' });
+      if (!response.ok) throw new Error();
+      window.location.replace('/login');
+    } catch { setLogoutError(true); }
   };
 
   return (
     <header className="sticky top-0 z-30 h-16 bg-[#111218]/90 backdrop-blur-md border-b border-[#2A2C35] px-4 lg:px-8 flex items-center justify-between">
+      {logoutError && <p role="alert" className="text-xs text-[#FF826C]">Sign-out failed. Please retry.</p>}
       {/* Mobile brand & toggle */}
       <div className="flex items-center gap-3 lg:hidden">
         <button
@@ -77,7 +76,7 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
         {/* XP pill */}
         <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#1D1F26] border border-[#2A2C35] text-xs">
           <Zap className="w-3.5 h-3.5 text-[#B6F36A] fill-[#B6F36A]" />
-          <span className="font-bold text-[#F1F2F4]">850</span>
+          <span data-testid="navbar-total-xp" className="font-bold text-[#F1F2F4]">{totalXp}</span>
           <span className="text-[10px] text-[#9B9CAA] font-medium hidden sm:inline">XP</span>
         </div>
 
@@ -112,7 +111,7 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
             </div>
             <div className="hidden lg:block text-left">
               <div className="text-xs font-semibold text-[#F1F2F4] leading-none">
-                {profile.nickname || profile.full_name}
+                {profile.nickname || profile.full_name || profile.email}
               </div>
               <div className="text-[10px] text-[#9B9CAA] leading-tight">Sem 1 • BBA</div>
             </div>

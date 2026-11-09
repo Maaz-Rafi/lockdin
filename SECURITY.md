@@ -37,3 +37,11 @@ Every exposed PostgreSQL table has RLS enabled with granular policies:
 - **No Grade Publication**: Leaderboards rank students strictly by opt-in nicknames and verified gamification points. Academic course grades and private study logs are never exposed.
 - **Data Portability**: Students have the right to export all their recorded quiz answers and request account data removal under standard DPDP guidelines.
 
+# Approval-management service key
+
+The configured `SUPABASE_SERVICE_ROLE_KEY` is read only by the server-only approval client factory, after it independently verifies the current request has administrator access. Both approval endpoints also authenticate before calling the factory. Updates additionally require a matching request origin and accept only an approved/pending status for a student account.
+
+The privileged client has no browser/session storage, no token refresh, and SDK debug logging disabled. Routes return explicit profile fields and sanitized errors, never the client configuration, headers, SDK error objects, or key. General SSR and browser clients use the publishable key instead.
+
+`.env.local` and build/log artifacts are excluded from Git. Run `npm run security:approvals` after configuration changes or builds to scan public environment values, browser assets, application logs, Git-visible files, staged blobs, and reachable Git history without printing credentials. With localhost:3001 running, add `-- --live` to check public responses and anonymous approval guards. Regression tests use a synthetic key to confirm unauthorized callers never issue privileged requests and errors/logs do not disclose it.
+

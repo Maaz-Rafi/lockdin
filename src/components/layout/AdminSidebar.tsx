@@ -104,8 +104,8 @@ export function AdminSidebar() {
 
       {/* Security badge */}
       <div className="p-3 m-3 rounded-lg bg-[#1D1F26] border border-[#2A2C35] text-[10px] text-[#9B9CAA]">
-        <div className="text-[#A78BFA] font-bold mb-0.5">Zero-Trust Active</div>
-        <div>All mutations verified server-side with audit logging.</div>
+        <div className="text-[#A78BFA] font-bold mb-0.5">Admin access protected</div>
+        <div>Pages and APIs require verified admin authentication.</div>
       </div>
     </aside>
   );
