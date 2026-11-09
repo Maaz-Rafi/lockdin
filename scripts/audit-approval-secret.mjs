@@ -27,7 +27,7 @@ try {
   nextEnv.loadEnvConfig(process.cwd(), true, { info() {}, error() {} });
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   const names = process.argv.includes('--all-private')
-    ? ['SUPABASE_SERVICE_ROLE_KEY', 'ADMIN_PASSWORD_HASH', 'ADMIN_SESSION_SECRET', 'GEMINI_API_KEY', 'GOOGLE_CLIENT_SECRET']
+    ? ['SUPABASE_SERVICE_ROLE_KEY', 'ADMIN_PASSWORD_HASH', 'ADMIN_SESSION_SECRET', 'GEMINI_API_KEY', 'GOOGLE_CLIENT_SECRET', 'VERCEL_OIDC_TOKEN', 'VERCEL_TOKEN']
     : ['SUPABASE_SERVICE_ROLE_KEY'];
   const credentials = names.map(name => process.env[name]?.trim()).filter(Boolean);
   const needles = [...new Set(credentials.flatMap(value => [value, encodeURIComponent(value), JSON.stringify(value).slice(1, -1), Buffer.from(value).toString('base64')]))].map(value => Buffer.from(value));
