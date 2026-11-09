@@ -26,7 +26,7 @@ const ADMIN_ITEMS = [
   { title: 'Overview', href: '/admin', icon: LayoutDashboard },
   { title: 'Subjects & Syllabus', href: '/admin/subjects', icon: BookOpen },
   { title: 'Notes & Materials', href: '/admin/resources', icon: Archive },
-  { title: 'AI Prompt Bank', href: '/admin/prompts', icon: Sparkles },
+  { title: 'AI Study Companion', href: '/admin/study-companion', icon: Sparkles },
   { title: 'Rescue Kits', href: '/admin/rescue-kit', icon: LifeBuoy },
   { title: "Topper's Advice", href: '/admin/toppers', icon: Trophy },
   { title: 'Doubt Moderation', href: '/admin/doubts', icon: MessageCircleQuestion },

@@ -34,7 +34,7 @@ export function MobileNav() {
 
   const drawerLinks = [
     { title: 'The Vault (Notes & Papers)', href: '/vault', icon: Archive },
-    { title: 'AI Prompt Lab', href: '/prompts', icon: Sparkles },
+    { title: 'AI Study Companion', href: '/study-companion', icon: Sparkles },
     { title: 'Rescue Kit', href: '/rescue-kit', icon: LifeBuoy },
     { title: "Topper's Corner", href: '/toppers', icon: Trophy },
     { title: 'Doubt Drop', href: '/doubts', icon: MessageCircleQuestion },

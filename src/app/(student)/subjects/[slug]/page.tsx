@@ -138,7 +138,7 @@ export default function SubjectDetailPage({ params }: PageProps) {
                 : 'text-[#9B9CAA] hover:text-[#F1F2F4]'
             }`}
           >
-            AI Study Prompts ({relatedPrompts.length})
+            AI Study Companion
           </button>
           <button
             onClick={() => setActiveTab('quiz')}
@@ -301,11 +301,34 @@ export default function SubjectDetailPage({ params }: PageProps) {
           </div>
         )}
 
-        {/* Tab 3: AI Prompts */}
+        {/* Tab 3: AI Study Companion */}
         {activeTab === 'prompts' && (
           <div className="space-y-4">
-            <div className="p-4 rounded-xl bg-[#1D1F26] border border-[#2A2C35] text-xs text-[#9B9CAA]">
-              Copy tailored prompts into Gemini Notebook or ChatGPT to break down complex BBA case questions without hallucinations.
+            <div className="p-6 rounded-2xl bg-gradient-to-r from-[#1D1F26] to-[#252832] border border-[#2A2C35] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#B6F36A] uppercase tracking-wider mb-1">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>NotebookLM-Style Grounded Assistant</span>
+                </div>
+                <h3 className="text-base font-extrabold text-[#F1F2F4]">
+                  Study {subject.name} with AI Study Companion
+                </h3>
+                <p className="text-xs text-[#9B9CAA] mt-1 max-w-xl">
+                  Ground Gemini 2.0 Flash directly in this subject&apos;s verified lecture notes, formula sheets, and past papers.
+                </p>
+              </div>
+
+              <Link
+                href={`/study-companion?subject=${subject.slug}`}
+                className="px-4 py-2.5 rounded-xl bg-[#B6F36A] hover:bg-[#B6F36A]/90 text-black text-xs font-bold transition-all shadow-[0_0_15px_rgba(182,243,106,0.3)] flex items-center justify-center gap-2 shrink-0"
+              >
+                <span>Launch with {subject.code} Sources</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
+            <div className="p-4 rounded-xl bg-[#1D1F26] border border-[#2A2C35] text-xs text-[#9B9CAA] flex items-center justify-between">
+              <span>Looking for pre-compiled study frameworks? You can also explore curated study prompts:</span>
             </div>
 
             <div className="space-y-3">
@@ -318,31 +341,27 @@ export default function SubjectDetailPage({ params }: PageProps) {
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#B6F36A]/15 text-[#B6F36A] border border-[#B6F36A]/30 uppercase">
                       {prompt.category.replace('_', ' ')}
                     </span>
-                    <span className="text-[11px] text-[#9B9CAA] font-medium">
-                      Target: {prompt.target_tool}
-                    </span>
+                    <Link
+                      href={`/study-companion?subject=${subject.slug}`}
+                      className="text-[11px] text-[#A78BFA] hover:underline font-semibold flex items-center gap-1"
+                    >
+                      <span>Study in Companion</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </Link>
                   </div>
                   <h3 className="text-sm font-bold text-[#F1F2F4]">{prompt.title}</h3>
                   <div className="p-3 rounded-lg bg-[#111218] border border-[#2A2C35] text-xs text-[#9B9CAA] font-mono leading-relaxed select-all">
                     {prompt.content}
                   </div>
-                  <div className="flex justify-end pt-1">
-                    <button
-                      onClick={() => copyPrompt(prompt.id, prompt.content)}
+                  <div className="flex justify-between items-center pt-1">
+                    <span className="text-[10px] text-[#9B9CAA]">Integrated with TAPMI Notes Vault</span>
+                    <Link
+                      href={`/study-companion?subject=${subject.slug}`}
                       className="px-3 py-1.5 rounded-lg bg-[#111218] border border-[#2A2C35] hover:border-[#B6F36A] text-xs font-bold text-[#F1F2F4] hover:text-[#B6F36A] flex items-center gap-1.5 transition-colors"
                     >
-                      {copiedPromptId === prompt.id ? (
-                        <>
-                          <Check className="w-3.5 h-3.5 text-[#B6F36A]" />
-                          <span>Copied to Clipboard!</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5" />
-                          <span>Copy Prompt</span>
-                        </>
-                      )}
-                    </button>
+                      <Sparkles className="w-3.5 h-3.5 text-[#B6F36A]" />
+                      <span>Ask AI with Sources</span>
+                    </Link>
                   </div>
                 </div>
               ))}

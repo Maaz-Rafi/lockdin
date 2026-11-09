@@ -34,7 +34,7 @@ const NAV_ITEMS: NavItem[] = [
   { title: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
   { title: 'Subjects', href: '/subjects', icon: BookOpen },
   { title: 'The Vault', href: '/vault', icon: Archive },
-  { title: 'AI Prompt Lab', href: '/prompts', icon: Sparkles },
+  { title: 'AI Study Companion', href: '/study-companion', icon: Sparkles },
   { title: 'Rescue Kit', href: '/rescue-kit', icon: LifeBuoy, highlight: true },
   { title: "Topper's Corner", href: '/toppers', icon: Trophy },
   { title: 'Doubt Drop', href: '/doubts', icon: MessageCircleQuestion },

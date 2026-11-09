@@ -1,14 +1,14 @@
 import { test, expect } from '@playwright/test';
 
 test('student study and battle pages require an approved Google login', async ({ page }) => {
-  for (const path of ['/dashboard', '/subjects/accounting', '/vault', '/quiz', '/arena', '/arena/create', '/profile', '/settings']) {
+  for (const path of ['/dashboard', '/subjects/accounting', '/vault', '/study-companion', '/quiz', '/arena', '/arena/create', '/profile', '/settings']) {
     await page.goto(path);
     await expect(page).toHaveURL(/\/login\?error=session$/);
   }
 });
 
 test('admin pages and APIs reject anonymous requests', async ({ page, request }) => {
-  for (const path of ['/admin', '/admin/users', '/admin/questions', '/admin/audit-logs']) {
+  for (const path of ['/admin', '/admin/users', '/admin/questions', '/admin/audit-logs', '/admin/study-companion']) {
     await page.goto(path);
     await expect(page).toHaveURL(/\/admin-login$/);
   }

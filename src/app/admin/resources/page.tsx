@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import {
   Archive,
   Upload,
@@ -10,6 +11,7 @@ import {
   FileText,
   ShieldCheck,
   CheckCircle2,
+  Sparkles,
 } from 'lucide-react';
 import { DEMO_SUBJECTS } from '@/lib/demo-data';
 import { RESOURCE_TYPES } from '@/lib/constants';
@@ -83,13 +85,22 @@ export default function AdminResourcesPage() {
           </p>
         </div>
 
-        <button
-          onClick={() => setIsUploadOpen(true)}
-          className="px-4 py-2.5 rounded-xl bg-[#B6F36A] text-black font-bold text-xs hover:bg-[#B6F36A]/90 transition-all flex items-center gap-2 self-start sm:self-auto shadow-sm"
-        >
-          <Upload className="w-4 h-4" />
-          <span>Upload Material</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/admin/study-companion"
+            className="px-3.5 py-2.5 rounded-xl bg-[#1D1F26] border border-[#2A2C35] hover:border-[#A78BFA] text-[#A78BFA] font-bold text-xs flex items-center gap-1.5 transition-all"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>AI Knowledge Index</span>
+          </Link>
+          <button
+            onClick={() => setIsUploadOpen(true)}
+            className="px-4 py-2.5 rounded-xl bg-[#B6F36A] text-black font-bold text-xs hover:bg-[#B6F36A]/90 transition-all flex items-center gap-2 shadow-sm"
+          >
+            <Upload className="w-4 h-4" />
+            <span>Upload Material</span>
+          </button>
+        </div>
       </div>
 
       {isUploadOpen && (

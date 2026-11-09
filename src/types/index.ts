@@ -429,3 +429,109 @@ export interface NavItem {
   children?: NavItem[];
 }
 
+// --- AI Study Companion & RAG Studio ---
+export interface DocumentChunk {
+  id: string;
+  resource_id: string;
+  subject_id: string;
+  unit_id: string | null;
+  chunk_index: number;
+  page_number: number | null;
+  section_title: string | null;
+  content: string;
+  token_count: number;
+  is_ai_enabled: boolean;
+  created_at: string;
+}
+
+export interface StudyCitation {
+  id: string;
+  documentTitle: string;
+  pageNumber: number | null;
+  section: string | null;
+  snippet: string;
+  resourceId?: string;
+}
+
+export interface StudyChatSession {
+  id: string;
+  user_id: string;
+  subject_id: string | null;
+  title: string;
+  selected_resource_ids: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StudyChatMessage {
+  id: string;
+  session_id: string;
+  user_id: string;
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+  citations: StudyCitation[];
+  model_used: string;
+  created_at: string;
+}
+
+export type StudioToolType =
+  | 'flashcards'
+  | 'notes'
+  | 'revision'
+  | 'questions'
+  | 'explain_simply'
+  | 'problem_solver';
+
+export interface FlashcardItem {
+  id: string;
+  question: string;
+  answer: string;
+  key_principle: string;
+  citation?: string;
+}
+
+export interface PracticeQuestionItem {
+  id: string;
+  question: string;
+  scenario?: string;
+  marking_scheme: string[];
+  solution: string;
+  citation?: string;
+}
+
+export interface ProblemSolverItem {
+  title: string;
+  problem_statement: string;
+  steps: { step_number: number; instruction: string; rationale: string; output: string }[];
+  final_summary: string;
+}
+
+export interface StudioArtifact {
+  id: string;
+  session_id?: string;
+  user_id: string;
+  tool_type: StudioToolType;
+  title: string;
+  content: {
+    flashcards?: FlashcardItem[];
+    notes_markdown?: string;
+    revision_summary?: {
+      core_concept: string;
+      definitions: { term: string; definition: string }[];
+      top_traps: string[];
+      formulas?: string[];
+    };
+    practice_questions?: PracticeQuestionItem[];
+    plain_explanation?: {
+      headline: string;
+      simple_analogy: string;
+      key_takeaways: string[];
+      common_misconception: string;
+    };
+    problem_solution?: ProblemSolverItem;
+  };
+  selected_resource_ids: string[];
+  created_at: string;
+}
+
+

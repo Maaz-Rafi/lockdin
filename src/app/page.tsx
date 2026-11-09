@@ -183,22 +183,22 @@ export default function LandingPage() {
             </Link>
           </div>
 
-          {/* Card 3: AI Prompt Lab */}
+          {/* Card 3: AI Study Companion */}
           <div className="p-6 rounded-2xl bg-[#1D1F26] border border-[#2A2C35] hover:border-[#B6F36A]/50 transition-all flex flex-col justify-between">
             <div>
               <div className="w-10 h-10 rounded-xl bg-[#B6F36A]/10 border border-[#B6F36A]/20 flex items-center justify-center text-[#B6F36A] mb-4">
                 <Sparkles className="w-5 h-5" />
               </div>
-              <h3 className="text-lg font-bold text-[#F1F2F4] mb-2">AI Prompt Lab</h3>
+              <h3 className="text-lg font-bold text-[#F1F2F4] mb-2">AI Study Companion</h3>
               <p className="text-xs text-[#9B9CAA] mb-4 leading-relaxed">
-                Handcrafted prompts for NotebookLM, Gemini, and ChatGPT. 1-click copy for 10-mark answers, formula breakdowns, and flashcard generators.
+                NotebookLM-inspired workspace grounded in your TAPMI course PDFs. Multi-document RAG chat with inline citations and instant Study Studio generation.
               </p>
             </div>
             <Link
-              href="/prompts"
+              href="/study-companion"
               className="inline-flex items-center gap-1.5 text-xs font-bold text-[#B6F36A] hover:text-[#B6F36A]/80 transition-colors"
             >
-              <span>Copy Prompts</span>
+              <span>Launch Companion</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>

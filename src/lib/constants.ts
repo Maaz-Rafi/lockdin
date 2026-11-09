@@ -33,7 +33,7 @@ export const STUDENT_NAV = [
   { title: 'Dashboard', href: '/dashboard', icon: 'LayoutDashboard' },
   { title: 'Subjects', href: '/subjects', icon: 'BookOpen' },
   { title: 'The Vault', href: '/vault', icon: 'Archive' },
-  { title: 'Prompt Lab', href: '/prompts', icon: 'Sparkles' },
+  { title: 'AI Study Companion', href: '/study-companion', icon: 'Sparkles' },
   { title: 'Rescue Kit', href: '/rescue-kit', icon: 'LifeBuoy' },
   { title: "Topper's Corner", href: '/toppers', icon: 'Trophy' },
   { title: 'Doubt Drop', href: '/doubts', icon: 'MessageCircleQuestion' },
@@ -46,8 +46,8 @@ export const STUDENT_NAV = [
 export const STUDENT_BOTTOM_NAV = [
   { title: 'Home', href: '/dashboard', icon: 'LayoutDashboard' },
   { title: 'Subjects', href: '/subjects', icon: 'BookOpen' },
+  { title: 'AI Companion', href: '/study-companion', icon: 'Sparkles' },
   { title: 'Battle', href: '/arena', icon: 'Swords' },
-  { title: 'Quiz', href: '/quiz', icon: 'Brain' },
   { title: 'More', href: '#', icon: 'Menu' },
 ] as const;
 
@@ -55,7 +55,7 @@ export const ADMIN_NAV = [
   { title: 'Overview', href: '/admin', icon: 'LayoutDashboard' },
   { title: 'Subjects', href: '/admin/subjects', icon: 'BookOpen' },
   { title: 'Resources', href: '/admin/resources', icon: 'Archive' },
-  { title: 'Prompts', href: '/admin/prompts', icon: 'Sparkles' },
+  { title: 'AI Study Companion', href: '/admin/study-companion', icon: 'Sparkles' },
   { title: 'Rescue Kit', href: '/admin/rescue-kit', icon: 'LifeBuoy' },
   { title: "Topper's Corner", href: '/admin/toppers', icon: 'Trophy' },
   { title: 'Doubts', href: '/admin/doubts', icon: 'MessageCircleQuestion' },
@@ -65,6 +65,52 @@ export const ADMIN_NAV = [
   { title: 'Content', href: '/admin/content', icon: 'FileText' },
   { title: 'Settings', href: '/admin/settings', icon: 'Settings' },
   { title: 'Audit Logs', href: '/admin/audit-logs', icon: 'ScrollText' },
+] as const;
+
+// --- AI Study Studio Tools ---
+export const STUDIO_TOOLS = [
+  {
+    id: 'flashcards',
+    title: 'Flashcards',
+    description: 'Active-recall interactive cards with citations',
+    icon: 'Layers',
+    badge: 'Interactive',
+  },
+  {
+    id: 'notes',
+    title: 'Study Notes',
+    description: 'Structured chapter notes with markdown formatting',
+    icon: 'FileText',
+    badge: 'Comprehensive',
+  },
+  {
+    id: 'revision',
+    title: 'Quick Revision',
+    description: 'High-yield definitions, traps, and formulas',
+    icon: 'Zap',
+    badge: 'High Yield',
+  },
+  {
+    id: 'questions',
+    title: 'Practice Questions',
+    description: 'Exam-style questions with marking schemes',
+    icon: 'HelpCircle',
+    badge: 'Exam Prep',
+  },
+  {
+    id: 'explain_simply',
+    title: 'Explain Simply',
+    description: 'Plain-English analogies for complex topics',
+    icon: 'Smile',
+    badge: 'Conceptual',
+  },
+  {
+    id: 'problem_solver',
+    title: 'Problem Solver',
+    description: 'Step-by-step accounting & math solutions',
+    icon: 'Calculator',
+    badge: 'Quantitative',
+  },
 ] as const;
 
 // --- Quiz / Battle ---
