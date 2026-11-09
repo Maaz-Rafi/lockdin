@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -21,9 +21,8 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-export function MobileNav() {
+export function MobileNav({ drawerOpen, setDrawerOpen }: { drawerOpen: boolean; setDrawerOpen: (open: boolean) => void }) {
   const pathname = usePathname();
-  const [drawerOpen, setDrawerOpen] = useState(false);
 
   const mainTabs = [
     { title: 'Home', href: '/dashboard', icon: LayoutDashboard },
@@ -47,7 +46,7 @@ export function MobileNav() {
     <>
       {/* Slide-over menu for "More" */}
       {drawerOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Student navigation" onKeyDown={event => { if (event.key === 'Escape') setDrawerOpen(false); }}>
           <div
             className="fixed inset-0 bg-black/70 backdrop-blur-sm"
             onClick={() => setDrawerOpen(false)}
@@ -56,6 +55,7 @@ export function MobileNav() {
             <div className="flex items-center justify-between pb-4 border-b border-[#2A2C35]">
               <span className="font-extrabold text-sm text-[#F1F2F4]">All Study Hubs</span>
               <button
+                autoFocus aria-label="Close navigation menu"
                 onClick={() => setDrawerOpen(false)}
                 className="p-1 rounded-lg bg-[#111218] text-[#9B9CAA]"
               >

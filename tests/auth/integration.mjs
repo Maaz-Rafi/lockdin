@@ -7,6 +7,7 @@ import { chromium, expect as baseExpect } from '@playwright/test';
 import { ADMIN_COOKIE, hashPassword, issuePasswordSession, SESSION_SECONDS } from '../../src/lib/auth/password.mjs';
 import { startSupabaseFixture } from './supabase-fixture.mjs';
 import { runXpBrowser } from '../xp/browser.mjs';
+import { runWorkspaceBrowser } from '../study/workspace.mjs';
 const expect = baseExpect.configure({ timeout: 15000 });
 
 const origin = 'http://localhost:3001';
@@ -30,6 +31,17 @@ try {
     if (attempt >= 120) throw new Error('Server startup timeout: ' + log);
     await delay(250);
   }
+  if (process.argv.includes('--workspace-only')) {
+    fixture.profiles.get(fixture.studentId).status = 'approved';
+    const session = fixture.session(fixture.studentId);
+    const value = `base64-${Buffer.from(JSON.stringify(session)).toString('base64url')}`;
+    await request('/study-companion', { headers: { cookie: `sb-127-auth-token=${value}` } });
+    browser = await chromium.launch({ channel: 'msedge', headless: true });
+    const context = await browser.newContext();
+    context.setDefaultNavigationTimeout(60000);
+    await context.addCookies([{ name: 'sb-127-auth-token', value, url: origin }]);
+    await runWorkspaceBrowser({ browser, context, origin });
+  } else {
   for (const path of ['/admin', '/admin/users', '/admin/file.json', '/dashboard', '/quiz', '/subjects/accounting', '/profile']) assert.equal((await request(path)).status, 307, path);
   for (const path of ['/api/admin/questions/generate', '/api/admin/users', '/api/student/session']) assert.equal((await request(path)).status, 401, path);
   assert.equal(fixture.state.privilegedRequests, 0, 'Anonymous requests must never use privileged credentials');
@@ -46,7 +58,7 @@ try {
   fixture.profiles.get(fixture.studentId).status = 'approved';
   const warmSession = fixture.session(fixture.studentId);
   const warmCookie = `sb-127-auth-token=base64-${Buffer.from(JSON.stringify(warmSession)).toString('base64url')}`;
-  for (const path of ['/dashboard', '/profile', '/settings', '/quiz']) {
+  for (const path of ['/dashboard', '/profile', '/settings', '/quiz', ...(process.argv.includes('--workspace') ? ['/study-companion'] : [])]) {
     assert.equal((await request(path, { headers: { cookie: warmCookie } })).status, 200, path);
   }
   assert.equal((await request('/admin/users', { headers: { cookie } })).status, 200);
@@ -68,8 +80,10 @@ try {
   for (const token of ['forged', issuePasswordSession(config, Date.now() - SESSION_SECONDS * 1000 - 1000)]) assert.equal((await request('/admin', { headers: { cookie: `${ADMIN_COOKIE}=${token}` } })).status, 307);
   assert.equal((await request(`/api/admin/users/${fixture.studentId}`, { ...json({ status: 'approved' }), method: 'PATCH' })).status, 401);
 
+  for (const path of ['/login', '/admin-login', '/access-pending']) await request(path);
   browser = await chromium.launch({ channel: 'msedge', headless: true });
   const studentContext = await browser.newContext();
+  studentContext.setDefaultNavigationTimeout(60000);
   const page = await studentContext.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -122,6 +136,7 @@ try {
 
   const authCookies = await studentContext.cookies();
   if (process.argv.includes('--xp')) await runXpBrowser({ origin, studentId: fixture.studentId, cookies: authCookies });
+  if (process.argv.includes('--workspace')) await runWorkspaceBrowser({ browser, context: studentContext, origin });
 
   await row.getByRole('button', { name: 'Revoke approval' }).click();
   await expect(row.getByRole('button', { name: 'Approve', exact: true })).toBeVisible();
@@ -174,6 +189,7 @@ try {
   assert.deepEqual(errors, []);
   assert.equal(log.includes('fixture-service-key'), false, 'Server console output must not include privileged credentials');
   console.log('PASS: admin password/Google login, student OAuth to pending to approval to revocation, real identity/settings, account isolation, API guards, status denial, provider failures, callback safety, expiry/tampering, logout, and throttling.');
+  }
 } catch (error) {
   console.error(error); console.error(log.slice(-6000)); process.exitCode = 1;
 } finally {

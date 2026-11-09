@@ -12,7 +12,8 @@
     "test:auth:integration": "node tests/auth/integration.mjs",
     "test:xp": "node --test tests/xp/*.test.mjs",
     "test:xp:browser": "node tests/auth/integration.mjs --xp",
-    "security:approvals": "node scripts/audit-approval-secret.mjs"
+    "security:approvals": "node scripts/audit-approval-secret.mjs",
+    "test:workspace": "node tests/auth/integration.mjs --workspace-only"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
@@ -25,6 +26,10 @@
     "next": "16.4.5",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "react-markdown": "10.1.0",
+    "rehype-katex": "7.0.1",
+    "remark-gfm": "4.0.1",
+    "remark-math": "6.0.0",
     "tailwind-merge": "^3.7.0"
   },
   "devDependencies": {
