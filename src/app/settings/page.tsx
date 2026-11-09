@@ -1,0 +1,137 @@
+'use client';
+
+import React, { useState } from 'react';
+import Link from 'next/link';
+import {
+  Settings,
+  User,
+  ShieldCheck,
+  CheckCircle2,
+  Save,
+  ArrowLeft,
+  Bell,
+  Eye,
+} from 'lucide-react';
+import { PageShell } from '@/components/layout/PageShell';
+import { DEMO_PROFILE } from '@/lib/demo-data';
+
+export default function SettingsPage() {
+  const [profile, setProfile] = useState(DEMO_PROFILE);
+  const [nickname, setNickname] = useState(profile.nickname || '');
+  const [isPublic, setIsPublic] = useState(profile.is_public);
+  const [saved, setSaved] = useState(false);
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaved(true);
+    setTimeout(() => setSaved(false), 2000);
+  };
+
+  return (
+    <PageShell>
+      <div className="max-w-xl mx-auto space-y-6">
+        <div className="flex items-center gap-2 text-xs text-[#9B9CAA]">
+          <Link href="/profile" className="hover:text-[#F1F2F4] flex items-center gap-1">
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Profile</span>
+          </Link>
+          <span>/</span>
+          <span className="text-[#F1F2F4] font-semibold">Account Settings</span>
+        </div>
+
+        <div className="p-6 sm:p-8 rounded-2xl bg-[#1D1F26] border border-[#2A2C35] shadow-2xl space-y-6">
+          <div className="space-y-1">
+            <h1 className="text-xl sm:text-2xl font-extrabold text-[#F1F2F4]">
+              Profile & Privacy Settings
+            </h1>
+            <p className="text-xs text-[#9B9CAA]">
+              Manage your student display nickname and public leaderboard visibility.
+            </p>
+          </div>
+
+          {saved && (
+            <div className="p-3 rounded-xl bg-[#4ADE80]/10 border border-[#4ADE80]/30 text-xs text-[#4ADE80] flex items-center gap-2 font-semibold">
+              <CheckCircle2 className="w-4 h-4" />
+              <span>Settings updated successfully!</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSave} className="space-y-5">
+            <div>
+              <label className="text-[11px] font-semibold text-[#9B9CAA] block mb-1.5">
+                Google Authenticated Email (Read-only)
+              </label>
+              <input
+                type="text"
+                disabled
+                value={profile.email}
+                className="w-full bg-[#111218] border border-[#2A2C35] rounded-xl px-3 py-2 text-xs text-[#9B9CAA] cursor-not-allowed opacity-75"
+              />
+            </div>
+
+            <div>
+              <label className="text-[11px] font-semibold text-[#9B9CAA] block mb-1.5">
+                Official Student Name
+              </label>
+              <input
+                type="text"
+                disabled
+                value={profile.full_name || ''}
+                className="w-full bg-[#111218] border border-[#2A2C35] rounded-xl px-3 py-2 text-xs text-[#9B9CAA] cursor-not-allowed opacity-75"
+              />
+            </div>
+
+            <div>
+              <label className="text-[11px] font-semibold text-[#9B9CAA] block mb-1.5">
+                Display Nickname (Used in 1v1 Battle Arena & Doubt Drop)
+              </label>
+              <input
+                type="text"
+                value={nickname}
+                onChange={(e) => setNickname(e.target.value)}
+                placeholder="e.g. Adi, TheJournalAce"
+                className="w-full bg-[#111218] border border-[#2A2C35] focus:border-[#B6F36A] rounded-xl px-3 py-2 text-xs text-[#F1F2F4] focus:outline-none"
+              />
+            </div>
+
+            {/* Privacy Toggle */}
+            <div className="p-4 rounded-xl bg-[#111218] border border-[#2A2C35] flex items-center justify-between">
+              <div className="space-y-0.5 max-w-sm">
+                <div className="text-xs font-bold text-[#F1F2F4] flex items-center gap-1.5">
+                  <Eye className="w-3.5 h-3.5 text-[#B6F36A]" />
+                  <span>Public Leaderboard Participation</span>
+                </div>
+                <div className="text-[11px] text-[#9B9CAA]">
+                  If disabled, you can still play battles and quizzes, but your rank will remain private.
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIsPublic(!isPublic)}
+                className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors ${
+                  isPublic ? 'bg-[#B6F36A]' : 'bg-[#2A2C35]'
+                }`}
+              >
+                <div
+                  className={`bg-black w-4 h-4 rounded-full shadow-md transform transition-transform ${
+                    isPublic ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <button
+              type="submit"
+              className="w-full py-3 rounded-xl bg-[#B6F36A] text-black font-bold text-xs hover:bg-[#B6F36A]/90 transition-all flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(182,243,106,0.25)]"
+            >
+              <Save className="w-4 h-4" />
+              <span>Save Changes</span>
+            </button>
+          </form>
+        </div>
+      </div>
+    </PageShell>
+  );
+}
+

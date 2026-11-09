@@ -1,0 +1,108 @@
+@import "tailwindcss";
+
+:root {
+  --background: #111218;
+  --surface: #1D1F26;
+  --surface-hover: #252832;
+  --surface-elevated: #2A2D39;
+  --border: #2A2C35;
+  --border-subtle: #20222A;
+  --border-focus: #B6F36A;
+
+  --accent: #B6F36A;
+  --accent-muted: #8BC34A;
+  --accent-glow: rgba(182, 243, 106, 0.25);
+
+  --secondary: #A78BFA;
+  --secondary-glow: rgba(167, 139, 250, 0.25);
+
+  --coral: #FF826C;
+  --coral-glow: rgba(255, 130, 108, 0.25);
+
+  --foreground: #F1F2F4;
+  --muted: #9B9CAA;
+  --dim: #606270;
+
+  --success: #4ADE80;
+  --warning: #FBBF24;
+  --danger: #F87171;
+}
+
+@theme {
+  --color-midnight: #111218;
+  --color-surface: #1D1F26;
+  --color-surface-hover: #252832;
+  --color-surface-elevated: #2A2D39;
+  --color-border-dark: #2A2C35;
+  --color-lime: #B6F36A;
+  --color-lavender: #A78BFA;
+  --color-coral: #FF826C;
+  --color-offwhite: #F1F2F4;
+  --color-muted: #9B9CAA;
+}
+
+* {
+  box-sizing: border-box;
+  border-color: var(--border);
+}
+
+html, body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #111218;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2A2C35;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3A3D4A;
+}
+
+/* Subtle neon glow utility classes */
+.glow-lime {
+  box-shadow: 0 0 25px -5px rgba(182, 243, 106, 0.3);
+}
+
+.glow-lime-sm {
+  box-shadow: 0 0 12px -3px rgba(182, 243, 106, 0.25);
+}
+
+.glow-lavender {
+  box-shadow: 0 0 25px -5px rgba(167, 139, 250, 0.3);
+}
+
+.glow-coral {
+  box-shadow: 0 0 25px -5px rgba(255, 130, 108, 0.3);
+}
+
+/* Glass effect */
+.glass-panel {
+  background: rgba(29, 31, 38, 0.85);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(42, 44, 53, 0.8);
+}
+
+/* Button & focus states */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

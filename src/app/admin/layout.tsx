@@ -1,0 +1,35 @@
+'use client';
+
+import React from 'react';
+import { AdminSidebar } from '@/components/layout/AdminSidebar';
+
+export default function AdminLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="min-h-screen bg-[#111218] text-[#F1F2F4] flex">
+      {/* Dedicated Admin Sidebar */}
+      <AdminSidebar />
+
+      {/* Main Admin Content Column */}
+      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
+        <header className="h-14 border-b border-[#2A2C35] bg-[#111218]/90 backdrop-blur-md px-6 flex items-center justify-between sticky top-0 z-30">
+          <div className="text-xs font-bold text-[#A78BFA] flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-[#A78BFA] animate-pulse" />
+            <span>Administrator Security Session Active</span>
+          </div>
+          <div className="text-[11px] text-[#9B9CAA]">
+            Signed in as <span className="text-[#F1F2F4] font-semibold">Prof. Vikram Rao (Admin)</span>
+          </div>
+        </header>
+
+        <main className="flex-1 p-6 lg:p-8 max-w-7xl w-full mx-auto animate-in fade-in duration-300">
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}
+
