@@ -2,6 +2,7 @@ import 'server-only';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { randomUUID } from 'node:crypto';
 import { getGeminiStatus } from '@/lib/gemini/client';
+import { geminiFailure } from '@/lib/gemini/failure.mjs';
 import {
   body,
   catalog,
@@ -273,10 +274,13 @@ export async function studyAI(request: Request, studio = false) {
         signal: AbortSignal.timeout(45000),
       });
       text = response.response.text();
-    } catch {
+    } catch (error) {
+      const issue = geminiFailure(error);
+      console.warn('study-ai provider failure', { code: issue.code, providerStatus: issue.providerStatus });
       throw new LearningError(
-        503,
-        'AI generation is temporarily unavailable. Please retry.',
+        issue.httpStatus,
+        issue.message,
+        issue.code,
       );
     }
     if (!text || text.length > 14000 || hasLongCopy(text, contextText))
