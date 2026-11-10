@@ -11,13 +11,16 @@ const token = issuePasswordSession(config);
 const privateValues = ['SUPABASE_SERVICE_ROLE_KEY', 'ADMIN_PASSWORD_HASH', 'ADMIN_SESSION_SECRET', 'GEMINI_API_KEY', 'LEARNING_WORKER_TOKEN_HASH'].map(k => process.env[k]).filter(Boolean);
 const headers = { cookie: `${ADMIN_COOKIE}=${token}` };
 async function request(path, options = {}) {
+  stage = path;
   const response = await fetch(origin + path, { redirect: 'manual', signal: AbortSignal.timeout(30000), ...options });
+  stage = `${path} (HTTP ${response.status})`;
   const text = await response.text();
   assert.ok(!privateValues.some(value => text.includes(value)), 'Response must not contain server credentials');
   assert.ok(!text.includes('http://localhost:3001'), 'Production response must not redirect visitors to localhost');
   return { response, text };
 }
 let browser;
+let stage = 'initial checks';
 try {
   for (const path of ['/api/admin/learning', '/api/admin/learning/entitlements', '/api/student/learning', '/api/student/entitlement', '/api/student/resources/res-1/manifest']) {
     assert.equal((await request(path)).response.status, 401, path);
@@ -28,11 +31,11 @@ try {
   for (const path of ['/dashboard', '/subjects', '/vault', '/study-companion']) {
     const { response } = await request(path);
     assert.equal(response.status, 307, path);
-    assert.ok(response.headers.get('location').startsWith(origin + '/login'));
+    assert.ok(new URL(response.headers.get('location'), origin).href.startsWith(origin + '/login'));
   }
   const cancelled = await request('/auth/callback?error=access_denied&next=http://localhost:3001/admin');
   assert.equal(cancelled.response.status, 307);
-  assert.ok(cancelled.response.headers.get('location').startsWith(origin + '/'));
+  assert.equal(new URL(cancelled.response.headers.get('location'), origin).origin, origin);
   assert.ok(!cancelled.response.headers.get('location').includes('localhost'));
   const provider = await request('/api/auth/student/google', { method: 'POST', headers: { origin } });
   assert.ok([200, 503].includes(provider.response.status));
@@ -58,13 +61,14 @@ try {
   const errors = [];
   page.on('pageerror', e => errors.push(e.name));
   for (const [path, heading] of [['/admin/subjects','Subjects'],['/admin/resources','Resources & processing'],['/admin/syllabus','Syllabus revisions'],['/admin/exams','Exam calendar & countdown'],['/admin/users','Student Approvals']]) {
+    stage = path;
     await page.goto(origin + path);
     await expect(page.getByRole('heading', { name: heading, exact: true }).first()).toBeVisible();
   }
   assert.deepEqual(errors, []);
   console.log('PASS: hosted admin screens, private configuration, anonymous access guards, production redirects, database curriculum, and shared date-only examination.');
 } catch {
-  console.error('Production smoke check failed. Inspect the relevant route without printing credentials or session cookies.');
+  console.error(`Production smoke check failed at ${stage}. No credentials or session cookies were printed.`);
   process.exitCode = 1;
 } finally {
   await browser?.close();
