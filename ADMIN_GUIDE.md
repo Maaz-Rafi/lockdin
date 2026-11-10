@@ -1,3 +1,5 @@
+> **Managed learning update:** See [the current content, subscription, worker, and security guide](docs/managed-learning.md). It supersedes older demo-content and prototype migration instructions below.
+
 # LOCKD.IN administrator access and approvals
 
 Open http://localhost:3001/admin-login. Enter your separate admin password, or use Google as the configured owner (`maazrafi111@gmail.com`). There is no Demo Admin bypass. See SETUP.md for provider and server-key setup.

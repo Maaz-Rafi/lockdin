@@ -14,7 +14,7 @@ try {
   if (required.some(name => !process.env[name]?.trim())) throw new Error();
   const values = new Map(required.map(name => [name, process.env[name]]));
   values.set('NEXT_PUBLIC_APP_URL', origin.origin);
-  for (const name of ['GEMINI_API_KEY', 'GEMINI_MODEL', 'AI_DAILY_QUOTA_ADMIN', 'AI_DAILY_QUOTA_STUDENT']) {
+  for (const name of ['LEARNING_WORKER_TOKEN_HASH', 'GEMINI_API_KEY', 'GEMINI_MODEL', 'AI_DAILY_QUOTA_ADMIN', 'AI_DAILY_QUOTA_STUDENT']) {
     if (process.env[name]?.trim() && !/^(your-|YOUR_)/.test(process.env[name])) values.set(name, process.env[name]);
   }
   for (const [name, value] of values) {

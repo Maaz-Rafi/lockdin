@@ -32,61 +32,15 @@ test.describe('AI Study Companion — NotebookLM-Inspired Workspace', () => {
     await expect(page).toHaveURL(/\/admin-login$/);
   });
 
-  // Test 5: AI Study Companion RAG Chat API Endpoint
-  test('RAG Chat API returns grounded response with citations for course query', async ({ request }) => {
-    // 1. Missing query validation
-    const badReq = await request.post('/api/study-companion/chat', {
-      data: {},
-    });
-    expect(badReq.status()).toBe(400);
-
-    // 2. Valid question grounded in Financial Accounting
-    const res = await request.post('/api/study-companion/chat', {
-      data: {
-        question: 'What are the 3 Golden Rules of Accounting in Unit 1?',
-        selectedResourceIds: ['res-1'],
-      },
-    });
-
-    expect(res.status()).toBe(200);
-    const data = await res.json();
-    expect(data.success).toBe(true);
-    expect(data.answer).toBeTruthy();
-    expect(data.citations.length).toBeGreaterThan(0);
-    expect(data.citations[0].documentTitle).toContain('Unit 1: Dual Aspect Mechanics');
-    expect(data.isGrounded).toBe(true);
+  test('Chat requires authentication before validating or retrieving sources', async ({request}) => {
+    for(const data of [{},{question:'Explain accounting',selectedResourceIds:['res-1']}]) {
+      const response=await request.post('/api/study-companion/chat',{data});
+      expect(response.status()).toBe(401);
+    }
   });
-
-  // Test 6: AI Study Companion Studio API Endpoint
-  test('Study Studio API generates interactive Flashcards and Quick Revision artifacts', async ({ request }) => {
-    // 1. Flashcards tool
-    const flashcardRes = await request.post('/api/study-companion/studio', {
-      data: {
-        toolType: 'flashcards',
-        selectedResourceIds: ['res-1'],
-        topic: 'Accounting Rules',
-      },
-    });
-
-    expect(flashcardRes.status()).toBe(200);
-    const flashcardData = await flashcardRes.json();
-    expect(flashcardData.success).toBe(true);
-    expect(flashcardData.artifact.tool_type).toBe('flashcards');
-    expect(flashcardData.artifact.content.flashcards.length).toBeGreaterThan(0);
-
-    // 2. Quick Revision tool
-    const revisionRes = await request.post('/api/study-companion/studio', {
-      data: {
-        toolType: 'revision',
-        selectedResourceIds: ['res-1'],
-      },
-    });
-
-    expect(revisionRes.status()).toBe(200);
-    const revisionData = await revisionRes.json();
-    expect(revisionData.success).toBe(true);
-    expect(revisionData.artifact.tool_type).toBe('revision');
-    expect(revisionData.artifact.content.revision_summary.definitions.length).toBeGreaterThan(0);
+  test('Studio cannot generate artifacts anonymously',async({request})=>{
+    const response=await request.post('/api/study-companion/studio',{data:{toolType:'flashcards',selectedResourceIds:['res-1']}});
+    expect(response.status()).toBe(401);
   });
 
   // Test 7: Admin Resources Indexing API Security

@@ -1,3 +1,5 @@
+> **Managed learning update:** See [the current content, subscription, worker, and security guide](docs/managed-learning.md). It supersedes older demo-content and prototype migration instructions below.
+
 # LOCKD.IN local setup
 
 ## Run the app

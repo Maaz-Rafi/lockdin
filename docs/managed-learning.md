@@ -1,0 +1,234 @@
+# Managed learning: owner setup and operating guide
+
+## What is live, and why some pages start empty
+
+The app now reads the curriculum, resources, official syllabus, subscriptions, personal
+progress, and exam countdown from Supabase. Existing Google login and admin password
+configuration are unchanged. Student approval and paid subscription access are separate.
+
+The five existing subject names were retained. Existing sample chapters, topics, and
+resource descriptions were imported as **drafts**, without invented files or distribution
+approval. Cultural Anthropology does not get invented chapters or examination coverage.
+Publish your reviewed content through the admin panel to make it visible to students.
+
+There were no uploaded academic files in the project before this change. Removing Offline
+Packs did not delete PDFs or other original materials. Its old URL redirects to the Vault.
+
+## First publishing workflow
+
+1. Sign in at `/admin-login` using your existing admin password or permitted Google account.
+2. Open **Subjects & Chapters**. Review the subject, add/rename chapters, set their display
+   order, and publish the chapter. Use the Topics tab to create and publish its real topics.
+3. Open **Notes & Materials**, create a resource, and assign its subject and chapter.
+4. Choose its category and file type. Record the professor/contributor attribution when
+   applicable, enter the actual distribution approval or licence, and check approval only
+   when you have it. Student contributions also require permission.
+5. Upload the PDF or PPTX. Wait for the local worker to report **ready**. Preview it as admin.
+6. Edit the resource and change Publication to **published**. A valid file preview, chapter,
+   and distribution approval are required before publishing an uploaded document.
+
+An explicitly approved **teacher PPTX** may have Require subscription unchecked. Premium
+notes, PDFs, student notes, and all AI tools require a current subscription. All student
+materials are view-only. Student download permissions cannot be enabled through a category
+change. The **Admin original** link remains restricted to the authorised administrator.
+
+External study links are references to third-party sites, whose own controls apply. They
+cannot be used for the Premium category and are not automatically fetched or AI-indexed.
+
+### Syllabus
+
+Use **Exam Syllabus** to create a draft for a subject and mid-semester or end-semester exam.
+Open Topics & coverage to select individual included topics, explicitly exclude others,
+add topic instructions, and choose their order. Add overall revision instructions in Edit.
+Preview before using **Publish reviewed syllabus**.
+
+To change a published syllabus, choose **Create draft revision**. Publishing the reviewed
+revision archives the previous published revision for that subject/exam; it does not erase
+history or change students' personal completion checkboxes. There is no assumed official
+coverage until you publish it.
+
+### Student approvals and subscriptions
+
+Use **Student Approvals** to approve sign-in. In the Subscription access section, choose
+the student and set start/expiry times in **Asia/Kolkata**, then Grant / renew access.
+Revoke subscription removes paid access independently of approval. Returning a student to
+pending also blocks learning access, even if their subscription date has not expired.
+
+An admin account is not automatically subscribed as a student. To test the student experience
+with your Google account, explicitly approve that student profile and grant its subscription.
+No subscription grants were automatically issued to the existing users.
+
+### Exam countdown
+
+Use **Exam Calendar** to create/edit dates, activate and publish an event, then click
+**Use as countdown**. Only one published active event is featured at a time. The homepage
+and dashboard share that selection. They refresh on database notifications, window focus,
+and a 15-second fallback refresh; no redeployment is needed for content changes.
+
+The initial featured event is **Semester 1 End-Semester Examination, 7 December 2026**,
+with no official start time entered. Leave time blank until known. Date-only events count
+Kolkata calendar days and show Starts today/Started rather than inventing an hourly deadline.
+
+## Local document worker
+
+The supported upload bounds are 50 MB and 300 pages. You may lower them with server-only
+`LEARNING_MAX_UPLOAD_MB` (1–50) and `LEARNING_MAX_PAGES` (1–300) in Vercel and `.env.local`.
+Invalid settings use the defaults. Redeploy/restart after changing server configuration;
+existing prepared previews remain available. The Resource Manager shows the current limits.
+
+The worker makes outbound requests only. No tunnel, public local port, Supabase service key,
+or separate hosting subscription is required on the worker. Originals remain private in
+Supabase. Prepared previews remain available while your computer is off; new uploads wait.
+
+This computer has LibreOffice, Tesseract OCR, and the isolated `.venv-worker` dependencies
+installed. Scoped credentials were generated privately in `.env.worker.local`; the app
+stores only the corresponding token hash in its server configuration. Do not paste either
+credential into chat, source files, or GitHub.
+
+From the project folder:
+
+```powershell
+npm run worker:doctor
+npm run worker:start
+```
+
+Keep the worker running while new files process. Ctrl+C stops a foreground worker. Closing
+the window or restarting the computer stops it; it is not installed as a Windows service.
+The admin Resource Manager displays its heartbeat and processing status.
+
+### Installing on another Windows computer
+
+Install Python 3.11+, LibreOffice, and Tesseract (the recognised UB Mannheim Windows build),
+then create the local virtual environment:
+
+```powershell
+python -m venv .venv-worker
+.venv-worker\Scripts\python.exe -m pip install -r worker/requirements.txt
+node scripts/setup-learning-worker.mjs
+npm run worker:doctor
+```
+
+Configure the generated `LEARNING_WORKER_TOKEN_HASH` privately in Vercel's Production
+environment and redeploy after credential setup/rotation. The existing secure
+`scripts/configure-vercel-env.mjs` helper sends values through stdin without printing them.
+For a second computer, provision its worker credential deliberately rather than overwriting
+the existing production worker's configuration accidentally.
+
+Optional local settings in `.env.worker.local` are `SOFFICE_PATH` and `TESSERACT_PATH` if
+the programs are installed elsewhere. `WORKER_APP_URL` normally points to
+`https://lockdin-iota.vercel.app`; local testing may use `http://localhost:3001`.
+
+### Processing and recovery
+
+- PDF and PPTX only; maximum 50 MB and 300 pages. PowerPoint animations/media are not
+  interactive in generated slide previews, and missing fonts can affect conversion fidelity.
+- Preview images are bounded to approximately 2000px on the long edge. Use zoom/fullscreen
+  for reading. Premium images receive a subtle subscriber-specific watermark at delivery.
+- Native PDF/slide text is indexed by page. Scans use OCR. Handwriting and poor scans may
+  require review; OCR warnings appear in the Resource Manager. Never interpret an index
+  warning as proof that the document was completely understood.
+- If the worker is offline, start it. For failed/expired processing, fix the prerequisite or
+  file and use Retry processing. Reprocess original regenerates previews/index from the
+  stored file, for example after installing OCR.
+- Replacing a file preserves the resource ID. Existing previews stay active until the new
+  version has uploaded, rendered, and indexed successfully. An incomplete or failed
+  replacement cannot silently replace the working version.
+- Archive is the default removal action. Only confirmed, unreferenced drafts without stored
+  resource files can be permanently removed through these forms. Originals/version history
+  are not deleted when content is archived.
+
+## Gemini configuration: required before real AI generation
+
+There is currently **no real Gemini API key configured**. The app deliberately does not
+substitute sample answers or pretend a model call worked. An entitled student receives a
+clear configuration/unavailable error until this is completed.
+
+1. Create a Gemini API key privately in [Google AI Studio](https://aistudio.google.com/apikey).
+   Follow [Google's key setup and restriction instructions](https://ai.google.dev/gemini-api/docs/api-key).
+2. Add `GEMINI_API_KEY` as a server-only Production variable in
+   [Vercel project settings](https://vercel.com/hukum-sarkars-projects/lockdin/settings/environment-variables).
+   Do **not** prefix it with `NEXT_PUBLIC_`.
+3. Set `GEMINI_MODEL` to a supported model available to that Google project. The current
+   default is `gemini-3.8-flash`, based on Google's current documentation. Existing explicit
+   model overrides are preserved; review [model lifecycle information](https://ai.google.dev/gemini-api/docs/deprecations)
+   before using an older override.
+4. Redeploy once after changing environment configuration. For localhost, put the same
+   settings privately in `.env.local` and restart its server.
+5. Approve and subscribe your student account, publish and process an AI-enabled resource,
+   then test a real grounded question and Studio tool. Model quotas/billing are controlled
+   by your Google project; no successful live-model verification is claimed without a key.
+
+## Security and implementation notes
+
+- Every student resource page request independently checks current approval, publication,
+  distribution permission, preview policy, and entitlement. Revocation applies on the next
+  request. Originals and raw text are never student delivery endpoints.
+- Metadata and files are separate. Private tables and Storage buckets have explicit client
+  denial policies; only checked server operations use the privileged client. Admin writes
+  require the existing owner/password authorization plus same-origin mutation checks.
+- Worker access uses a separate hashed credential, leased jobs, version-scoped upload
+  tickets, and validated completion manifests. Failed workers cannot activate partial output.
+- AI source IDs are checked against current authorised resources. Retrieval uses versioned
+  database chunks and server-owned conversation context. Responses are bounded and checked
+  against long verbatim source reproduction. Personal notes remain account-private.
+- Students have no original-file download, print, or export controls. Protected artifacts
+  have no copy/export action. This does not promise prevention of screenshots, browser
+  capture, or all possible reconstruction of visible/generated content.
+- Protected responses are private/no-store. Logs and errors are sanitised. The secret audit
+  includes the worker secret/hash, service key, admin session material, and Gemini key.
+- Supabase's advisor reports no new schema/RLS findings. Its pre-existing warning about
+  [leaked-password protection](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection)
+  was left unchanged to preserve the existing authentication setup.
+
+### Migrations
+
+The applied auth migration remains intact. Active learning migrations are:
+
+- `managed_learning`: academic catalog, versions/previews, entitlements, syllabus, progress,
+  exam calendar, jobs, private chunks/conversations, audit/rate-limit tables, and private buckets.
+- `learning_seed`: existing subject names, draft sample metadata, and the requested exam date.
+- `personal_ai_sources`: private student notes and calendar change notifications.
+- `explicit_private_denial`: explicit client denial for private tables and learning files.
+
+The unexecuted prototypes and old synthetic seed are retained in `supabase/legacy-prototypes`.
+Do not apply them to the hosted project. New migration filenames match the hosted migration
+history. No reset, profile deletion, or destructive replacement of hosted application tables
+was used.
+
+## Verification and developer commands
+
+```powershell
+npm run test:learning
+npm run test:worker
+npm run test:auth
+npm run test:xp
+npm run test:workspace
+npm run test:auth:integration
+npx tsc --noEmit
+npm run build
+npm run security:approvals -- --all-private
+```
+
+An isolated PostgreSQL container tested fresh migrations and RLS. The hosted auth-only
+upgrade preserved the two original profiles. Real pipeline tests used self-generated PDFs,
+PowerPoint and scans plus labelled temporary accounts, then removed those accounts, files,
+previews, curriculum, and grants and restored the featured event. Test audit records remain
+as an administrative trail.
+
+Live verification scripts are under `tests/learning`. `prepare-live.mjs` creates temporary
+accounts without sending email. Their synthetic Google identity fixture must be initialised
+through a trusted SQL test session before `live.mjs`; use only the generated test identities,
+never real users. `edge-live.mjs` covers replacement/retry, revisions, subscription UI, and
+fullscreen. `cleanup-live.mjs` verifies ownership before removing only that run's records.
+Auth/XP/workspace regressions use a local fixture and never change hosted accounts.
+
+AI generation contracts used an explicit, test-only model fixture. It is injected only into
+the spawned test process; no production test bypass or synthetic-answer fallback exists.
+
+## Future payment integration
+
+Choose a payment provider, then add real checkout and signed, replay-safe webhook handling.
+Map verified provider events to entitlement start/expiry/revocation, store provider event IDs
+for idempotency, and handle cancellation, renewal, refunds, disputes, and webhook retries.
+Never activate subscriptions from a browser success page or client-supplied payment claims.
+Until that is implemented, access is granted explicitly by administrators.

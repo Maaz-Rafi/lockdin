@@ -1,40 +1,39 @@
-import { NextRequest, NextResponse } from 'next/server';
-
-export async function POST(req: NextRequest) {
+import {
+  adminContext,
+  body,
+  failure,
+  json,
+  LearningError,
+  audit,
+} from '@/lib/learning/server';
+import { resourceFile } from '@/lib/learning/files';
+export async function POST(request: Request) {
   try {
-    const body = await req.json();
-    const { resourceId, action = 'reindex', is_ai_enabled } = body;
-
-    if (!resourceId) {
-      return NextResponse.json(
-        { error: 'resourceId is required.' },
-        { status: 400 }
-      );
+    const { db, actor } = await adminContext(request);
+    const input = await body(request);
+    const id = String(input.resourceId || '');
+    if (!id) throw new LearningError(400, 'Resource ID is required.');
+    if (input.action === 'toggle_ai') {
+      if (typeof input.is_ai_enabled !== 'boolean')
+        throw new LearningError(400, 'Choose an AI access state.');
+      const { error } = await db
+        .from('resources')
+        .update({ is_ai_enabled: input.is_ai_enabled })
+        .eq('id', id);
+      if (error) throw new Error();
+      await audit(db, actor, 'toggle-ai', 'resources', id);
+      return json({ success: true });
     }
-
-    if (action === 'toggle_ai') {
-      return NextResponse.json({
-        success: true,
-        message: `Resource ${resourceId} AI capability updated to: ${is_ai_enabled}`,
-        resourceId,
-        is_ai_enabled,
-      });
-    }
-
-    // Default: reindex
-    return NextResponse.json({
-      success: true,
-      message: `Resource ${resourceId} re-indexed successfully into 6 semantic chunks.`,
-      resourceId,
-      indexing_status: 'indexed',
-      chunk_count: 6,
-      last_indexed_at: new Date().toISOString(),
-    });
-  } catch (error: any) {
-    return NextResponse.json(
-      { error: error?.message || 'Failed to update index.' },
-      { status: 500 }
+    return resourceFile(
+      new Request(request.url, {
+        method: 'POST',
+        headers: request.headers,
+        body: '{}',
+      }),
+      id,
+      'reprocess',
     );
+  } catch (error) {
+    return failure(error);
   }
 }
-

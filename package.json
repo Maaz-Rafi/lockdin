@@ -13,7 +13,11 @@
     "test:xp": "node --test tests/xp/*.test.mjs",
     "test:xp:browser": "node tests/auth/integration.mjs --xp",
     "security:approvals": "node scripts/audit-approval-secret.mjs",
-    "test:workspace": "node tests/auth/integration.mjs --workspace-only"
+    "test:workspace": "node tests/auth/integration.mjs --workspace-only",
+    "test:learning": "node --test tests/learning/*.test.mjs",
+    "test:worker": "node scripts/run-learning-worker.mjs --test",
+    "worker:doctor": "node scripts/run-learning-worker.mjs --doctor",
+    "worker:start": "node scripts/run-learning-worker.mjs"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
@@ -30,6 +34,7 @@
     "rehype-katex": "7.0.1",
     "remark-gfm": "4.0.1",
     "remark-math": "6.0.0",
+    "sharp": "0.35.5",
     "tailwind-merge": "^3.7.0"
   },
   "devDependencies": {

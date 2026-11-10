@@ -45,7 +45,6 @@ const NAV_ITEMS: NavItem[] = [
   { title: 'Quiz Arena', href: '/quiz', icon: Brain },
   { title: 'Battle Arena', href: '/arena', icon: Swords, badge: 'LIVE', highlight: true },
   { title: 'Leaderboard', href: '/leaderboard', icon: Medal },
-  { title: 'Offline Packs', href: '/offline-packs', icon: Download },
 ];
 
 export function Sidebar() {

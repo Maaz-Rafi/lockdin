@@ -10,7 +10,6 @@ import {
   AlertCircle,
   KeyRound,
 } from 'lucide-react';
-import { getGeminiStatus } from '@/lib/gemini/client';
 
 export default function AdminSettingsPage() {
   const [adminDailyQuota, setAdminDailyQuota] = useState(100);
@@ -55,7 +54,7 @@ export default function AdminSettingsPage() {
             <h2 className="text-sm font-bold text-[#F1F2F4]">Google Gemini AI Integration</h2>
           </div>
           <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#4ADE80]/15 text-[#4ADE80] border border-[#4ADE80]/30">
-            gemini-2.0-flash
+            Model: GEMINI_MODEL (server configuration)
           </span>
         </div>
         <p className="text-xs text-[#9B9CAA] leading-relaxed">

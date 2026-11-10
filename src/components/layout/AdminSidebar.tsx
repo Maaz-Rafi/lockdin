@@ -24,7 +24,9 @@ import { cn } from '@/lib/utils';
 
 const ADMIN_ITEMS = [
   { title: 'Overview', href: '/admin', icon: LayoutDashboard },
-  { title: 'Subjects & Syllabus', href: '/admin/subjects', icon: BookOpen },
+  { title: 'Subjects & Chapters', href: '/admin/subjects', icon: BookOpen },
+  { title: 'Exam Syllabus', href: '/admin/syllabus', icon: BookOpen },
+  { title: 'Exam Calendar', href: '/admin/exams', icon: ScrollText },
   { title: 'Notes & Materials', href: '/admin/resources', icon: Archive },
   { title: 'AI Study Companion', href: '/admin/study-companion', icon: Sparkles },
   { title: 'Rescue Kits', href: '/admin/rescue-kit', icon: LifeBuoy },
@@ -42,7 +44,7 @@ export function AdminSidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="w-64 bg-[#111218] border-r border-[#2A2C35] h-screen sticky top-0 flex flex-col z-40 select-none">
+    <aside className="w-64 bg-[#111218] border-r border-[#2A2C35] h-screen sticky top-0 hidden md:flex flex-col z-40 select-none">
       {/* Admin Header */}
       <div className="p-4 border-b border-[#2A2C35]">
         <Link

@@ -27,8 +27,10 @@ try {
   nextEnv.loadEnvConfig(process.cwd(), true, { info() {}, error() {} });
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   const names = process.argv.includes('--all-private')
-    ? ['SUPABASE_SERVICE_ROLE_KEY', 'ADMIN_PASSWORD_HASH', 'ADMIN_SESSION_SECRET', 'GEMINI_API_KEY', 'GOOGLE_CLIENT_SECRET', 'VERCEL_OIDC_TOKEN', 'VERCEL_TOKEN']
+    ? ['SUPABASE_SERVICE_ROLE_KEY', 'ADMIN_PASSWORD_HASH', 'ADMIN_SESSION_SECRET', 'GEMINI_API_KEY', 'GOOGLE_CLIENT_SECRET', 'VERCEL_OIDC_TOKEN', 'VERCEL_TOKEN', 'LEARNING_WORKER_TOKEN_HASH']
     : ['SUPABASE_SERVICE_ROLE_KEY'];
+  try { const workerEnv = await readFile('.env.worker.local','utf8'); const workerToken = workerEnv.match(/^WORKER_TOKEN=(.+)$/m)?.[1]?.trim(); if (workerToken) process.env.LOCKDIN_PRIVATE_WORKER_TOKEN = workerToken; } catch (error) { if(error.code!=='ENOENT') throw error; }
+  if(process.env.LOCKDIN_PRIVATE_WORKER_TOKEN) names.push('LOCKDIN_PRIVATE_WORKER_TOKEN');
   const credentials = names.map(name => process.env[name]?.trim()).filter(Boolean);
   const needles = [...new Set(credentials.flatMap(value => [value, encodeURIComponent(value), JSON.stringify(value).slice(1, -1), Buffer.from(value).toString('base64')]))].map(value => Buffer.from(value));
   const containsKey = buffer => needles.some(needle => buffer.includes(needle));

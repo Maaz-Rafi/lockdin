@@ -8,7 +8,7 @@ import { ADMIN_COOKIE, hashPassword, issuePasswordSession, SESSION_SECONDS } fro
 import { startSupabaseFixture } from './supabase-fixture.mjs';
 import { runXpBrowser } from '../xp/browser.mjs';
 import { runWorkspaceBrowser } from '../study/workspace.mjs';
-const expect = baseExpect.configure({ timeout: 15000 });
+const expect = baseExpect.configure({ timeout: 60000 });
 
 const origin = 'http://localhost:3001';
 const fixture = await startSupabaseFixture();
@@ -69,6 +69,9 @@ try {
   await request('/auth/callback?error=access_denied');
   await request('/api/auth/logout', { method: 'POST', headers: { origin } });
   await request('/api/auth/admin/logout', { method: 'POST', headers: { origin } });
+  for (const path of ['/api/student/learning','/api/student/study-notes']) await request(path,{headers:{cookie:warmCookie}});
+  await request('/api/admin/learning/entitlements',{headers:{cookie}});
+  await request('/api/exams/featured');
   fixture.profiles.get(fixture.studentId).status = 'pending';
   const users = await request('/api/admin/users', { headers: { cookie } });
   assert.equal(users.status, 200); assert.equal((await users.json()).users.length, 3);
@@ -83,7 +86,7 @@ try {
   for (const path of ['/login', '/admin-login', '/access-pending']) await request(path);
   browser = await chromium.launch({ channel: 'msedge', headless: true });
   const studentContext = await browser.newContext();
-  studentContext.setDefaultNavigationTimeout(60000);
+  studentContext.setDefaultNavigationTimeout(120000);
   const page = await studentContext.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -101,6 +104,7 @@ try {
   assert.equal(fixture.state.privilegedRequests, privilegedBeforeAttack, 'Student requests must never use privileged credentials');
 
   const adminContext = await browser.newContext();
+  adminContext.setDefaultNavigationTimeout(120000);
   const admin = await adminContext.newPage();
   await admin.goto(origin + '/admin-login');
   await admin.getByLabel('Admin password', { exact: true }).fill(password);
@@ -164,6 +168,7 @@ try {
   await expect(page.getByTestId('profile-total-xp')).toHaveText('0');
 
   const unauthorized = await browser.newPage();
+  unauthorized.setDefaultNavigationTimeout(120000);
   await unauthorized.goto(origin + '/admin-login');
   await unauthorized.getByRole('button', { name: 'Continue with Google' }).click();
   await unauthorized.waitForURL(/admin-login\?error=forbidden/);

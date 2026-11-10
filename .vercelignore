@@ -2,6 +2,10 @@
 .env*
 .next
 node_modules
+.venv-worker
+.worker-cache
+worker
+__pycache__
 test-results
 playwright-report
 coverage

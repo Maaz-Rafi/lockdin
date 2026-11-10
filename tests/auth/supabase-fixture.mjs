@@ -1,6 +1,8 @@
 // Local test double only. Production authentication always uses the configured Supabase server.
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
+import { createRequire } from 'node:module';
+const { WebSocketServer } = createRequire(import.meta.url)('next/dist/compiled/ws');
 
 export async function startSupabaseFixture() {
   const ownerId = randomUUID();
@@ -60,9 +62,43 @@ export async function startSupabaseFixture() {
         }
         return reply((request.headers.accept || '').includes('vnd.pgrst.object') ? rows[0] ?? null : rows);
       }
+      // Paid learning fixture only: production has no fixture fallback or bypass.
+      if (url.pathname.startsWith('/rest/v1/') && request.method === 'GET') {
+        const service = request.headers.apikey === 'fixture-service-key';
+        if (service) state.privilegedRequests++;
+        if (!service && !id && url.pathname !== '/rest/v1/exam_events') return reply({message:'Not authenticated'},401);
+        const table = url.pathname.split('/').at(-1);
+        const subject = {id:'11111111-0000-0000-0000-000000000001',name:'Financial Accounting',code:'BBA101',slug:'accounting',semester:1,status:'published',description:'Test curriculum',sort_order:1};
+        const chapter = {id:'22222222-0000-0000-0000-000000000001',subject_id:subject.id,name:'Foundations',unit_number:1,status:'published',sort_order:1};
+        const tables = {
+          subjects:[subject], units:[chapter], topics:[], resources:['res-1','res-2'].map((id,i)=>({id,subject_id:subject.id,unit_id:chapter.id,title:i===0?'Accounting course.pdf':'Financial Mathematics Formula Cheat Sheet.pdf',description:'Test source',category:'teacher',file_kind:'pdf',source_attribution:'Test teacher',preview_enabled:true,distribution_approved:true,requires_subscription:true,is_ai_enabled:true,status:'published',active_version_id:'44444444-0000-0000-0000-00000000000'+(i+1)})),
+          subscription_entitlements:[...profiles.values()].map(p=>({student_id:p.id,starts_at:new Date(Date.now()-3600000).toISOString(),expires_at:new Date(Date.now()+86400000).toISOString(),revoked_at:null,note:'Test fixture grant'})),
+          syllabus_revisions:[],syllabus_items:[],student_topic_progress:[],study_personal_sources:[],exam_events:[]
+        };
+        if (Object.hasOwn(tables,table)) {
+          let rows=tables[table];
+          if(url.searchParams.has('student_id'))rows=rows.filter(row=>row.student_id===url.searchParams.get('student_id').replace('eq.',''));
+          return reply((request.headers.accept||'').includes('vnd.pgrst.object')?rows[0]??null:rows);
+        }
+      }
       return reply({ message: 'Fixture endpoint not found' }, 404);
     } catch (error) { return reply({ message: error.message }, 500); }
   });
+  // Supabase's Phoenix connection is idle in these auth/XP tests. Acknowledge joins
+  // and heartbeats so the real countdown client can subscribe without console errors.
+  const realtime = new WebSocketServer({ noServer: true });
+  server.on('upgrade', (request, socket, head) => {
+    if (!request.url.startsWith('/realtime/v1/websocket')) return socket.destroy();
+    realtime.handleUpgrade(request, socket, head, ws => realtime.emit('connection', ws));
+  });
+  realtime.on('connection', ws => ws.on('message', bytes => {
+    try {
+      const message = JSON.parse(bytes.toString());
+      if (['phx_join', 'phx_leave', 'heartbeat'].includes(message.event)) {
+        ws.send(JSON.stringify({ topic: message.topic, event: 'phx_reply', ref: message.ref, join_ref: message.join_ref, payload: { status: 'ok', response: message.event === 'phx_join' ? { postgres_changes: [] } : {} } }));
+      }
+    } catch { ws.close(1003); }
+  }));
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  return { url: `http://127.0.0.1:${server.address().port}`, ownerId, studentId, secondId, identities, profiles, state, session, close: () => new Promise(resolve => server.close(resolve)) };
+  return { url: `http://127.0.0.1:${server.address().port}`, ownerId, studentId, secondId, identities, profiles, state, session, close: () => new Promise(resolve => { for (const ws of realtime.clients) ws.terminate(); realtime.close(); server.close(resolve); }) };
 }

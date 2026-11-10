@@ -12,6 +12,9 @@
 
 # testing
 /coverage
+/.venv-worker/
+/.worker-cache/
+__pycache__/
 /test-results/
 /playwright-report/
 /supabase/.temp/

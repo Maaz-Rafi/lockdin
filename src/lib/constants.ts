@@ -40,7 +40,6 @@ export const STUDENT_NAV = [
   { title: 'Quiz Arena', href: '/quiz', icon: 'Brain' },
   { title: 'Battle Arena', href: '/arena', icon: 'Swords' },
   { title: 'Leaderboard', href: '/leaderboard', icon: 'Medal' },
-  { title: 'Offline Packs', href: '/offline-packs', icon: 'Download' },
 ] as const;
 
 export const STUDENT_BOTTOM_NAV = [

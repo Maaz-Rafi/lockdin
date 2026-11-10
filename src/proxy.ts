@@ -9,7 +9,7 @@ export async function proxy(request: NextRequest) {
   const adminPage = path === '/admin' || path.startsWith('/admin/');
   const adminApi = path === '/api/admin' || path.startsWith('/api/admin/');
   const studentPage = isStudentPath(path);
-  const studentApi = path === '/api/student' || path.startsWith('/api/student/');
+  const studentApi = path === '/api/student' || path.startsWith('/api/student/') || path === '/api/study-companion' || path.startsWith('/api/study-companion/');
   const protectedAdmin = adminPage || adminApi;
   const protectedStudent = studentPage || studentApi;
   const pending = path === '/access-pending';

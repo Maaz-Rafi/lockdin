@@ -38,7 +38,6 @@ export function MobileNav({ drawerOpen, setDrawerOpen }: { drawerOpen: boolean; 
     { title: "Topper's Corner", href: '/toppers', icon: Trophy },
     { title: 'Doubt Drop', href: '/doubts', icon: MessageCircleQuestion },
     { title: 'Leaderboard', href: '/leaderboard', icon: Medal },
-    { title: 'Offline Study Packs', href: '/offline-packs', icon: Download },
     { title: 'Admin Control Center', href: '/admin', icon: ShieldAlert, color: '#A78BFA' },
   ];
 

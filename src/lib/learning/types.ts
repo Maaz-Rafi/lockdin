@@ -1,0 +1,98 @@
+export type Publication = 'draft' | 'published' | 'archived';
+export interface LearningSubject {
+  id: string;
+  name: string;
+  code: string;
+  slug: string;
+  semester: number;
+  description: string;
+  status: Publication;
+  sort_order: number;
+}
+export interface Chapter {
+  id: string;
+  subject_id: string;
+  name: string;
+  unit_number: number;
+  description: string;
+  status: Publication;
+  sort_order: number;
+}
+export interface LearningTopic {
+  id: string;
+  unit_id: string;
+  name: string;
+  description: string;
+  status: Publication;
+  sort_order: number;
+}
+export interface LearningResource {
+  id: string;
+  subject_id: string;
+  unit_id: string | null;
+  title: string;
+  description: string;
+  category: 'teacher' | 'student' | 'premium';
+  file_kind: 'pdf' | 'pptx' | 'link';
+  reference_url: string | null;
+  source_attribution: string;
+  distribution_approved: boolean;
+  distribution_permission: string;
+  preview_enabled: boolean;
+  requires_subscription: boolean;
+  is_ai_enabled: boolean;
+  status: Publication;
+  active_version_id: string | null;
+  pending_version_id: string | null;
+  accessible?: boolean;
+}
+export interface Entitlement {
+  student_id: string;
+  starts_at: string;
+  expires_at: string;
+  revoked_at: string | null;
+  note: string;
+}
+export interface ExamEvent {
+  id: string;
+  name: string;
+  semester: number;
+  exam_type: 'mid_sem' | 'end_sem';
+  start_date: string;
+  start_time: string | null;
+  end_date: string | null;
+  timezone: 'Asia/Kolkata';
+  active: boolean;
+  featured: boolean;
+  status: Publication;
+  updated_at: string;
+}
+export interface SyllabusRevision {
+  id: string;
+  subject_id: string;
+  exam_type: 'mid_sem' | 'end_sem';
+  title: string;
+  instructions: string;
+  status: Publication;
+  sort_order: number;
+  updated_at: string;
+}
+export interface SyllabusItem {
+  id: string;
+  syllabus_id: string;
+  topic_id: string;
+  included: boolean;
+  note: string;
+  sort_order: number;
+}
+export interface Catalog {
+  subjects: LearningSubject[];
+  chapters: Chapter[];
+  topics: LearningTopic[];
+  resources: LearningResource[];
+  syllabi: SyllabusRevision[];
+  syllabusItems: SyllabusItem[];
+  progress: string[];
+  paid: boolean;
+  entitlement: Entitlement | null;
+}

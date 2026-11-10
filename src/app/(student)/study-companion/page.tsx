@@ -7,7 +7,6 @@ import {
   BookOpen,
   FileText,
   Search,
-  Check,
   CheckSquare,
   Square,
   Eye,
@@ -21,17 +20,19 @@ import {
   Calculator,
   ArrowRight,
   ArrowLeft,
-  Copy,
   X,
   RotateCw,
 } from 'lucide-react';
+import { DocumentViewer } from '@/components/learning/DocumentViewer';
+import { PersonalNotePreview } from '@/components/learning/PersonalNotePreview';
+import { learningRequest, useLearningCatalog } from '@/components/learning/use-learning';
 import { StudyWorkspace } from '@/components/study/StudyWorkspace';
 import { StudyMarkdown } from '@/components/study/StudyMarkdown';
 import { ArtifactView } from '@/components/study/ArtifactView';
 import styles from '@/components/study/StudyWorkspace.module.css';
 import { PageShell } from '@/components/layout/PageShell';
 import { STUDIO_TOOLS } from '@/lib/constants';
-import { StudyCitation, FlashcardItem, PracticeQuestionItem, ProblemSolverItem, StudioToolType } from '@/types';
+import { StudyCitation, FlashcardItem, PracticeQuestionItem, ProblemSolverItem, StudioToolType, StudioArtifact } from '@/types';
 
 interface SourceDocument {
   id: string;
@@ -45,75 +46,10 @@ interface SourceDocument {
   author: string;
   description: string;
   selected: boolean;
+  chapterId?: string;
+  personal?: boolean;
 }
 
-const INITIAL_SOURCES: SourceDocument[] = [
-  {
-    id: 'res-1',
-    title: 'Unit 1: Dual Aspect Mechanics & Rules of Debit-Credit.pdf',
-    subject: 'Financial Accounting',
-    subjectCode: 'BBA101',
-    unit: 'Unit 1',
-    type: 'notes',
-    fileSize: '3.8 MB',
-    pageCount: 32,
-    author: 'Prof. Vikram Rao',
-    description: 'Complete slide deck with 20 worked adjustment examples and modern accounting rules.',
-    selected: true,
-  },
-  {
-    id: 'res-2',
-    title: 'Financial Mathematics Formula Cheat Sheet.pdf',
-    subject: 'Business Mathematics & Statistics',
-    subjectCode: 'BBA102',
-    unit: 'Unit 2',
-    type: 'formula_sheet',
-    fileSize: '1.2 MB',
-    pageCount: 14,
-    author: 'Dr. S. K. Nair',
-    description: 'Comprehensive formulas for annuities, compound interest, perpetuities, and loan amortization.',
-    selected: true,
-  },
-  {
-    id: 'res-3',
-    title: 'BBA Mid-Term Question Paper (Autumn 2024 with Marking Key).pdf',
-    subject: 'Financial Accounting',
-    subjectCode: 'BBA101',
-    unit: 'Unit 1 & 2',
-    type: 'past_paper',
-    fileSize: '4.5 MB',
-    pageCount: 18,
-    author: 'Exam Cell TAPMI',
-    description: 'Official previous year mid-term paper with step-by-step marking rubrics.',
-    selected: false,
-  },
-  {
-    id: 'res-4',
-    title: 'Ethnographic Methods in Modern Indian Consumer Research.pdf',
-    subject: 'Cultural Anthropology in Management',
-    subjectCode: 'BBA103',
-    unit: 'Unit 1',
-    type: 'pdf',
-    fileSize: '2.4 MB',
-    pageCount: 22,
-    author: 'Prof. Ananya Sen',
-    description: 'Curated university reading on thick description and observation techniques.',
-    selected: false,
-  },
-  {
-    id: 'res-5',
-    title: 'Executive Memo Structure & Persuasion Frameworks.pdf',
-    subject: 'Language, Literacy and Rhetoric',
-    subjectCode: 'BBA104',
-    unit: 'Unit 2',
-    type: 'study_guide',
-    fileSize: '1.9 MB',
-    pageCount: 16,
-    author: 'Prof. Meera Joshi',
-    description: 'Case memo structure guidelines with examples of high-scoring BBA submissions.',
-    selected: false,
-  },
-];
 
 interface ChatMessage {
   id: string;
@@ -126,38 +62,36 @@ interface ChatMessage {
 function StudyCompanionContent() {
   const searchParams = useSearchParams();
   const subjectParam = searchParams.get('subject');
+  const chapterParam = searchParams.get('chapter');
+  const { data: learning, error: sourceError } = useLearningCatalog();
+  const [chapterFilter, setChapterFilter] = useState(chapterParam || 'all');
+  const [actionError, setActionError] = useState('');
+  const [conversationId, setConversationId] = useState<string | null>(null);
 
 
   // Sources State
-  const [sources, setSources] = useState<SourceDocument[]>(INITIAL_SOURCES);
+  const [personalSources, setPersonalSources] = useState<SourceDocument[]>([]);
+  const [sourceSelection, setSourceSelection] = useState<Record<string, boolean>>({});
   const [sourceSearch, setSourceSearch] = useState('');
-  const [sourceSubjectFilter, setSourceSubjectFilter] = useState('all');
+  const [subjectFilterChoice, setSourceSubjectFilter] = useState<string | null>(null);
+  const sourceSubjectFilter = subjectFilterChoice ?? learning?.subjects.find(item=>item.slug===subjectParam)?.code ?? 'all';
   const [previewDoc, setPreviewDoc] = useState<SourceDocument | null>(null);
   const [customNoteModalOpen, setCustomNoteModalOpen] = useState(false);
   const [customNoteTitle, setCustomNoteTitle] = useState('');
   const [customNoteContent, setCustomNoteContent] = useState('');
 
-  // Pre-select sources if ?subject= parameter provided
+  const sources: SourceDocument[] = [
+    ...personalSources.map(source=>({...source, selected:sourceSelection[source.id] ?? source.selected})),
+    ...(learning?.resources || []).filter(resource=>resource.accessible && resource.is_ai_enabled && resource.active_version_id).map((resource,index)=>{
+      const subject=learning!.subjects.find(item=>item.id===resource.subject_id)!;
+      return {id:resource.id,title:resource.title,subject:subject.name,subjectCode:subject.code,unit:learning!.chapters.find(item=>item.id===resource.unit_id)?.name||'',type:resource.file_kind,fileSize:'View only',pageCount:0,author:resource.source_attribution,description:resource.description,chapterId:resource.unit_id||undefined,selected:sourceSelection[resource.id] ?? (subjectParam ? subject.slug===subjectParam && (!chapterParam||resource.unit_id===chapterParam) : index<2)};
+    }),
+  ];
   useEffect(() => {
-    if (subjectParam) {
-      const codeMap: Record<string, string> = {
-        accounting: 'BBA101',
-        mathematics: 'BBA102',
-        'cultural-anthropology': 'BBA103',
-        'language-rhetoric': 'BBA104',
-      };
-      const targetCode = codeMap[subjectParam];
-      if (targetCode) {
-        setSources((prev) =>
-          prev.map((s) => ({
-            ...s,
-            selected: s.subjectCode === targetCode,
-          }))
-        );
-        setSourceSubjectFilter(targetCode);
-      }
-    }
-  }, [subjectParam]);
+    const controller = new AbortController();
+    learningRequest('/api/student/study-notes', { signal:controller.signal }).then(data => setPersonalSources(previous => [...previous.filter(s=>!data.notes.some((note:{id:string})=>note.id===s.id)),...data.notes.map((note:{id:string;title:string})=>({id:note.id,title:note.title,subject:'Your notes',subjectCode:'MY-NOTES',unit:'Personal',type:'notes',fileSize:'Private',pageCount:1,author:'You',description:'Private personal study note',personal:true,selected:false}))])).catch(()=>{if(!controller.signal.aborted)setActionError('Personal sources could not be loaded.');});
+    return ()=>controller.abort();
+  }, []);
 
   // Chat State
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -168,10 +102,9 @@ function StudyCompanionContent() {
   // Studio State
   const [activeStudioTool, setActiveStudioTool] = useState<StudioToolType | null>(null);
   const [studioLoading, setStudioLoading] = useState(false);
-  const [activeArtifact, setActiveArtifact] = useState<any | null>(null);
+  const [activeArtifact, setActiveArtifact] = useState<Pick<StudioArtifact, 'id' | 'tool_type' | 'title' | 'content'> | null>(null);
   const [flashcardIndex, setFlashcardIndex] = useState(0);
   const [isCardFlipped, setIsCardFlipped] = useState(false);
-  const [copiedText, setCopiedText] = useState(false);
 
   // Auto-scroll chat
   useEffect(() => {
@@ -181,41 +114,25 @@ function StudyCompanionContent() {
 
   // Source selections
   const toggleSource = (id: string) => {
-    setSources((prev) =>
-      prev.map((s) => (s.id === id ? { ...s, selected: !s.selected } : s))
-    );
+    setSourceSelection(previous=>({...previous,[id]:!sources.find(source=>source.id===id)?.selected}));
   };
-
   const selectAllSources = (select: boolean) => {
-    setSources((prev) => prev.map((s) => ({ ...s, selected: select })));
+    setSourceSelection(previous=>({...previous,...Object.fromEntries(sources.map(source=>[source.id,select]))}));
   };
 
   const selectedCount = sources.filter((s) => s.selected).length;
   const selectedResourceIds = sources.filter((s) => s.selected).map((s) => s.id);
 
   // Add custom student note as source
-  const handleAddCustomNote = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleAddCustomNote = async (event: React.FormEvent) => {
+    event.preventDefault();
     if (!customNoteTitle.trim() || !customNoteContent.trim()) return;
-
-    const newSource: SourceDocument = {
-      id: `custom-${Date.now()}`,
-      title: `${customNoteTitle.trim()} (Personal Notes)`,
-      subject: 'Student Notes',
-      subjectCode: 'MY-NOTES',
-      unit: 'Custom',
-      type: 'notes',
-      fileSize: `${(customNoteContent.length / 1024).toFixed(1)} KB`,
-      pageCount: 1,
-      author: 'You (Student)',
-      description: customNoteContent.slice(0, 80) + '...',
-      selected: true,
-    };
-
-    setSources([newSource, ...sources]);
-    setCustomNoteTitle('');
-    setCustomNoteContent('');
-    setCustomNoteModalOpen(false);
+    setActionError('');
+    try {
+      const data = await learningRequest('/api/student/study-notes', {method:'POST',body:JSON.stringify({title:customNoteTitle,content:customNoteContent})});
+      setPersonalSources(previous => [{id:data.note.id,title:data.note.title,subject:'Your notes',subjectCode:'MY-NOTES',unit:'Personal',type:'notes',fileSize:'Private',pageCount:1,author:'You',description:'Private personal study note',personal:true,selected:true},...previous]);
+      setCustomNoteTitle('');setCustomNoteContent('');setCustomNoteModalOpen(false);
+    } catch(error) {setActionError(error instanceof Error ? error.message : 'Your note was not saved.');}
   };
 
   // Submit chat question
@@ -224,7 +141,7 @@ function StudyCompanionContent() {
     if (!q || isLoading) return;
 
     const userMessage: ChatMessage = {
-      id: `user-${Date.now()}`,
+      id: crypto.randomUUID(),
       role: 'user',
       content: q,
       timestamp: 'Just now',
@@ -233,6 +150,7 @@ function StudyCompanionContent() {
     setMessages((prev) => [...prev, userMessage]);
     setInputQuestion('');
     setIsLoading(true);
+    setActionError('');
 
     try {
       const res = await fetch('/api/study-companion/chat', {
@@ -240,6 +158,7 @@ function StudyCompanionContent() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           question: q,
+          conversationId,
           selectedResourceIds,
           chatHistory: messages.map((m) => ({ role: m.role, content: m.content })),
         }),
@@ -248,8 +167,9 @@ function StudyCompanionContent() {
       const data = await res.json();
 
       if (data.success) {
+        setConversationId(data.conversationId || null);
         const assistantMessage: ChatMessage = {
-          id: `ai-${Date.now()}`,
+          id: crypto.randomUUID(),
           role: 'assistant',
           content: data.answer,
           citations: data.citations || [],
@@ -259,24 +179,8 @@ function StudyCompanionContent() {
       } else {
         throw new Error(data.error || 'Server error');
       }
-    } catch {
-      // Offline fallback
-      const assistantMessage: ChatMessage = {
-        id: `ai-${Date.now()}`,
-        role: 'assistant',
-        content: `Based on your selected course materials:\n\n* **Fundamental Accounting Equation:** Assets = Liabilities + Capital.\n* **Dual Aspect Rule:** Every debit must be matched with an equal credit.\n* **Capitalization Rule:** Wages paid for new machinery installation are capitalized to Machinery A/c, not expensed to revenue wages.`,
-        citations: [
-          {
-            id: 'cit-fb',
-            documentTitle: 'Unit 1: Dual Aspect Mechanics & Rules of Debit-Credit.pdf',
-            pageNumber: 8,
-            section: 'Traditional vs Modern Rules of Debit and Credit',
-            snippet: 'All costs incurred to bring an asset to working condition must be capitalized.',
-          },
-        ],
-        timestamp: 'Just now',
-      };
-      setMessages((prev) => [...prev, assistantMessage]);
+    } catch(error) {
+      setActionError(error instanceof Error ? error.message : 'AI request failed. Please retry.');
     } finally {
       setIsLoading(false);
     }
@@ -297,26 +201,19 @@ function StudyCompanionContent() {
         body: JSON.stringify({
           toolType,
           selectedResourceIds,
-          topic: 'Accounting and Financial Principles',
+          topic: 'Explain the selected course materials in their own subject context',
         }),
       });
 
       const data = await res.json();
-      if (data.success && data.artifact) {
+      if (res.ok && data.success && data.artifact) {
         setActiveArtifact(data.artifact);
-      }
-    } catch (err) {
-      console.error('Studio generation error:', err);
+      } else { throw new Error(data.error || 'Study artifact could not be generated.'); }
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Study artifact could not be generated.');
     } finally {
       setStudioLoading(false);
     }
-  };
-
-  // Copy artifact text
-  const handleCopyArtifact = (text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedText(true);
-    setTimeout(() => setCopiedText(false), 2000);
   };
 
   const filteredSources = sources.filter((s) => {
@@ -326,7 +223,7 @@ function StudyCompanionContent() {
       s.unit.toLowerCase().includes(sourceSearch.toLowerCase());
     const matchesSubject =
       sourceSubjectFilter === 'all' || s.subjectCode === sourceSubjectFilter;
-    return matchesSearch && matchesSubject;
+    return matchesSearch && matchesSubject && (chapterFilter === 'all' || s.chapterId === chapterFilter);
   });
 
   return (
@@ -337,10 +234,11 @@ function StudyCompanionContent() {
             <Sparkles size={21} />
             <div><h1>AI Study Companion</h1><p>Your sources. A little more clarity.</p></div>
           </div>
-          <button onClick={() => setMessages([])} disabled={isLoading} className={styles.newSession} title="Start a new conversation">
+          <button onClick={() => { setMessages([]); setConversationId(null); setActionError(''); }} disabled={isLoading} className={styles.newSession} title="Start a new conversation">
             <RotateCw size={14} /><span>New session</span>
           </button>
         </div>
+        {(sourceError || actionError) && <p role="alert" className="text-xs text-[#FF826C]">{actionError || sourceError}</p>}
         <StudyWorkspace selectedCount={selectedCount}
           sourceActions={<button onClick={() => setCustomNoteModalOpen(true)} aria-label="Add custom student note" title="Add custom student note"><Plus size={16} /></button>}
           studioActions={activeArtifact ? <button onClick={() => setActiveArtifact(null)} className="text-[10px]" aria-label="Show all study tools" title="All tools"><ArrowLeft size={15} /></button> : undefined}
@@ -376,15 +274,14 @@ function StudyCompanionContent() {
                 </div>
                 <select aria-label="Filter by subject"
                   value={sourceSubjectFilter}
-                  onChange={(e) => setSourceSubjectFilter(e.target.value)}
+                  onChange={(e) => { setSourceSubjectFilter(e.target.value); setChapterFilter('all'); }}
                   className="bg-[#111218] border border-[#2A2C35] text-[10px] text-[#9B9CAA] rounded px-1.5 py-0.5 focus:outline-none"
                 >
                   <option value="all">All Subjects</option>
-                  <option value="BBA101">Accounting (BBA101)</option>
-                  <option value="BBA102">Business Math (BBA102)</option>
-                  <option value="BBA103">Anthropology (BBA103)</option>
-                  <option value="BBA104">Rhetoric (BBA104)</option>
+                  {learning?.subjects.map(subject => <option key={subject.id} value={subject.code}>{subject.name}</option>)}
+                  <option value="MY-NOTES">Your personal notes</option>
                 </select>
+                <select aria-label="Filter by chapter" value={chapterFilter} onChange={e=>setChapterFilter(e.target.value)} className="w-full rounded border border-[#2A2C35] bg-[#111218] px-2 py-1.5 text-[10px] text-[#9B9CAA]"><option value="all">All chapters</option>{learning?.chapters.filter(c=>sourceSubjectFilter==='all'||learning.subjects.some(s=>s.id===c.subject_id&&s.code===sourceSubjectFilter)).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select>
               </div>
             </div>
 
@@ -418,7 +315,7 @@ function StudyCompanionContent() {
                         {doc.title}
                       </h4>
                       <div className={styles.sourceMeta}>
-                        <span>{doc.pageCount} pages • {doc.fileSize}</span>
+                        <span>{doc.personal ? 'Private note' : 'Authorised preview'}</span>
                         <button
                           onClick={() => setPreviewDoc(doc)}
                           className="hover:text-[#B6F36A] flex items-center gap-1 font-semibold"
@@ -444,10 +341,10 @@ function StudyCompanionContent() {
                   <p>Ask a question. Connect the dots. Make it click.</p>
                   <div className={styles.suggestions}>
                     {[
-                      ['Understand the golden rules', 'What are the 3 Golden Rules of Accounting in Unit 1?'],
-                      ['Compare two concepts', 'How does Trade Discount differ from Cash Discount?'],
-                      ['Work through an example', 'Why are machinery installation wages capitalized?'],
-                      ['Revise for my next exam', 'Compare Straight Line vs WDV depreciation methods'],
+                      ['Understand the key concepts', 'Explain the main concepts in my selected sources.'],
+                      ['Compare two concepts', 'Compare two important concepts from my selected sources.'],
+                      ['Work through an example', 'Give a short worked example grounded in my selected sources.'],
+                      ['Revise for my next exam', 'What should I focus on when revising these selected sources?'],
                     ].map(([label, question]) => <button key={label} disabled={selectedCount === 0 || isLoading} onClick={() => handleSendMessage(question)}>{label}<ArrowRight size={14} /></button>)}
                   </div>
                 </div>}
@@ -527,13 +424,7 @@ function StudyCompanionContent() {
                         {activeArtifact.title}
                       </h3>
                     </div>
-                    <button
-                      onClick={() => handleCopyArtifact(JSON.stringify(activeArtifact.content, null, 2))}
-                      className="p-1.5 rounded-lg bg-[#111218] border border-[#2A2C35] text-[#9B9CAA] hover:text-[#B6F36A] text-xs flex items-center gap-1"
-                    >
-                      {copiedText ? <Check className="w-3.5 h-3.5 text-[#B6F36A]" /> : <Copy className="w-3.5 h-3.5" />}
-                      <span>{copiedText ? 'Copied' : 'Copy'}</span>
-                    </button>
+
                   </div>
 
                   {/* Render based on tool type */}
@@ -618,7 +509,7 @@ function StudyCompanionContent() {
 
                   {activeArtifact.tool_type === 'notes' && (
                     <div className="p-4 rounded-xl bg-[#111218] border border-[#2A2C35] text-xs text-[#F1F2F4] whitespace-pre-line leading-relaxed font-sans prose prose-invert prose-xs max-w-none">
-                      <StudyMarkdown>{activeArtifact.content.notes_markdown}</StudyMarkdown>
+                      <StudyMarkdown>{activeArtifact.content.notes_markdown || ''}</StudyMarkdown>
                     </div>
                   )}
 
@@ -631,7 +522,7 @@ function StudyCompanionContent() {
 
                       <div className="p-3 rounded-xl bg-[#111218] border border-[#2A2C35] space-y-2">
                         <div className="text-[10px] font-bold text-[#B6F36A] uppercase">Essential Definitions</div>
-                        {activeArtifact.content.revision_summary.definitions.map((d: any, i: number) => (
+                        {activeArtifact.content.revision_summary.definitions.map((d: {term: string; definition: string}, i: number) => (
                           <div key={i} className="text-[11px]">
                             <span className="font-bold text-[#F1F2F4]">{d.term}:</span>{' '}
                             <span className="text-[#9B9CAA]">{d.definition}</span>
@@ -742,72 +633,7 @@ function StudyCompanionContent() {
           </ArtifactView></div>}
         />
 
-        {/* Modal: PDF Document Preview */}
-        {previewDoc && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
-            <div className="w-full max-w-2xl bg-[#1D1F26] border border-[#2A2C35] rounded-2xl overflow-hidden shadow-2xl flex flex-col max-h-[85vh]">
-              <div className="p-4 border-b border-[#2A2C35] flex items-center justify-between bg-[#111218]">
-                <div className="flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-[#B6F36A]" />
-                  <span className="font-bold text-xs text-[#F1F2F4] truncate max-w-md">
-                    {previewDoc.title}
-                  </span>
-                </div>
-                <button
-                  onClick={() => setPreviewDoc(null)}
-                  className="p-1 rounded-lg text-[#9B9CAA] hover:text-[#F1F2F4]"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="flex-1 overflow-y-auto p-6 space-y-4 text-xs text-[#F1F2F4]">
-                <div className="p-3 rounded-xl bg-[#111218] border border-[#2A2C35] flex items-center justify-between text-[11px] text-[#9B9CAA]">
-                  <span>Subject: {previewDoc.subject} ({previewDoc.subjectCode})</span>
-                  <span>Unit: {previewDoc.unit}</span>
-                  <span>Pages: {previewDoc.pageCount}</span>
-                </div>
-
-                <div className="p-5 rounded-xl bg-[#111218] border border-[#2A2C35] space-y-3 font-mono text-xs leading-relaxed">
-                  <div className="text-[#B6F36A] font-bold text-sm">
-                    {previewDoc.title}
-                  </div>
-                  <p className="text-[#9B9CAA]">
-                    Author: {previewDoc.author} • Verified TAPMI Enrolment Access
-                  </p>
-                  <hr className="border-[#2A2C35]" />
-                  <p>
-                    {previewDoc.description}
-                  </p>
-                  <div className="p-3 rounded bg-[#1D1F26] border border-[#2A2C35] text-[11px] text-[#F1F2F4]">
-                    <strong>Exemplar Content Excerpt:</strong>
-                    <br />
-                    Double entry bookkeeping enforces: Assets = Liabilities + Capital. All direct commissioning expenses such as transit freight and erection wages are debited to Machinery Account. Trade discounts are excluded from books; cash discounts are recognized at settlement.
-                  </div>
-                </div>
-              </div>
-
-              <div className="p-4 border-t border-[#2A2C35] flex items-center justify-between bg-[#111218]">
-                <button
-                  onClick={() => toggleSource(previewDoc.id)}
-                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
-                    sources.some((source) => source.id === previewDoc.id && source.selected)
-                      ? 'bg-[#1D1F26] text-[#B6F36A] border border-[#B6F36A]'
-                      : 'bg-[#B6F36A] text-black hover:bg-[#B6F36A]/90'
-                  }`}
-                >
-                  {sources.some((source) => source.id === previewDoc.id && source.selected) ? 'Deselect from AI Context' : 'Select as AI Source'}
-                </button>
-                <button
-                  onClick={() => setPreviewDoc(null)}
-                  className="px-4 py-2 rounded-xl bg-[#1D1F26] hover:bg-[#2A2C35] text-xs font-semibold text-[#9B9CAA] hover:text-[#F1F2F4]"
-                >
-                  Close Preview
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        {previewDoc && (previewDoc.personal ? <PersonalNotePreview id={previewDoc.id} onClose={()=>setPreviewDoc(null)}/> : <DocumentViewer resourceId={previewDoc.id} onClose={()=>setPreviewDoc(null)}/>)}
 
         {/* Modal: Custom Note Source */}
         {customNoteModalOpen && (
@@ -832,7 +658,7 @@ function StudyCompanionContent() {
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Class 4 Lecture Notes on Goodwill"
+                    maxLength={200} placeholder="e.g. Class 4 Lecture Notes on Goodwill"
                     value={customNoteTitle}
                     onChange={(e) => setCustomNoteTitle(e.target.value)}
                     className="w-full bg-[#111218] border border-[#2A2C35] focus:border-[#B6F36A] rounded-xl px-3 py-2 text-[#F1F2F4] focus:outline-none"
@@ -841,7 +667,7 @@ function StudyCompanionContent() {
                 <div>
                   <label className="font-semibold text-[#9B9CAA] block mb-1">Lecture Text / Transcription</label>
                   <textarea
-                    rows={5}
+                    maxLength={20000} rows={5}
                     required
                     placeholder="Paste textbook excerpt or class discussion notes here..."
                     value={customNoteContent}

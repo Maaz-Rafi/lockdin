@@ -1,4 +1,4 @@
-export const STUDENT_PATHS = ['/dashboard', '/subjects', '/vault', '/prompts', '/study-companion', '/rescue-kit', '/toppers', '/doubts', '/quiz', '/arena', '/leaderboard', '/offline-packs', '/profile', '/settings'];
+export const STUDENT_PATHS = ['/dashboard', '/subjects', '/vault', '/prompts', '/study-companion', '/rescue-kit', '/toppers', '/doubts', '/quiz', '/arena', '/leaderboard', '/offline-packs', '/subscription-required', '/profile', '/settings'];
 export const isStudentPath = path => STUDENT_PATHS.some(prefix => path === prefix || path.startsWith(`${prefix}/`));
 
 export function studentDecision(user, profile, lookupFailed = false) {

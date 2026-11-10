@@ -1,0 +1,361 @@
+import 'server-only';
+import { randomUUID } from 'node:crypto';
+import {
+  adminContext,
+  allowedResource,
+  audit,
+  body,
+  failure,
+  json,
+  LearningError,
+  rateLimit,
+  studentContext,
+} from './server';
+import sharp from 'sharp';
+import { documentLimits } from './limits.mjs';
+
+export async function resourceFile(
+  request: Request,
+  id: string,
+  action: string,
+) {
+  try {
+    const { db, actor } = await adminContext(request);
+    const { data: resource, error } = await db
+      .from('resources')
+      .select('*')
+      .eq('id', id)
+      .maybeSingle();
+    if (error || !resource) throw new LearningError(404, 'Resource not found.');
+    if (action === 'original' && request.method === 'GET') {
+      const { data: version } = await db
+        .from('resource_versions')
+        .select('original_path,file_name')
+        .eq('id', resource.active_version_id || resource.pending_version_id)
+        .maybeSingle();
+      if (!version) throw new LearningError(404, 'No original uploaded.');
+      const { data, error } = await db.storage
+        .from('learning-originals')
+        .createSignedUrl(version.original_path, 60, {
+          download: version.file_name,
+        });
+      if (error) throw new Error();
+      await audit(db, actor, 'download-original', 'resources', id);
+      return new Response(null, {
+        status: 302,
+        headers: {
+          Location: data.signedUrl,
+          'Cache-Control': 'private, no-store',
+          'Referrer-Policy': 'no-referrer',
+        },
+      });
+    }
+    if (request.method !== 'POST')
+      throw new LearningError(405, 'Method not allowed.');
+    const input = await body(request);
+    if (action === 'reprocess') {
+      const { data: source } = await db
+        .from('resource_versions')
+        .select('*')
+        .eq('id', resource.active_version_id)
+        .maybeSingle();
+      if (!source)
+        throw new LearningError(409, 'Upload and process an original first.');
+      const next = randomUUID(),
+        path = `${id}/${next}/original.${resource.file_kind}`;
+      const { error: ve } = await db
+        .from('resource_versions')
+        .insert({
+          id: next,
+          resource_id: id,
+          original_path: path,
+          file_name: source.file_name,
+          mime_type: source.mime_type,
+          file_size: source.file_size,
+          status: 'queued',
+        });
+      if (ve) throw new Error();
+      const { error: ce } = await db.storage
+        .from('learning-originals')
+        .copy(source.original_path, path);
+      if (ce) {
+        await db.from('resource_versions').delete().eq('id', next);
+        throw new LearningError(
+          503,
+          'Original could not be queued. The current preview remains available.',
+        );
+      }
+      const { error: re } = await db
+        .from('resources')
+        .update({ pending_version_id: next })
+        .eq('id', id);
+      if (re) throw new Error();
+      const { error: je } = await db
+        .from('resource_jobs')
+        .insert({ version_id: next });
+      if (je) throw new Error();
+      await audit(db, actor, 'reprocess', 'resources', id);
+      return json({ success: true, indexing_status: 'queued' });
+    }
+    if (action === 'upload') {
+      const limits = documentLimits();
+      if (!/^[a-zA-Z0-9_-]{1,100}$/.test(id))
+        throw new LearningError(400, 'Invalid resource ID.');
+      const name = String(input.fileName || '').replace(/[\\/\x00-\x1f]/g, '_'),
+        size = Number(input.fileSize);
+      const kind = name.toLowerCase().endsWith('.pptx')
+        ? 'pptx'
+        : name.toLowerCase().endsWith('.pdf')
+          ? 'pdf'
+          : null;
+      if (
+        !kind ||
+        kind !== resource.file_kind ||
+        !Number.isSafeInteger(size) ||
+        size < 1 ||
+        size > limits.maxUploadBytes ||
+        name.length > 240
+      )
+        throw new LearningError(
+          400,
+          `Choose a matching PDF or PPTX file no larger than ${limits.maxUploadMb} MB.`,
+        );
+      const versionId = randomUUID(),
+        path = `${id}/${versionId}/original.${kind}`;
+      const { error: ve } = await db
+        .from('resource_versions')
+        .insert({
+          id: versionId,
+          resource_id: id,
+          original_path: path,
+          file_name: name,
+          mime_type:
+            kind === 'pdf'
+              ? 'application/pdf'
+              : 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+          file_size: size,
+        });
+      if (ve) throw new Error();
+      const { error: re } = await db
+        .from('resources')
+        .update({ pending_version_id: versionId })
+        .eq('id', id);
+      if (re) throw new Error();
+      const { data, error } = await db.storage
+        .from('learning-originals')
+        .createSignedUploadUrl(path, { upsert: false });
+      if (error) throw new Error();
+      await audit(db, actor, 'upload-ticket', 'resources', id);
+      return json({ versionId, path, token: data.token });
+    }
+    const versionId = String(
+      input.versionId || resource.pending_version_id || '',
+    );
+    const { data: version, error: ve } = await db
+      .from('resource_versions')
+      .select('*')
+      .eq('id', versionId)
+      .eq('resource_id', id)
+      .maybeSingle();
+    if (ve || !version || resource.pending_version_id !== versionId)
+      throw new LearningError(
+        409,
+        'This upload was replaced by a newer upload. Refresh the resource.',
+      );
+    if (action === 'complete-upload') {
+      if (!['uploading', 'queued'].includes(version.status))
+        return json({ success: true, status: version.status });
+      const { data: info, error: ie } = await db.storage
+        .from('learning-originals')
+        .info(version.original_path);
+      const details = info as unknown as {
+        size?: number;
+        metadata?: { size?: number; mimetype?: string };
+      };
+      if (
+        ie ||
+        version.file_size > documentLimits().maxUploadBytes ||
+        Number(details?.size ?? details?.metadata?.size) !== version.file_size
+      )
+        throw new LearningError(
+          400,
+          'Upload not complete or file size does not match. Retry the upload.',
+        );
+      const { error: ue } = await db
+        .from('resource_versions')
+        .update({ status: 'queued' })
+        .eq('id', versionId)
+        .eq('status', 'uploading');
+      if (ue) throw new Error();
+      const { error: je } = await db
+        .from('resource_jobs')
+        .upsert(
+          { version_id: versionId },
+          { onConflict: 'version_id', ignoreDuplicates: true },
+        );
+      if (je) throw new Error();
+      await audit(db, actor, 'queue-conversion', 'resources', id);
+      return json({ success: true });
+    }
+    if (action === 'retry') {
+      const { data: job } = await db
+        .from('resource_jobs')
+        .select('*')
+        .eq('version_id', versionId)
+        .maybeSingle();
+      if (
+        !job ||
+        (job.status !== 'failed' &&
+          !(
+            job.status === 'processing' &&
+            Date.parse(job.lease_expires_at) < Date.now()
+          ))
+      )
+        throw new LearningError(
+          409,
+          'Only failed or expired processing jobs can be retried.',
+        );
+      const { error } = await db
+        .from('resource_jobs')
+        .update({
+          status: 'queued',
+          attempts: 0,
+          error: '',
+          lease_token: null,
+          lease_expires_at: null,
+        })
+        .eq('id', job.id)
+        .eq('status', job.status);
+      if (error) throw new Error();
+      await db
+        .from('resource_versions')
+        .update({ status: 'queued' })
+        .eq('id', versionId);
+      await audit(db, actor, 'retry', 'resources', id);
+      return json({ success: true });
+    }
+    throw new LearningError(404, 'Unknown file operation.');
+  } catch (error) {
+    return failure(error);
+  }
+}
+async function viewerContext(id: string, admin: boolean) {
+  if (admin) {
+    const { db } = await adminContext();
+    const { data: resource, error } = await db
+      .from('resources')
+      .select('*')
+      .eq('id', id)
+      .single();
+    if (error) throw new LearningError(404, 'Resource not found.');
+    return { db, resource, watermark: null };
+  }
+  const context = await studentContext();
+  const resource = await allowedResource(context, id);
+  await rateLimit(context.db, `preview:${context.profile.id}`, 120);
+  return {
+    db: context.db,
+    resource,
+    watermark:
+      resource.category === 'premium'
+        ? `${context.profile.email} · ${context.profile.id.slice(0, 8)}`
+        : null,
+  };
+}
+export async function manifest(id: string, admin = false) {
+  try {
+    const { db, resource } = await viewerContext(id, admin);
+    if (resource.file_kind === 'link')
+      throw new LearningError(
+        400,
+        'This resource is a study link, not an uploaded document.',
+      );
+    const { data: version, error } = await db
+      .from('resource_versions')
+      .select('id,page_count,status,warnings')
+      .eq('id', resource.active_version_id)
+      .maybeSingle();
+    if (error || !version || version.status !== 'ready')
+      throw new LearningError(
+        409,
+        'Previews are not ready. The local processing worker must finish this document first.',
+      );
+    return json({
+      id: resource.id,
+      title: resource.title,
+      kind: resource.file_kind,
+      version: version.id,
+      pageCount: version.page_count,
+      attribution: resource.source_attribution,
+      protected: resource.category === 'premium',
+    });
+  } catch (error) {
+    return failure(error);
+  }
+}
+export async function previewPage(
+  id: string,
+  page: string,
+  request: Request,
+  admin = false,
+) {
+  try {
+    const number = Number(page);
+    if (!Number.isInteger(number) || number < 1 || number > 300)
+      throw new LearningError(404, 'Page not found.');
+    const { db, resource, watermark } = await viewerContext(id, admin);
+    if (
+      new URL(request.url).searchParams.get('version') !==
+      resource.active_version_id
+    )
+      throw new LearningError(409, 'Document updated. Reload the viewer.');
+    const { data: record, error } = await db
+      .from('resource_pages')
+      .select('object_path')
+      .eq('version_id', resource.active_version_id)
+      .eq('page_number', number)
+      .maybeSingle();
+    if (error || !record) throw new LearningError(404, 'Page not found.');
+    const { data, error: se } = await db.storage
+      .from('learning-previews')
+      .download(record.object_path);
+    if (se || !data)
+      throw new LearningError(503, 'Preview could not be loaded.');
+    let image = Buffer.from(await data.arrayBuffer());
+    if (watermark) {
+      const escaped = watermark.replace(
+        /[<>&"']/g,
+        (c) =>
+          ({
+            '<': '&lt;',
+            '>': '&gt;',
+            '&': '&amp;',
+            '"': '&quot;',
+            "'": '&apos;',
+          })[c]!,
+      );
+      const meta = await sharp(image).metadata();
+      const width = meta.width || 1600,
+        height = meta.height || 2000;
+      const overlay = Buffer.from(
+        `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg"><g fill="#555" opacity="0.16" font-family="sans-serif" font-size="${Math.max(18, Math.round(width / 48))}"><text x="30" y="${height - 30}">${escaped}</text><text x="${width / 6}" y="${height / 2}" transform="rotate(-25 ${width / 2} ${height / 2})">LOCKD.IN · ${escaped}</text></g></svg>`,
+      );
+      image = await sharp(image)
+        .composite([{ input: overlay }])
+        .jpeg({ quality: 88 })
+        .toBuffer();
+    }
+    return new Response(new Uint8Array(image), {
+      headers: {
+        'Content-Type': 'image/jpeg',
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Disposition': 'inline',
+        Vary: 'Cookie',
+        'Referrer-Policy': 'no-referrer',
+      },
+    });
+  } catch (error) {
+    return failure(error);
+  }
+}

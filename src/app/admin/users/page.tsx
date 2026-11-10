@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { SubscriptionManager } from '@/components/learning/SubscriptionManager';
 import type { Profile } from '@/types';
 
 async function fetchUsers(signal?: AbortSignal): Promise<Profile[]> {
@@ -51,5 +52,6 @@ export default function AdminUsersPage() {
         <td className="p-3">{user.role === 'student' && ['pending', 'approved'].includes(user.status) && <button disabled={saving !== null || loading} onClick={() => change(user)} className="p-2 rounded bg-[#B6F36A] text-black disabled:opacity-50">{saving === user.id ? 'Saving…' : user.status === 'approved' ? 'Revoke approval' : 'Approve'}</button>}</td>
       </tr>)}</tbody>
     </table></div>}
+    <SubscriptionManager users={users}/>
   </div>;
 }

@@ -1,3 +1,4 @@
+import 'server-only';
 // ============================================
 // LOCKD.IN — Gemini AI Service
 // Handles structured question generation, syllabus alignment,
@@ -5,10 +6,10 @@
 // ============================================
 
 import { GoogleGenerativeAI } from '@google/generative-ai';
-import { Difficulty, Question } from '@/types';
+import { Difficulty } from '@/types';
 
 const API_KEY = process.env.GEMINI_API_KEY || '';
-const MODEL_NAME = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
+const MODEL_NAME = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 
 export interface GenerationRequest {
   subjectName: string;

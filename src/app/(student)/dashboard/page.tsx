@@ -1,29 +1,23 @@
 'use client';
 
 import React from 'react';
+import { ExamCountdown } from '@/components/learning/ExamCountdown';
+import { useLearningCatalog } from '@/components/learning/use-learning';
 import Link from 'next/link';
 import {
   Sparkles,
   Swords,
-  BookOpen,
   Archive,
   LifeBuoy,
   Trophy,
   ArrowRight,
-  Clock,
   Flame,
-  CheckCircle2,
-  Calendar,
   AlertCircle,
-  FileText,
-  Bookmark,
-  Zap,
 } from 'lucide-react';
 import { useStudent } from '@/components/auth/StudentProvider';
 import { PageShell } from '@/components/layout/PageShell';
 import { usePracticeXp } from '@/lib/use-practice-xp';
 import {
-  DEMO_SUBJECTS,
   DEMO_ANNOUNCEMENTS,
   DEMO_RESCUE_KIT,
 } from '@/lib/demo-data';
@@ -31,9 +25,9 @@ import {
 export default function DashboardPage() {
   const totalXp = usePracticeXp();
   const { profile } = useStudent();
-  const subjects = DEMO_SUBJECTS;
+  const { data: learning } = useLearningCatalog();
+  const subjects = learning?.subjects || [];
   const announcements = DEMO_ANNOUNCEMENTS;
-  const daysToExam = 24; // Admin-managed examination countdown
 
   return (
     <PageShell>
@@ -51,27 +45,11 @@ export default function DashboardPage() {
                 Hey {profile.nickname || profile.full_name}, time to lock in.
               </h1>
               <p className="text-xs sm:text-sm text-[#9B9CAA] mt-1 max-w-xl">
-                Your academic comeback starts here. You have completed 3 of 15 syllabus milestones this week.
+                Your academic comeback starts here. You have completed {learning?.progress.length || 0} of {learning?.topics.length || 0} published topics.
               </p>
             </div>
 
-            {/* Exam Countdown Widget */}
-            <div className="flex items-center gap-4 p-4 rounded-xl bg-[#111218]/90 border border-[#2A2C35] shrink-0">
-              <div className="w-12 h-12 rounded-xl bg-[#FF826C]/10 border border-[#FF826C]/30 flex flex-col items-center justify-center text-[#FF826C]">
-                <Clock className="w-5 h-5 mb-0.5" />
-              </div>
-              <div>
-                <div className="text-[10px] uppercase font-bold tracking-wider text-[#9B9CAA]">
-                  Next Examination
-                </div>
-                <div className="text-lg font-black text-[#F1F2F4] leading-tight">
-                  {daysToExam} Days Left
-                </div>
-                <div className="text-[11px] text-[#FF826C] font-semibold">
-                  Financial Accounting Mid-Term
-                </div>
-              </div>
-            </div>
+            <ExamCountdown />
           </div>
         </div>
 
@@ -214,7 +192,7 @@ export default function DashboardPage() {
                       <div className="text-[11px] text-[#9B9CAA] flex items-center gap-2">
                         <span>{subj.code}</span>
                         <span>•</span>
-                        <span>{subj.units?.length || 2} Units</span>
+                        <span>{learning?.chapters.filter(c=>c.subject_id===subj.id).length || 0} Chapters</span>
                       </div>
                     </div>
                   </div>
@@ -224,13 +202,13 @@ export default function DashboardPage() {
                       <div className="flex justify-between text-[11px] mb-1">
                         <span className="text-[#9B9CAA]">Progress</span>
                         <span className="font-semibold text-[#F1F2F4]">
-                          {subj.slug === 'accounting' ? '65%' : '20%'}
+                          {Math.round(100*(learning?.topics.filter(t=>learning?.progress.includes(t.id)&&learning?.chapters.some(c=>c.id===t.unit_id&&c.subject_id===subj.id)).length||0)/Math.max(1,learning?.topics.filter(t=>learning?.chapters.some(c=>c.id===t.unit_id&&c.subject_id===subj.id)).length||0))}%
                         </span>
                       </div>
                       <div className="w-full h-1.5 bg-[#111218] rounded-full overflow-hidden">
                         <div
                           className="h-full bg-[#B6F36A] rounded-full"
-                          style={{ width: subj.slug === 'accounting' ? '65%' : '20%' }}
+                          style={{ width: `${Math.round(100*(learning?.topics.filter(t=>learning?.progress.includes(t.id)&&learning?.chapters.some(c=>c.id===t.unit_id&&c.subject_id===subj.id)).length||0)/Math.max(1,learning?.topics.filter(t=>learning?.chapters.some(c=>c.id===t.unit_id&&c.subject_id===subj.id)).length||0))}%` }}
                         />
                       </div>
                     </div>
