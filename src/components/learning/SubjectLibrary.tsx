@@ -1,0 +1,235 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { ChevronDown, Download, FileText, LockKeyhole } from 'lucide-react';
+import { materialGroup, materialLabels } from '@/lib/learning/materials.mjs';
+import type {
+  Chapter,
+  LearningResource,
+  MaterialCategory,
+} from '@/lib/learning/types';
+
+const categories = Object.keys(materialLabels) as MaterialCategory[];
+const groups = [...categories, 'legacy'] as const;
+const control =
+  'inline-flex items-center gap-1.5 rounded-lg border border-[#32343e] px-2.5 py-1.5 text-xs hover:border-[#B6F36A]';
+
+export function MaterialGroups({
+  items,
+  paid,
+  onPreview,
+}: {
+  items: LearningResource[];
+  paid: boolean;
+  onPreview: (id: string) => void;
+}) {
+  if (!items.length)
+    return (
+      <p className="py-2 text-xs text-[#9B9CAA]">No notes uploaded yet.</p>
+    );
+  return (
+    <div className="space-y-3">
+      {groups.map((group) => {
+        const files = items.filter(
+          (item) => materialGroup(item.category) === group,
+        );
+        if (!files.length) return null;
+        return (
+          <section key={group}>
+            <h3 className="mb-1.5 text-xs font-medium text-[#C8B4FF]">
+              {group === 'legacy'
+                ? 'Existing materials'
+                : materialLabels[group]}
+            </h3>
+            <ul className="divide-y divide-[#2A2C35] rounded-lg bg-[#111218] px-3">
+              {files.map((file) => (
+                <li
+                  key={file.id}
+                  className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5"
+                >
+                  <FileText
+                    size={15}
+                    className="shrink-0 text-[#A78BFA]"
+                    aria-hidden
+                  />
+                  <div className="min-w-0 flex-1 basis-32">
+                    <p className="break-words text-sm">{file.title}</p>
+                    <p className="text-[11px] text-[#9B9CAA]">
+                      {file.file_kind.toUpperCase()}
+                      {file.source_attribution &&
+                        ` · ${file.source_attribution}`}
+                    </p>
+                  </div>
+                  {file.accessible ? (
+                    <div className="flex flex-wrap gap-2">
+                      {file.file_kind === 'link' && file.reference_url ? (
+                        <a
+                          className={control}
+                          href={file.reference_url}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Open link
+                        </a>
+                      ) : (
+                        <button
+                          className={control}
+                          onClick={() => onPreview(file.id)}
+                          aria-label={`Preview ${file.title}`}
+                        >
+                          Preview
+                        </button>
+                      )}
+                      {file.downloadable && (
+                        <a
+                          className={control}
+                          href={`/api/student/resources/${encodeURIComponent(file.id)}/download`}
+                          aria-label={`Download ${file.title}`}
+                        >
+                          <Download size={13} aria-hidden /> Download
+                        </a>
+                      )}
+                    </div>
+                  ) : !paid && file.requires_subscription ? (
+                    <Link
+                      href="/subscription-required"
+                      className={`${control} text-[#C8B4FF]`}
+                    >
+                      <LockKeyhole size={13} aria-hidden /> Locked
+                    </Link>
+                  ) : (
+                    <span className="text-xs text-[#9B9CAA]">
+                      Preview unavailable
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+export function SubjectLibrary({
+  chapters,
+  resources,
+  slug,
+  paid,
+  onPreview,
+}: {
+  chapters: Chapter[];
+  resources: LearningResource[];
+  slug: string;
+  paid: boolean;
+  onPreview: (id: string) => void;
+}) {
+  const [filter, setFilter] = useState<MaterialCategory | 'all'>('all');
+  const [expanded, setExpanded] = useState<string[]>([]);
+  const reduceMotion = useReducedMotion();
+  const filtered = resources.filter(
+    (resource) =>
+      filter === 'all' || materialGroup(resource.category) === filter,
+  );
+  const unassigned = filtered.filter((resource) => !resource.unit_id);
+
+  return (
+    <section className="min-w-0 space-y-3" aria-label="Subject library">
+      <div
+        className="flex gap-2 overflow-x-auto pb-2"
+        role="group"
+        aria-label="Filter notes"
+      >
+        {(['all', ...categories] as const).map((option) => (
+          <button
+            key={option}
+            aria-pressed={filter === option}
+            onClick={() => setFilter(option)}
+            className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+              filter === option
+                ? 'border-[#B6F36A] bg-[#B6F36A] text-[#111218]'
+                : 'border-[#32343e] bg-[#1D1F26] text-[#D8D8E0] hover:border-[#A78BFA]'
+            }`}
+          >
+            {option === 'all' ? 'All Notes' : materialLabels[option]}
+          </button>
+        ))}
+      </div>
+      {chapters.map((chapter) => {
+        const open = expanded.includes(chapter.id);
+        const items = filtered.filter(
+          (resource) => resource.unit_id === chapter.id,
+        );
+        const panel = `materials-${chapter.id}`;
+        return (
+          <article
+            key={chapter.id}
+            className="rounded-xl border border-[#2A2C35] bg-[#1D1F26]"
+          >
+            <h2>
+              <button
+                aria-expanded={open}
+                aria-controls={panel}
+                className="flex w-full items-center justify-between gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium hover:bg-[#262832]"
+                onClick={() =>
+                  setExpanded((previous) =>
+                    open
+                      ? previous.filter((id) => id !== chapter.id)
+                      : [...previous, chapter.id],
+                  )
+                }
+              >
+                <span>
+                  Chapter {chapter.unit_number} · {chapter.name}
+                </span>
+                <ChevronDown
+                  size={16}
+                  aria-hidden
+                  className={`shrink-0 text-[#A78BFA] transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
+                />
+              </button>
+            </h2>
+            <div id={panel} inert={!open}>
+              <AnimatePresence initial={false}>
+                {open && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: reduceMotion ? 0 : 0.16 }}
+                    className="overflow-hidden"
+                  >
+                    <div className="space-y-3 border-t border-[#2A2C35] p-3 sm:p-4">
+                      <MaterialGroups
+                        items={items}
+                        paid={paid}
+                        onPreview={onPreview}
+                      />
+                      <Link
+                        href={`/subjects/${slug}/chapters/${chapter.id}`}
+                        className="inline-block text-xs text-[#B6F36A] hover:underline"
+                      >
+                        Chapter syllabus and progress
+                      </Link>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </article>
+        );
+      })}
+      {!chapters.length && (
+        <p className="text-sm text-[#9B9CAA]">
+          No chapters have been published yet.
+        </p>
+      )}
+      {unassigned.length > 0 && (
+        <MaterialGroups items={unassigned} paid={paid} onPreview={onPreview} />
+      )}
+    </section>
+  );
+}

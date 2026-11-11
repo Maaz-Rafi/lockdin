@@ -13,6 +13,13 @@ import zipfile
 from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
+FORMATS = {
+    'application/pdf': 'pdf',
+    'application/vnd.ms-powerpoint': 'ppt',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+    'image/jpeg': 'jpeg',
+    'image/png': 'png',
+}
 
 
 class ProcessingError(Exception):
@@ -47,7 +54,7 @@ def ocr_path():
 
 def doctor():
     values = config()
-    result = {'python_dependencies': all(importlib.util.find_spec(m) is not None for m in ('pypdfium2', 'PIL', 'requests', 'pytesseract')), 'libreoffice': bool(office_path()), 'ocr': bool(ocr_path()), 'worker_credential_configured': bool(values.get('WORKER_TOKEN')), 'app_url_configured': bool(values.get('WORKER_APP_URL'))}
+    result = {'python_dependencies': all(importlib.util.find_spec(m) is not None for m in ('pypdfium2', 'PIL', 'requests', 'pytesseract', 'olefile')), 'libreoffice': bool(office_path()), 'ocr': bool(ocr_path()), 'worker_credential_configured': bool(values.get('WORKER_TOKEN')), 'app_url_configured': bool(values.get('WORKER_APP_URL'))}
     print(json.dumps(result))
     return all(result.values())
 
@@ -71,11 +78,24 @@ def convert_to_pdf(original, target):
     office = office_path()
     if not office:
         raise ProcessingError('conversion_failed')
-    with zipfile.ZipFile(original) as archive:
-        if len(archive.infolist()) > 20000 or sum(i.file_size for i in archive.infolist()) > 250_000_000:
-            raise ProcessingError('too_large')
-        if '[Content_Types].xml' not in archive.namelist() or 'ppt/presentation.xml' not in archive.namelist() or any('vbaproject' in i.filename.lower() for i in archive.infolist()):
+    if original.suffix.lower() == '.ppt':
+        import olefile
+        if not olefile.isOleFile(str(original)):
             raise ProcessingError('invalid_file')
+        with olefile.OleFileIO(str(original)) as document:
+            if not document.exists('PowerPoint Document') or any(
+                any(part.lower() in ('vba', 'macros', '_vba_project') for part in path)
+                for path in document.listdir(streams=True, storages=True)
+            ):
+                raise ProcessingError('invalid_file')
+    else:
+        if not zipfile.is_zipfile(original):
+            raise ProcessingError('invalid_file')
+        with zipfile.ZipFile(original) as archive:
+            if len(archive.infolist()) > 20000 or sum(i.file_size for i in archive.infolist()) > 250_000_000:
+                raise ProcessingError('too_large')
+            if '[Content_Types].xml' not in archive.namelist() or 'ppt/presentation.xml' not in archive.namelist() or any('vbaproject' in i.filename.lower() for i in archive.infolist()):
+                raise ProcessingError('invalid_file')
     profile = target / 'office-profile'
     (profile / 'user').mkdir(parents=True)
     (profile / 'user' / 'registrymodifications.xcu').write_text('''<?xml version="1.0"?><oor:items xmlns:oor="http://openoffice.org/2001/registry"><item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="MacroSecurityLevel" oor:op="fuse"><value>3</value></prop></item><item oor:path="/org.openoffice.Office.Common/Load"><prop oor:name="UpdateDocMode" oor:op="fuse"><value>0</value></prop></item></oor:items>''', encoding='utf-8')
@@ -89,12 +109,33 @@ def convert_to_pdf(original, target):
     return output
 
 
+def scanned_pdf(original, target, max_edge):
+    from PIL import Image, ImageOps, UnidentifiedImageError
+    expected = 'PNG' if original.suffix.lower() == '.png' else 'JPEG'
+    try:
+        with Image.open(original) as source:
+            if source.format != expected or getattr(source, 'n_frames', 1) != 1:
+                raise ProcessingError('invalid_file')
+            if source.width * source.height > 40_000_000:
+                raise ProcessingError('too_large')
+            source.thumbnail((max_edge, max_edge))
+            output = target / 'scan.pdf'
+            ImageOps.exif_transpose(source).convert('RGB').save(output, 'PDF')
+            return output
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
+        raise ProcessingError('invalid_file') from None
+
+
 def render_document(original, target, max_pages=300, max_edge=2000):
     """Local conversion entrypoint, also used by deterministic worker tests."""
     import pypdfium2 as pdfium
-    from PIL import Image  # dependency/prerequisite check
-    del Image
-    source = convert_to_pdf(original, target) if original.suffix.lower() == '.pptx' else original
+    kind = original.suffix.lower()
+    if kind in ('.ppt', '.pptx'):
+        source = convert_to_pdf(original, target)
+    elif kind in ('.jpeg', '.jpg', '.png'):
+        source = scanned_pdf(original, target, max_edge)
+    else:
+        source = original
     with source.open('rb') as handle:
         if handle.read(5) != b'%PDF-':
             raise ProcessingError('invalid_file')
@@ -160,7 +201,9 @@ def process(job):
         raise ProcessingError('invalid_configuration')
     with tempfile.TemporaryDirectory(dir=cache) as directory:
         target = Path(directory)
-        kind = 'pptx' if job['mimeType'].endswith('presentation') else 'pdf'
+        kind = FORMATS.get(job['mimeType'])
+        if not kind:
+            raise ProcessingError('invalid_file')
         original = target / ('source.' + kind)
         digest = hashlib.sha256()
         total = 0
@@ -199,7 +242,12 @@ def main():
     while True:
         job = None
         try:
-            job = api('claim', {'workerId': 'local-worker'})['job']
+            supported = ['application/pdf', 'image/jpeg', 'image/png']
+            if office_path():
+                supported.append('application/vnd.openxmlformats-officedocument.presentationml.presentation')
+                if importlib.util.find_spec('olefile'):
+                    supported.append('application/vnd.ms-powerpoint')
+            job = api('claim', {'workerId': 'local-worker', 'supportedMimes': supported})['job']
             if job:
                 process(job)
                 print('Document previews and index completed.', flush=True)

@@ -1,4 +1,9 @@
 export type Publication = 'draft' | 'published' | 'archived';
+export type MaterialCategory =
+  | 'professor'
+  | 'brief_ai'
+  | 'handwritten'
+  | 'short_written';
 export interface LearningSubject {
   id: string;
   name: string;
@@ -19,6 +24,7 @@ export interface Chapter {
   sort_order: number;
 }
 export interface LearningTopic {
+  chapter_coverage?: boolean;
   id: string;
   unit_id: string;
   name: string;
@@ -32,8 +38,8 @@ export interface LearningResource {
   unit_id: string | null;
   title: string;
   description: string;
-  category: 'teacher' | 'student' | 'premium';
-  file_kind: 'pdf' | 'pptx' | 'link';
+  category: 'teacher' | 'student' | 'premium' | MaterialCategory;
+  file_kind: 'pdf' | 'ppt' | 'pptx' | 'jpeg' | 'png' | 'link';
   reference_url: string | null;
   source_attribution: string;
   distribution_approved: boolean;
@@ -45,6 +51,7 @@ export interface LearningResource {
   active_version_id: string | null;
   pending_version_id: string | null;
   accessible?: boolean;
+  downloadable?: boolean;
 }
 export interface Entitlement {
   student_id: string;

@@ -4,7 +4,6 @@ import Link from 'next/link';
 import {
   Archive,
   ArrowLeft,
-  BookOpen,
   Bookmark,
   CheckCircle2,
   FileText,
@@ -17,6 +16,7 @@ import { useStudent } from '@/components/auth/StudentProvider';
 import { useLayoutPreference } from '@/components/layout/use-layout-preference';
 import { PageShell } from '@/components/layout/PageShell';
 import { DocumentViewer } from './DocumentViewer';
+import { MaterialGroups, SubjectLibrary } from './SubjectLibrary';
 import { learningRequest, useLearningCatalog } from './use-learning';
 import type { LearningResource, LearningTopic } from '@/lib/learning/types';
 
@@ -106,7 +106,7 @@ export function LearningBrowser({
               onChange={() => void toggle(t)}
             />
             <span>
-              <span>{t.name}</span>
+              <span>{t.chapter_coverage ? 'Whole chapter' : t.name}</span>
               {t.description && (
                 <span className="mt-1 block text-xs leading-relaxed text-[#9B9CAA]">
                   {t.description}
@@ -132,7 +132,8 @@ export function LearningBrowser({
           >
             <div className="mb-3 flex items-center gap-2 text-[10px] uppercase tracking-wide text-[#A78BFA]">
               <FileText size={14} />
-              {r.file_kind} · View only
+              {r.file_kind}
+              {r.downloadable ? ' · Download available' : ' · View only'}
             </div>
             <h3 className="break-words text-sm font-medium">{r.title}</h3>
             {r.description && (
@@ -211,85 +212,20 @@ export function LearningBrowser({
                     : 'Preview unavailable'}
                 </Link>
               )}
+              {r.downloadable && (
+                <a
+                  className={`${link} ml-2`}
+                  href={`/api/student/resources/${encodeURIComponent(r.id)}/download`}
+                >
+                  Download
+                </a>
+              )}
             </div>
           </article>
         ))
       ) : (
         <p className="text-xs text-[#9B9CAA]">
           No materials have been published in this section yet.
-        </p>
-      )}
-    </div>
-  );
-  const chapterCards = (subjectId: string) => (
-    <div className="space-y-3">
-      {data?.chapters
-        .filter((c) => c.subject_id === subjectId)
-        .map((c) => {
-          const list = topics(c.id),
-            done = list.filter((t) => progress.has(t.id)).length;
-          return (
-            <article key={c.id} className={box}>
-              <Link
-                href={`/subjects/${subject?.slug || data.subjects.find((s) => s.id === subjectId)?.slug}/chapters/${c.id}`}
-                className="flex items-start justify-between gap-3"
-              >
-                <div>
-                  <p className="mb-1 text-[10px] uppercase tracking-wide text-[#B6F36A]">
-                    Chapter {c.unit_number}
-                  </p>
-                  <h2 className="font-medium">{c.name}</h2>
-                  <p className="mt-2 text-xs text-[#9B9CAA]">{c.description}</p>
-                </div>
-                <BookOpen size={18} className="shrink-0 text-[#A78BFA]" />
-              </Link>
-              <div className="mt-4 flex flex-wrap gap-3 text-[11px] text-[#9B9CAA]">
-                <span>
-                  {done}/{list.length} topics completed
-                </span>
-                <span>
-                  {data.resources.filter((r) => r.unit_id === c.id).length}{' '}
-                  resources
-                </span>
-                {['mid_sem', 'end_sem'].map((kind) => {
-                  const revisions = data.syllabi.filter(
-                    (s) => s.subject_id === subjectId && s.exam_type === kind,
-                  );
-                  const covered = data.syllabusItems.filter(
-                    (i) =>
-                      i.included &&
-                      revisions.some((s) => s.id === i.syllabus_id) &&
-                      list.some((t) => t.id === i.topic_id),
-                  );
-                  return (
-                    <span key={kind}>
-                      {kind === 'mid_sem' ? 'Mid-sem' : 'End-sem'}:{' '}
-                      {covered.length} topics included
-                    </span>
-                  );
-                })}
-              </div>
-              <progress
-                max={Math.max(1, list.length)}
-                value={done}
-                className="mt-3 h-1 w-full accent-[#B6F36A]"
-              />
-              <details className="mt-3 text-xs">
-                <summary className="cursor-pointer text-[#A78BFA]">
-                  Topics covered
-                </summary>
-                <ul className="mt-2 space-y-1 text-[#9B9CAA]">
-                  {list.map((t) => (
-                    <li key={t.id}>{t.name}</li>
-                  ))}
-                </ul>
-              </details>
-            </article>
-          );
-        })}
-      {!data?.chapters.some((c) => c.subject_id === subjectId) && (
-        <p className="text-sm text-[#9B9CAA]">
-          Chapters are being reviewed. Published chapters will appear here.
         </p>
       )}
     </div>
@@ -458,7 +394,10 @@ export function LearningBrowser({
             >
               <option value="all">All document types</option>
               <option value="pdf">PDF</option>
-              <option value="pptx">PowerPoint</option>
+              <option value="ppt">PowerPoint (PPT)</option>
+              <option value="pptx">PowerPoint (PPTX)</option>
+              <option value="jpeg">JPEG scans</option>
+              <option value="png">PNG scans</option>
               <option value="link">Study links</option>
             </select>
             <label className="flex items-center gap-2 text-[#9B9CAA]">
@@ -527,15 +466,18 @@ export function LearningBrowser({
         {data &&
           mode === 'subject' &&
           (subject ? (
-            <>
-              {chapterCards(subject.id)}
-              <section className={box}>
-                <h2 className="mb-4 font-medium">Subject resources</h2>
-                {resources(
-                  data.resources.filter((r) => r.subject_id === subject.id),
-                )}
-              </section>
-            </>
+            <SubjectLibrary
+              key={subject.id}
+              slug={subject.slug}
+              paid={data.paid}
+              onPreview={setViewer}
+              chapters={data.chapters.filter(
+                (chapter) => chapter.subject_id === subject.id,
+              )}
+              resources={data.resources.filter(
+                (resource) => resource.subject_id === subject.id,
+              )}
+            />
           ) : (
             <p>Subject not found or not published.</p>
           ))}
@@ -550,23 +492,15 @@ export function LearningBrowser({
                 </div>
                 {topicList(topics(chapter.id))}
               </section>
-              {(['teacher', 'student', 'premium'] as const).map((category) => (
-                <section key={category} className={box}>
-                  <h2 className="mb-4 font-medium">
-                    {category === 'teacher'
-                      ? 'Professor’s Materials'
-                      : category === 'student'
-                        ? 'Student Notes'
-                        : 'LOCKD.IN Premium Materials'}
-                  </h2>
-                  {resources(
-                    data.resources.filter(
-                      (r) =>
-                        r.unit_id === chapter.id && r.category === category,
-                    ),
+              <section className={box}>
+                <MaterialGroups
+                  items={data.resources.filter(
+                    (resource) => resource.unit_id === chapter.id,
                   )}
-                </section>
-              ))}
+                  paid={data.paid}
+                  onPreview={setViewer}
+                />
+              </section>
             </>
           ) : (
             <p>Chapter not found or not published.</p>
@@ -637,7 +571,9 @@ export function LearningBrowser({
                                     className="accent-[#B6F36A]"
                                   />
                                   <span>
-                                    {topic.name}
+                                    {topic.chapter_coverage
+                                      ? 'Whole chapter'
+                                      : topic.name}
                                     {i.note && (
                                       <span className="mt-1 block text-[#9B9CAA]">
                                         {i.note}

@@ -1,6 +1,7 @@
 import 'server-only';
 import { body, failure, json, LearningError, workerContext } from './server';
 import { documentLimits } from './limits.mjs';
+import { materialFormats } from './materials.mjs';
 export async function workerJob(request: Request, action: string) {
   try {
     const { db } = await workerContext(request);
@@ -9,8 +10,19 @@ export async function workerJob(request: Request, action: string) {
       const worker = String(input.workerId || 'local-worker');
       if (!/^[a-zA-Z0-9_-]{1,80}$/.test(worker))
         throw new LearningError(400, 'Invalid worker identity.');
+      const allowedMimes = Object.values(materialFormats);
+      const mimes = Array.isArray(input.supportedMimes)
+        ? [
+            ...new Set(
+              input.supportedMimes.filter((mime) =>
+                allowedMimes.includes(mime),
+              ),
+            ),
+          ]
+        : [materialFormats.pdf, materialFormats.pptx];
       const { data: jobs, error } = await db.rpc('claim_resource_job', {
         p_worker: worker,
+        p_mimes: mimes,
       });
       if (error) throw new Error();
       const job = jobs?.[0];
@@ -80,7 +92,9 @@ export async function workerJob(request: Request, action: string) {
       if (
         !Array.isArray(input.pages) ||
         input.pages.length > 50 ||
-        input.pages.some((p) => !Number.isInteger(p) || p < 1 || p > documentLimits().maxPages)
+        input.pages.some(
+          (p) => !Number.isInteger(p) || p < 1 || p > documentLimits().maxPages,
+        )
       )
         throw new LearningError(400, 'Invalid preview page numbers.');
       const tickets = await Promise.all(

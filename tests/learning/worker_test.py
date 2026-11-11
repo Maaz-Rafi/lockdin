@@ -2,7 +2,10 @@ import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
+import random
+import subprocess
 from reportlab.pdfgen import canvas
+from reportlab.lib.utils import ImageReader
 from pptx import Presentation
 from pptx.util import Inches
 from PIL import Image, ImageDraw, ImageFont
@@ -33,6 +36,14 @@ def fixtures():
     draw.text((80,150),'Student revision notes: Culture and society',font=font,fill='black')
     draw.text((80,250),'Observation helps us study everyday practices.',font=font,fill='black')
     image.save(FIXTURES/'scan.pdf','PDF')
+    image.save(FIXTURES/'scan.png')
+    image.save(FIXTURES/'scan.jpeg')
+    # A valid PDF above the buffered serverless response limit, without course content.
+    noisy = Image.frombytes('RGB', (1500, 1500), random.Random(1).randbytes(6_750_000))
+    large = canvas.Canvas(str(FIXTURES/'large.pdf'))
+    large.drawImage(ImageReader(noisy), 30, 60, 500, 500)
+    large.drawString(50,780,text)
+    large.save()
 
 
 class WorkerTests(unittest.TestCase):
@@ -59,6 +70,34 @@ class WorkerTests(unittest.TestCase):
             pages,chunks,warnings=worker.render_document(FIXTURES/'scan.pdf',Path(temp))
             self.assertEqual(len(pages),1)
             self.assertTrue(any('Culture' in c['content'] for c in chunks))
+
+    def test_scanned_image_previews_and_ocr(self):
+        for extension in ('jpeg', 'png'):
+            with self.subTest(extension=extension), tempfile.TemporaryDirectory(dir=FIXTURES) as temp:
+                pages, chunks, _ = worker.render_document(FIXTURES/f'scan.{extension}', Path(temp))
+                self.assertEqual(len(pages),1)
+                self.assertTrue(any('Culture' in c['content'] for c in chunks))
+                self.assertTrue((Path(temp)/'0001.jpg').exists())
+
+    def test_legacy_powerpoint_conversion(self):
+        with tempfile.TemporaryDirectory(dir=FIXTURES) as temp:
+            target = Path(temp)
+            subprocess.run([worker.office_path(), '-env:UserInstallation='+(target/'fixture-profile').as_uri(),
+                            '--headless','--convert-to','ppt:MS PowerPoint 97','--outdir',str(target),
+                            str(FIXTURES/'anthropology.pptx')],check=True,timeout=120,
+                           stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            legacy = target/'anthropology.ppt'
+            pages, chunks, _ = worker.render_document(legacy,target)
+            self.assertEqual(len(pages),2)
+            self.assertTrue(any('Ethnography' in c['content'] for c in chunks))
+            (FIXTURES/'anthropology.ppt').write_bytes(legacy.read_bytes())
+
+    def test_mislabeled_scan_is_rejected(self):
+        with tempfile.TemporaryDirectory(dir=FIXTURES) as temp:
+            fake = Path(temp)/'invalid.png'
+            fake.write_bytes((FIXTURES/'scan.jpeg').read_bytes())
+            with self.assertRaisesRegex(worker.ProcessingError,'invalid_file'):
+                worker.render_document(fake, Path(temp))
 
     def test_page_limit_rejects_before_activation(self):
         with tempfile.TemporaryDirectory(dir=FIXTURES) as temp:

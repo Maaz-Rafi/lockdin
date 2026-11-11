@@ -1,18 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
-import {
-  Archive,
-  Edit2,
-  Eye,
-  Plus,
-  RefreshCw,
-  Save,
-  Trash2,
-  Upload,
-} from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
+import { Archive, Edit2, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { learningRequest } from './use-learning';
-import { DocumentViewer } from './DocumentViewer';
 type Value = string | number | boolean | null;
 type Row = Record<string, Value>;
 type Data = Record<string, Row[]>;
@@ -106,105 +95,6 @@ const definitions: Record<string, Definition> = {
       order,
     ],
   },
-  topics: {
-    table: 'topics',
-    title: 'Topics',
-    defaults: {
-      unit_id: '',
-      name: '',
-      description: '',
-      status: 'draft',
-      sort_order: 0,
-    },
-    fields: [
-      {
-        key: 'unit_id',
-        label: 'Chapter',
-        kind: 'select',
-        table: 'units',
-        required: true,
-      },
-      { key: 'name', label: 'Topic name', required: true },
-      { key: 'description', label: 'Topic description', kind: 'textarea' },
-      status,
-      order,
-    ],
-  },
-  resources: {
-    table: 'resources',
-    title: 'Resources & processing',
-    defaults: {
-      subject_id: '',
-      unit_id: null,
-      title: '',
-      description: '',
-      category: 'premium',
-      file_kind: 'pdf',
-      reference_url: null,
-      source_attribution: '',
-      distribution_permission: '',
-      distribution_approved: false,
-      preview_enabled: true,
-      requires_subscription: true,
-      is_ai_enabled: true,
-      status: 'draft',
-    },
-    fields: [
-      {
-        key: 'subject_id',
-        label: 'Subject',
-        kind: 'select',
-        table: 'subjects',
-        required: true,
-      },
-      { key: 'unit_id', label: 'Chapter', kind: 'select', table: 'units' },
-      { key: 'title', label: 'Resource title', required: true },
-      { key: 'description', label: 'Description', kind: 'textarea' },
-      {
-        key: 'category',
-        label: 'Category',
-        kind: 'select',
-        options: ['teacher', 'student', 'premium'],
-      },
-      {
-        key: 'file_kind',
-        label: 'File type',
-        kind: 'select',
-        options: ['pdf', 'pptx', 'link'],
-      },
-      { key: 'reference_url', label: 'External study link (links only)' },
-      {
-        key: 'source_attribution',
-        label: 'Professor / contributor / source attribution',
-      },
-      {
-        key: 'distribution_permission',
-        label: 'Distribution approval record or licence',
-        kind: 'textarea',
-      },
-      {
-        key: 'distribution_approved',
-        label: 'I have permission to distribute this material',
-        kind: 'checkbox',
-      },
-      {
-        key: 'preview_enabled',
-        label: 'Enable student preview',
-        kind: 'checkbox',
-      },
-      {
-        key: 'requires_subscription',
-        label: 'Require active subscription (only teacher PPTs may be free)',
-        kind: 'checkbox',
-      },
-      {
-        key: 'is_ai_enabled',
-        label: 'Allow authorised AI retrieval',
-        kind: 'checkbox',
-      },
-      status,
-    ],
-  },
   syllabi: {
     table: 'syllabus_revisions',
     title: 'Syllabus revisions',
@@ -295,11 +185,9 @@ export function LearningManager({
     [busy, setBusy] = useState(false),
     [form, setForm] = useState<Row | null>(null),
     [editing, setEditing] = useState<string | null>(null),
-    [viewer, setViewer] = useState<string | null>(null),
     [selectedSyllabus, setSelectedSyllabus] = useState<string | null>(null),
     [previewSyllabus, setPreviewSyllabus] = useState(false),
     [filter, setFilter] = useState('');
-  const [clock, setClock] = useState(0);
   const spec = definitions[entity] || definitions.subjects;
   const reload = useCallback(async () => {
     try {
@@ -318,7 +206,6 @@ export function LearningManager({
     learningRequest('/api/admin/learning', { signal: controller.signal })
       .then((value) => {
         setData(value);
-        setClock(Date.now());
       })
       .catch((error) => {
         if (!controller.signal.aborted) setError(error.message);
@@ -327,7 +214,6 @@ export function LearningManager({
         if (!controller.signal.aborted) setLoading(false);
       });
     const timer = setInterval(() => {
-      setClock(Date.now());
       void reload();
     }, 15000);
     return () => {
@@ -377,11 +263,6 @@ export function LearningManager({
     event.preventDefault();
     if (!form) return;
     const payload = { ...form };
-    if (
-      entity === 'resources' &&
-      (payload.category !== 'teacher' || payload.file_kind !== 'pptx')
-    )
-      payload.requires_subscription = true;
     const ok = await operation(() =>
       mutate(
         entity,
@@ -394,39 +275,6 @@ export function LearningManager({
       setEditing(null);
     }
   }
-  async function upload(row: Row, file: File) {
-    await operation(async () => {
-      const ticket = await learningRequest(
-        `/api/admin/resources/${row.id}/upload`,
-        {
-          method: 'POST',
-          body: JSON.stringify({ fileName: file.name, fileSize: file.size }),
-        },
-      );
-      const db = createClient();
-      const { error } = await db.storage
-        .from('learning-originals')
-        .uploadToSignedUrl(ticket.path, ticket.token, file, {
-          contentType: file.name.toLowerCase().endsWith('.pdf')
-            ? 'application/pdf'
-            : 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-        });
-      if (error) throw new Error('File upload failed. Try again.');
-      await learningRequest(`/api/admin/resources/${row.id}/complete-upload`, {
-        method: 'POST',
-        body: JSON.stringify({ versionId: ticket.versionId }),
-      });
-    });
-  }
-  const records = (data[spec.table] || [])
-    .filter(
-      (r) =>
-        !filter ||
-        `${r.name || r.title || ''} ${r.code || ''}`
-          .toLowerCase()
-          .includes(filter.toLowerCase()),
-    )
-    .sort((a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0));
   const revision = data.syllabus_revisions?.find(
     (r) => r.id === selectedSyllabus,
   );
@@ -441,6 +289,13 @@ export function LearningManager({
   const items = (data.syllabus_items || [])
     .filter((i) => i.syllabus_id === selectedSyllabus)
     .sort((a, b) => Number(a.sort_order) - Number(b.sort_order));
+  const records = (data[spec.table] || [])
+    .filter((row) =>
+      `${row.name || row.title || ''} ${row.code || ''}`
+        .toLowerCase()
+        .includes(filter.toLowerCase()),
+    )
+    .sort((a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0));
   async function syllabusTopic(topic: Row, included: boolean) {
     const existing = items.find((i) => i.topic_id === topic.id);
     await operation(() =>
@@ -458,12 +313,6 @@ export function LearningManager({
       ),
     );
   }
-  const latestHeartbeat = Math.max(
-    0,
-    ...(data.worker_heartbeats || []).map((h) =>
-      Date.parse(String(h.last_seen_at)),
-    ),
-  );
   return (
     <div className="space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
@@ -506,7 +355,7 @@ export function LearningManager({
           className="flex flex-wrap gap-2"
           aria-label="Curriculum management"
         >
-          {['subjects', 'chapters', 'topics'].map((name) => (
+          {['subjects', 'chapters'].map((name) => (
             <button
               key={name}
               aria-pressed={entity === name}
@@ -531,37 +380,6 @@ export function LearningManager({
         </p>
       )}
       {loading && <p role="status">Loading records…</p>}
-      {entity === 'resources' && (
-        <div className="rounded-xl border border-[#2A2C35] p-4 text-xs text-[#9B9CAA]">
-          <p>
-            Local worker:{' '}
-            <span
-              className={
-                clock - latestHeartbeat < 45000
-                  ? 'text-[#B6F36A]'
-                  : 'text-[#FF826C]'
-              }
-            >
-              {clock - latestHeartbeat < 45000
-                ? 'online'
-                : 'offline / not configured'}
-            </span>
-            . New uploads wait safely until it runs.
-          </p>
-          <p className="mt-2">
-            AI generation:{' '}
-            {data.ai_config?.[0]?.isConfigured
-              ? 'configured'
-              : 'GEMINI_API_KEY is not configured'}
-            . Model:{' '}
-            {String(data.ai_config?.[0]?.model || 'server configuration')}.
-          </p>
-          <p className="mt-2">
-            PDF / PPTX · Maximum {data.processing_limits?.[0]?.maxUploadMb || 50} MB · Up to {data.processing_limits?.[0]?.maxPages || 300} pages. All student resources
-            are view-only; downloads are disabled by platform policy.
-          </p>
-        </div>
-      )}
       {form && (
         <form
           onSubmit={save}
@@ -697,12 +515,6 @@ export function LearningManager({
       />
       <div className="space-y-3">
         {records.map((row) => {
-          const version = (data.resource_versions || []).find(
-            (v) => v.id === (row.pending_version_id || row.active_version_id),
-          );
-          const job = (data.resource_jobs || []).find(
-            (j) => j.version_id === version?.id,
-          );
           return (
             <article
               key={String(row.id)}
@@ -728,15 +540,6 @@ export function LearningManager({
                       Chapter {row.unit_number} · Order {row.sort_order}
                     </p>
                   )}
-                  {entity === 'resources' && (
-                    <p className="mt-2 text-xs text-[#9B9CAA]">
-                      {row.category} · {row.file_kind} ·{' '}
-                      {version ? `File: ${version.status}` : 'No file uploaded'}
-                      {job ? ` · Job: ${job.status}` : ''}
-                      {version?.warnings ? ` · ${version.warnings}` : ''}
-                      {job?.error ? ` · ${job.error}` : ''}
-                    </p>
-                  )}
                   {entity === 'exam-events' && (
                     <p className="mt-2 text-xs text-[#9B9CAA]">
                       {row.start_date}
@@ -760,6 +563,19 @@ export function LearningManager({
                     <Edit2 size={13} />
                     Edit
                   </button>
+                  {entity === 'chapters' && row.status !== 'published' && (
+                    <button
+                      className={button}
+                      disabled={busy}
+                      onClick={() =>
+                        void operation(() =>
+                          mutate(entity, { id: row.id, status: 'published' }),
+                        )
+                      }
+                    >
+                      {row.status === 'archived' ? 'Republish' : 'Publish'}
+                    </button>
+                  )}
                   {row.status !== 'archived' && (
                     <button
                       className={button}
@@ -796,88 +612,6 @@ export function LearningManager({
                       <Trash2 size={13} />
                       Remove draft
                     </button>
-                  )}
-                  {entity === 'resources' && (
-                    <>
-                      {row.file_kind !== 'link' && (
-                        <label className={`${button} cursor-pointer`}>
-                          <Upload size={13} />
-                          {row.active_version_id
-                            ? 'Replace file'
-                            : 'Upload file'}
-                          <input
-                            aria-label={`Upload file for ${row.title}`}
-                            type="file"
-                            accept={row.file_kind === 'pptx' ? '.pptx' : '.pdf'}
-                            className="sr-only"
-                            disabled={busy}
-                            onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              if (file) void upload(row, file);
-                              e.target.value = '';
-                            }}
-                          />
-                        </label>
-                      )}
-                      {row.active_version_id && (
-                        <>
-                          <button
-                            className={button}
-                            onClick={() => setViewer(String(row.id))}
-                          >
-                            <Eye size={13} />
-                            Preview
-                          </button>
-                          <button
-                            className={button}
-                            disabled={busy}
-                            onClick={() =>
-                              void operation(() =>
-                                learningRequest(
-                                  `/api/admin/resources/${row.id}/reprocess`,
-                                  { method: 'POST', body: '{}' },
-                                ),
-                              )
-                            }
-                          >
-                            Reprocess original
-                          </button>
-                          <a
-                            className={button}
-                            href={`/api/admin/resources/${row.id}/original`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            Admin original
-                          </a>
-                        </>
-                      )}
-                      {job &&
-                        (job.status === 'failed' ||
-                          (job.status === 'processing' &&
-                            Date.parse(String(job.lease_expires_at)) <
-                              clock)) && (
-                          <button
-                            className={button}
-                            disabled={busy}
-                            onClick={() =>
-                              void operation(() =>
-                                learningRequest(
-                                  `/api/admin/resources/${row.id}/retry`,
-                                  {
-                                    method: 'POST',
-                                    body: JSON.stringify({
-                                      versionId: version?.id,
-                                    }),
-                                  },
-                                ),
-                              )
-                            }
-                          >
-                            Retry processing
-                          </button>
-                        )}
-                    </>
                   )}
                   {entity === 'syllabi' && (
                     <>
@@ -962,9 +696,9 @@ export function LearningManager({
                 {String(revision.title)} — topic coverage
               </h2>
               <p className="mt-1 text-xs text-[#9B9CAA]">
-                Choose individual topics. Unlisted topics are not assumed
-                included. Published coverage is read-only; create a draft
-                revision to change it.
+                Choose whole chapters or individual topics. Unlisted entries are
+                not assumed included. Published coverage is read-only; create a
+                draft revision to change it.
               </p>
             </div>
             <button
@@ -983,7 +717,11 @@ export function LearningManager({
                 <p key={String(i.id)} className="text-sm">
                   {i.included ? 'Included' : 'Excluded'} ·{' '}
                   {String(
-                    data.topics?.find((t) => t.id === i.topic_id)?.name || '',
+                    data.topics?.find((t) => t.id === i.topic_id)
+                      ?.chapter_coverage
+                      ? 'Whole chapter'
+                      : data.topics?.find((t) => t.id === i.topic_id)?.name ||
+                          '',
                   )}{' '}
                   {i.note ? `— ${i.note}` : ''}
                 </p>
@@ -1013,7 +751,10 @@ export function LearningManager({
                         {String(
                           data.units?.find((c) => c.id === topic.unit_id)?.name,
                         )}{' '}
-                        · {String(topic.name)}{' '}
+                        ·{' '}
+                        {topic.chapter_coverage
+                          ? 'Whole chapter'
+                          : String(topic.name)}{' '}
                         {topic.status !== 'published'
                           ? '(draft topic — publish first)'
                           : ''}
@@ -1068,19 +809,12 @@ export function LearningManager({
               })}
               {!syllabusTopics.length && (
                 <p className="text-sm text-[#9B9CAA]">
-                  Add chapters and topics to this subject first.
+                  Publish a chapter in this subject first.
                 </p>
               )}
             </div>
           )}
         </section>
-      )}
-      {viewer && (
-        <DocumentViewer
-          resourceId={viewer}
-          admin
-          onClose={() => setViewer(null)}
-        />
       )}
     </div>
   );

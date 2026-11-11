@@ -43,7 +43,7 @@ SET LOCAL ROLE authenticated;
 DO $$ BEGIN IF (SELECT count(*) FROM public.subjects)<>0 THEN RAISE EXCEPTION 'Pending account sees catalog'; END IF; END $$;
 RESET ROLE; ROLLBACK;
 SELECT 'fresh migrations, draft seed, profile triggers, catalog RLS, private chunks/versions, worker permissions, and personal progress isolation passed' AS result;
-`;
+` + await readFile('tests/learning/chapter-materials.sql', 'utf8');
 const dbName = 'lockdin_test_' + Date.now();
 const create = spawnSync(
   'docker',
@@ -83,8 +83,8 @@ if (result.status !== 0) {
     'PASS: ' +
       result.stdout
         .split('\n')
-        .find((line) => line.includes('fresh migrations,'))
-        ?.trim(),
+        .filter((line) => line.includes('fresh migrations,') || line.includes('chapter materials, version permissions'))
+        .map((line) => line.trim()).join('\nPASS: '),
   );
 
 if (/^lockdin_test_[0-9]+$/.test(dbName))

@@ -1,0 +1,1149 @@
+'use client';
+
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Plus, RefreshCw, X } from 'lucide-react';
+import { createClient } from '@/lib/supabase/client';
+import {
+  allowedMaterialFormat,
+  isMaterialCategory,
+  materialFormat,
+  materialLabels,
+} from '@/lib/learning/materials.mjs';
+import type {
+  Chapter,
+  LearningResource,
+  LearningSubject,
+  MaterialCategory,
+} from '@/lib/learning/types';
+import { DocumentViewer } from './DocumentViewer';
+import { learningRequest } from './use-learning';
+
+type Permission = {
+  approved: boolean;
+  download: boolean;
+  attribution: string;
+  statement: string;
+};
+type Version = {
+  id: string;
+  resource_id: string;
+  status: string;
+  mime_type: string;
+  permission: Permission | null;
+  publish_requested: boolean;
+  warnings: string;
+};
+type ManagerData = {
+  subjects: LearningSubject[];
+  units: Chapter[];
+  resources: LearningResource[];
+  resource_versions: Version[];
+  resource_jobs: {
+    version_id: string;
+    status: string;
+    error: string;
+    lease_expires_at: string | null;
+  }[];
+  worker_heartbeats: { last_seen_at: string; supported_mimes: string[] }[];
+  processing_limits: { maxUploadMb: number }[];
+  ai_config: { isConfigured: boolean; model: string }[];
+};
+type Upload = {
+  id: string;
+  file: File;
+  title: string;
+  category: MaterialCategory;
+  permission: Permission;
+  isAiEnabled: boolean;
+  state: 'selected' | 'uploading' | 'saved' | 'error';
+  message: string;
+};
+type Ticket = {
+  resourceId: string;
+  versionId: string;
+  status: string;
+  publishRequested: boolean;
+  path: string;
+  token: string;
+  mimeType: string;
+};
+
+const endpoint = '/api/admin/resources/materials';
+const categories = Object.keys(materialLabels) as MaterialCategory[];
+const panel = 'rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-4';
+const field =
+  'min-w-0 w-full rounded-lg border border-[#353743] bg-[#111218] px-3 py-2 text-sm text-[#F2F2F5]';
+const button =
+  'inline-flex items-center gap-1.5 rounded-lg border border-[#353743] px-3 py-1.5 text-xs hover:border-[#B6F36A] disabled:cursor-not-allowed disabled:opacity-50';
+const primary = `${button} border-[#B6F36A] bg-[#B6F36A] font-semibold text-[#111218]`;
+const muted = 'text-xs text-[#A9AAB8]';
+const blankRights: Permission = {
+  approved: false,
+  download: false,
+  attribution: '',
+  statement: '',
+};
+const request = (method: string, value: object) =>
+  learningRequest(endpoint, { method, body: JSON.stringify(value) });
+const errorText = (error: unknown) =>
+  error instanceof Error ? error.message : 'The request failed. Please retry.';
+
+function PermissionFields({
+  value,
+  category,
+  change,
+  disabled,
+}: {
+  value: Permission;
+  category: string;
+  change: (value: Permission) => void;
+  disabled: boolean;
+}) {
+  return (
+    <fieldset disabled={disabled} className="space-y-2 text-xs">
+      <legend className="sr-only">Publication permission</legend>
+      <label className="flex items-start gap-2">
+        <input
+          type="checkbox"
+          checked={value.approved}
+          className="mt-0.5 accent-[#B6F36A]"
+          onChange={(event) =>
+            change({
+              ...value,
+              approved: event.target.checked,
+              download: event.target.checked && value.download,
+            })
+          }
+        />
+        I have permission to share this file on LOCKD.IN
+      </label>
+      {category === 'professor' && value.approved && (
+        <>
+          <label className="block space-y-1">
+            <span>Professor or source name</span>
+            <input
+              className={field}
+              maxLength={240}
+              value={value.attribution}
+              onChange={(event) =>
+                change({ ...value, attribution: event.target.value })
+              }
+            />
+          </label>
+          <label className="flex items-start gap-2">
+            <input
+              type="checkbox"
+              className="mt-0.5 accent-[#B6F36A]"
+              checked={value.download}
+              onChange={(event) =>
+                change({ ...value, download: event.target.checked })
+              }
+            />
+            I have permission to let students download this original
+          </label>
+        </>
+      )}
+    </fieldset>
+  );
+}
+
+function PlacementFields({
+  data,
+  subject,
+  chapter,
+  onSubject,
+  onChapter,
+  disabled,
+}: {
+  data: ManagerData;
+  subject: string;
+  chapter: string;
+  onSubject: (value: string) => void;
+  onChapter: (value: string) => void;
+  disabled: boolean;
+}) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <label className="space-y-1 text-sm">
+        <span>Subject</span>
+        <select
+          aria-label="Subject"
+          className={field}
+          value={subject}
+          disabled={disabled}
+          onChange={(event) => onSubject(event.target.value)}
+        >
+          <option value="">Select subject</option>
+          {data.subjects.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="space-y-1 text-sm">
+        <span>Chapter</span>
+        <select
+          aria-label="Chapter"
+          className={field}
+          value={chapter}
+          disabled={disabled || !subject}
+          onChange={(event) => onChapter(event.target.value)}
+        >
+          <option value="">Select chapter</option>
+          {data.units
+            .filter((item) => item.subject_id === subject)
+            .sort(
+              (a, b) =>
+                a.sort_order - b.sort_order || a.unit_number - b.unit_number,
+            )
+            .map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.unit_number} · {item.name}
+                {item.status !== 'published' && ` (${item.status})`}
+              </option>
+            ))}
+        </select>
+      </label>
+    </div>
+  );
+}
+
+function EditMaterial({
+  resource,
+  version,
+  data,
+  publish,
+  busy,
+  cancel,
+  save,
+}: {
+  resource: LearningResource;
+  version?: Version;
+  data: ManagerData;
+  publish: boolean;
+  busy: boolean;
+  cancel: () => void;
+  save: (value: object) => void;
+}) {
+  const [title, setTitle] = useState(resource.title);
+  const [subject, setSubject] = useState(resource.subject_id);
+  const [chapter, setChapter] = useState(resource.unit_id || '');
+  const [category, setCategory] = useState(resource.category);
+  const [description, setDescription] = useState(resource.description);
+  const [isAiEnabled, setIsAiEnabled] = useState(resource.is_ai_enabled);
+  const [permission, setPermission] = useState<Permission>(
+    version?.permission || {
+      approved: resource.distribution_approved,
+      attribution: resource.source_attribution,
+      statement: resource.distribution_permission,
+      download: false,
+    },
+  );
+  const pending = Boolean(resource.pending_version_id);
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    save({
+      resourceId: resource.id,
+      title,
+      subjectId: subject,
+      chapterId: chapter,
+      category,
+      description,
+      isAiEnabled,
+      ...(publish ? { status: 'published' } : {}),
+      ...(version || resource.file_kind === 'link' ? { permission } : {}),
+    });
+  }
+  return (
+    <form
+      onSubmit={submit}
+      className="mt-4 space-y-3 border-t border-[#353743] pt-4"
+    >
+      <label className="block space-y-1 text-sm">
+        <span>File title</span>
+        <input
+          className={field}
+          value={title}
+          required
+          maxLength={240}
+          onChange={(event) => setTitle(event.target.value)}
+        />
+      </label>
+      <PlacementFields
+        data={data}
+        subject={subject}
+        chapter={chapter}
+        disabled={busy || pending}
+        onSubject={(value) => {
+          setSubject(value);
+          setChapter('');
+        }}
+        onChapter={setChapter}
+      />
+      <label className="block space-y-1 text-sm">
+        <span>Note category</span>
+        <select
+          className={field}
+          value={category}
+          disabled={busy || pending}
+          onChange={(event) => {
+            setCategory(event.target.value as LearningResource['category']);
+            setPermission((previous) => ({ ...previous, download: false }));
+          }}
+        >
+          {!isMaterialCategory(resource.category) && (
+            <option value={resource.category}>
+              Existing category ({resource.category})
+            </option>
+          )}
+          {categories.map((value) => (
+            <option key={value} value={value}>
+              {materialLabels[value]}
+            </option>
+          ))}
+        </select>
+      </label>
+      {(version || resource.file_kind === 'link') && (
+        <PermissionFields
+          value={permission}
+          category={category}
+          change={setPermission}
+          disabled={busy}
+        />
+      )}
+      <details className={muted}>
+        <summary className="cursor-pointer">Advanced Settings</summary>
+        <div className="mt-2 space-y-2">
+          <label className="block space-y-1">
+            <span>Description</span>
+            <textarea
+              className={field}
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+            />
+          </label>
+          <label className="block space-y-1">
+            <span>Permission details</span>
+            <textarea
+              className={field}
+              value={permission.statement}
+              onChange={(event) =>
+                setPermission({ ...permission, statement: event.target.value })
+              }
+            />
+          </label>
+          {category !== 'professor' && (
+            <label className="block space-y-1">
+              <span>Source attribution</span>
+              <input
+                className={field}
+                value={permission.attribution}
+                onChange={(event) =>
+                  setPermission({
+                    ...permission,
+                    attribution: event.target.value,
+                  })
+                }
+              />
+            </label>
+          )}
+          <label className="flex gap-2">
+            <input
+              type="checkbox"
+              checked={isAiEnabled}
+              onChange={(event) => setIsAiEnabled(event.target.checked)}
+            />
+            Include in AI Study Companion
+          </label>
+        </div>
+      </details>
+      <div className="flex gap-2">
+        <button className={primary} disabled={busy}>
+          {publish ? 'Publish' : 'Save changes'}
+        </button>
+        <button
+          type="button"
+          className={button}
+          disabled={busy}
+          onClick={cancel}
+        >
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export function MaterialManager() {
+  const [data, setData] = useState<ManagerData | null>(null);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState(0);
+  const [target, setTarget] = useState<'new' | LearningResource | null>(null);
+  const [subject, setSubject] = useState('');
+  const [chapter, setChapter] = useState('');
+  const [uploads, setUploads] = useState<Upload[]>([]);
+  const [intent, setIntent] = useState<boolean | null>(null);
+  const [edit, setEdit] = useState<{ id: string; publish: boolean } | null>(
+    null,
+  );
+  const [viewer, setViewer] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+
+  const reload = useCallback(async () => {
+    setData(await learningRequest('/api/admin/learning'));
+    setNow(Date.now());
+  }, []);
+  useEffect(() => {
+    const refresh = () =>
+      void reload().catch((failure) => setError(errorText(failure)));
+    refresh();
+    const interval = setInterval(refresh, 12000);
+    return () => clearInterval(interval);
+  }, [reload]);
+
+  async function operation(work: () => Promise<unknown>) {
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      await work();
+      await reload();
+      return true;
+    } catch (failure) {
+      setError(errorText(failure));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+  function begin(resource: 'new' | LearningResource) {
+    setTarget(resource);
+    setSubject(resource === 'new' ? '' : resource.subject_id);
+    setChapter(resource === 'new' ? '' : resource.unit_id || '');
+    setUploads([]);
+    setIntent(null);
+    setError('');
+    setMessage('');
+  }
+  function updateUpload(id: string, patch: Partial<Upload>) {
+    setUploads((previous) =>
+      previous.map((entry) =>
+        entry.id === id ? { ...entry, ...patch } : entry,
+      ),
+    );
+  }
+  function addFiles(files: FileList | null, category: MaterialCategory) {
+    if (!files?.length) return;
+    const picked = Array.from(files).map(
+      (file): Upload => ({
+        id: crypto.randomUUID(),
+        file,
+        title: file.name.replace(/\.[^.]+$/, '').slice(0, 240),
+        category,
+        permission: { ...blankRights },
+        isAiEnabled: true,
+        state: 'selected',
+        message: '',
+      }),
+    );
+    setUploads((previous) =>
+      target === 'new' ? [...previous, ...picked] : picked.slice(0, 1),
+    );
+  }
+  async function saveUploads(publish: boolean) {
+    setError('');
+    setMessage('');
+    if (!subject) {
+      setError('Select a subject.');
+      return;
+    }
+    if (!chapter) {
+      setError('Select a chapter.');
+      return;
+    }
+    if (
+      intent === null &&
+      publish &&
+      (target === 'new' || target?.status !== 'published') &&
+      (data?.subjects.find((item) => item.id === subject)?.status !==
+        'published' ||
+        data.units.find((item) => item.id === chapter)?.status !== 'published')
+    ) {
+      setError(
+        'Publish the subject and chapter first, or save these files as drafts.',
+      );
+      return;
+    }
+    const remaining = uploads.filter((entry) => entry.state !== 'saved');
+    if (!remaining.length) {
+      setError('Upload at least one file.');
+      return;
+    }
+    const maxMb = data?.processing_limits[0]?.maxUploadMb || 50;
+    if (intent === null) {
+      const issues = remaining.map((entry) => {
+        const kind = materialFormat(entry.file.name);
+        if (!kind || !allowedMaterialFormat(entry.category, kind))
+          return 'Choose a supported file type for this category.';
+        if (!entry.file.size || entry.file.size > maxMb * 1024 * 1024)
+          return `Choose a nonempty file up to ${maxMb} MB.`;
+        if (!entry.title.trim()) return 'Enter a file title.';
+        if (publish && !entry.permission.approved)
+          return 'Confirm publication permission.';
+        if (
+          publish &&
+          entry.category === 'professor' &&
+          !entry.permission.attribution.trim()
+        )
+          return 'Enter the professor or source name.';
+        return '';
+      });
+      if (issues.some(Boolean)) {
+        remaining.forEach((entry, index) =>
+          updateUpload(entry.id, {
+            state: issues[index] ? 'error' : 'selected',
+            message: issues[index],
+          }),
+        );
+        return;
+      }
+    }
+    setIntent(publish);
+    setBusy(true);
+    let saved = 0;
+    try {
+      const storage = createClient().storage.from('learning-originals');
+      for (const entry of remaining) {
+        updateUpload(entry.id, { state: 'uploading', message: 'Saving…' });
+        try {
+          const ticket: Ticket = await request('POST', {
+            versionId: entry.id,
+            resourceId: target && target !== 'new' ? target.id : undefined,
+            title: entry.title,
+            category: entry.category,
+            subjectId: subject,
+            chapterId: chapter,
+            fileName: entry.file.name,
+            fileSize: entry.file.size,
+            permission: entry.permission,
+            isAiEnabled: entry.isAiEnabled,
+            publish,
+          });
+          if (ticket.status === 'uploading') {
+            const { error: uploadError } = await storage.uploadToSignedUrl(
+              ticket.path,
+              ticket.token,
+              entry.file,
+              { contentType: ticket.mimeType },
+            );
+            if (uploadError) {
+              // A successful upload can outlive a lost browser response. Confirm the stored object before retrying.
+              try {
+                await learningRequest(
+                  `/api/admin/resources/${ticket.resourceId}/complete-upload`,
+                  {
+                    method: 'POST',
+                    body: JSON.stringify({ versionId: ticket.versionId }),
+                  },
+                );
+              } catch {
+                throw new Error('File upload failed. Retry this file.');
+              }
+            }
+          }
+          if (ticket.status === 'uploading' || ticket.status === 'uploaded') {
+            await learningRequest(
+              `/api/admin/resources/${ticket.resourceId}/complete-upload`,
+              {
+                method: 'POST',
+                body: JSON.stringify({ versionId: ticket.versionId }),
+              },
+            );
+          }
+          updateUpload(entry.id, {
+            state: 'saved',
+            message:
+              ticket.status === 'failed'
+                ? 'Saved · retry processing in the manager'
+                : ticket.status === 'ready'
+                  ? 'File ready'
+                  : publish
+                    ? 'Queued for publication'
+                    : 'Draft saved · queued for processing',
+          });
+          saved++;
+        } catch (failure) {
+          updateUpload(entry.id, {
+            state: 'error',
+            message: errorText(failure),
+          });
+        }
+      }
+      if (saved)
+        setMessage(
+          `${saved} ${saved === 1 ? 'file' : 'files'} saved. Follow processing below.`,
+        );
+      if (saved < remaining.length)
+        setError('Some files could not be saved. Retry the affected files.');
+      await reload();
+    } catch (failure) {
+      setError(errorText(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const workers =
+    data?.worker_heartbeats.filter(
+      (worker) => now - Date.parse(worker.last_seen_at) < 45000,
+    ) || [];
+  const ai = data?.ai_config[0];
+  const versionById = new Map(
+    data?.resource_versions.map((version) => [version.id, version]),
+  );
+  return (
+    <div className="space-y-4">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">Resources &amp; processing</h1>
+          <p className={`mt-1 ${muted}`}>
+            Worker {workers.length ? 'online' : 'offline'} · Gemini{' '}
+            {ai?.isConfigured ? 'key configured' : 'not configured'}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <button
+            className={button}
+            disabled={busy}
+            onClick={() => void operation(reload)}
+          >
+            <RefreshCw size={13} /> Refresh
+          </button>
+          {!target && (
+            <button
+              className={primary}
+              disabled={busy || !data}
+              onClick={() => begin('new')}
+            >
+              <Plus size={14} /> Add Chapter Materials
+            </button>
+          )}
+        </div>
+      </header>
+      {error && (
+        <p role="alert" className="text-sm text-[#FF826C]">
+          {error}
+        </p>
+      )}
+      {message && (
+        <p role="status" className="text-sm text-[#B6F36A]">
+          {message}
+        </p>
+      )}
+      {!data && !error && (
+        <p role="status" className={muted}>
+          Loading materials…
+        </p>
+      )}
+      {target && data && (
+        <section
+          className={`${panel} space-y-4`}
+          aria-labelledby="add-materials-heading"
+        >
+          <h2 id="add-materials-heading" className="font-semibold">
+            {target === 'new'
+              ? 'Add Chapter Materials'
+              : `Replace ${target.title}`}
+          </h2>
+          <PlacementFields
+            data={data}
+            subject={subject}
+            chapter={chapter}
+            disabled={busy || intent !== null || target !== 'new'}
+            onSubject={(value) => {
+              setSubject(value);
+              setChapter('');
+            }}
+            onChapter={setChapter}
+          />
+          <div className="grid gap-3 lg:grid-cols-2">
+            {categories
+              .filter(
+                (category) => target === 'new' || target.category === category,
+              )
+              .map((category) => {
+                const entries = uploads.filter(
+                  (entry) => entry.category === category,
+                );
+                const accept =
+                  category === 'handwritten'
+                    ? '.pdf,.jpg,.jpeg,.png'
+                    : '.pdf,.ppt,.pptx';
+                return (
+                  <section
+                    key={category}
+                    className="space-y-2 rounded-lg bg-[#14151B] p-3"
+                  >
+                    <h3 className="text-sm font-medium text-[#C8B4FF]">
+                      {materialLabels[category]}
+                    </h3>
+                    <p className={muted}>
+                      {category === 'handwritten'
+                        ? 'PDF, JPEG or PNG'
+                        : 'PDF, PPT or PPTX'}
+                    </p>
+                    {entries.map((entry) => (
+                      <div
+                        key={entry.id}
+                        className="space-y-2 rounded-lg border border-[#353743] p-3"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <span className={`${muted} min-w-0 break-all`}>
+                            {entry.file.name} ·{' '}
+                            {(entry.file.size / 1024 / 1024).toFixed(2)} MB
+                          </span>
+                          {intent === null && (
+                            <button
+                              aria-label={`Remove ${entry.file.name}`}
+                              onClick={() =>
+                                setUploads((previous) =>
+                                  previous.filter(
+                                    (item) => item.id !== entry.id,
+                                  ),
+                                )
+                              }
+                            >
+                              <X size={15} />
+                            </button>
+                          )}
+                        </div>
+                        <label className="block space-y-1 text-xs">
+                          <span>File title</span>
+                          <input
+                            className={field}
+                            value={entry.title}
+                            maxLength={240}
+                            disabled={
+                              busy || intent !== null || target !== 'new'
+                            }
+                            onChange={(event) =>
+                              updateUpload(entry.id, {
+                                title: event.target.value,
+                              })
+                            }
+                          />
+                        </label>
+                        <PermissionFields
+                          value={entry.permission}
+                          category={category}
+                          disabled={busy || intent !== null}
+                          change={(permission) =>
+                            updateUpload(entry.id, { permission })
+                          }
+                        />
+                        <details className={muted}>
+                          <summary className="cursor-pointer">
+                            Advanced Settings
+                          </summary>
+                          <div className="mt-2 space-y-2">
+                            <label className="block space-y-1">
+                              <span>Permission details</span>
+                              <textarea
+                                className={field}
+                                disabled={busy || intent !== null}
+                                value={entry.permission.statement}
+                                onChange={(event) =>
+                                  updateUpload(entry.id, {
+                                    permission: {
+                                      ...entry.permission,
+                                      statement: event.target.value,
+                                    },
+                                  })
+                                }
+                              />
+                            </label>
+                            {target === 'new' && (
+                              <label className="flex gap-2">
+                                <input
+                                  type="checkbox"
+                                  disabled={busy || intent !== null}
+                                  checked={entry.isAiEnabled}
+                                  onChange={(event) =>
+                                    updateUpload(entry.id, {
+                                      isAiEnabled: event.target.checked,
+                                    })
+                                  }
+                                />
+                                Include in AI Study Companion
+                              </label>
+                            )}
+                          </div>
+                        </details>
+                        {entry.message && (
+                          <p
+                            role={entry.state === 'error' ? 'alert' : 'status'}
+                            className={`text-xs ${entry.state === 'error' ? 'text-[#FF826C]' : 'text-[#B6F36A]'}`}
+                          >
+                            {entry.message}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                    {intent === null && (
+                      <label
+                        className={`${button} cursor-pointer focus-within:ring-2 focus-within:ring-[#B6F36A]`}
+                      >
+                        <Plus size={13} />{' '}
+                        {entries.length && target === 'new'
+                          ? 'Add another file'
+                          : 'Choose file'}
+                        <input
+                          className="sr-only"
+                          type="file"
+                          aria-label={`Choose ${materialLabels[category]} files`}
+                          accept={accept}
+                          multiple={target === 'new'}
+                          onChange={(event) => {
+                            addFiles(event.target.files, category);
+                            event.target.value = '';
+                          }}
+                        />
+                      </label>
+                    )}
+                  </section>
+                );
+              })}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {intent === null ? (
+              <>
+                <button
+                  className={primary}
+                  disabled={busy}
+                  onClick={() => void saveUploads(true)}
+                >
+                  Save &amp; Publish
+                </button>
+                {(target === 'new' || target.status !== 'published') && (
+                  <button
+                    className={button}
+                    disabled={busy}
+                    onClick={() => void saveUploads(false)}
+                  >
+                    Save as Draft
+                  </button>
+                )}
+              </>
+            ) : (
+              uploads.some((entry) => entry.state === 'error') && (
+                <button
+                  className={primary}
+                  disabled={busy}
+                  onClick={() => void saveUploads(intent)}
+                >
+                  Retry failed files
+                </button>
+              )
+            )}
+            <button
+              className={button}
+              disabled={busy}
+              onClick={() => {
+                setTarget(null);
+                setUploads([]);
+                setIntent(null);
+              }}
+            >
+              {uploads.some((entry) => entry.state === 'saved')
+                ? 'Done'
+                : 'Cancel'}
+            </button>
+          </div>
+        </section>
+      )}
+      {data && (
+        <section className="space-y-2" aria-label="Saved materials">
+          <input
+            className={`${field} sm:max-w-xs`}
+            aria-label="Find a saved material"
+            placeholder="Find a saved material"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+          {data.resources
+            .filter((resource) =>
+              resource.title.toLowerCase().includes(search.toLowerCase()),
+            )
+            .map((resource) => {
+              const active = versionById.get(resource.active_version_id || '');
+              const pending = versionById.get(
+                resource.pending_version_id || '',
+              );
+              const job = data.resource_jobs.find(
+                (item) => item.version_id === pending?.id,
+              );
+              const waitingForWorker =
+                pending?.status === 'queued' &&
+                !workers.some((worker) =>
+                  worker.supported_mimes?.includes(pending.mime_type),
+                );
+              const retryable =
+                job?.status === 'failed' ||
+                (job?.status === 'processing' &&
+                  Date.parse(job.lease_expires_at || '') < now);
+              const ready = active?.status === 'ready';
+              const action = (name: string, value = {}) =>
+                learningRequest(`/api/admin/resources/${resource.id}/${name}`, {
+                  method: 'POST',
+                  body: JSON.stringify(value),
+                });
+              return (
+                <article key={resource.id} className={panel}>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className="break-words text-sm font-medium">
+                        {resource.title}
+                      </h3>
+                      <p className={muted}>
+                        {data.units.find((item) => item.id === resource.unit_id)
+                          ?.name || 'No chapter'}{' '}
+                        ·{' '}
+                        {isMaterialCategory(resource.category)
+                          ? materialLabels[
+                              resource.category as MaterialCategory
+                            ]
+                          : 'Existing material'}{' '}
+                        · {resource.status}
+                      </p>
+                      {pending && (
+                        <p className={`mt-1 ${muted}`}>
+                          {waitingForWorker
+                            ? 'Waiting for a compatible worker'
+                            : pending.status === 'queued' &&
+                                pending.publish_requested
+                              ? 'Queued for publication'
+                              : `File ${pending.status}`}
+                          {ready && ' · Previous file remains available'}
+                        </p>
+                      )}
+                      {job?.error && (
+                        <p className="mt-1 text-xs text-[#FF826C]">
+                          {job.error}
+                        </p>
+                      )}
+                      {active?.warnings && (
+                        <p className={`mt-1 ${muted}`}>
+                          {active.warnings.replaceAll('_', ' ')}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        className={button}
+                        disabled={busy}
+                        onClick={() =>
+                          setEdit({ id: resource.id, publish: false })
+                        }
+                      >
+                        Edit
+                      </button>
+                      {resource.status !== 'archived' &&
+                        isMaterialCategory(resource.category) && (
+                          <button
+                            className={button}
+                            disabled={busy}
+                            onClick={() => {
+                              begin(resource);
+                              window.scrollTo({ top: 0, behavior: 'smooth' });
+                            }}
+                          >
+                            {active || pending ? 'Replace file' : 'Upload file'}
+                          </button>
+                        )}
+                      {ready && (
+                        <button
+                          className={button}
+                          onClick={() => setViewer(resource.id)}
+                        >
+                          Preview
+                        </button>
+                      )}
+                      {(active || pending) && (
+                        <a
+                          className={button}
+                          href={`/api/admin/resources/${resource.id}/original`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Original
+                        </a>
+                      )}
+                      {ready && !pending && resource.status !== 'archived' && (
+                        <button
+                          className={button}
+                          disabled={busy}
+                          onClick={() =>
+                            void operation(() => action('reprocess'))
+                          }
+                        >
+                          Reprocess
+                        </button>
+                      )}
+                      {resource.status !== 'archived' && retryable && (
+                        <button
+                          className={button}
+                          disabled={busy}
+                          onClick={() =>
+                            void operation(() =>
+                              action('retry', { versionId: pending?.id }),
+                            )
+                          }
+                        >
+                          Retry processing
+                        </button>
+                      )}
+                      {resource.status === 'draft' &&
+                        pending?.publish_requested && (
+                          <button
+                            className={button}
+                            disabled={busy}
+                            onClick={() =>
+                              void operation(() =>
+                                request('PATCH', {
+                                  resourceId: resource.id,
+                                  status: 'draft',
+                                }),
+                              )
+                            }
+                          >
+                            Keep as draft
+                          </button>
+                        )}
+                      {resource.status === 'published' ? (
+                        <button
+                          className={button}
+                          disabled={busy}
+                          onClick={() =>
+                            void operation(() =>
+                              request('PATCH', {
+                                resourceId: resource.id,
+                                status: 'draft',
+                              }),
+                            )
+                          }
+                        >
+                          Unpublish
+                        </button>
+                      ) : (
+                        (ready || resource.file_kind === 'link') && (
+                          <button
+                            className={button}
+                            disabled={busy}
+                            onClick={() =>
+                              setEdit({ id: resource.id, publish: true })
+                            }
+                          >
+                            Publish
+                          </button>
+                        )
+                      )}
+                      {resource.status === 'archived' ? (
+                        <button
+                          className={button}
+                          disabled={busy}
+                          onClick={() =>
+                            void operation(() =>
+                              request('PATCH', {
+                                resourceId: resource.id,
+                                status: 'draft',
+                              }),
+                            )
+                          }
+                        >
+                          Restore draft
+                        </button>
+                      ) : (
+                        <button
+                          className={button}
+                          disabled={busy}
+                          onClick={() =>
+                            void operation(() =>
+                              request('PATCH', {
+                                resourceId: resource.id,
+                                status: 'archived',
+                              }),
+                            )
+                          }
+                        >
+                          Archive
+                        </button>
+                      )}
+                      {resource.status === 'draft' &&
+                        !data.resource_versions.some(
+                          (version) => version.resource_id === resource.id,
+                        ) && (
+                          <button
+                            className={button}
+                            disabled={busy}
+                            onClick={() => {
+                              if (
+                                window.confirm('Permanently delete this draft?')
+                              )
+                                void operation(() =>
+                                  learningRequest(
+                                    '/api/admin/learning/resources',
+                                    {
+                                      method: 'DELETE',
+                                      body: JSON.stringify({
+                                        id: resource.id,
+                                        confirmed: true,
+                                      }),
+                                    },
+                                  ),
+                                );
+                            }}
+                          >
+                            Delete draft
+                          </button>
+                        )}
+                    </div>
+                  </div>
+                  {edit?.id === resource.id && (
+                    <EditMaterial
+                      key={`${resource.id}:${edit.publish}`}
+                      resource={resource}
+                      version={active}
+                      data={data}
+                      publish={edit.publish}
+                      busy={busy}
+                      cancel={() => setEdit(null)}
+                      save={(value) =>
+                        void operation(() => request('PATCH', value)).then(
+                          (ok) => {
+                            if (ok) setEdit(null);
+                          },
+                        )
+                      }
+                    />
+                  )}
+                </article>
+              );
+            })}
+          {!data.resources.length && (
+            <p className={muted}>No resources saved yet.</p>
+          )}
+        </section>
+      )}
+      {viewer && (
+        <DocumentViewer
+          resourceId={viewer}
+          admin
+          onClose={() => setViewer(null)}
+        />
+      )}
+    </div>
+  );
+}

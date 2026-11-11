@@ -8,6 +8,7 @@ import {
   LearningError,
 } from './server';
 import { randomUUID } from 'node:crypto';
+import { isMaterialCategory } from './materials.mjs';
 
 type Rule = 'text' | 'number' | 'bool' | 'date' | 'timestamp' | 'time' | 'url';
 const definitions: Record<
@@ -348,6 +349,8 @@ export async function adminCollection(request: Request, entity: string) {
       throw new LearningError(405, 'Method not allowed.');
     const payload = validated(input, entity, request.method === 'POST');
     if (entity === 'resources') {
+      if (isMaterialCategory(existing?.category))
+        throw new LearningError(409, 'Use the materials manager to edit this resource.');
       const next = { ...existing, ...payload };
       if (next.category !== 'teacher' || next.file_kind !== 'pptx')
         payload.requires_subscription = true;

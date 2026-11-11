@@ -1,2 +1,5 @@
-import { LearningManager } from '@/components/learning/LearningManager';
-export default function ManagementPage(){return <LearningManager section="resources"/>;}
+import { MaterialManager } from '@/components/learning/MaterialManager';
+
+export default function ManagementPage() {
+  return <MaterialManager />;
+}

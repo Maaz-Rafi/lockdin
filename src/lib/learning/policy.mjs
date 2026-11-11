@@ -1,3 +1,5 @@
+import { allowedMaterialFormat, isMaterialCategory } from './materials.mjs';
+
 export function activeEntitlement(value, now = Date.now()) {
   return Boolean(
     value &&
@@ -15,10 +17,14 @@ export function canPreview(resource, paid, parentsPublished = true) {
       resource.preview_enabled &&
       resource.distribution_approved &&
       resource.active_version_id &&
-      (paid ||
-        (resource.category === 'teacher' &&
-          resource.file_kind === 'pptx' &&
-          !resource.requires_subscription)),
+      (isMaterialCategory(resource.category)
+        ? allowedMaterialFormat(resource.category, resource.file_kind) &&
+          Boolean(resource.distribution_permission?.trim()) &&
+          (resource.category === 'professor' || paid)
+        : paid ||
+          (resource.category === 'teacher' &&
+            resource.file_kind === 'pptx' &&
+            !resource.requires_subscription)),
   );
 }
 export function extractionRequest(text) {

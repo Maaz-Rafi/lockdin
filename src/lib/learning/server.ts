@@ -5,6 +5,7 @@ import { getAdminAccess } from '@/lib/auth/admin';
 import { getStudentAccess } from '@/lib/auth/student';
 import { sameOrigin } from '@/lib/auth/password.mjs';
 import { activeEntitlement, canPreview } from './policy.mjs';
+import { canDownloadProfessor } from './materials.mjs';
 import type { Catalog, LearningResource, Entitlement } from './types';
 import type { Profile } from '@/types';
 
@@ -191,21 +192,41 @@ export async function catalog(context: StudentContext): Promise<Catalog> {
   const topics = results[2].data!.filter(
     (t) => t.status === 'published' && chapterIds.has(t.unit_id),
   );
-  const resources = results[3]
-    .data!.filter(
-      (r) =>
-        r.status === 'published' &&
-        subjectIds.has(r.subject_id) &&
-        (!r.unit_id || chapterIds.has(r.unit_id)),
-    )
-    .map((r) => ({
-      ...r,
-      accessible:
-        r.file_kind === 'link'
-          ? context.paid && r.preview_enabled && r.distribution_approved
-          : canPreview(r, context.paid),
-      reference_url: context.paid ? r.reference_url : null,
-    }));
+  const publishedResources = results[3].data!.filter(
+    (r) =>
+      r.status === 'published' &&
+      subjectIds.has(r.subject_id) &&
+      (!r.unit_id || chapterIds.has(r.unit_id)),
+  );
+  const downloadableVersions = new Map();
+  const professorVersions = publishedResources
+    .filter((r) => r.category === 'professor' && r.active_version_id)
+    .map((r) => r.active_version_id);
+  for (let offset = 0; offset < professorVersions.length; offset += 100) {
+    const { data, error } = await context.db
+      .from('resource_versions')
+      .select('id,status,permission')
+      .in('id', professorVersions.slice(offset, offset + 100));
+    if (error)
+      throw new LearningError(
+        503,
+        'Material permissions could not be verified.',
+      );
+    for (const version of data || [])
+      downloadableVersions.set(version.id, version);
+  }
+  const resources = publishedResources.map((r) => ({
+    ...r,
+    downloadable: Boolean(
+      r.unit_id &&
+        canDownloadProfessor(r, downloadableVersions.get(r.active_version_id)),
+    ),
+    accessible:
+      r.file_kind === 'link'
+        ? context.paid && r.preview_enabled && r.distribution_approved
+        : canPreview(r, context.paid),
+    reference_url: context.paid ? r.reference_url : null,
+  }));
   const syllabi = results[4].data!.filter(
     (s) => s.status === 'published' && subjectIds.has(s.subject_id),
   );

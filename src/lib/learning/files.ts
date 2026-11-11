@@ -13,6 +13,8 @@ import {
 } from './server';
 import sharp from 'sharp';
 import { documentLimits } from './limits.mjs';
+import { canDownloadProfessor, isMaterialCategory } from './materials.mjs';
+import { storedObjectMatches } from './material-admin';
 
 export async function resourceFile(
   request: Request,
@@ -54,6 +56,11 @@ export async function resourceFile(
       throw new LearningError(405, 'Method not allowed.');
     const input = await body(request);
     if (action === 'reprocess') {
+      if (resource.pending_version_id)
+        throw new LearningError(
+          409,
+          'Finish or retry the current upload before reprocessing.',
+        );
       const { data: source } = await db
         .from('resource_versions')
         .select('*')
@@ -63,17 +70,16 @@ export async function resourceFile(
         throw new LearningError(409, 'Upload and process an original first.');
       const next = randomUUID(),
         path = `${id}/${next}/original.${resource.file_kind}`;
-      const { error: ve } = await db
-        .from('resource_versions')
-        .insert({
-          id: next,
-          resource_id: id,
-          original_path: path,
-          file_name: source.file_name,
-          mime_type: source.mime_type,
-          file_size: source.file_size,
-          status: 'queued',
-        });
+      const { error: ve } = await db.from('resource_versions').insert({
+        id: next,
+        resource_id: id,
+        original_path: path,
+        file_name: source.file_name,
+        mime_type: source.mime_type,
+        file_size: source.file_size,
+        status: 'queued',
+        permission: source.permission ?? null,
+      });
       if (ve) throw new Error();
       const { error: ce } = await db.storage
         .from('learning-originals')
@@ -98,6 +104,11 @@ export async function resourceFile(
       return json({ success: true, indexing_status: 'queued' });
     }
     if (action === 'upload') {
+      if (isMaterialCategory(resource.category))
+        throw new LearningError(
+          409,
+          'Use Replace file in the materials manager to record permission for the new version.',
+        );
       const limits = documentLimits();
       if (!/^[a-zA-Z0-9_-]{1,100}$/.test(id))
         throw new LearningError(400, 'Invalid resource ID.');
@@ -122,19 +133,17 @@ export async function resourceFile(
         );
       const versionId = randomUUID(),
         path = `${id}/${versionId}/original.${kind}`;
-      const { error: ve } = await db
-        .from('resource_versions')
-        .insert({
-          id: versionId,
-          resource_id: id,
-          original_path: path,
-          file_name: name,
-          mime_type:
-            kind === 'pdf'
-              ? 'application/pdf'
-              : 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-          file_size: size,
-        });
+      const { error: ve } = await db.from('resource_versions').insert({
+        id: versionId,
+        resource_id: id,
+        original_path: path,
+        file_name: name,
+        mime_type:
+          kind === 'pdf'
+            ? 'application/pdf'
+            : 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        file_size: size,
+      });
       if (ve) throw new Error();
       const { error: re } = await db
         .from('resources')
@@ -157,7 +166,16 @@ export async function resourceFile(
       .eq('id', versionId)
       .eq('resource_id', id)
       .maybeSingle();
-    if (ve || !version || resource.pending_version_id !== versionId)
+    const alreadyActive =
+      action === 'complete-upload' &&
+      version?.status === 'ready' &&
+      resource.active_version_id === versionId &&
+      resource.status !== 'archived';
+    if (
+      ve ||
+      !version ||
+      (resource.pending_version_id !== versionId && !alreadyActive)
+    )
       throw new LearningError(
         409,
         'This upload was replaced by a newer upload. Refresh the resource.',
@@ -168,34 +186,30 @@ export async function resourceFile(
       const { data: info, error: ie } = await db.storage
         .from('learning-originals')
         .info(version.original_path);
-      const details = info as unknown as {
-        size?: number;
-        metadata?: { size?: number; mimetype?: string };
-      };
       if (
         ie ||
         version.file_size > documentLimits().maxUploadBytes ||
-        Number(details?.size ?? details?.metadata?.size) !== version.file_size
+        !storedObjectMatches(info, version)
       )
         throw new LearningError(
           400,
-          'Upload not complete or file size does not match. Retry the upload.',
+          'The stored upload is missing, incomplete, or has the wrong file type. Retry this file.',
         );
-      const { error: ue } = await db
-        .from('resource_versions')
-        .update({ status: 'queued' })
-        .eq('id', versionId)
-        .eq('status', 'uploading');
-      if (ue) throw new Error();
-      const { error: je } = await db
-        .from('resource_jobs')
-        .upsert(
-          { version_id: versionId },
-          { onConflict: 'version_id', ignoreDuplicates: true },
+      const { data: status, error } = await db.rpc('queue_chapter_material', {
+        p_id: id,
+        p_version: versionId,
+        p_actor: actor,
+      });
+      if (error)
+        throw new LearningError(
+          409,
+          'The upload could not be queued. Refresh and retry this file.',
         );
-      if (je) throw new Error();
-      await audit(db, actor, 'queue-conversion', 'resources', id);
-      return json({ success: true });
+      return json({
+        success: true,
+        status,
+        publishRequested: version.publish_requested,
+      });
     }
     if (action === 'retry') {
       const { data: job } = await db
@@ -239,6 +253,72 @@ export async function resourceFile(
     return failure(error);
   }
 }
+
+export async function downloadProfessorOriginal(request: Request, id: string) {
+  try {
+    const context = await studentContext();
+    const resource = await allowedResource(context, id);
+    if (resource.category !== 'professor' || !resource.unit_id)
+      throw new LearningError(
+        403,
+        'Original downloads are available only for authorised professor materials.',
+      );
+    const { data: version, error } = await context.db
+      .from('resource_versions')
+      .select('id,status,permission,original_path,file_name')
+      .eq('resource_id', resource.id)
+      .eq('id', resource.active_version_id)
+      .maybeSingle();
+    if (error)
+      throw new LearningError(
+        503,
+        'Download permission could not be verified.',
+      );
+    if (!canDownloadProfessor(resource, version))
+      throw new LearningError(
+        403,
+        'The original file has no download permission.',
+      );
+    const { data, error: signingError } = await context.db.storage
+      .from('learning-originals')
+      .createSignedUrl(version!.original_path, 60);
+    if (signingError)
+      throw new LearningError(
+        503,
+        'The original file is temporarily unavailable.',
+      );
+    const upstream = await fetch(data.signedUrl, {
+      cache: 'no-store',
+      redirect: 'error',
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(120000)]),
+    });
+    if (!upstream.ok || !upstream.body)
+      throw new LearningError(
+        503,
+        'The original file is temporarily unavailable.',
+      );
+    const filename = version!.file_name.replace(/[^\x20-\x7e]|["\\]/g, '_');
+    const encoded = encodeURIComponent(version!.file_name).replace(
+      /['()*]/g,
+      (char) => '%' + char.charCodeAt(0).toString(16).toUpperCase(),
+    );
+    return new Response(upstream.body, {
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'Content-Disposition': `attachment; filename="${filename}"; filename*=UTF-8''${encoded}`,
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+const protectedPreview = (category: string) =>
+  category === 'premium' ||
+  (isMaterialCategory(category) && category !== 'professor');
+
 async function viewerContext(id: string, admin: boolean) {
   if (admin) {
     const { db } = await adminContext();
@@ -256,10 +336,9 @@ async function viewerContext(id: string, admin: boolean) {
   return {
     db: context.db,
     resource,
-    watermark:
-      resource.category === 'premium'
-        ? `${context.profile.email} · ${context.profile.id.slice(0, 8)}`
-        : null,
+    watermark: protectedPreview(resource.category)
+      ? `${context.profile.email} · ${context.profile.id.slice(0, 8)}`
+      : null,
   };
 }
 export async function manifest(id: string, admin = false) {
@@ -287,7 +366,7 @@ export async function manifest(id: string, admin = false) {
       version: version.id,
       pageCount: version.page_count,
       attribution: resource.source_attribution,
-      protected: resource.category === 'premium',
+      protected: protectedPreview(resource.category),
     });
   } catch (error) {
     return failure(error);

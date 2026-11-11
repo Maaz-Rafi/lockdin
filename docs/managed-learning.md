@@ -18,19 +18,19 @@ Packs did not delete PDFs or other original materials. Its old URL redirects to 
 
 1. Sign in at `/admin-login` using your existing admin password or permitted Google account.
 2. Open **Subjects & Chapters**. Review the subject, add/rename chapters, set their display
-   order, and publish the chapter. Use the Topics tab to create and publish its real topics.
-3. Open **Notes & Materials**, create a resource, and assign its subject and chapter.
-4. Choose its category and file type. Record the professor/contributor attribution when
-   applicable, enter the actual distribution approval or licence, and check approval only
-   when you have it. Student contributions also require permission.
-5. Upload the PDF or PPTX. Wait for the local worker to report **ready**. Preview it as admin.
-6. Edit the resource and change Publication to **published**. A valid file preview, chapter,
-   and distribution approval are required before publishing an uploaded document.
+   order, then use **Publish** or **Republish**.
+3. Open **Notes & Materials** and choose **Add Chapter Materials**. Select a subject and
+   chapter. Add one or more files in any of the four categories.
+4. Confirm permission for each file you intend to publish. Enter the source name for
+   Professor’s Notes and confirm original download permission separately if granted.
+5. Choose **Save & Publish** to queue files for publication after processing, or
+   **Save as Draft** to queue private previews for review. Retry any failed file in the form.
+   The manager shows file processing, publication, and replacement status.
 
-An explicitly approved **teacher PPTX** may have Require subscription unchecked. Premium
-notes, PDFs, student notes, and all AI tools require a current subscription. All student
-materials are view-only. Student download permissions cannot be enabled through a category
-change. The **Admin original** link remains restricted to the authorised administrator.
+Approved students can preview published Professor’s Notes. Downloads require a separate
+permission record for the specific file version. Brief AI Notes, Premium Handwritten Notes,
+and Short Written Notes are view-only for active subscribers. Existing materials keep
+their previous access until reviewed and classified in the manager.
 
 External study links are references to third-party sites, whose own controls apply. They
 cannot be used for the Premium category and are not automatically fetched or AI-indexed.
@@ -38,8 +38,9 @@ cannot be used for the Premium category and are not automatically fetched or AI-
 ### Syllabus
 
 Use **Exam Syllabus** to create a draft for a subject and mid-semester or end-semester exam.
-Open Topics & coverage to select individual included topics, explicitly exclude others,
-add topic instructions, and choose their order. Add overall revision instructions in Edit.
+Open Topics & coverage to select existing topics or **Whole chapter** for chapters
+without published topics. Set inclusion, instructions, and order there. Add overall
+revision instructions in Edit.
 Preview before using **Publish reviewed syllabus**.
 
 To change a published syllabus, choose **Create draft revision**. Publishing the reviewed
@@ -120,7 +121,8 @@ the programs are installed elsewhere. `WORKER_APP_URL` normally points to
 
 ### Processing and recovery
 
-- PDF and PPTX only; maximum 50 MB and 300 pages. PowerPoint animations/media are not
+- Document categories accept PDF, PPT, and PPTX. Handwritten notes accept PDF, JPEG,
+  and PNG. The defaults are 50 MB and 300 pages. PowerPoint animations and media are not
   interactive in generated slide previews, and missing fonts can affect conversion fidelity.
 - Preview images are bounded to approximately 2000px on the long edge. Use zoom/fullscreen
   for reading. Premium images receive a subtle subscriber-specific watermark at delivery.
@@ -130,6 +132,17 @@ the programs are installed elsewhere. `WORKER_APP_URL` normally points to
 - If the worker is offline, start it. For failed/expired processing, fix the prerequisite or
   file and use Retry processing. Reprocess original regenerates previews/index from the
   stored file, for example after installing OCR.
+- To update an existing Windows worker, stop the old process with Ctrl+C and run these
+  commands from the updated project folder:
+
+  ```powershell
+  .\.venv-worker\Scripts\python.exe -m pip install -r worker/requirements.txt
+  npm run worker:doctor
+  npm run worker:start
+  ```
+
+  PPT, JPEG, and PNG wait for an updated compatible worker. The administrator’s
+  existing worker configuration continues to apply.
 - Replacing a file preserves the resource ID. Existing previews stay active until the new
   version has uploaded, rendered, and indexed successfully. An incomplete or failed
   replacement cannot silently replace the working version.
@@ -162,7 +175,8 @@ clear configuration/unavailable error until this is completed.
 
 - Every student resource page request independently checks current approval, publication,
   distribution permission, preview policy, and entitlement. Revocation applies on the next
-  request. Originals and raw text are never student delivery endpoints.
+  request. The professor download route also checks the active version’s download
+  permission. Raw extracted text stays private.
 - Metadata and files are separate. Private tables and Storage buckets have explicit client
   denial policies; only checked server operations use the privileged client. Admin writes
   require the existing owner/password authorization plus same-origin mutation checks.
@@ -171,9 +185,8 @@ clear configuration/unavailable error until this is completed.
 - AI source IDs are checked against current authorised resources. Retrieval uses versioned
   database chunks and server-owned conversation context. Responses are bounded and checked
   against long verbatim source reproduction. Personal notes remain account-private.
-- Students have no original-file download, print, or export controls. Protected artifacts
-  have no copy/export action. This does not promise prevention of screenshots, browser
-  capture, or all possible reconstruction of visible/generated content.
+- Premium materials have no original-file download, print, or export controls. Protected
+  artifacts have no copy/export action. Browser-visible content can still be captured.
 - Protected responses are private/no-store. Logs and errors are sanitised. The secret audit
   includes the worker secret/hash, service key, admin session material, and Gemini key.
 - Supabase's advisor reports no new schema/RLS findings. Its pre-existing warning about
@@ -189,6 +202,8 @@ The applied auth migration remains intact. Active learning migrations are:
 - `learning_seed`: existing subject names, draft sample metadata, and the requested exam date.
 - `personal_ai_sources`: private student notes and calendar change notifications.
 - `explicit_private_denial`: explicit client denial for private tables and learning files.
+- `chapter_materials`: category and format rules, version permissions, upload queueing,
+  deferred publication, and whole-chapter syllabus selection.
 
 The unexecuted prototypes and old synthetic seed are retained in `supabase/legacy-prototypes`.
 Do not apply them to the hosted project. New migration filenames match the hosted migration
