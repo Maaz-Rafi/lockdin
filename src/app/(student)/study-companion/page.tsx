@@ -30,7 +30,9 @@ import { StudyWorkspace } from '@/components/study/StudyWorkspace';
 import { requestStudy, type StudyReply } from '@/lib/learning/study-client';
 import { StudyMarkdown } from '@/components/study/StudyMarkdown';
 import { StudyPackPanel, useStudyPack } from '@/components/study/StudyPackPanel';
+import { StudyExamPractice, StudyQuiz } from '@/components/study/StudyActivities';
 import { wantsStudyPack } from '@/lib/learning/study-intent.mjs';
+import { studyActivity } from '@/lib/learning/study-activities';
 import { ArtifactView } from '@/components/study/ArtifactView';
 import styles from '@/components/study/StudyWorkspace.module.css';
 import { PageShell } from '@/components/layout/PageShell';
@@ -62,6 +64,9 @@ interface ChatMessage {
   timestamp: string;
   sourceGaps?: string[];
   suggestedQuestions?: string[];
+  quiz?: StudyReply['quiz'];
+  practice?: StudyReply['practice'];
+  generalAnswer?: string;
 }
 
 type ChatTurn = {
@@ -70,6 +75,7 @@ type ChatTurn = {
   conversationId: string | null;
   mode: string;
   selectedResourceIds: string[];
+  chapterId?: string;
 };
 type StudioResult = Pick<StudioArtifact, 'id' | 'tool_type' | 'title' | 'content'> & { citations: StudyCitation[] };
 
@@ -251,11 +257,12 @@ function StudyCompanionContent() {
 
   const runChat = async (turn: ChatTurn) => {
     if (chatRequest.current || !availableSelection(turn.selectedResourceIds)) return;
-    if (wantsStudyPack(turn.question) || studyPack.revise(turn.question, turn.requestId)) {
+    const makePack = studyActivity(turn.question) === 'answer' && wantsStudyPack(turn.question);
+    if (makePack || studyPack.revise(turn.question, turn.requestId)) {
       setMessages(previous => previous.some(message => message.id === turn.requestId) ? previous
         : [...previous, { id: turn.requestId, role: 'user', content: turn.question, timestamp: 'Just now' }]);
       setChatStatus('');
-      if (wantsStudyPack(turn.question)) void studyPack.prepare({ question: turn.question, selectedResourceIds: turn.selectedResourceIds, subjectId });
+      if (makePack) void studyPack.prepare({ question: turn.question, selectedResourceIds: turn.selectedResourceIds, subjectId });
       return;
     }
     const controller = new AbortController();
@@ -284,6 +291,7 @@ function StudyCompanionContent() {
         return previous.some(message => message.id === id) ? previous : [...previous, {
           id, role: 'assistant', content: data.answer, citations: data.citations,
           suggestedQuestions: data.suggestedQuestions, sourceGaps: data.sourceGaps, timestamp: 'Just now',
+          quiz: data.quiz, practice: data.practice, generalAnswer: data.generalAnswer,
         }];
       });
       setChatStatus('');
@@ -297,9 +305,10 @@ function StudyCompanionContent() {
 
   const handleSendMessage = (queryText?: string) => {
     const question = (queryText ?? inputQuestion).trim();
-    if (!question || chatRequest.current || studyPack.busy || (!selectedCount && !wantsStudyPack(question) && !studyPack.pack)) return;
+    if (!question || chatRequest.current || studyPack.busy) return;
     setInputQuestion('');
-    void runChat({ question, mode, conversationId, selectedResourceIds, requestId: crypto.randomUUID() });
+    void runChat({ question, mode, conversationId, selectedResourceIds,
+      chapterId: chapterFilter === 'all' ? undefined : chapterFilter, requestId: crypto.randomUUID() });
   };
 
   const handleLaunchStudioTool = async (toolType: StudioToolType, ids = selectedResourceIds) => {
@@ -466,6 +475,7 @@ function StudyCompanionContent() {
                       ['Compare two concepts', 'Compare two important concepts from my selected sources.'],
                       ['Work through an example', 'Give a short worked example grounded in my selected sources.'],
                       ['Revise for my next exam', 'What should I focus on when revising these selected sources?'],
+                      ['Quiz me', 'Quiz me on the selected material.'],
                     ].map(([label, question]) => <button key={label} disabled={selectedCount === 0 || isLoading} onClick={() => handleSendMessage(question)}>{label}<ArrowRight size={14} /></button>)}
                   </div>
                 </div>}
@@ -478,13 +488,19 @@ function StudyCompanionContent() {
                 >
                   <div className={styles.message} data-role={msg.role}>
                     {msg.role === 'assistant' && <div className={styles.messageLabel}><Sparkles size={14} />Companion <span>· {msg.timestamp}</span></div>}
-                    {msg.role === 'assistant' ? answerMarkdown(msg.content, msg.citations) : <div className={styles.messageText}>{msg.content}</div>}
+                    {msg.role === 'assistant' ? msg.content && answerMarkdown(msg.content, msg.citations) : <div className={styles.messageText}>{msg.content}</div>}
+                    {msg.quiz && <StudyQuiz questions={msg.quiz} citations={msg.citations ?? []} render={answerMarkdown} />}
+                    {msg.practice && <StudyExamPractice items={msg.practice} citations={msg.citations ?? []} render={answerMarkdown} />}
+                    {msg.generalAnswer && <section className="my-3 min-w-0 rounded-lg border border-[#494D5D] p-3" aria-label="General explanation">
+                      <h3 className="mb-1 text-sm font-semibold">General explanation</h3>
+                      {answerMarkdown(msg.generalAnswer)}
+                    </section>}
 
                     <SourceGaps names={msg.sourceGaps} />
-                    {citationChips(msg.citations)}
+                    {!msg.quiz && !msg.practice && citationChips(msg.citations)}
                     {msg === messages.at(-1) && !!msg.suggestedQuestions?.length && (
                       <div className={`${styles.suggestions} mt-3`}>
-                        {msg.suggestedQuestions.map(question => <button key={question} disabled={!selectedCount || isLoading} onClick={() => handleSendMessage(question)}>{question}<ArrowRight size={14} /></button>)}
+                        {msg.suggestedQuestions.map(question => <button key={question} disabled={isLoading || studyPack.busy} onClick={() => handleSendMessage(question)}>{question}<ArrowRight size={14} /></button>)}
                       </div>
                     )}
                   </div>
@@ -506,10 +522,10 @@ function StudyCompanionContent() {
             </div>
             <div className={styles.composer}>
               <form onSubmit={(event) => { event.preventDefault(); handleSendMessage(); }}>
-                <textarea rows={1} aria-label="Ask about your sources" placeholder={selectedCount === 0 ? 'Choose a source to start chatting…' : 'Ask about your sources…'}
+                <textarea rows={1} aria-label="Ask about your sources" placeholder={selectedCount === 0 ? 'Ask a question or choose course sources…' : 'Ask about your sources…'}
                   value={inputQuestion} disabled={isLoading || studyPack.busy} onChange={(event) => setInputQuestion(event.target.value)}
                   onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); handleSendMessage(); } }} />
-                <button type="submit" aria-label="Send message" disabled={!inputQuestion.trim() || (!selectedCount && !studyPack.pack && !wantsStudyPack(inputQuestion)) || isLoading || studyPack.busy}><Send size={17} /></button>
+                <button type="submit" aria-label="Send message" disabled={!inputQuestion.trim() || isLoading || studyPack.busy}><Send size={17} /></button>
               </form>
               <div className={styles.composerMeta}>
                 <span><BookOpen size={11} />{selectedCount} {selectedCount === 1 ? 'source' : 'sources'} selected</span>
@@ -741,6 +757,12 @@ function StudyCompanionContent() {
                   </div>}
                   <p className={styles.studioIntro}>Turn your selected sources into something you can study.</p>
                   <div className={styles.toolGrid}>
+                    <button type="button" disabled={isLoading || studyPack.busy} className={styles.tool} onClick={() => {
+                      workspaceNavigation.current?.openChat();
+                      handleSendMessage('Quiz me on the selected material.');
+                    }}>
+                      <HelpCircle size={18} /><span>Interactive Quiz</span>
+                    </button>
                     {STUDIO_TOOLS.map((tool) => {
                       const Icon = tool.id === 'flashcards' ? Layers : tool.id === 'notes' ? FileText : tool.id === 'revision' ? Zap : tool.id === 'questions' ? HelpCircle : tool.id === 'explain_simply' ? Smile : Calculator;
                       return <button key={tool.id} title={tool.description} aria-label={tool.title} aria-pressed={activeStudioTool === tool.id}

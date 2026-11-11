@@ -213,45 +213,56 @@ STUDENT REQUEST: ${question}
 AUTHORISED EXCERPTS:
 ${excerpts}`;
   signal.throwIfAborted();
-  await rateLimit(context.db, `ai:${context.profile.id}`, 10);
-  report('generating');
-  let output;
-  try {
-    output = await streamStudyContent({ apiKey, model: 'gemini-3.8-flash', fallback: 'gemini-3.5-flash-lite', prompt,
-      maxOutputTokens: outputBudget(words) }, {
-      signal, progress: report,
-      ...(words > 600 ? { limits: { first: 20000, primary: 52000, combined: 74000 } } : {}),
-    });
-  } catch (error) {
+  const finishBy = performance.now() + (words > 600 ? 74000 : 65000);
+  async function attempt(repair?: string) {
     signal.throwIfAborted();
-    const issue = geminiFailure(error);
-    if (issue.code === 'AI_QUOTA_EXCEEDED') {
-      const delay = (error as { retryAfter?: number }).retryAfter;
-      const retry = delay ? `Resume in about ${Math.max(1, Math.ceil(delay / 60))} minute(s).` : 'Resume once the Gemini quota resets.';
-      throw new LearningError(429, `Gemini’s free quota is currently limited. Completed chapters are saved. ${retry}`, issue.code);
+    await rateLimit(context.db, `ai:${context.profile.id}`, 10);
+    report('generating');
+    const remaining = Math.max(1, Math.floor(finishBy - performance.now()));
+    const primary = Math.min(remaining, words > 600 ? 52000 : 40000);
+    const model = 'gemini-3.8-flash';
+    let output;
+    try {
+      output = await streamStudyContent({
+        apiKey, model, fallback: repair ? model : 'gemini-3.5-flash-lite',
+        prompt: repair ? `${prompt}\nThe first response could not be used. ${repair}` : prompt,
+        maxOutputTokens: outputBudget(words),
+      }, { signal, progress: report, limits: { first: Math.min(20000, remaining), primary, combined: remaining } });
+    } catch (error) {
+      signal.throwIfAborted();
+      const issue = geminiFailure(error);
+      if (issue.code === 'AI_QUOTA_EXCEEDED') {
+        const delay = (error as { retryAfter?: number }).retryAfter;
+        const retry = delay ? `Resume in about ${Math.max(1, Math.ceil(delay / 60))} minute(s).` : 'Resume once the Gemini quota resets.';
+        throw new LearningError(429, `Gemini’s free quota is currently limited. Completed chapters are saved. ${retry}`, issue.code);
+      }
+      throw new LearningError(issue.httpStatus, issue.message, issue.code);
     }
-    throw new LearningError(issue.httpStatus, issue.message, issue.code);
+    report('validating');
+    let data: { notes?: unknown; gap?: unknown } | null;
+    try { data = JSON.parse(output.text); }
+    catch { data = null; }
+    if (!data || typeof data.notes !== 'string' || !markdownWords(data.notes) || typeof data.gap !== 'string' || data.gap.length > 400)
+      throw new LearningError(422, 'The chapter notes came back incomplete. Retry this chapter.', 'AI_INVALID_OUTPUT');
+    if (hasLongCopy(`${data.notes} ${data.gap}`, excerpts))
+      throw new LearningError(422, 'The notes repeated too much of the source. Retry this chapter.', 'AI_PROTECTED_COPY');
+    const cited = citedPassages(data.notes, passages) as typeof passages | null;
+    if (!cited?.length) throw new LearningError(422, 'The chapter citations could not be verified. Retry this chapter.', 'AI_INVALID_CITATIONS');
+    return { notes: data.notes, gap: data.gap.trim(), cited, model: output.model };
   }
-  report('validating');
-  let data: { notes?: unknown; gap?: unknown };
-  try { data = JSON.parse(output.text); }
-  catch { throw new LearningError(422, 'The chapter notes came back incomplete. Retry this chapter.', 'AI_INVALID_OUTPUT'); }
-  if (!data || typeof data.notes !== 'string' || !data.notes.trim() || typeof data.gap !== 'string' || data.gap.length > 400)
-    throw new LearningError(422, 'The chapter notes came back incomplete. Retry this chapter.', 'AI_INVALID_OUTPUT');
-  const count = markdownWords(data.notes);
-  if (count > Math.ceil(words * 1.2) || (count < Math.floor(words * .8) && !data.gap.trim()))
-    throw new LearningError(422, `The notes came back at ${count} words for a target of ${words}. Retry this chapter.`, 'AI_LENGTH_MISMATCH');
-  if (hasLongCopy(`${data.notes} ${data.gap}`, excerpts))
-    throw new LearningError(422, 'The notes repeated too much of the source. Retry this chapter.', 'AI_PROTECTED_COPY');
-  const cited = citedPassages(data.notes, passages) as typeof passages | null;
-  if (!cited?.length) throw new LearningError(422, 'The chapter citations could not be verified. Retry this chapter.', 'AI_INVALID_CITATIONS');
+  const { notes, gap, cited, model } = await attempt().catch(error => {
+    if (!(error instanceof LearningError) || !['AI_INVALID_OUTPUT', 'AI_INVALID_CITATIONS'].includes(error.code)
+        || finishBy - performance.now() < 10000 || signal.aborted) throw error;
+    return attempt('Return one complete JSON object and cite only the exact bracketed labels shown in AUTHORISED EXCERPTS.');
+  });
+  const count = markdownWords(notes);
   const current = await studentContext(true);
   if (current.profile.id !== context.profile.id) throw new LearningError(403, 'Study pack access changed.');
   await checkChapterSources(current, [chapter]);
   signal.throwIfAborted();
-  if (data.gap.trim()) coverage.push(data.gap.trim());
-  console.info('study-pack chapter validated', { model: output.model, words: count, citations: cited.length });
-  return { text: data.notes, words: count, coverage, citations: cited.map(passage => ({
+  if (gap) coverage.push(gap);
+  console.info('study-pack chapter validated', { model, words: count, citations: cited.length });
+  return { text: notes, words: count, coverage, citations: cited.map(passage => ({
     id: passage.label, resourceId: passage.resource_id, documentTitle: passage.title,
     pageNumber: passage.page_number, versionId: passage.version_id, section: null, snippet: '',
   })) };
@@ -273,9 +284,11 @@ export async function stepStudyPack(context: StudentContext, input: Record<strin
   }
   const chapter = revision ? row.manifest.chapters.find(item => item.id === input.chapterId) : next;
   if (!chapter || !chapter.parts.length) return { success: true, done: true };
-  const part = revision ? 1 : chapter.parts.findIndex((_, i) => !row.results[keyFor(chapter, i + 1)]) + 1;
-  if (revision && (chapter.parts.length !== 1 || !row.results[keyFor(chapter, part)]))
-    throw new LearningError(422, 'Finish the chapter in one part before revising it in chat.');
+  const expanding = Boolean(revision && input.expand === true);
+  const part = revision ? (expanding ? Number(input.part) : 1) : chapter.parts.findIndex((_, i) => !row.results[keyFor(chapter, i + 1)]) + 1;
+  if (revision && (!Number.isInteger(part) || part < 1 || part > chapter.parts.length
+      || (!expanding && chapter.parts.length !== 1) || !row.results[keyFor(chapter, part)]?.text))
+    throw new LearningError(422, 'Finish the notes before revising them.');
   const key = keyFor(chapter, part);
   if (!revision && input.expected !== key)
     throw new LearningError(409, 'The pack has changed. Resume from its current progress.', 'AI_PACK_CHANGED');
@@ -285,7 +298,7 @@ export async function stepStudyPack(context: StudentContext, input: Record<strin
   await checkChapterSources(context, [chapter]);
   if (row.results[resultKey]) return { success: true, key, result: row.results[resultKey] };
   const original = row.results[key]?.words || chapter.parts[part - 1];
-  const words = revision ? (wordTarget(revision)?.words
+  const words = expanding ? chapter.parts[part - 1] : revision ? (wordTarget(revision)?.words
     ?? Math.max(20, Math.min(1000, Math.round(original * (/\b(?:shorter|condense)\b/i.test(revision) ? .6 : 1.4))))) : original;
   if (!Number.isSafeInteger(words) || words < 20 || words > 1000)
     throw new LearningError(422, 'Choose between 20 and 1,000 words for this revision.');
@@ -306,7 +319,8 @@ export async function stepStudyPack(context: StudentContext, input: Record<strin
     const question = revision
       ? `Original request: ${row.manifest.question}\nPrevious draft (for context only, cite the new excerpt labels): ${existing[key].text.slice(0, 9000)}\nRevision instruction (takes precedence): ${revision}`
       : row.manifest.question;
-    const result = await generateChapter(context, chapter, part, words, question, signal, report);
+    const generated = await generateChapter(context, chapter, part, words, question, signal, report);
+    const result = expanding && generated.words <= existing[key].words ? existing[key] : generated;
     const results = { ...existing, [key]: result };
     if (revision) results[resultKey] = result;
     const saved = await context.db.from('study_packs').update({ results, lease_id: null, lease_until: null })

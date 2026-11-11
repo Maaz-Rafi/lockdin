@@ -20,9 +20,13 @@ globalThis.fetch = async (input, init) => {
       return Response.json({}, { status: 429, headers: { 'Retry-After': '60' } });
     }
     const target = Number(prompt.match(/Target (\d+) words/)?.[1]);
+    const short = target === 500 && prompt.includes('What is Anthropology?') && !prompt.includes('Expand these notes');
+    const words = short ? 379 : target;
+    const citation = prompt.includes('STUDY_FIXTURE_PACK_QUOTA') && prompt.includes('for "Social Stratification" only')
+      && !prompt.includes('The first response could not be used.') ? '[S99]' : '[S1]';
     const phrase = 'Observe how shared expectations guide everyday practices in social groups';
     const text = JSON.stringify({
-      notes: '## Key concepts\n\n' + Array.from({ length: Math.ceil(target / 10) }, () => phrase).join(' ').split(' ').slice(0, target - 2).join(' ') + '. [S1]',
+      notes: '## Key concepts\n\n' + Array.from({ length: Math.ceil(words / 10) }, () => phrase).join(' ').split(' ').slice(0, words - 2).join(' ') + '. ' + citation,
       gap: '',
     });
     return new Response(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP' }] })}\n\n`);
@@ -56,6 +60,24 @@ globalThis.fetch = async (input, init) => {
       content.answer = 'There is no source evidence.';
       content.insufficientEvidence = true;
     }
+    if (prompt.includes('What are the important topics in chapter 1?'))
+      content.answer = '1. Social norms are worth reviewing because they structure shared practice. [S1]';
+    if (prompt.includes('What is a black hole?')) {
+      content.answer = '';
+      content.insufficientEvidence = true;
+      content.generalAnswer = 'A black hole is a region where gravity prevents light from escaping.';
+    }
+    const count = Number(prompt.match(/Generate exactly (\d+) distinct questions/)?.[1]);
+    if (count) content = { answer: '', insufficientEvidence: false, quiz: Array.from({ length: count }, (_, i) => ({
+      question: `Which example illustrates a shared norm? Item ${i + 1}`, options: ['A customary greeting', 'A random noise', 'A rock', 'A cloud'],
+      correctIndex: 0, explanation: 'A greeting can express shared expectations.', citation: '[S1]', general: false,
+    })) };
+    if (prompt.includes('Generate exam practice questions grouped by topic')) content = {
+      answer: '', insufficientEvidence: false, practice: [{
+        topic: 'Social norms', reason: 'This concept helps explain how groups coordinate.',
+        question: 'Describe how norms structure group behavior.', answer: 'Explain expectations and provide one example.', citation: '[S1]',
+      }],
+    };
     if (prompt.includes('STUDY_FIXTURE_LAST_PAGE')) {
       const match = prompt.match(/\[(S\d+)\][^\n]+\(page 9\)/);
       content.answer = match ? `The final concept explains social adaptation. [${match[1]}]` : 'Missing later coverage.';

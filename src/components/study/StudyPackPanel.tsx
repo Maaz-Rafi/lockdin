@@ -118,7 +118,21 @@ export function useStudyPack() {
     return true;
   }
 
-  return { pack, draft, input, subjects, status, busy, show, prepare, open, revise, stop: () => request.current?.abort() };
+  function expand(chapterId: string, part: number) {
+    if (!pack || request.current) return;
+    const id = pack.id;
+    const before = pack.results[`${chapterId}:${part}`]?.words ?? 0;
+    return run(async signal => {
+      const reply = await requestStudy<StepReply>('packs', {
+        action: 'step', id, chapterId, part, expand: true, revisionId: crypto.randomUUID(),
+        revision: 'Expand these notes toward the original word target. Keep the useful points and add distinct, source-supported detail.',
+      }, signal, setStatus);
+      setPack(await load(signal, id));
+      setStatus(reply.result.words > before ? 'Notes expanded.' : 'The original notes are saved. The expansion did not add more detail.');
+    });
+  }
+
+  return { pack, draft, input, subjects, status, busy, show, prepare, open, revise, expand, stop: () => request.current?.abort() };
 }
 
 export function StudyPackPanel({ state, renderNotes }: {
@@ -155,9 +169,14 @@ export function StudyPackPanel({ state, renderNotes }: {
             const result = pack?.results[`${chapter.id}:${index + 1}`];
             return result && <div key={index} className="my-2 min-w-0">
               {chapter.parts.length > 1 && <h3 className="text-sm font-semibold">Part {index + 1}</h3>}
-              {result.words > 0 && <p className="text-xs text-[#B2B5C2]">{result.words.toLocaleString()} words generated</p>}
+              {result.words > 0 && <p className="text-xs text-[#B2B5C2]">{result.words.toLocaleString()} words generated · target {chapter.parts[index].toLocaleString()}</p>}
               {result.text ? renderNotes(result.text, result.citations) : <p className="text-sm">No readable material for this part.</p>}
               {result.coverage.map((gap, i) => <p key={i} className="mt-1 text-xs text-[#B2B5C2]">{gap}</p>)}
+              {result.words > 0 && chapter.parts[index] >= 20 && result.words < chapter.parts[index] && (
+                <button className={`${button} mt-2`} disabled={busy} onClick={() => void state.expand(chapter.id, index + 1)}>
+                  {chapter.parts.length > 1 ? 'Expand this part' : 'Expand chapter'}
+                </button>
+              )}
             </div>;
           })}
         </details>

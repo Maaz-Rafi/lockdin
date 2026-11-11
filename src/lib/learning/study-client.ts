@@ -1,6 +1,7 @@
 import type { StudyCitation } from '@/types';
 import { readEvents } from './sse.mjs';
 import type { PackInput } from './study-pack-types';
+import type { StudyPracticeItem, StudyQuizItem } from './study-activities';
 
 export type StudyReply = {
   answer: string;
@@ -10,6 +11,9 @@ export type StudyReply = {
   conversationId?: string;
   packIntent?: NonNullable<PackInput['intent']>;
   clarification?: string;
+  quiz?: StudyQuizItem[];
+  practice?: StudyPracticeItem[];
+  generalAnswer?: string;
 };
 
 const phases: Record<string, string> = {

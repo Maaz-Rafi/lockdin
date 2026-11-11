@@ -5,6 +5,7 @@ const allFiles = /\b(?:all|every)\s+(?:of\s+)?(?:(?:my|the|these|selected|attach
 export function wantsStudyPack(question) {
   const separately = /\b(?:chapter[ -](?:wise|by[ -]chapter)|each (?:chapter|unit|lesson)|one by one)\b/i.test(question);
   if (!separately && /\b(?:compare|contrast|comparison table|differences between)\b/i.test(question)) return false;
+  if (!separately && /\b(?:quiz me|flashcards|mcqs?|practice questions|important topics)\b/i.test(question)) return false;
   return (notes.test(question) && chapterScope.test(question)) || /\b(?:exam|revision|study) pack\b/i.test(question);
 }
 
