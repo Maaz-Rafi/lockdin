@@ -1,7 +1,7 @@
 import 'server-only';
 import { LearningError } from './server';
 
-export type StudyPhase = 'retrieving' | 'generating' | 'answering' | 'fallback' | 'validating';
+export type StudyPhase = 'retrieving' | 'generating' | 'answering' | 'fallback' | 'retrying' | 'validating';
 export type ReportStudyPhase = (phase: StudyPhase) => void;
 
 export function studyEvents(requestSignal: AbortSignal, run: (signal: AbortSignal, report: ReportStudyPhase) => Promise<unknown>) {

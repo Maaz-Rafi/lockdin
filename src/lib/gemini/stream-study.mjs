@@ -79,6 +79,7 @@ export async function streamStudyContent(options, controls) {
     if (signal.aborted || remaining <= 0 || !retryable(error)
       || options.model.replace(/^models\//, '') === fallback.replace(/^models\//, '')) throw error;
     progress('fallback');
-    return attempt(options, fallback, signal, limits.first, remaining, fetcher, progress);
+    return attempt({ ...options, prompt: options.fallbackPrompt ?? options.prompt }, fallback,
+      signal, limits.first, remaining, fetcher, progress);
   }
 }

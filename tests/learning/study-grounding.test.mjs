@@ -57,6 +57,19 @@ test('network errors and provider 5xx fall back, quota and permission errors do 
   }
 });
 
+test('a provider overload sends the smaller chapter prompt to the fallback model', async () => {
+  const prompts = [];
+  const result = await streamStudyContent({ ...options, fallbackPrompt: 'short chapter evidence' }, {
+    signal: new AbortController().signal,
+    fetcher: async (_url, init) => {
+      prompts.push(JSON.parse(init.body).contents[0].parts[0].text);
+      return prompts.length === 1 ? Response.json({}, { status: 503 }) : answer();
+    },
+  });
+  assert.equal(result.text, 'Ready');
+  assert.deepEqual(prompts, ['fixture', 'short chapter evidence']);
+});
+
 test('cancellation releases the provider stream without retrying', async () => {
   const abort = new AbortController();
   let requests = 0;

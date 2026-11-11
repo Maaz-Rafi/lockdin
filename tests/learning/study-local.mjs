@@ -273,10 +273,12 @@ try {
 
   const comparison = await json(chat, owner, { question: 'Compare concepts in a table of 100 words', selectedResourceIds: [resourceId], packAware: true });
   assert.match(comparison.answer, /^\| Concept \| Function \|/);
-  const { pack } = await json(packs, owner, { ...selection, question: packPrompt + ' STUDY_FIXTURE_PACK_QUOTA', start: true });
+  const { pack } = await json(packs, owner, { ...selection, question: packPrompt + ' STUDY_FIXTURE_PACK_QUOTA STUDY_FIXTURE_PACK_OUTAGE', start: true });
+  const phases = [];
   async function step(input, user = owner) {
     const response = await call(packs, user, { action: 'step', id: pack.id, ...input }, { accept: 'text/event-stream' });
     for await (const event of readEvents(response.body)) {
+      if (event.type === 'progress') phases.push(event.phase);
       if (event.type === 'result') return event.result;
       if (event.type === 'error') return event;
     }
@@ -284,6 +286,7 @@ try {
   }
   const firstChapter = await step({ expected: `${chapter.id}:1` });
   assert.equal(firstChapter.result.words, 379);
+  assert.ok(phases.includes('retrying'), 'Two provider failures should recover automatically');
   assert.deepEqual(await step({ expected: `${chapter.id}:1` }), firstChapter);
   const paused = await step({ expected: `${last.id}:1` });
   assert.equal(paused.code, 'AI_QUOTA_EXCEEDED');

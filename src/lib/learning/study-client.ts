@@ -21,6 +21,7 @@ const phases: Record<string, string> = {
   generating: 'Waiting for Gemini…',
   answering: 'Gemini is writing your response…',
   fallback: 'Trying a faster Gemini model…',
+  retrying: 'Gemini is busy. Retrying this chapter…',
   validating: 'Checking citations and source access…',
 };
 

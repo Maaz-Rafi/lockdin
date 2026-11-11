@@ -3,6 +3,7 @@ if (process.env.LOCKDIN_MODEL_FIXTURE !== 'enabled')
   throw new Error('Model fixture is test-only.');
 const original = globalThis.fetch;
 let packQuotaReturned = false;
+let initialPackFailures = 0;
 globalThis.fetch = async (input, init) => {
   const url =
     typeof input === 'string'
@@ -15,6 +16,10 @@ globalThis.fetch = async (input, init) => {
   const body = JSON.parse(init?.body || '{}');
   const prompt = body.contents?.[0]?.parts?.[0]?.text || '';
   if (prompt.startsWith('Write original, useful revision material')) {
+    if (prompt.includes('STUDY_FIXTURE_PACK_OUTAGE') && prompt.includes('for "What is Anthropology?" only') && initialPackFailures < 2) {
+      initialPackFailures++;
+      return Response.json({}, { status: 503 });
+    }
     if (prompt.includes('STUDY_FIXTURE_PACK_QUOTA') && prompt.includes('Social Stratification') && !packQuotaReturned) {
       packQuotaReturned = true;
       return Response.json({}, { status: 429, headers: { 'Retry-After': '60' } });
