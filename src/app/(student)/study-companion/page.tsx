@@ -29,6 +29,8 @@ import { learningRequest, useLearningCatalog } from '@/components/learning/use-l
 import { StudyWorkspace } from '@/components/study/StudyWorkspace';
 import { requestStudy, type StudyReply } from '@/lib/learning/study-client';
 import { StudyMarkdown } from '@/components/study/StudyMarkdown';
+import { StudyPackPanel, useStudyPack } from '@/components/study/StudyPackPanel';
+import { wantsStudyPack } from '@/lib/learning/study-intent.mjs';
 import { ArtifactView } from '@/components/study/ArtifactView';
 import styles from '@/components/study/StudyWorkspace.module.css';
 import { PageShell } from '@/components/layout/PageShell';
@@ -125,6 +127,9 @@ function StudyCompanionContent() {
   const [chatStatus, setChatStatus] = useState('');
   const chatRequest = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const workspaceNavigation = useRef<{ openChat: () => void }>(null);
+  const studyPack = useStudyPack();
+  const subjectId = learning?.subjects.find(subject => subject.code === sourceSubjectFilter)?.id;
 
   // Studio State
   const [activeStudioTool, setActiveStudioTool] = useState<StudioToolType | null>(null);
@@ -246,6 +251,13 @@ function StudyCompanionContent() {
 
   const runChat = async (turn: ChatTurn) => {
     if (chatRequest.current || !availableSelection(turn.selectedResourceIds)) return;
+    if (wantsStudyPack(turn.question) || studyPack.revise(turn.question, turn.requestId)) {
+      setMessages(previous => previous.some(message => message.id === turn.requestId) ? previous
+        : [...previous, { id: turn.requestId, role: 'user', content: turn.question, timestamp: 'Just now' }]);
+      setChatStatus('');
+      if (wantsStudyPack(turn.question)) void studyPack.prepare({ question: turn.question, selectedResourceIds: turn.selectedResourceIds, subjectId });
+      return;
+    }
     const controller = new AbortController();
     chatRequest.current = controller;
     setLastTurn(turn);
@@ -254,8 +266,18 @@ function StudyCompanionContent() {
     setMessages(previous => previous.some(message => message.id === turn.requestId) ? previous
       : [...previous, { id: turn.requestId, role: 'user', content: turn.question, timestamp: 'Just now' }]);
     try {
-      const data = await requestStudy('chat', turn, controller.signal, setChatStatus);
+      const data = await requestStudy('chat', { ...turn, packAware: true }, controller.signal, setChatStatus);
       if (controller.signal.aborted) return;
+      if (data.packIntent) {
+        void studyPack.prepare({ question: turn.question, selectedResourceIds: turn.selectedResourceIds, subjectId, intent: data.packIntent });
+        setChatStatus('');
+        return;
+      }
+      if (data.clarification) {
+        setMessages(previous => [...previous, { id: `${turn.requestId}-answer`, role: 'assistant', content: data.clarification!, timestamp: 'Just now' }]);
+        setChatStatus('');
+        return;
+      }
       setConversationId(data.conversationId ?? null);
       setMessages(previous => {
         const id = `${turn.requestId}-answer`;
@@ -275,13 +297,18 @@ function StudyCompanionContent() {
 
   const handleSendMessage = (queryText?: string) => {
     const question = (queryText ?? inputQuestion).trim();
-    if (!question || chatRequest.current || !selectedCount) return;
+    if (!question || chatRequest.current || studyPack.busy || (!selectedCount && !wantsStudyPack(question) && !studyPack.pack)) return;
     setInputQuestion('');
     void runChat({ question, mode, conversationId, selectedResourceIds, requestId: crypto.randomUUID() });
   };
 
   const handleLaunchStudioTool = async (toolType: StudioToolType, ids = selectedResourceIds) => {
-    if (studioRequest.current || !ids.length || !availableSelection(ids)) return;
+    if (studioRequest.current || studyPack.busy || !ids.length || !availableSelection(ids)) return;
+    if (toolType === 'notes' && new Set(sources.filter(source => ids.includes(source.id) && source.chapterId).map(source => source.chapterId)).size > 1) {
+      workspaceNavigation.current?.openChat();
+      void studyPack.prepare({ question: 'Create notes chapter by chapter for the selected sources.', selectedResourceIds: ids, subjectId });
+      return;
+    }
     const controller = new AbortController();
     studioRequest.current = controller;
     setActiveStudioTool(toolType);
@@ -325,12 +352,15 @@ function StudyCompanionContent() {
             <Sparkles size={21} />
             <div><h1>AI Study Companion</h1><p>Your sources. A little more clarity.</p></div>
           </div>
+          <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => { workspaceNavigation.current?.openChat(); void studyPack.open(); }} disabled={studyPack.busy} className={styles.newSession}>Saved study pack</button>
           <button onClick={() => { setMessages([]); setConversationId(null); setLastTurn(null); setChatStatus(''); setActionError(''); }} disabled={isLoading} className={styles.newSession} title="Start a new conversation">
             <RotateCw size={14} /><span>New session</span>
           </button>
+          </div>
         </div>
         {(sourceError || actionError) && <p role="alert" className="text-xs text-[#FF826C]">{actionError || sourceError}</p>}
-        <StudyWorkspace selectedCount={selectedCount}
+        <StudyWorkspace selectedCount={selectedCount} navigationRef={workspaceNavigation}
           sourceActions={<button onClick={() => setCustomNoteModalOpen(true)} aria-label="Add custom student note" title="Add custom student note"><Plus size={16} /></button>}
           studioActions={activeArtifact ? <button onClick={() => setActiveArtifact(null)} className="text-[10px]" aria-label="Show all study tools" title="All tools"><ArrowLeft size={15} /></button> : undefined}
           sources={<>
@@ -470,15 +500,16 @@ function StudyCompanionContent() {
                       ? <button onClick={() => void runChat(lastTurn)}>Retry</button>
                       : <span>Choose another source and send a new question.</span>)}
                 </div>}
+                <StudyPackPanel state={studyPack} renderNotes={(notes, citations) => <>{answerMarkdown(notes, citations)}{citationChips(citations)}</>} />
                 <div ref={messagesEndRef} />
               </div>
             </div>
             <div className={styles.composer}>
               <form onSubmit={(event) => { event.preventDefault(); handleSendMessage(); }}>
                 <textarea rows={1} aria-label="Ask about your sources" placeholder={selectedCount === 0 ? 'Choose a source to start chatting…' : 'Ask about your sources…'}
-                  value={inputQuestion} disabled={selectedCount === 0 || isLoading} onChange={(event) => setInputQuestion(event.target.value)}
-                  onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); if (selectedCount > 0) handleSendMessage(); } }} />
-                <button type="submit" aria-label="Send message" disabled={!inputQuestion.trim() || selectedCount === 0 || isLoading}><Send size={17} /></button>
+                  value={inputQuestion} disabled={isLoading || studyPack.busy} onChange={(event) => setInputQuestion(event.target.value)}
+                  onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); handleSendMessage(); } }} />
+                <button type="submit" aria-label="Send message" disabled={!inputQuestion.trim() || (!selectedCount && !studyPack.pack && !wantsStudyPack(inputQuestion)) || isLoading || studyPack.busy}><Send size={17} /></button>
               </form>
               <div className={styles.composerMeta}>
                 <span><BookOpen size={11} />{selectedCount} {selectedCount === 1 ? 'source' : 'sources'} selected</span>

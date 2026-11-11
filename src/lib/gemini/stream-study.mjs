@@ -26,7 +26,9 @@ async function attempt(options, model, signal, firstLimit, finishLimit, fetcher,
     if (!response.ok) {
       if (response.status !== 400) {
         void response.body?.cancel().catch(() => {});
-        throw new GeminiRequestError('HTTP', response.status);
+        const delay = response.status === 429 ? Number(response.headers.get('retry-after')) : 0;
+        throw new GeminiRequestError('HTTP', response.status, [], undefined,
+          Number.isFinite(delay) && delay > 0 ? Math.ceil(delay) : undefined);
       }
       throw await providerError(response);
     }
@@ -46,7 +48,7 @@ async function attempt(options, model, signal, firstLimit, finishLimit, fetcher,
         progress('answering');
       }
       answer += text;
-      if (answer.length > 14000 || finishReason === 'MAX_TOKENS') throw new GeminiRequestError('OUTPUT_LIMIT');
+      if (answer.length > (options.maxOutputTokens ? 36000 : 14000) || finishReason === 'MAX_TOKENS') throw new GeminiRequestError('OUTPUT_LIMIT');
     }
     if (finishReason !== 'STOP') throw new GeminiRequestError('NETWORK');
     if (!answer.trim()) throw new GeminiRequestError('EMPTY_RESPONSE');

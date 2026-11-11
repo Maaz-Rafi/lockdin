@@ -1,5 +1,6 @@
 import type { StudyCitation } from '@/types';
 import { readEvents } from './sse.mjs';
+import type { PackInput } from './study-pack-types';
 
 export type StudyReply = {
   answer: string;
@@ -7,6 +8,8 @@ export type StudyReply = {
   suggestedQuestions?: string[];
   sourceGaps?: string[];
   conversationId?: string;
+  packIntent?: NonNullable<PackInput['intent']>;
+  clarification?: string;
 };
 
 const phases: Record<string, string> = {
@@ -18,7 +21,7 @@ const phases: Record<string, string> = {
 };
 
 export async function requestStudy<T = StudyReply>(
-  action: 'chat' | 'guide' | 'studio',
+  action: 'chat' | 'guide' | 'studio' | 'packs',
   input: object,
   signal: AbortSignal,
   progress: (message: string) => void,

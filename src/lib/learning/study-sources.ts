@@ -3,7 +3,7 @@ import { canPreview } from './policy.mjs';
 import { LearningError, type StudentContext } from './server';
 
 export const studyUuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-export type StudySource = { id: string; title: string; version: string | null; content?: string };
+export type StudySource = { id: string; title: string; version: string | null; chapterId?: string; content?: string };
 export type Passage = {
   resource_id: string;
   version_id: string | null;
@@ -37,7 +37,7 @@ export async function authorisedSources(context: StudentContext, ids: string[]):
   const result = new Map<string, StudySource>();
   for (const resource of candidates) {
     if (published.has(resource.subject_id) && (!resource.unit_id || parent.get(resource.unit_id) === resource.subject_id))
-      result.set(resource.id, { id: resource.id, title: resource.title, version: resource.active_version_id });
+      result.set(resource.id, { id: resource.id, title: resource.title, version: resource.active_version_id, chapterId: resource.unit_id });
   }
   for (const note of personal.data || [])
     result.set(note.id, { id: note.id, title: note.title, version: null, content: note.content });

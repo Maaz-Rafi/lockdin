@@ -171,6 +171,12 @@ clear configuration/unavailable error until this is completed.
    then test a real grounded question and Studio tool. Model quotas/billing are controlled
    by your Google project; no successful live-model verification is claimed without a key.
 
+Study packs use the standard Gemini 3.8 Flash and Gemini 3.5 Flash-Lite text models.
+Set the server-only production variable `STUDY_FREE_TIER_CONFIRMED=1` after verifying
+that the configured key belongs to a Google AI Studio project without an attached
+billing account. Recheck this setting when rotating the key. If free quota is exhausted,
+students can resume their saved packs once quota is available.
+
 ## Security and implementation notes
 
 - Every student resource page request independently checks current approval, publication,

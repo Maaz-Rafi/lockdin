@@ -129,9 +129,11 @@ try {
   }
   const owner = await student('owner');
   const other = await student('other');
-  const subject = ok(await db.from('subjects').select('id').eq('status', 'published').limit(1).single());
+  const subject = ok(await db.from('subjects').insert({
+    name: `Anthropology fixture ${run}`, code: `FIX-${run}`, slug: `anthropology-fixture-${run}`, semester: 1, status: 'published',
+  }).select('id').single());
   const chapter = ok(await db.from('units').insert({
-    subject_id: subject.id, name: 'Study fixture chapter', unit_number: 99, status: 'published',
+    subject_id: subject.id, name: 'What is Anthropology?', unit_number: 1, sort_order: 1, status: 'published',
   }).select('id').single());
   const title = `Culture fixture ${run}`;
   const resourceId = randomUUID();
@@ -154,6 +156,30 @@ try {
   assert.ok(denied.error, 'Anonymous retrieval must be denied');
   const ranked = ok(await db.rpc('study_passages', { p_versions: [versionId], p_question: "What's social adaptation?", p_overview: false }));
   assert.equal(ranked[0].page_number, 9);
+  const last = ok(await db.from('units').insert([
+    { subject_id: subject.id, name: 'Unreadable chapter', unit_number: 2, sort_order: 2, status: 'published' },
+    { subject_id: subject.id, name: 'Social Stratification', unit_number: 3, sort_order: 3, status: 'published' },
+  ]).select('id,name')).find(row => row.name === 'Social Stratification');
+  const lastResource = randomUUID();
+  const lastVersion = randomUUID();
+  ok(await db.from('resources').insert({
+    id: lastResource, title: 'Stratification fixture', subject_id: subject.id, unit_id: last.id,
+    distribution_approved: true, distribution_permission: 'Local fixture',
+  }));
+  ok(await db.from('resource_versions').insert({
+    id: lastVersion, resource_id: lastResource, original_path: lastVersion + '/fixture.pdf',
+    file_name: 'fixture.pdf', mime_type: 'application/pdf', file_size: 100, page_count: 2, status: 'ready',
+  }));
+  ok(await db.from('document_chunks').insert({
+    resource_id: lastResource, version_id: lastVersion, page_number: 2, chunk_index: 0, content: 'Stratification concerns the distribution of power across groups.',
+  }));
+  ok(await db.from('resources').update({ status: 'published', active_version_id: lastVersion }).eq('id', lastResource));
+  const privateIndex = { p_versions: [versionId], p_part: 1, p_parts: 1, p_limit: 3 };
+  assert.ok((await anon.rpc('study_pack_evidence', privateIndex)).error);
+  assert.ok((await anon.from('study_packs').select('id')).error);
+  const [sample] = ok(await db.rpc('study_pack_evidence', privateIndex));
+  assert.deepEqual(sample.passages.map(passage => passage.page_number), [1, 5, 9]);
+  assert.equal(sample.indexed_pages, 9);
 
   const overview = { question: 'Explain the main concepts in my selected sources. STUDY_FIXTURE_LAST_PAGE',
     selectedResourceIds: [resourceId], requestId: randomUUID() };
@@ -228,6 +254,55 @@ try {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.equal(ok(await db.from('study_personal_sources').select('id').eq('id', note.id)).length, 0);
   await json(chat, owner, { question: 'What is ethnography?', selectedResourceIds: [note.id] }, 403);
+  ok(await db.from('learning_rate_limits').delete().eq('key', `ai:${owner.id}`));
+  const packs = '/api/study-companion/packs';
+  const packPrompt = 'I have an exam tomorrow. Go through all the PDF sources chapter-wise, starting from "What is Anthropology" to the last chapter. Make short notes around 500 words for each chapter.';
+  const selection = { action: 'prepare', subjectId: subject.id, selectedResourceIds: [resourceId], scope: 'subject' };
+  for (const count of [100, 500, 1000]) {
+    const { draft } = await json(packs, owner, { ...selection, question: packPrompt.replace('500', String(count)) });
+    assert.deepEqual(draft.chapters.map(chapter => chapter.words), [count, 0, count]);
+  }
+  const total = await json(packs, owner, { ...selection, question: packPrompt.replace('500 words for each chapter', '501 words total') });
+  assert.deepEqual(total.draft.chapters.map(chapter => chapter.words), [251, 0, 250]);
+  const split = await json(packs, owner, { ...selection, question: packPrompt.replace('500', '1,200') });
+  assert.equal(split.draft.requiresSplit, true);
+  assert.deepEqual(split.draft.chapters[0].parts, [600, 600]);
+  await json(packs, owner, { ...selection, question: packPrompt.replace('What is Anthropology', 'Nonexistent chapter') }, 422);
+  const unresolved = await json(packs, owner, { ...selection, scope: undefined, question: packPrompt });
+  assert.equal(unresolved.draft.requiresScope, true);
+
+  const comparison = await json(chat, owner, { question: 'Compare concepts in a table of 100 words', selectedResourceIds: [resourceId], packAware: true });
+  assert.match(comparison.answer, /^\| Concept \| Function \|/);
+  const { pack } = await json(packs, owner, { ...selection, question: packPrompt + ' STUDY_FIXTURE_PACK_QUOTA', start: true });
+  async function step(input, user = owner) {
+    const response = await call(packs, user, { action: 'step', id: pack.id, ...input }, { accept: 'text/event-stream' });
+    for await (const event of readEvents(response.body)) {
+      if (event.type === 'result') return event.result;
+      if (event.type === 'error') return event;
+    }
+    assert.fail('Pack step did not finish');
+  }
+  const firstChapter = await step({ expected: `${chapter.id}:1` });
+  assert.equal(firstChapter.result.words, 500);
+  assert.deepEqual(await step({ expected: `${chapter.id}:1` }), firstChapter);
+  const paused = await step({ expected: `${last.id}:1` });
+  assert.equal(paused.code, 'AI_QUOTA_EXCEEDED');
+  await page.reload({ timeout: 240000 });
+  await page.getByRole('button', { name: 'Saved study pack' }).click();
+  await expect(page.getByText('1 of 2 readable chapters ready')).toBeVisible();
+  await page.getByRole('button', { name: 'Resume generation' }).click();
+  await expect(page.getByText('2 of 2 readable chapters ready')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open citation S1' })).toBeVisible();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await question.fill('Make chapter one shorter, 100 words');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await expect(page.getByText('Chapter 1 revised.')).toBeVisible();
+  const saved = await json(packs + '?id=' + pack.id, owner, undefined, 200, { method: 'GET' });
+  assert.equal(saved.pack.results[`${chapter.id}:1`].words, 100);
+  assert.equal(saved.pack.results[`${last.id}:1`].words, 500);
+  ok(await db.from('resources').update({ is_ai_enabled: false }).eq('id', lastResource));
+  await json(packs + '?id=' + pack.id, owner, undefined, 403, { method: 'GET' });
+  console.log('PASS chapter ranges, length targets, quota pause, reload, mobile resume, revisions, citations and source revocation.');
   console.log('PASS PostgreSQL retrieval, idempotence, follow-up, all Studio tools, citation validation, revocation, retry, note deletion and mobile layout.');
 } finally {
   await browser?.close();

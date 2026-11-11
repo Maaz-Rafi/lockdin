@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useImperativeHandle, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
 import { useLayoutPreference } from '../layout/use-layout-preference';
 import { BookOpen, MessageSquare, Sparkles, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Maximize2, Minimize2 } from 'lucide-react';
 import styles from './StudyWorkspace.module.css';
@@ -18,9 +18,10 @@ function validPreferences(value: unknown): value is Preferences {
     saved.sourceWidth + saved.studioWidth <= 64;
 }
 
-export function StudyWorkspace({ sources, chat, studio, selectedCount, sourceActions, studioActions }: {
+export function StudyWorkspace({ sources, chat, studio, selectedCount, sourceActions, studioActions, navigationRef }: {
   sources: ReactNode; chat: ReactNode; studio: ReactNode; selectedCount: number;
   sourceActions?: ReactNode; studioActions?: ReactNode;
+  navigationRef?: Ref<{ openChat: () => void }>;
 }) {
   const [preferences, setPreferences] = useLayoutPreference(storageKey, defaults, validPreferences);
   const [focus, setFocus] = useState(false);
@@ -28,6 +29,12 @@ export function StudyWorkspace({ sources, chat, studio, selectedCount, sourceAct
   const [resizing, setResizing] = useState(false);
   const grid = useRef<HTMLDivElement>(null);
   const drag = useRef<{ panel: 'sources' | 'studio'; x: number; width: number; initial: number } | null>(null);
+  useImperativeHandle(navigationRef, () => ({
+    openChat() {
+      setTab('chat');
+      if (preferences.chat) setFocus(true);
+    },
+  }), [preferences.chat]);
 
   // Focus is temporary: the saved panel arrangement and widths remain untouched.
   const collapsed = { sources: focus || preferences.sources, chat: !focus && preferences.chat, studio: focus || preferences.studio };

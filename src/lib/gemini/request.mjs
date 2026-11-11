@@ -1,23 +1,24 @@
 // Called only by the server-authorized companion. No secrets are read at module scope.
 export class GeminiRequestError extends Error {
-  constructor(kind, status = undefined, errorDetails = [], response = undefined) {
+  constructor(kind, status = undefined, errorDetails = [], response = undefined, retryAfter = undefined) {
     super('Gemini request could not be completed.');
     this.name = 'GeminiRequestError';
     this.kind = kind;
     this.status = status;
     this.errorDetails = errorDetails;
     this.response = response;
+    this.retryAfter = retryAfter;
   }
 }
 
-export function buildStudyRequest({ apiKey, model, prompt, studio = false }, stream = false) {
+export function buildStudyRequest({ apiKey, model, prompt, studio = false, maxOutputTokens = 2048 }, stream = false) {
   const key = typeof apiKey === 'string' ? apiKey.trim() : '';
   if (!key || /[^\x21-\x7e]/.test(key)) throw new GeminiRequestError('KEY_FORMAT');
   const modelId = String(model || '').replace(/^models\//, '');
   if (!/^[a-zA-Z0-9._:-]{1,100}$/.test(modelId)) throw new GeminiRequestError('MODEL_FORMAT', 404);
   const generationConfig = {
     temperature: 0.2,
-    maxOutputTokens: 2048,
+    maxOutputTokens,
     ...(studio ? { responseMimeType: 'application/json' } : {}),
     ...(['gemini-3.8-flash', 'gemini-3.6-flash'].includes(modelId)
       ? { thinkingConfig: { thinkingLevel: 'LOW' } }

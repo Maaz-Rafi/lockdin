@@ -2,6 +2,7 @@
 if (process.env.LOCKDIN_MODEL_FIXTURE !== 'enabled')
   throw new Error('Model fixture is test-only.');
 const original = globalThis.fetch;
+let packQuotaReturned = false;
 globalThis.fetch = async (input, init) => {
   const url =
     typeof input === 'string'
@@ -13,6 +14,19 @@ globalThis.fetch = async (input, init) => {
     return original(input, init);
   const body = JSON.parse(init?.body || '{}');
   const prompt = body.contents?.[0]?.parts?.[0]?.text || '';
+  if (prompt.startsWith('Write original, useful revision material')) {
+    if (prompt.includes('STUDY_FIXTURE_PACK_QUOTA') && prompt.includes('Social Stratification') && !packQuotaReturned) {
+      packQuotaReturned = true;
+      return Response.json({}, { status: 429, headers: { 'Retry-After': '60' } });
+    }
+    const target = Number(prompt.match(/Target (\d+) words/)?.[1]);
+    const phrase = 'Observe how shared expectations guide everyday practices in social groups';
+    const text = JSON.stringify({
+      notes: '## Key concepts\n\n' + Array.from({ length: Math.ceil(target / 10) }, () => phrase).join(' ').split(' ').slice(0, target - 2).join(' ') + '. [S1]',
+      gap: '',
+    });
+    return new Response(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP' }] })}\n\n`);
+  }
   if (prompt.includes('STUDY_FIXTURE_STALL'))
     await new Promise((resolve, reject) => {
       const timeout = setTimeout(resolve, 1600);
@@ -35,6 +49,8 @@ globalThis.fetch = async (input, init) => {
         insufficientEvidence: false,
         suggestedQuestions: ['What is an asset?'],
       };
+    if (prompt.includes('Compare concepts in a table of 100 words') && prompt.includes('deliver the requested format directly'))
+      content.answer = '| Concept | Function |\n| --- | --- |\n| Social norms | Structure shared practices [S1] |';
     if (prompt.includes('STUDY_FIXTURE_BAD_CITATION')) content.answer = 'Made up [S99]';
     if (prompt.includes('STUDY_FIXTURE_UNSUPPORTED')) {
       content.answer = 'There is no source evidence.';
