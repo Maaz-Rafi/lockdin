@@ -451,6 +451,8 @@ export interface StudyCitation {
   section: string | null;
   snippet: string;
   resourceId?: string;
+  versionId?: string | null;
+  paragraph?: number;
 }
 
 export interface StudyChatSession {

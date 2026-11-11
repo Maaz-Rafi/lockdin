@@ -27,6 +27,7 @@ import { DocumentViewer } from '@/components/learning/DocumentViewer';
 import { PersonalNotePreview } from '@/components/learning/PersonalNotePreview';
 import { learningRequest, useLearningCatalog } from '@/components/learning/use-learning';
 import { StudyWorkspace } from '@/components/study/StudyWorkspace';
+import { requestStudy, type StudyReply } from '@/lib/learning/study-client';
 import { StudyMarkdown } from '@/components/study/StudyMarkdown';
 import { ArtifactView } from '@/components/study/ArtifactView';
 import styles from '@/components/study/StudyWorkspace.module.css';
@@ -57,6 +58,21 @@ interface ChatMessage {
   content: string;
   citations?: StudyCitation[];
   timestamp: string;
+  sourceGaps?: string[];
+  suggestedQuestions?: string[];
+}
+
+type ChatTurn = {
+  requestId: string;
+  question: string;
+  conversationId: string | null;
+  mode: string;
+  selectedResourceIds: string[];
+};
+type StudioResult = Pick<StudioArtifact, 'id' | 'tool_type' | 'title' | 'content'> & { citations: StudyCitation[] };
+
+function SourceGaps({ names }: { names?: string[] }) {
+  return names?.length ? <p className="mt-3 text-xs text-[#B2B5C2]">No readable index for {names.join(', ')}. These sources were skipped.</p> : null;
 }
 
 function StudyCompanionContent() {
@@ -75,16 +91,23 @@ function StudyCompanionContent() {
   const [sourceSearch, setSourceSearch] = useState('');
   const [subjectFilterChoice, setSourceSubjectFilter] = useState<string | null>(null);
   const sourceSubjectFilter = subjectFilterChoice ?? learning?.subjects.find(item=>item.slug===subjectParam)?.code ?? 'all';
-  const [previewDoc, setPreviewDoc] = useState<SourceDocument | null>(null);
+  const [previewDoc, setPreviewDoc] = useState<{ source: SourceDocument; citation?: StudyCitation } | null>(null);
+  const [guide, setGuide] = useState<{ source: SourceDocument; reply?: StudyReply; status?: string; failed?: boolean } | null>(null);
+  const guideDialog = useRef<HTMLDialogElement>(null);
+  const guideRequest = useRef<AbortController | null>(null);
+  const deleting = useRef(new Set<string>());
   const [customNoteModalOpen, setCustomNoteModalOpen] = useState(false);
   const [customNoteTitle, setCustomNoteTitle] = useState('');
   const [customNoteContent, setCustomNoteContent] = useState('');
 
+  let matchingCourseCount = 0;
   const sources: SourceDocument[] = [
     ...personalSources.map(source=>({...source, selected:sourceSelection[source.id] ?? source.selected})),
     ...(learning?.resources || []).filter(resource=>resource.accessible && resource.is_ai_enabled && resource.active_version_id).map((resource,index)=>{
       const subject=learning!.subjects.find(item=>item.id===resource.subject_id)!;
-      return {id:resource.id,title:resource.title,subject:subject.name,subjectCode:subject.code,unit:learning!.chapters.find(item=>item.id===resource.unit_id)?.name||'',type:resource.file_kind,fileSize:'View only',pageCount:0,author:resource.source_attribution,description:resource.description,chapterId:resource.unit_id||undefined,selected:sourceSelection[resource.id] ?? (subjectParam ? subject.slug===subjectParam && (!chapterParam||resource.unit_id===chapterParam) : index<2)};
+      const matches = !subjectParam || (subject.slug === subjectParam && (!chapterParam || resource.unit_id === chapterParam));
+      const defaultSelected = subjectParam ? matches && matchingCourseCount++ < 12 : index < 2;
+      return {id:resource.id,title:resource.title,subject:subject.name,subjectCode:subject.code,unit:learning!.chapters.find(item=>item.id===resource.unit_id)?.name||'',type:resource.file_kind,fileSize:'View only',pageCount:0,author:resource.source_attribution,description:resource.description,chapterId:resource.unit_id||undefined,selected:sourceSelection[resource.id] ?? defaultSelected};
     }),
   ];
   useEffect(() => {
@@ -97,12 +120,27 @@ function StudyCompanionContent() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputQuestion, setInputQuestion] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [mode, setMode] = useState('learning');
+  const [lastTurn, setLastTurn] = useState<ChatTurn | null>(null);
+  const [chatStatus, setChatStatus] = useState('');
+  const chatRequest = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   // Studio State
   const [activeStudioTool, setActiveStudioTool] = useState<StudioToolType | null>(null);
   const [studioLoading, setStudioLoading] = useState(false);
-  const [activeArtifact, setActiveArtifact] = useState<Pick<StudioArtifact, 'id' | 'tool_type' | 'title' | 'content'> | null>(null);
+  const [activeArtifact, setActiveArtifact] = useState<StudioResult | null>(null);
+  const [studioStatus, setStudioStatus] = useState('');
+  const [studioGaps, setStudioGaps] = useState<string[]>([]);
+  const [studioSelection, setStudioSelection] = useState<string[]>([]);
+  const studioRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => {
+    chatRequest.current?.abort();
+    studioRequest.current?.abort();
+    guideRequest.current?.abort();
+  }, []);
+  const guideOpen = Boolean(guide);
+  useEffect(() => { if (guideOpen) guideDialog.current?.showModal(); }, [guideOpen]);
   const [flashcardIndex, setFlashcardIndex] = useState(0);
   const [isCardFlipped, setIsCardFlipped] = useState(false);
 
@@ -110,14 +148,19 @@ function StudyCompanionContent() {
   useEffect(() => {
     const viewport = messagesEndRef.current?.closest('[data-chat-scroll]');
     if (viewport) viewport.scrollTop = viewport.scrollHeight;
-  }, [messages, isLoading]);
+  }, [messages, isLoading, chatStatus]);
 
   // Source selections
   const toggleSource = (id: string) => {
+    if (!sources.find(source => source.id === id)?.selected && selectedCount >= 12) {
+      setActionError('Select up to 12 sources at a time.');
+      return;
+    }
+    setActionError('');
     setSourceSelection(previous=>({...previous,[id]:!sources.find(source=>source.id===id)?.selected}));
   };
   const selectAllSources = (select: boolean) => {
-    setSourceSelection(previous=>({...previous,...Object.fromEntries(sources.map(source=>[source.id,select]))}));
+    setSourceSelection(previous=>({...previous,...Object.fromEntries(sources.map((source, index)=>[source.id,select && index < 12]))}));
   };
 
   const selectedCount = sources.filter((s) => s.selected).length;
@@ -130,88 +173,136 @@ function StudyCompanionContent() {
     setActionError('');
     try {
       const data = await learningRequest('/api/student/study-notes', {method:'POST',body:JSON.stringify({title:customNoteTitle,content:customNoteContent})});
-      setPersonalSources(previous => [{id:data.note.id,title:data.note.title,subject:'Your notes',subjectCode:'MY-NOTES',unit:'Personal',type:'notes',fileSize:'Private',pageCount:1,author:'You',description:'Private personal study note',personal:true,selected:true},...previous]);
+      setPersonalSources(previous => [{id:data.note.id,title:data.note.title,subject:'Your notes',subjectCode:'MY-NOTES',unit:'Personal',type:'notes',fileSize:'Private',pageCount:1,author:'You',description:'Private personal study note',personal:true,selected:selectedCount < 12},...previous]);
       setCustomNoteTitle('');setCustomNoteContent('');setCustomNoteModalOpen(false);
     } catch(error) {setActionError(error instanceof Error ? error.message : 'Your note was not saved.');}
   };
 
-  // Submit chat question
-  const handleSendMessage = async (queryText?: string) => {
-    const q = (queryText || inputQuestion).trim();
-    if (!q || isLoading) return;
+  const closeGuide = () => {
+    guideRequest.current?.abort();
+    setGuide(null);
+  };
 
-    const userMessage: ChatMessage = {
-      id: crypto.randomUUID(),
-      role: 'user',
-      content: q,
-      timestamp: 'Just now',
-    };
-
-    setMessages((prev) => [...prev, userMessage]);
-    setInputQuestion('');
-    setIsLoading(true);
+  const deleteSource = async (source: SourceDocument) => {
+    if (!source.personal || deleting.current.has(source.id) || !window.confirm(`Delete “${source.title}” from your personal sources?`)) return;
+    deleting.current.add(source.id);
     setActionError('');
-
     try {
-      const res = await fetch('/api/study-companion/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          question: q,
-          conversationId,
-          selectedResourceIds,
-          chatHistory: messages.map((m) => ({ role: m.role, content: m.content })),
-        }),
-      });
-
-      const data = await res.json();
-
-      if (data.success) {
-        setConversationId(data.conversationId || null);
-        const assistantMessage: ChatMessage = {
-          id: crypto.randomUUID(),
-          role: 'assistant',
-          content: data.answer,
-          citations: data.citations || [],
-          timestamp: 'Just now',
-        };
-        setMessages((prev) => [...prev, assistantMessage]);
-      } else {
-        throw new Error(data.error || 'Server error');
-      }
-    } catch(error) {
-      setActionError(error instanceof Error ? error.message : 'AI request failed. Please retry.');
+      await learningRequest(`/api/student/study-notes?id=${encodeURIComponent(source.id)}`, { method: 'DELETE' });
+      setPersonalSources(previous => previous.filter(note => note.id !== source.id));
+      setSourceSelection(previous => Object.fromEntries(Object.entries(previous).filter(([id]) => id !== source.id)));
+      setPreviewDoc(previous => previous?.source.id === source.id ? null : previous);
+      if (guide?.source.id === source.id) closeGuide();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'The source could not be deleted.');
     } finally {
+      deleting.current.delete(source.id);
+    }
+  };
+
+  const openGuide = async (source: SourceDocument) => {
+    guideRequest.current?.abort();
+    const controller = new AbortController();
+    guideRequest.current = controller;
+    setGuide({ source, status: 'Reading indexed passages…' });
+    try {
+      const reply = await requestStudy('guide', { selectedResourceIds: [source.id] }, controller.signal,
+        status => setGuide({ source, status }));
+      if (!controller.signal.aborted) setGuide({ source, reply });
+    } catch (error) {
+      if (!controller.signal.aborted) setGuide({ source, failed: true, status: error instanceof Error ? error.message : 'The guide could not be generated.' });
+    }
+  };
+
+  const openCitation = (citation: StudyCitation) => {
+    const source = sources.find(doc => doc.id === citation.resourceId);
+    if (source) setPreviewDoc({ source, citation });
+  };
+
+  const answerMarkdown = (content: string, citations: StudyCitation[] = []) => {
+    const available = new Map(citations.filter(citation => sources.some(doc => doc.id === citation.resourceId))
+      .map(citation => [citation.id, citation]));
+    return <StudyMarkdown citations={new Set(available.keys())}
+      openCitation={id => { const citation = available.get(id); if (citation) openCitation(citation); }}>
+      {content}
+    </StudyMarkdown>;
+  };
+
+  const citationChips = (citations?: StudyCitation[]) => citations?.length ? (
+    <div className={styles.citations}>
+      {citations.map(citation => {
+        const available = sources.some(doc => doc.id === citation.resourceId);
+        const location = citation.paragraph ? `paragraph ${citation.paragraph}` : `page ${citation.pageNumber}`;
+        return <button key={citation.id} type="button" disabled={!available} onClick={() => openCitation(citation)}
+          title={`${citation.documentTitle} · ${available ? location : 'Source unavailable'}`}>
+          <span>[{citation.id}]</span><span>{citation.documentTitle}</span>
+          <span>{available ? location : 'Unavailable'}</span>
+        </button>;
+      })}
+    </div>
+  ) : null;
+
+  const availableSelection = (ids: string[]) => ids.every(id => sources.some(source => source.id === id));
+
+  const runChat = async (turn: ChatTurn) => {
+    if (chatRequest.current || !availableSelection(turn.selectedResourceIds)) return;
+    const controller = new AbortController();
+    chatRequest.current = controller;
+    setLastTurn(turn);
+    setChatStatus('Reading indexed passages…');
+    setIsLoading(true);
+    setMessages(previous => previous.some(message => message.id === turn.requestId) ? previous
+      : [...previous, { id: turn.requestId, role: 'user', content: turn.question, timestamp: 'Just now' }]);
+    try {
+      const data = await requestStudy('chat', turn, controller.signal, setChatStatus);
+      if (controller.signal.aborted) return;
+      setConversationId(data.conversationId ?? null);
+      setMessages(previous => {
+        const id = `${turn.requestId}-answer`;
+        return previous.some(message => message.id === id) ? previous : [...previous, {
+          id, role: 'assistant', content: data.answer, citations: data.citations,
+          suggestedQuestions: data.suggestedQuestions, sourceGaps: data.sourceGaps, timestamp: 'Just now',
+        }];
+      });
+      setChatStatus('');
+    } catch (error) {
+      setChatStatus(controller.signal.aborted ? 'Generation stopped.' : error instanceof Error ? error.message : 'The request failed. Retry this question.');
+    } finally {
+      chatRequest.current = null;
       setIsLoading(false);
     }
   };
 
-  // Generate Studio Tool
-  const handleLaunchStudioTool = async (toolType: StudioToolType) => {
+  const handleSendMessage = (queryText?: string) => {
+    const question = (queryText ?? inputQuestion).trim();
+    if (!question || chatRequest.current || !selectedCount) return;
+    setInputQuestion('');
+    void runChat({ question, mode, conversationId, selectedResourceIds, requestId: crypto.randomUUID() });
+  };
+
+  const handleLaunchStudioTool = async (toolType: StudioToolType, ids = selectedResourceIds) => {
+    if (studioRequest.current || !ids.length || !availableSelection(ids)) return;
+    const controller = new AbortController();
+    studioRequest.current = controller;
     setActiveStudioTool(toolType);
+    setStudioSelection(ids);
     setStudioLoading(true);
+    setStudioStatus('Reading indexed passages…');
     setActiveArtifact(null);
     setFlashcardIndex(0);
     setIsCardFlipped(false);
-
     try {
-      const res = await fetch('/api/study-companion/studio', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          toolType,
-          selectedResourceIds,
-          topic: 'Explain the selected course materials in their own subject context',
-        }),
-      });
-
-      const data = await res.json();
-      if (res.ok && data.success && data.artifact) {
-        setActiveArtifact(data.artifact);
-      } else { throw new Error(data.error || 'Study artifact could not be generated.'); }
+      const data = await requestStudy<{ artifact: StudioResult; sourceGaps: string[] }>('studio',
+        { toolType, selectedResourceIds: ids, topic: 'Explain the selected course materials in their own subject context' },
+        controller.signal, setStudioStatus);
+      if (controller.signal.aborted) return;
+      setActiveArtifact(data.artifact);
+      setStudioGaps(data.sourceGaps);
+      setStudioStatus('');
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'Study artifact could not be generated.');
+      setStudioStatus(controller.signal.aborted ? 'Generation stopped.' : error instanceof Error ? error.message : 'The study artifact could not be generated.');
     } finally {
+      studioRequest.current = null;
       setStudioLoading(false);
     }
   };
@@ -234,7 +325,7 @@ function StudyCompanionContent() {
             <Sparkles size={21} />
             <div><h1>AI Study Companion</h1><p>Your sources. A little more clarity.</p></div>
           </div>
-          <button onClick={() => { setMessages([]); setConversationId(null); setActionError(''); }} disabled={isLoading} className={styles.newSession} title="Start a new conversation">
+          <button onClick={() => { setMessages([]); setConversationId(null); setLastTurn(null); setChatStatus(''); setActionError(''); }} disabled={isLoading} className={styles.newSession} title="Start a new conversation">
             <RotateCw size={14} /><span>New session</span>
           </button>
         </div>
@@ -316,13 +407,13 @@ function StudyCompanionContent() {
                       </h4>
                       <div className={styles.sourceMeta}>
                         <span>{doc.personal ? 'Private note' : 'Authorised preview'}</span>
-                        <button
-                          onClick={() => setPreviewDoc(doc)}
-                          className="hover:text-[#B6F36A] flex items-center gap-1 font-semibold"
-                        >
-                          <Eye className="w-3 h-3" />
-                          <span>Preview</span>
-                        </button>
+                        <div className="flex flex-wrap gap-x-2 gap-y-1">
+                          <button onClick={() => setPreviewDoc({ source: doc })} className="hover:text-[#B6F36A] flex items-center gap-1 font-semibold">
+                            <Eye size={12} /> Preview
+                          </button>
+                          <button onClick={() => void openGuide(doc)} className="hover:text-[#B6F36A] font-semibold">Source Guide</button>
+                          {doc.personal && <button onClick={() => void deleteSource(doc)} className="hover:text-[#FF826C] font-semibold">Delete source</button>}
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -357,27 +448,13 @@ function StudyCompanionContent() {
                 >
                   <div className={styles.message} data-role={msg.role}>
                     {msg.role === 'assistant' && <div className={styles.messageLabel}><Sparkles size={14} />Companion <span>· {msg.timestamp}</span></div>}
-                    {msg.role === 'assistant' ? <StudyMarkdown>{msg.content}</StudyMarkdown> : <div className={styles.messageText}>{msg.content}</div>}
+                    {msg.role === 'assistant' ? answerMarkdown(msg.content, msg.citations) : <div className={styles.messageText}>{msg.content}</div>}
 
-                    {/* Inline Citations */}
-                    {msg.citations && msg.citations.length > 0 && (
-                      <div className="mt-3">
-                        <div className={styles.citations}>
-                          {msg.citations.map((cit, cIdx) => (
-                            <button
-                              key={cIdx}
-                              onClick={() => {
-                                const matchedDoc = sources.find((s) => s.id === cit.resourceId || s.title.includes(cit.documentTitle));
-                                if (matchedDoc) setPreviewDoc(matchedDoc);
-                              }}
-                              className="max-w-full" title={`${cit.documentTitle}${cit.pageNumber ? ` · page ${cit.pageNumber}` : ''}`}
-                            >
-                              <span>[{cIdx + 1}]</span>
-                              <span className="truncate max-w-[140px]">{cit.documentTitle}</span>
-                              {cit.pageNumber && <span className="text-[#9B9CAA]">p.{cit.pageNumber}</span>}
-                            </button>
-                          ))}
-                        </div>
+                    <SourceGaps names={msg.sourceGaps} />
+                    {citationChips(msg.citations)}
+                    {msg === messages.at(-1) && !!msg.suggestedQuestions?.length && (
+                      <div className={`${styles.suggestions} mt-3`}>
+                        {msg.suggestedQuestions.map(question => <button key={question} disabled={!selectedCount || isLoading} onClick={() => handleSendMessage(question)}>{question}<ArrowRight size={14} /></button>)}
                       </div>
                     )}
                   </div>
@@ -385,7 +462,14 @@ function StudyCompanionContent() {
               ))}
 
 
-                {isLoading && <div className="flex items-center gap-2 text-xs text-[#9B9CAA]" role="status"><RefreshCw size={14} className="animate-spin text-[#B6F36A]" />Reading your sources…</div>}
+                {chatStatus && <div className={styles.requestStatus} role={isLoading ? 'status' : 'alert'}>
+                  {isLoading && <RefreshCw size={14} className="animate-spin text-[#B6F36A]" />}
+                  <span>{chatStatus}</span>
+                  {isLoading ? <button onClick={() => chatRequest.current?.abort()}>Stop</button>
+                    : lastTurn && (availableSelection(lastTurn.selectedResourceIds)
+                      ? <button onClick={() => void runChat(lastTurn)}>Retry</button>
+                      : <span>Choose another source and send a new question.</span>)}
+                </div>}
                 <div ref={messagesEndRef} />
               </div>
             </div>
@@ -398,7 +482,11 @@ function StudyCompanionContent() {
               </form>
               <div className={styles.composerMeta}>
                 <span><BookOpen size={11} />{selectedCount} {selectedCount === 1 ? 'source' : 'sources'} selected</span>
-                <span title="Powered by Gemini · gemini-2.0-flash">AI can make mistakes. Check citations.</span>
+                <label>Answer style <select value={mode} onChange={event => setMode(event.target.value)}>
+                  <option value="learning">Learning Guide</option>
+                  <option value="quick">Quick Answer</option>
+                  <option value="exam">Exam Revision</option>
+                </select></label>
               </div>
             </div>
           </>}
@@ -406,12 +494,10 @@ function StudyCompanionContent() {
               {studioLoading ? (
                 <div className="h-full flex flex-col items-center justify-center text-center p-6 space-y-3">
                   <RefreshCw className="w-8 h-8 text-[#A78BFA] animate-spin" />
-                  <div className="font-bold text-xs text-[#F1F2F4]">
-                    Synthesizing {activeStudioTool} Artifact...
+                  <div className={styles.requestStatus} role="status">
+                    <span>{studioStatus}</span>
+                    <button onClick={() => studioRequest.current?.abort()}>Stop</button>
                   </div>
-                  <p className="text-[11px] text-[#9B9CAA] max-w-xs">
-                    Extracting principles, exam traps, and worked explanations from your selected PDFs.
-                  </p>
                 </div>
               ) : activeArtifact ? (
                 <div className="space-y-4 animate-in fade-in duration-300">
@@ -427,6 +513,8 @@ function StudyCompanionContent() {
 
                   </div>
 
+                  <SourceGaps names={studioGaps} />
+                  {citationChips(activeArtifact.citations)}
                   {/* Render based on tool type */}
                   {activeArtifact.tool_type === 'flashcards' && activeArtifact.content.flashcards && (
                     <div className="space-y-4">
@@ -509,7 +597,7 @@ function StudyCompanionContent() {
 
                   {activeArtifact.tool_type === 'notes' && (
                     <div className="p-4 rounded-xl bg-[#111218] border border-[#2A2C35] text-xs text-[#F1F2F4] whitespace-pre-line leading-relaxed font-sans prose prose-invert prose-xs max-w-none">
-                      <StudyMarkdown>{activeArtifact.content.notes_markdown || ''}</StudyMarkdown>
+                      {answerMarkdown(activeArtifact.content.notes_markdown || '', activeArtifact.citations)}
                     </div>
                   )}
 
@@ -616,6 +704,10 @@ function StudyCompanionContent() {
                 </div>
               ) : (
                 <div>
+                  {studioStatus && <div className={styles.requestStatus} role="alert">
+                    <span>{studioStatus}</span>
+                    {activeStudioTool && availableSelection(studioSelection) && <button onClick={() => void handleLaunchStudioTool(activeStudioTool, studioSelection)}>Retry</button>}
+                  </div>}
                   <p className={styles.studioIntro}>Turn your selected sources into something you can study.</p>
                   <div className={styles.toolGrid}>
                     {STUDIO_TOOLS.map((tool) => {
@@ -633,8 +725,33 @@ function StudyCompanionContent() {
           </ArtifactView></div>}
         />
 
-        {previewDoc && (previewDoc.personal ? <PersonalNotePreview id={previewDoc.id} onClose={()=>setPreviewDoc(null)}/> : <DocumentViewer resourceId={previewDoc.id} onClose={()=>setPreviewDoc(null)}/>)}
-
+        {guide && <dialog ref={guideDialog} aria-label="Source Guide" onCancel={closeGuide}
+          className="m-auto w-[calc(100%-24px)] max-w-2xl max-h-[85dvh] rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-5 text-[#F1F2F4] backdrop:bg-black/80">
+          <header className="mb-4 flex items-start justify-between gap-3">
+            <div><h2 className="font-semibold">Source Guide</h2><p className="text-sm text-[#B2B5C2]">{guide.source.title}</p></div>
+            <button onClick={closeGuide} aria-label="Close Source Guide"><X size={18} /></button>
+          </header>
+          {guide.reply ? <>
+            {answerMarkdown(guide.reply.answer, guide.reply.citations)}
+            {citationChips(guide.reply.citations)}
+            <SourceGaps names={guide.reply.sourceGaps} />
+            {!!guide.reply.suggestedQuestions?.length && <div className="mt-4 text-sm">
+              <h3 className="font-medium">Questions to explore</h3>
+              <ul className="list-disc pl-5">{guide.reply.suggestedQuestions.map(question => <li key={question}>{question}</li>)}</ul>
+            </div>}
+          </> : <div className={styles.requestStatus} role={guide.failed ? 'alert' : 'status'}>
+            <span>{guide.status}</span>
+            {guide.failed ? <button onClick={() => void openGuide(guide.source)}>Retry</button>
+              : <button onClick={() => {
+                guideRequest.current?.abort();
+                setGuide({ source: guide.source, status: 'Generation stopped.', failed: true });
+              }}>Stop</button>}
+          </div>}
+        </dialog>}
+        {previewDoc && (previewDoc.source.personal
+          ? <PersonalNotePreview id={previewDoc.source.id} paragraph={previewDoc.citation?.paragraph} onClose={() => setPreviewDoc(null)} />
+          : <DocumentViewer resourceId={previewDoc.source.id} initialPage={previewDoc.citation?.pageNumber ?? undefined}
+              expectedVersion={previewDoc.citation?.versionId ?? undefined} onClose={() => setPreviewDoc(null)} />)}
         {/* Modal: Custom Note Source */}
         {customNoteModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">

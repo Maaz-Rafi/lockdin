@@ -24,10 +24,14 @@ type Manifest = {
 export function DocumentViewer({
   resourceId,
   admin = false,
+  initialPage = 1,
+  expectedVersion,
   onClose,
 }: {
   resourceId: string;
   admin?: boolean;
+  initialPage?: number;
+  expectedVersion?: string;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null),
@@ -52,7 +56,8 @@ export function DocumentViewer({
       .then((value) => {
         if (live) {
           setManifest(value);
-          setPage(1);
+          setPage(expectedVersion && expectedVersion !== value.version
+            ? 1 : Math.min(value.pageCount, Math.max(1, initialPage)));
         }
       })
       .catch((error) => {
@@ -64,7 +69,7 @@ export function DocumentViewer({
     return () => {
       live = false;
     };
-  }, [base, reload]);
+  }, [base, reload, expectedVersion, initialPage]);
   useEffect(() => {
     if (!manifest) return;
     const controller = new AbortController();
@@ -158,6 +163,11 @@ export function DocumentViewer({
             <X size={18} />
           </button>
         </header>
+        {manifest && expectedVersion && manifest.version !== expectedVersion && (
+          <p role="status" className="px-3 py-2 text-xs text-[#B2B5C2]">
+            This source has a newer version. The viewer is showing the current file.
+          </p>
+        )}
         <div className="flex shrink-0 flex-wrap items-center justify-center gap-1 border-b border-[#2A2C35] p-2 text-xs">
           <button
             aria-label="Previous page"
@@ -271,7 +281,7 @@ export function DocumentViewer({
                 width={2000}
                 height={2000}
                 src={url}
-                alt={`${manifest?.kind === 'pptx' ? 'Slide' : 'Page'} ${page} of ${manifest?.title}`}
+                alt={`${manifest?.kind === 'pptx' || manifest?.kind === 'ppt' ? 'Slide' : 'Page'} ${page} of ${manifest?.title}`}
                 className="block h-auto w-full rounded bg-white"
               />
             </div>

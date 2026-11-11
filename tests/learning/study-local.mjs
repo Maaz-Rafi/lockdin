@@ -1,0 +1,241 @@
+// Real app, Storage, Auth and PostgreSQL. The target is limited to the disposable local Supabase stack.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { spawn, execFileSync } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
+import { chromium, expect as baseExpect } from '@playwright/test';
+import { createClient } from '@supabase/supabase-js';
+const settings = JSON.parse(
+  (
+    await readFile('test-results/chapter-supabase/status.private.json', 'utf8')
+  ).replace(/^\uFEFF/, ''),
+);
+const url = settings.API_URL;
+assert.equal(new URL(url).origin, 'http://127.0.0.1:55481');
+const key = settings.SERVICE_ROLE_KEY;
+const publicKey = settings.ANON_KEY;
+assert.ok(key && publicKey, 'Local Supabase credentials unavailable');
+const options = { auth: { persistSession: false, autoRefreshToken: false } };
+const db = createClient(url, key, options);
+const anon = createClient(url, publicKey, options);
+const origin = 'http://localhost:3018';
+const expect = baseExpect.configure({ timeout: 30000 });
+const run = randomUUID().slice(0, 8);
+
+const ok = ({ data, error }) => {
+  if (error) throw new Error('Local database operation failed (' + (error.code || error.status) + ')');
+  return data;
+};
+async function student(label) {
+  const email = `chapter-test-${run}-${label}@example.invalid`;
+  const { user } = ok(
+    await db.auth.admin.createUser({ email, email_confirm: true }),
+  );
+  assert.match(user.id, /^[0-9a-f-]{36}$/);
+  const sql = `insert into auth.identities(id,provider_id,user_id,identity_data,provider,created_at,updated_at)
+    values(gen_random_uuid(),'${user.id}','${user.id}',jsonb_build_object('sub','${user.id}','email','${email}','email_verified',true),'google',now(),now());`;
+  execFileSync(
+    'docker',
+    [
+      'exec',
+      '-i',
+      'supabase_db_chapter-supabase',
+      'psql',
+      '-U',
+      'postgres',
+      '-v',
+      'ON_ERROR_STOP=1',
+    ],
+    {
+      input: sql,
+      stdio: ['pipe', 'ignore', 'pipe'],
+      timeout: 15000,
+    },
+  );
+  ok(
+    await db.from('profiles').update({ status: 'approved' }).eq('id', user.id),
+  );
+  ok(
+      await db.from('subscription_entitlements').insert({
+        student_id: user.id,
+        starts_at: new Date(Date.now() - 60000).toISOString(),
+        expires_at: new Date(Date.now() + 7200000).toISOString(),
+        granted_by: 'isolated test',
+      }),
+    );
+  const { properties } = ok(
+    await db.auth.admin.generateLink({ type: 'magiclink', email }),
+  );
+  const { session } = ok(
+    await anon.auth.verifyOtp({
+      type: 'magiclink',
+      token_hash: properties.hashed_token,
+    }),
+  );
+  const encoded =
+    'base64-' + Buffer.from(JSON.stringify(session)).toString('base64url');
+  const name = 'sb-127-auth-token';
+  const segments = encoded.match(/.{1,3000}/g);
+  const cookies = segments.map((value, i) => ({
+    name: segments.length === 1 ? name : `${name}.${i}`,
+    value,
+    url: origin,
+  }));
+  return {
+    id: user.id,
+    cookies,
+    cookie: cookies.map((item) => `${item.name}=${item.value}`).join('; '),
+    session,
+  };
+}
+
+const env = {
+  ...process.env,
+  NEXT_PUBLIC_SUPABASE_URL: url,
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: publicKey,
+  SUPABASE_SERVICE_ROLE_KEY: key,
+  NEXT_PUBLIC_APP_URL: origin,
+  GEMINI_API_KEY: 'synthetic-local-only',
+  LOCKDIN_MODEL_FIXTURE: 'enabled',
+  NODE_OPTIONS: `--import ${pathToFileURL(resolve('tests/learning/model-fixture.mjs')).href}`,
+};
+const child = spawn(process.execPath,
+  ['node_modules/next/dist/bin/next', 'dev', '--webpack', '--port', '3018'],
+  { env, stdio: ['ignore', 'pipe', 'pipe'] });
+let log = '';
+for (const stream of [child.stdout, child.stderr]) stream.on('data', data => { log += data; });
+let browser;
+const chat = '/api/study-companion/chat';
+const notes = '/api/student/study-notes';
+async function call(path, user, input, { method = 'POST', from = origin, accept = 'application/json' } = {}) {
+  return fetch(origin + path, {
+    method, headers: { cookie: user.cookie, origin: from, accept, 'Content-Type': 'application/json' },
+    body: input && JSON.stringify(input), signal: AbortSignal.timeout(240000),
+  });
+}
+async function json(path, user, input, status = 200, options) {
+  const response = await call(path, user, input, options);
+  const data = await response.json();
+  assert.equal(response.status, status, JSON.stringify(data));
+  return data;
+}
+try {
+  for (let attempt = 0; !log.includes('Ready'); attempt++) {
+    if (child.exitCode !== null || attempt > 480) throw new Error('Local app did not start. ' + log);
+    await delay(250);
+  }
+  const owner = await student('owner');
+  const other = await student('other');
+  const subject = ok(await db.from('subjects').select('id').eq('status', 'published').limit(1).single());
+  const chapter = ok(await db.from('units').insert({
+    subject_id: subject.id, name: 'Study fixture chapter', unit_number: 99, status: 'published',
+  }).select('id').single());
+  const title = `Culture fixture ${run}`;
+  const resourceId = randomUUID();
+  const versionId = randomUUID();
+  ok(await db.from('resources').insert({
+    id: resourceId, title, subject_id: subject.id, unit_id: chapter.id,
+    distribution_approved: true, distribution_permission: 'Local fixture',
+  }));
+  ok(await db.from('resource_versions').insert({
+    id: versionId, resource_id: resourceId, original_path: versionId + '/fixture.pdf',
+    file_name: 'fixture.pdf', mime_type: 'application/pdf', file_size: 100,
+    page_count: 9, status: 'ready',
+  }));
+  ok(await db.from('resources').update({ status: 'published', active_version_id: versionId }).eq('id', resourceId));
+  ok(await db.from('document_chunks').insert(Array.from({ length: 9 }, (_, index) => ({
+    resource_id: resourceId, version_id: versionId, page_number: index + 1,
+    chunk_index: index, content: index === 8 ? 'Social adaptation responds to changing social practices.' : 'Social norms provide structure and continuity.',
+  }))));
+  const denied = await anon.rpc('study_passages', { p_versions: [versionId], p_question: 'social', p_overview: true });
+  assert.ok(denied.error, 'Anonymous retrieval must be denied');
+  const ranked = ok(await db.rpc('study_passages', { p_versions: [versionId], p_question: "What's social adaptation?", p_overview: false }));
+  assert.equal(ranked[0].page_number, 9);
+
+  const overview = { question: 'Explain the main concepts in my selected sources. STUDY_FIXTURE_LAST_PAGE',
+    selectedResourceIds: [resourceId], requestId: randomUUID() };
+  const first = await json(chat, owner, overview);
+  assert.equal(first.citations[0].pageNumber, 9);
+  assert.deepEqual(await json(chat, owner, overview), first);
+  assert.equal(ok(await db.from('study_chat_messages').select('id').eq('request_id', overview.requestId)).length, 2);
+  const specific = await json(chat, owner, {
+    question: 'What is adaptation?', conversationId: first.conversationId, selectedResourceIds: [resourceId], mode: 'quick',
+  });
+  assert.equal(specific.citations[0].pageNumber, 9);
+  const unsupported = await json(chat, owner, { question: 'STUDY_FIXTURE_UNSUPPORTED', selectedResourceIds: [resourceId] });
+  assert.equal(unsupported.isGrounded, false);
+  const malformed = await json(chat, owner, { question: 'STUDY_FIXTURE_BAD_CITATION', selectedResourceIds: [resourceId] }, 422);
+  assert.equal(malformed.code, 'AI_INVALID_CITATIONS');
+  for (const toolType of ['flashcards', 'notes', 'revision', 'questions', 'explain_simply', 'problem_solver']) {
+    const result = await json('/api/study-companion/studio', other, { toolType, selectedResourceIds: [resourceId] });
+    assert.equal(result.artifact.tool_type, toolType);
+    assert.equal(result.artifact.citations.length, 1);
+  }
+  const note = (await json(notes, owner, {
+    title: 'Private study source', content: 'Background.\n\nEthnography studies groups through direct observation.',
+  })).note;
+  const deleteNote = { method: 'DELETE' };
+  await json(notes + '?id=' + note.id, other, null, 404, deleteNote);
+  await json(notes + '?id=' + note.id, owner, null, 403, { ...deleteNote, from: 'https://example.invalid' });
+  await json(notes + '?id=' + resourceId, owner, null, 404, deleteNote);
+  await json(chat, other, { question: 'What is ethnography?', selectedResourceIds: [note.id] }, 403);
+
+  const revoked = await call(chat, other, {
+    question: 'STUDY_FIXTURE_STALL', selectedResourceIds: [resourceId],
+  }, { accept: 'text/event-stream' });
+  const { readEvents } = await import('../../src/lib/learning/sse.mjs');
+  let revokedError;
+  for await (const event of readEvents(revoked.body)) {
+    if (event.phase === 'generating')
+      ok(await db.from('subscription_entitlements').update({ revoked_at: new Date().toISOString() }).eq('student_id', other.id));
+    if (event.type === 'result') assert.fail('Revoked response was released');
+    if (event.type === 'error') revokedError = event.code;
+  }
+  assert.equal(revokedError, 'SUBSCRIPTION_REQUIRED');
+
+  browser = await chromium.launch({ channel: 'msedge', headless: true });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await context.addCookies(owner.cookies);
+  const page = await context.newPage();
+  await page.goto(origin + '/study-companion', { timeout: 240000 });
+  const source = page.getByRole('checkbox', { name: 'Select Private study source' });
+  await expect(source).toBeVisible();
+  const course = page.getByRole('checkbox', { name: `Select ${title}` });
+  await expect(course).toBeVisible();
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
+  await source.click();
+  const question = page.getByRole('textbox', { name: 'Ask about your sources' });
+  const text = 'What is ethnography? STUDY_FIXTURE_STALL';
+  await question.fill(text);
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await page.locator('[data-panel="chat"]').getByRole('button', { name: 'Stop' }).click();
+  await page.locator('[data-panel="chat"]').getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByText(text, { exact: true })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Open citation S1' }).click();
+  await expect(page.getByText('Cited paragraph 2')).toBeVisible();
+  await page.getByRole('button', { name: 'Close personal note' }).click();
+  await page.getByRole('button', { name: 'Source Guide' }).first().click();
+  await expect(page.getByRole('dialog', { name: 'Source Guide' }).getByText('Questions to explore')).toBeVisible();
+  await page.getByRole('button', { name: 'Close Source Guide' }).click();
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', { name: 'Delete source' }).click();
+  await expect(source).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Private study source Unavailable/ })).toBeDisabled();
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.equal(ok(await db.from('study_personal_sources').select('id').eq('id', note.id)).length, 0);
+  await json(chat, owner, { question: 'What is ethnography?', selectedResourceIds: [note.id] }, 403);
+  console.log('PASS PostgreSQL retrieval, idempotence, follow-up, all Studio tools, citation validation, revocation, retry, note deletion and mobile layout.');
+} finally {
+  await browser?.close();
+  spawnSyncForCleanup(child.pid);
+}
+function spawnSyncForCleanup(pid) {
+  if (pid && child.exitCode === null) {
+    try { execFileSync('taskkill.exe', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' }); }
+    catch { child.kill(); }
+  }
+}

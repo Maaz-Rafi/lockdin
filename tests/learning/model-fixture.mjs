@@ -12,15 +12,38 @@ globalThis.fetch = async (input, init) => {
   if (!url.startsWith('https://generativelanguage.googleapis.com/'))
     return original(input, init);
   const body = JSON.parse(init?.body || '{}');
-  const prompt = JSON.stringify(body);
+  const prompt = body.contents?.[0]?.parts?.[0]?.text || '';
+  if (prompt.includes('STUDY_FIXTURE_STALL'))
+    await new Promise((resolve, reject) => {
+      const timeout = setTimeout(resolve, 1600);
+      init.signal?.addEventListener('abort', () => {
+        clearTimeout(timeout);
+        reject(init.signal.reason);
+      }, { once: true });
+    });
   let result =
     'A balance sheet connects business resources with the creditors and owners who finance them.';
   if (prompt.includes('Return valid JSON')) {
     let content = {
       title: 'Test study notes',
       notes_markdown:
-        '## Main idea\n\nConnect business resources to their financing.',
+        '## Main idea\n\nConnect business resources to their financing. [S1]',
     };
+    if (prompt.includes('"insufficientEvidence"'))
+      content = {
+        answer: 'A balance sheet connects business resources with the creditors and owners who finance them. [S1]',
+        insufficientEvidence: false,
+        suggestedQuestions: ['What is an asset?'],
+      };
+    if (prompt.includes('STUDY_FIXTURE_BAD_CITATION')) content.answer = 'Made up [S99]';
+    if (prompt.includes('STUDY_FIXTURE_UNSUPPORTED')) {
+      content.answer = 'There is no source evidence.';
+      content.insufficientEvidence = true;
+    }
+    if (prompt.includes('STUDY_FIXTURE_LAST_PAGE')) {
+      const match = prompt.match(/\[(S\d+)\][^\n]+\(page 9\)/);
+      content.answer = match ? `The final concept explains social adaptation. [${match[1]}]` : 'Missing later coverage.';
+    }
     if (prompt.includes('flashcards'))
       content = {
         title: 'Test Flashcards',
@@ -30,7 +53,7 @@ globalThis.fetch = async (input, init) => {
             question: 'What connects resources and finance?',
             answer: 'The accounting equation.',
             key_principle: 'Balance',
-            citation: 'Accounting, p. 1',
+            citation: '[S1]',
           },
         ],
       };
@@ -38,7 +61,7 @@ globalThis.fetch = async (input, init) => {
       content = {
         title: 'Test Revision',
         revision_summary: {
-          core_concept: 'Balance',
+          core_concept: 'Balance [S1]',
           definitions: [{ term: 'Asset', definition: 'An economic resource.' }],
           top_traps: ['Do not confuse cash with profit.'],
         },
@@ -51,7 +74,7 @@ globalThis.fetch = async (input, init) => {
             id: '1',
             question: 'Explain an asset.',
             marking_scheme: ['Identify a resource'],
-            solution: 'Explain the economic benefit.',
+            solution: 'Explain the economic benefit. [S1]',
           },
         ],
       };
@@ -60,7 +83,7 @@ globalThis.fetch = async (input, init) => {
         title: 'Test Explanation',
         plain_explanation: {
           headline: 'Connect the pieces',
-          simple_analogy: 'Resources are financed by claims.',
+          simple_analogy: 'Resources are financed by claims. [S1]',
           key_takeaways: ['Track both sides.'],
         },
       };
@@ -78,12 +101,12 @@ globalThis.fetch = async (input, init) => {
               output: 'A balanced equation',
             },
           ],
-          final_summary: 'Both sides agree.',
+          final_summary: 'Both sides agree. [S1]',
         },
       };
     result = JSON.stringify(content);
   }
-  return Response.json({
+  const payload = {
     candidates: [
       {
         content: { parts: [{ text: result }], role: 'model' },
@@ -96,5 +119,10 @@ globalThis.fetch = async (input, init) => {
       candidatesTokenCount: 10,
       totalTokenCount: 20,
     },
-  });
+  };
+  if (url.includes(':streamGenerateContent'))
+    return new Response(`data: ${JSON.stringify(payload)}\n\n`, {
+      headers: { 'Content-Type': 'text/event-stream' },
+    });
+  return Response.json(payload);
 };

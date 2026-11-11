@@ -26,7 +26,7 @@ export function geminiFailure(error) {
     return result(503, 'AI_MODEL_UNAVAILABLE', 'The configured Gemini model is unavailable to this Google project. The administrator must check GEMINI_MODEL and redeploy.');
   if (error?.kind === 'TIMEOUT' || error?.name === 'AbortError' || error?.name === 'TimeoutError' || [408,504].includes(status)
       || (typeof error?.message === 'string' && error.message.includes('Request aborted when fetching')))
-    return result(504, 'AI_TIMEOUT', 'Gemini took too long to respond. Try a shorter question or fewer sources.');
+    return result(504, 'AI_TIMEOUT', 'Gemini did not finish within the response time limit. Retry this request.');
   if (error?.response?.promptFeedback?.blockReason || error?.response?.candidates?.some(candidate => ['SAFETY','RECITATION','BLOCKLIST','PROHIBITED_CONTENT'].includes(candidate.finishReason)))
     return result(422, 'AI_RESPONSE_BLOCKED', 'Gemini could not answer this request under its content rules. Rephrase your study question.');
   if (status === 400)

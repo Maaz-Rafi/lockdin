@@ -1,14 +1,18 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { learningRequest } from './use-learning';
+import { noteParagraphs } from '@/lib/learning/grounding.mjs';
 export function PersonalNotePreview({
   id,
+  paragraph,
   onClose,
 }: {
   id: string;
+  paragraph?: number;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const citedParagraph = useRef<HTMLParagraphElement>(null);
   const [text, setText] = useState('Loading personal note…');
   useEffect(() => {
     dialog.current?.showModal();
@@ -23,6 +27,9 @@ export function PersonalNotePreview({
       });
     return () => controller.abort();
   }, [id]);
+  useEffect(() => {
+    citedParagraph.current?.scrollIntoView({ block: 'center' });
+  }, [text, paragraph]);
   return (
     <dialog
       ref={dialog}
@@ -37,9 +44,16 @@ export function PersonalNotePreview({
           Close
         </button>
       </header>
-      <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
-        {text}
-      </p>
+      <div className="space-y-3 whitespace-pre-wrap break-words text-sm leading-relaxed">
+        {noteParagraphs(text).map((part, index) => {
+          const cited = index + 1 === paragraph;
+          return <p key={index} ref={cited ? citedParagraph : undefined}
+            className={cited ? 'rounded border border-[#B6F36A]/40 bg-[#B6F36A]/10 p-2' : undefined}>
+            {cited && <span className="mb-1 block text-xs text-[#B6F36A]">Cited paragraph {paragraph}</span>}
+            {part}
+          </p>;
+        })}
+      </div>
     </dialog>
   );
 }

@@ -10,7 +10,7 @@ export class GeminiRequestError extends Error {
   }
 }
 
-export async function generateStudyContent({ apiKey, model, prompt, studio = false }, fetcher = globalThis.fetch) {
+export function buildStudyRequest({ apiKey, model, prompt, studio = false }, stream = false) {
   const key = typeof apiKey === 'string' ? apiKey.trim() : '';
   if (!key || /[^\x21-\x7e]/.test(key)) throw new GeminiRequestError('KEY_FORMAT');
   const modelId = String(model || '').replace(/^models\//, '');
@@ -23,17 +23,37 @@ export async function generateStudyContent({ apiKey, model, prompt, studio = fal
       ? { thinkingConfig: { thinkingLevel: 'LOW' } }
       : {}),
   };
-  const signal = AbortSignal.timeout(45000);
-  let response;
-  try {
-    response = await fetcher(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent`, {
+  const method = stream ? 'streamGenerateContent?alt=sse' : 'generateContent';
+  return {
+    url: `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:${method}`,
+    init: {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig }),
-      signal,
       cache: 'no-store',
       redirect: 'error',
-    });
+    },
+  };
+}
+
+function httpError(status, payload) {
+  const details = Array.isArray(payload?.error?.details)
+    ? payload.error.details.filter(detail => ['API_KEY_INVALID','API_KEY_EXPIRED','API_KEY_NOT_FOUND'].includes(detail?.reason)).map(detail => ({ reason: detail.reason }))
+    : [];
+  return new GeminiRequestError('HTTP', status, details);
+}
+
+export async function providerError(response) {
+  const payload = await response.json().catch(() => null);
+  return httpError(response.status, payload);
+}
+
+export async function generateStudyContent(options, fetcher = globalThis.fetch) {
+  const request = buildStudyRequest(options);
+  const signal = AbortSignal.timeout(45000);
+  let response;
+  try {
+    response = await fetcher(request.url, { ...request.init, signal });
   } catch (error) {
     throw new GeminiRequestError(signal.aborted || ['AbortError', 'TimeoutError'].includes(error?.name) ? 'TIMEOUT' : 'NETWORK');
   }
@@ -44,13 +64,7 @@ export async function generateStudyContent({ apiKey, model, prompt, studio = fal
     if (signal.aborted || ['AbortError','TimeoutError'].includes(error?.name)) throw new GeminiRequestError('TIMEOUT');
     if (response.ok) throw new GeminiRequestError('INVALID_RESPONSE');
   }
-  if (!response.ok) {
-    // Retain status and reason codes only. Provider messages/metadata can contain secrets.
-    const details = Array.isArray(payload?.error?.details)
-      ? payload.error.details.filter(detail => ['API_KEY_INVALID','API_KEY_EXPIRED','API_KEY_NOT_FOUND'].includes(detail?.reason)).map(detail => ({ reason: detail.reason }))
-      : [];
-    throw new GeminiRequestError('HTTP', response.status, details);
-  }
+  if (!response.ok) throw httpError(response.status, payload);
   const candidate = payload?.candidates?.[0];
   const finish = candidate?.finishReason;
   if (payload?.promptFeedback?.blockReason || ['SAFETY','RECITATION','LANGUAGE','BLOCKLIST','PROHIBITED_CONTENT'].includes(finish))

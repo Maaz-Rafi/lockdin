@@ -124,3 +124,9 @@
 @media (prefers-reduced-motion: reduce) {
   .page *, .page *::before, .page *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; }
 }
+
+.requestStatus { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; font-size: 12px; color: var(--muted); }
+.requestStatus button, .composerMeta select { border: 1px solid #3a3d4a; border-radius: 6px; background: #1d1f26; color: #f1f2f4; padding: 3px 8px; }
+.requestStatus button:hover { border-color: var(--primary); }
+.citations button:disabled { opacity: .65; cursor: default; }
+.inlineCitation { border: 1px solid #a78bfa55; border-radius: 5px; color: #d2c2ff; padding: 0 4px; font-size: .75em; vertical-align: baseline; }
