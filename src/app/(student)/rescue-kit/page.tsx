@@ -7,11 +7,9 @@ import {
   AlertTriangle,
   Download,
   CheckCircle2,
-  BookOpen,
   ArrowRight,
   Flame,
   FileCheck,
-  HelpCircle,
 } from 'lucide-react';
 import { PageShell } from '@/components/layout/PageShell';
 import { DEMO_RESCUE_KIT, DEMO_SUBJECTS } from '@/lib/demo-data';
@@ -98,8 +96,8 @@ export default function RescueKitPage() {
 
             {kit.items?.map((item) => (
               <div
-                key={item.id}
-                className="p-5 sm:p-6 rounded-2xl bg-[#1D1F26] border border-[#2A2C35] space-y-3"
+                key={item.id} id={item.id}
+                className="scroll-mt-20 p-5 sm:p-6 rounded-2xl bg-[#1D1F26] border border-[#2A2C35] space-y-3"
               >
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-bold text-[#F1F2F4]">{item.title}</h3>

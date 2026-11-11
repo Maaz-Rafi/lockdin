@@ -120,7 +120,6 @@ export function SubjectLibrary({
   saving,
   onCompletion,
   resources,
-  slug,
   paid,
   onPreview,
 }: {
@@ -129,7 +128,6 @@ export function SubjectLibrary({
   saving: boolean;
   onCompletion: (id: string, completed: boolean) => void;
   resources: LearningResource[];
-  slug: string;
   paid: boolean;
   onPreview: (id: string) => void;
 }) {
@@ -220,12 +218,6 @@ export function SubjectLibrary({
                         paid={paid}
                         onPreview={onPreview}
                       />
-                      <Link
-                        href={`/subjects/${slug}/chapters/${chapter.id}`}
-                        className="inline-block text-xs text-[#B6F36A] hover:underline"
-                      >
-                        Chapter syllabus and progress
-                      </Link>
                     </div>
                   </motion.div>
                 )}

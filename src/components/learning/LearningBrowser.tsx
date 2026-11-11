@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Archive,
@@ -34,13 +34,18 @@ export function LearningBrowser({
   slug,
   chapterId,
   initialResource,
+  initialItem,
 }: {
   mode: 'subjects' | 'subject' | 'chapter' | 'vault' | 'syllabus';
   slug?: string;
   chapterId?: string;
   initialResource?: string;
+  initialItem?: string;
 }) {
   const { data, error, loading, refresh } = useLearningCatalog();
+  useEffect(() => {
+    if (data && initialItem) document.getElementById(`resource-${initialItem}`)?.scrollIntoView({ block: 'center' });
+  }, [data, initialItem]);
   const { profile } = useStudent();
   const [saved, setSaved] = useLayoutPreference(
     `lockdin.resource-bookmarks.v1.${profile.id}`,
@@ -84,6 +89,7 @@ export function LearningBrowser({
         method: 'PATCH',
         body: JSON.stringify({ completed }),
       });
+      if (kind === 'chapter') window.dispatchEvent(new Event('chapter-progress-saved'));
       await refresh();
     } catch (error) {
       setSaveError(
@@ -132,7 +138,7 @@ export function LearningBrowser({
       {items.length ? (
         items.map((r) => (
           <article
-            key={r.id}
+            key={r.id} id={`resource-${r.id}`}
             className="flex min-w-0 flex-col rounded-xl border border-[#2A2C35] bg-[#111218] p-4"
           >
             <div className="mb-3 flex items-center gap-2 text-[10px] uppercase tracking-wide text-[#A78BFA]">
@@ -300,7 +306,7 @@ export function LearningBrowser({
                   <Swords size={13} />
                   Battle
                 </Link>
-                <Link href={`/quiz?subject=${subject.slug}`} className={link}>
+                <Link href={`/quiz?subject=${subject.slug}${chapter ? `&chapter=${chapter.id}` : ''}`} className={link}>
                   Practice
                 </Link>
                 <Link href="/rescue-kit" className={link}>
@@ -474,7 +480,6 @@ export function LearningBrowser({
           (subject ? (
             <SubjectLibrary
               key={subject.id}
-              slug={subject.slug}
               paid={data.paid}
               onPreview={setViewer}
               completed={completedChapters}
@@ -621,6 +626,7 @@ export function LearningBrowser({
           <DocumentViewer
             key={viewer}
             resourceId={viewer}
+            activeVersion={data?.resources.find(resource => resource.id === viewer && /^(ppt|pptx)$/.test(resource.file_kind))?.active_version_id ?? undefined}
             onClose={() => setViewer(null)}
           />
         )}

@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   Brain,
@@ -10,19 +11,44 @@ import {
   XCircle,
   ArrowRight,
   RotateCcw,
-  Clock,
-  Zap,
   Award,
 } from 'lucide-react';
 import { PageShell } from '@/components/layout/PageShell';
-import { DEMO_ACCOUNTING_QUESTIONS, DEMO_SUBJECTS } from '@/lib/demo-data';
+import { learningRequest, useLearningCatalog } from '@/components/learning/use-learning';
 import { Difficulty } from '@/types';
 import { usePracticeXpStore } from '@/lib/use-practice-xp';
 
+type Selection = { subjectId: string; chapterId: string; difficulty: Difficulty; count: number; requestId: string };
+type QuizAccess = { paid: boolean; freeUsed: boolean; saved: Selection | null };
+type ArenaQuestion = { question_text: string; options: string[]; correct_answer: number; explanation: string;
+  difficulty: Difficulty; source: { id: string; title: string; chapter: string; version: string | null; page: number | null } };
+
 export default function QuizArenaPage() {
+  return <Suspense fallback={<p>Loading Quiz Arena…</p>}><QuizArena /></Suspense>;
+}
+
+function QuizArena() {
+  const search = useSearchParams();
   const practiceXpStore = usePracticeXpStore();
   const [inProgress, setInProgress] = useState(false);
-  const [selectedSubject, setSelectedSubject] = useState('accounting');
+  const { data: course, error: courseError } = useLearningCatalog();
+  const [selectedSubject, setSelectedSubject] = useState('');
+  const [chapterId, setChapterId] = useState(search.get('chapter') || 'all');
+  const [activeQuestions, setActiveQuestions] = useState<ArenaQuestion[]>([]);
+  const [access, setAccess] = useState<QuizAccess | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const [quizError, setQuizError] = useState('');
+  const [accessRefresh, setAccessRefresh] = useState(0);
+  const request = useRef<Selection | null>(null);
+  const controller = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const status = new AbortController();
+    void learningRequest('/api/student/quiz-arena', { signal: status.signal })
+      .then(data => { if (!status.signal.aborted) setAccess(data); })
+      .catch(error => { if (!status.signal.aborted) setQuizError(error.message); });
+    return () => status.abort();
+  }, [accessRefresh]);
+  useEffect(() => () => controller.current?.abort(), []);
   const [difficulty, setDifficulty] = useState<Difficulty>('medium');
   const [questionCount, setQuestionCount] = useState<number>(5);
 
@@ -34,13 +60,41 @@ export default function QuizArenaPage() {
   const attemptId = useRef<string | null>(null);
   const [xpAward, setXpAward] = useState<{ saved: boolean; amount: number } | null>(null);
 
-  const startQuiz = () => {
-    attemptId.current = crypto.randomUUID();
-    setXpAward(null);
-    setInProgress(true);
+  const subjectId = selectedSubject || course?.subjects.find(subject => subject.slug === search.get('subject'))?.id || course?.subjects[0]?.id || '';
+  const chapters = course?.chapters.filter(chapter => chapter.subject_id === subjectId) ?? [];
+  const selectedChapter = chapters.some(chapter => chapter.id === chapterId) ? chapterId : 'all';
+  const minimum = selectedChapter === 'all' ? chapters.length : 1;
+  const locked = Boolean(access?.freeUsed && !access.paid);
+  const startQuiz = async (saved?: Selection) => {
+    if (controller.current) return;
+    const criteria = { subjectId, chapterId: selectedChapter, difficulty, count: questionCount };
+    const previous = request.current;
+    const retry = previous && previous.subjectId === subjectId && previous.chapterId === selectedChapter &&
+      previous.difficulty === difficulty && previous.count === questionCount;
+    const selection = saved ?? (retry ? previous : { ...criteria, requestId: crypto.randomUUID() });
+    request.current = selection;
+    const active = new AbortController();
+    controller.current = active;
+    setQuizError('');
+    setGenerating(true);
+    try {
+      const data = await learningRequest('/api/student/quiz-arena', {
+        method: 'POST', body: JSON.stringify(selection), signal: active.signal,
+      });
+      attemptId.current = data.requestId;
+      setActiveQuestions(data.questions);
+      setXpAward(null);
+      setInProgress(true);
+    } catch (error) {
+      if (!active.signal.aborted) setQuizError(error instanceof Error ? error.message : 'The quiz could not be generated.');
+    } finally {
+      if (!active.signal.aborted) {
+        controller.current = null;
+        setGenerating(false);
+        setAccessRefresh(value => value + 1);
+      }
+    }
   };
-
-  const activeQuestions = DEMO_ACCOUNTING_QUESTIONS.slice(0, questionCount);
   const currentQ = activeQuestions[currentIndex];
 
   const handleSelectOption = (optIndex: number) => {
@@ -86,6 +140,8 @@ export default function QuizArenaPage() {
     setQuizFinished(false);
     setXpAward(null);
     attemptId.current = null;
+    request.current = null;
+    setAccessRefresh(value => value + 1);
   };
 
   return (
@@ -129,12 +185,14 @@ export default function QuizArenaPage() {
                   Subject & Syllabus
                 </label>
                 <select
-                  value={selectedSubject}
-                  onChange={(e) => setSelectedSubject(e.target.value)}
+                  aria-label="Subject"
+                  disabled={generating}
+                  value={subjectId}
+                  onChange={(e) => { setSelectedSubject(e.target.value); setChapterId('all'); if (questionCount > 15) setQuestionCount(15); }}
                   className="w-full bg-[#111218] border border-[#2A2C35] rounded-xl px-3 py-2 text-xs text-[#F1F2F4] focus:outline-none"
                 >
-                  {DEMO_SUBJECTS.map((s) => (
-                    <option key={s.slug} value={s.slug}>
+                  {course?.subjects.map((s) => (
+                    <option key={s.id} value={s.id}>
                       {s.name} ({s.code})
                     </option>
                   ))}
@@ -143,12 +201,19 @@ export default function QuizArenaPage() {
 
               <div>
                 <label className="text-[11px] font-semibold text-[#9B9CAA] block mb-1.5">
-                  Target Topic
+                  Chapter
                 </label>
-                <div className="p-3 rounded-xl bg-[#111218] border border-[#2A2C35] text-xs font-semibold text-[#F1F2F4] flex items-center justify-between">
-                  <span>Unit 1: Journal Entries & Adjustments</span>
-                  <span className="text-[10px] text-[#B6F36A] font-bold">10 Seeded MCQs</span>
-                </div>
+                <select aria-label="Chapter" className="w-full rounded-xl border border-[#2A2C35] bg-[#111218] px-3 py-2 text-xs"
+                  value={selectedChapter} disabled={generating || !chapters.length} onChange={event => {
+                    setChapterId(event.target.value);
+                    if (event.target.value !== 'all' && questionCount > 15) setQuestionCount(15);
+                  }}>
+                  <option value="all">All chapters</option>
+                  {chapters.map(chapter => <option key={chapter.id} value={chapter.id}>
+                    Chapter {chapter.display_label?.trim() || chapter.unit_number} · {chapter.name}
+                  </option>)}
+                </select>
+                {chapters.length === 0 && <p className="mt-2 text-xs text-[#9B9CAA]">No published chapters are available.</p>}
               </div>
 
               <div>
@@ -160,7 +225,7 @@ export default function QuizArenaPage() {
                     <button
                       key={d}
                       type="button"
-                      onClick={() => setDifficulty(d)}
+                      disabled={generating} onClick={() => setDifficulty(d)}
                       className={`py-2 px-3 rounded-xl text-xs font-bold uppercase transition-all ${
                         difficulty === d
                           ? 'bg-[#A78BFA] text-black shadow-sm'
@@ -178,11 +243,11 @@ export default function QuizArenaPage() {
                   Question Count
                 </label>
                 <div className="grid grid-cols-3 gap-2">
-                  {[5, 10, 15].map((cnt) => (
+                  {[5, 10, 15, ...(minimum > 15 && minimum <= 60 ? [minimum] : [])].map((cnt) => (
                     <button
                       key={cnt}
                       type="button"
-                      onClick={() => setQuestionCount(cnt)}
+                      disabled={generating} onClick={() => setQuestionCount(cnt)}
                       className={`py-2 px-3 rounded-xl text-xs font-bold transition-all ${
                         questionCount === cnt
                           ? 'bg-[#B6F36A] text-black shadow-sm'
@@ -196,13 +261,25 @@ export default function QuizArenaPage() {
               </div>
             </div>
 
-            <button
-              onClick={startQuiz}
+            {(quizError || courseError) && <p role="alert" className="text-sm text-[#FF826C]">{quizError || courseError}</p>}
+            {access?.freeUsed && !access.paid && <div className="flex flex-wrap items-center gap-3 text-sm">
+              <p>Your free quiz has been used.</p>
+              <Link className="text-[#B6F36A] underline" href="/subscription-required">Subscribe for more quizzes</Link>
+              {access.saved && <button disabled={generating} type="button" className="rounded-lg border border-[#424451] px-3 py-2"
+                onClick={() => void startQuiz(access.saved!)}>Reopen free quiz</button>}
+            </div>}
+            {questionCount < minimum && !locked && <p className="text-sm">
+              Choose at least {minimum} questions to cover every chapter. {minimum <= 60 && <button type="button" disabled={generating} className="text-[#B6F36A] underline"
+                onClick={() => setQuestionCount(minimum)}>Use {minimum} questions</button>}
+            </p>}
+            {!locked && <button
+              disabled={!access || !chapters.length || generating || questionCount < minimum || questionCount > 60}
+              onClick={() => void startQuiz()}
               className="w-full py-3 rounded-xl bg-[#B6F36A] text-black font-bold text-xs hover:bg-[#B6F36A]/90 transition-all flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(182,243,106,0.3)]"
             >
               <Sparkles className="w-4 h-4" />
-              <span>Start Practice Session</span>
-            </button>
+              <span>{generating ? 'Generating quiz…' : 'Start Practice Session'}</span>
+            </button>}
           </div>
         ) : !quizFinished ? (
           /* Active Question Card */
@@ -289,6 +366,7 @@ export default function QuizArenaPage() {
                   </div>
                   <p className="text-xs text-[#9B9CAA] leading-relaxed">
                     {currentQ.explanation}
+                    <span className="mt-2 block text-xs text-[#9B9CAA]">Source: {currentQ.source.title}{currentQ.source.page ? ` · page ${currentQ.source.page}` : ''}</span>
                   </p>
                 </div>
               )}

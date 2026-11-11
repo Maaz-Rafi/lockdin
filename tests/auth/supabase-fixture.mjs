@@ -55,6 +55,7 @@ export async function startSupabaseFixture() {
               item.identity_data.email === identity.email)) profile.status = 'approved';
         return reply(null);
       }
+      if (url.pathname === '/rest/v1/rpc/semester_focus') return reply({ completed:0, total:1 });
       if (url.pathname === '/rest/v1/profiles') {
         if (state.lookupUnavailable) return reply({ message: 'Test lookup unavailable fixture-service-key', code: 'TEST' }, 503);
         const service = request.headers.apikey === 'fixture-service-key';

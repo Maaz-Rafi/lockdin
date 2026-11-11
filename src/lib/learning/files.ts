@@ -13,6 +13,7 @@ import {
   studentContext,
 } from './server';
 import sharp from 'sharp';
+import { canPreview } from './policy.mjs';
 import { documentLimits } from './limits.mjs';
 import { canDownloadProfessor, isMaterialCategory } from './materials.mjs';
 import { storedObjectMatches } from './material-admin';
@@ -320,42 +321,35 @@ const protectedPreview = (category: string) =>
   category === 'premium' ||
   (isMaterialCategory(category) && category !== 'professor');
 
-async function viewerContext(id: string, admin: boolean) {
-  if (admin) {
-    const { db } = await adminContext();
-    const { data: resource, error } = await db
-      .from('resources')
-      .select('*')
-      .eq('id', id)
-      .single();
-    if (error) throw new LearningError(404, 'Resource not found.');
-    return { db, resource, watermark: null };
-  }
-  const context = await studentContext();
-  const resource = await allowedResource(context, id);
-  await rateLimit(context.db, `preview:${context.profile.id}`, 120);
+async function viewerContext(id: string, admin: boolean, page?: number) {
+  const context = admin ? null : await studentContext();
+  const db = context?.db ?? (await adminContext()).db;
+  const [lookup] = await Promise.all([
+    db.rpc('course_preview_lookup', { p_id: id, p_page: page ?? null }).maybeSingle(),
+    context ? rateLimit(db, `preview:${context.profile.id}`, 120) : Promise.resolve(),
+  ]);
+  if (lookup.error) throw new LearningError(503, 'Resource access could not be verified.');
+  const record = lookup.data as { resource: Record<string, string>; parents_published: boolean;
+    version_status: string | null; page_count: number | null; object_path: string | null } | null;
+  if (!record) throw new LearningError(404, 'Resource not found.');
+  if (context && !canPreview(record.resource, context.paid, record.parents_published === true))
+    throw new LearningError(403, 'This resource is unavailable or requires an active subscription.',
+      context.paid ? 'RESOURCE_UNAVAILABLE' : 'SUBSCRIPTION_REQUIRED');
   return {
-    db: context.db,
-    resource,
-    watermark: protectedPreview(resource.category)
-      ? `${context.profile.email} · ${context.profile.id.slice(0, 8)}`
-      : null,
+    db, ...record,
+    watermark: context && protectedPreview(record.resource.category)
+      ? `${context.profile.email} · ${context.profile.id.slice(0, 8)}` : null,
   };
 }
 export async function manifest(id: string, admin = false) {
   try {
-    const { db, resource } = await viewerContext(id, admin);
+    const { resource, version_status, page_count } = await viewerContext(id, admin);
     if (resource.file_kind === 'link')
       throw new LearningError(
         400,
         'This resource is a study link, not an uploaded document.',
       );
-    const { data: version, error } = await db
-      .from('resource_versions')
-      .select('id,page_count,status,warnings')
-      .eq('id', resource.active_version_id)
-      .maybeSingle();
-    if (error || !version || version.status !== 'ready')
+    if (version_status !== 'ready' || !page_count)
       throw new LearningError(
         409,
         'Previews are not ready. The local processing worker must finish this document first.',
@@ -364,8 +358,8 @@ export async function manifest(id: string, admin = false) {
       id: resource.id,
       title: resource.title,
       kind: resource.file_kind,
-      version: version.id,
-      pageCount: version.page_count,
+      version: resource.active_version_id,
+      pageCount: page_count,
       attribution: resource.source_attribution,
       protected: protectedPreview(resource.category),
     });
@@ -383,23 +377,17 @@ export async function previewPage(
     const number = Number(page);
     if (!Number.isInteger(number) || number < 1 || number > 300)
       throw new LearningError(404, 'Page not found.');
-    const { db, resource, watermark } = await viewerContext(id, admin);
+    const { db, resource, watermark, object_path, version_status } = await viewerContext(id, admin, number);
     if (
       new URL(request.url).searchParams.get('version') !==
       resource.active_version_id
     )
       throw new LearningError(409, 'Document updated. Reload the viewer.');
-    const { data: record, error } = await db
-      .from('resource_pages')
-      .select('object_path')
-      .eq('version_id', resource.active_version_id)
-      .eq('page_number', number)
-      .maybeSingle();
-    if (error || !record) throw new LearningError(404, 'Page not found.');
-    if (!watermark) return await streamPreview(db, 'learning-previews', record.object_path, request.signal);
+    if (version_status !== 'ready' || !object_path) throw new LearningError(404, 'Page not found.');
+    if (!watermark) return await streamPreview(db, 'learning-previews', object_path, request.signal);
     const { data, error: se } = await db.storage
       .from('learning-previews')
-      .download(record.object_path);
+      .download(object_path);
     if (se || !data)
       throw new LearningError(503, 'Preview could not be loaded.');
     let image = Buffer.from(await data.arrayBuffer());

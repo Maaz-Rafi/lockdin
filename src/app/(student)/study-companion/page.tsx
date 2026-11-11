@@ -29,6 +29,7 @@ import { PersonalNotePreview } from '@/components/learning/PersonalNotePreview';
 import { learningRequest, useLearningCatalog } from '@/components/learning/use-learning';
 import { usePrivateDocuments } from '@/components/study/use-private-documents';
 import { StudyWorkspace } from '@/components/study/StudyWorkspace';
+import { studyPrompts } from '@/lib/learning/search-content';
 import { requestStudy, type StudyReply } from '@/lib/learning/study-client';
 import { StudyMarkdown } from '@/components/study/StudyMarkdown';
 import { StudyPackPanel, useStudyPack } from '@/components/study/StudyPackPanel';
@@ -147,7 +148,14 @@ function StudyCompanionContent() {
 
   // Chat State
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [inputQuestion, setInputQuestion] = useState('');
+  const promptId = searchParams.get('prompt');
+  const [activePromptId, setActivePromptId] = useState(promptId);
+  const [inputQuestion, setInputQuestion] = useState(() => studyPrompts.find(item => item.id === promptId)?.prompt ?? '');
+  if (activePromptId !== promptId) {
+    setActivePromptId(promptId);
+    const prompt = studyPrompts.find(item => item.id === promptId);
+    if (prompt) setInputQuestion(prompt.prompt);
+  }
   const [isLoading, setIsLoading] = useState(false);
   const [mode, setMode] = useState('learning');
   const [lastTurn, setLastTurn] = useState<ChatTurn | null>(null);
@@ -545,13 +553,7 @@ function StudyCompanionContent() {
                   <h3>What are we learning today?</h3>
                   <p>Ask a question. Connect the dots. Make it click.</p>
                   <div className={styles.suggestions}>
-                    {[
-                      ['Understand the key concepts', 'Explain the main concepts in my selected sources.'],
-                      ['Compare two concepts', 'Compare two important concepts from my selected sources.'],
-                      ['Work through an example', 'Give a short worked example grounded in my selected sources.'],
-                      ['Revise for my next exam', 'What should I focus on when revising these selected sources?'],
-                      ['Quiz me', 'Quiz me on the selected material.'],
-                    ].map(([label, question]) => <button key={label} disabled={selectedCount === 0 || isLoading} onClick={() => handleSendMessage(question)}>{label}<ArrowRight size={14} /></button>)}
+                    {studyPrompts.map(({ id, title, prompt }) => <button key={id} disabled={selectedCount === 0 || isLoading} onClick={() => handleSendMessage(prompt)}>{title}<ArrowRight size={14} /></button>)}
                   </div>
                 </div>}
               {messages.map((msg) => (
@@ -878,7 +880,8 @@ function StudyCompanionContent() {
         </dialog>}
         {previewDoc && (previewDoc.source.personal && !previewDoc.source.documentStatus
           ? <PersonalNotePreview id={previewDoc.source.id} paragraph={previewDoc.citation?.paragraph} onClose={() => setPreviewDoc(null)} />
-          : <DocumentViewer resourceId={previewDoc.source.id} privateDocument={Boolean(previewDoc.source.documentStatus)} initialPage={previewDoc.citation?.pageNumber ?? undefined}
+          : <DocumentViewer key={previewDoc.source.id} resourceId={previewDoc.source.id} privateDocument={Boolean(previewDoc.source.documentStatus)}
+              activeVersion={learning?.resources.find(resource => resource.id === previewDoc.source.id && /^(ppt|pptx)$/.test(resource.file_kind))?.active_version_id ?? undefined} initialPage={previewDoc.citation?.pageNumber ?? undefined}
               expectedVersion={previewDoc.citation?.versionId ?? undefined} onClose={() => setPreviewDoc(null)} />)}
         {/* Modal: Custom Note Source */}
         {customNoteModalOpen && (

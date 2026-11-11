@@ -21,12 +21,49 @@ type Manifest = {
   attribution: string;
   protected: boolean;
 };
+type Slide = { version: string; controller: AbortController; promise: Promise<string>; url?: string; expires: number };
+function preload(cache: Map<number, Slide>, base: string, version: string, number: number, prefetch = false) {
+  const cached = cache.get(number);
+  if (cached && cached.version === version && cached.expires > Date.now()) return cached.promise;
+  if (cached) {
+    cached.controller.abort();
+    if (cached.url) URL.revokeObjectURL(cached.url);
+  }
+  const controller = new AbortController();
+  const entry = { version, controller, expires: Infinity, url: '', promise: Promise.resolve('') };
+  entry.promise = (async () => {
+    const response = await fetch(`${base}/pages/${number}?version=${version}`, {
+      cache: 'no-store', signal: controller.signal, priority: prefetch ? 'low' : 'high',
+    });
+    if (!response.ok) {
+      const data = await response.json();
+      throw new Error(data.error || 'Preview unavailable.');
+    }
+    const blob = await response.blob();
+    controller.signal.throwIfAborted();
+    entry.url = URL.createObjectURL(blob);
+    const image = new window.Image();
+    image.src = entry.url;
+    await image.decode();
+    controller.signal.throwIfAborted();
+    entry.expires = Date.now() + 15_000;
+    return entry.url;
+  })().catch((error) => {
+    if (entry.url) URL.revokeObjectURL(entry.url);
+    if (cache.get(number) === entry) cache.delete(number);
+    throw error;
+  });
+  cache.set(number, entry);
+  return entry.promise;
+}
+
 export function DocumentViewer({
   resourceId,
   admin = false,
   privateDocument = false,
   initialPage = 1,
   expectedVersion,
+  activeVersion,
   onClose,
 }: {
   resourceId: string;
@@ -34,8 +71,10 @@ export function DocumentViewer({
   privateDocument?: boolean;
   initialPage?: number;
   expectedVersion?: string;
+  activeVersion?: string;
   onClose: () => void;
 }) {
+  const [versionHint] = useState(activeVersion);
   const dialog = useRef<HTMLDialogElement>(null),
     area = useRef<HTMLDivElement>(null);
   const [manifest, setManifest] = useState<Manifest | null>(null),
@@ -48,19 +87,23 @@ export function DocumentViewer({
   const base = admin
     ? `/api/admin/resources/${encodeURIComponent(resourceId)}`
     : `/api/student/${privateDocument ? 'study-documents' : 'resources'}/${encodeURIComponent(resourceId)}`;
-  const scope = `${base}?reload=${reload}&version=${manifest?.version || ''}`;
+  const scope = `${base}?reload=${reload}&version=${manifest?.version || versionHint || ''}`;
   const displayed = display?.scope === scope ? display : null;
   const loading = !error && (!displayed || displayed.page !== page);
   const navigate = (next: number) => {
     setError('');
     setPage(next);
   };
-  const images = useRef(new Map<number, { controller: AbortController; promise: Promise<string>; url?: string; expires: number }>());
+  const images = useRef(new Map<number, Slide>());
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
   useEffect(() => {
     const controller = new AbortController();
+    if (!reload && versionHint) {
+      const number = expectedVersion && expectedVersion !== versionHint ? 1 : Math.max(1, initialPage);
+      void preload(images.current, base, versionHint, number).catch(() => {});
+    }
     learningRequest(base + '/manifest', { signal: controller.signal })
       .then((value) => {
         if (!controller.signal.aborted) {
@@ -77,7 +120,7 @@ export function DocumentViewer({
     return () => {
       controller.abort();
     };
-  }, [base, reload, expectedVersion, initialPage]);
+  }, [base, reload, expectedVersion, initialPage, versionHint]);
   useEffect(() => {
     const cache = images.current;
     return () => {
@@ -92,40 +135,7 @@ export function DocumentViewer({
     if (!manifest || manifest.id !== resourceId) return;
     let active = true;
     const cache = images.current;
-    const preload = (number: number, prefetch = false) => {
-      const cached = cache.get(number);
-      if (cached && cached.expires > Date.now()) return cached.promise;
-      if (cached) {
-        cached.controller.abort();
-        if (cached.url) URL.revokeObjectURL(cached.url);
-      }
-      const controller = new AbortController();
-      const entry = { controller, expires: Date.now() + 15_000, url: '', promise: Promise.resolve('') };
-      entry.promise = (async () => {
-        const response = await fetch(`${base}/pages/${number}?version=${manifest.version}`, {
-          cache: 'no-store', signal: controller.signal, priority: prefetch ? 'low' : 'high',
-        });
-        if (!response.ok) {
-          const data = await response.json();
-          throw new Error(data.error || 'Preview unavailable.');
-        }
-        const blob = await response.blob();
-        controller.signal.throwIfAborted();
-        entry.url = URL.createObjectURL(blob);
-        const image = new window.Image();
-        image.src = entry.url;
-        await image.decode();
-        controller.signal.throwIfAborted();
-        return entry.url;
-      })().catch((error) => {
-        if (entry.url) URL.revokeObjectURL(entry.url);
-        if (cache.get(number) === entry) cache.delete(number);
-        throw error;
-      });
-      cache.set(number, entry);
-      return entry.promise;
-    };
-    void preload(page).then((url) => {
+    void preload(cache, base, manifest.version, page).then((url) => {
       if (!active) return;
       setDisplay({ url, page, scope });
       for (const [number, entry] of cache) {
@@ -134,7 +144,7 @@ export function DocumentViewer({
         if (entry.url) URL.revokeObjectURL(entry.url);
         cache.delete(number);
       }
-      if (page < manifest.pageCount) void preload(page + 1, true).catch(() => {});
+      if (page < manifest.pageCount) void preload(cache, base, manifest.version, page + 1, true).catch(() => {});
     }).catch((error) => {
       if (!active) return;
       setDisplay(null);

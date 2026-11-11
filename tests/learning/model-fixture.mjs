@@ -15,6 +15,23 @@ globalThis.fetch = async (input, init) => {
     return original(input, init);
   const body = JSON.parse(init?.body || '{}');
   const prompt = body.contents?.[0]?.parts?.[0]?.text || '';
+  if (prompt.startsWith('Create exactly ') && prompt.includes('Required distribution:')) {
+    if (prompt.includes('Fixture Quota') && !packQuotaReturned) {
+      packQuotaReturned = true;
+      return Response.json({}, { status: 429 });
+    }
+    const scopes = [...prompt.matchAll(/: (\d+) questions, cite only these labels: (\[S\d+\])/g)];
+    const questions = scopes.flatMap(([, count, citation], chapter) => {
+      const passage = prompt.split('\n').find(line => line.startsWith(citation + ' ')).slice(citation.length + 1);
+      return Array.from({ length:Number(count) }, (_,index) => ({
+        question: `Which option fits chapter ${chapter + 1}, item ${index + 1}?`,
+        options: ['Shared practices', 'A cash ledger', 'A tree species', 'An orbital path'],
+        correctIndex: 0, explanation:'The evidence describes shared patterns within a community.',
+        citation, general:false, evidenceQuote:passage.split('. ')[0].slice(0,90),
+      }));
+    });
+    return new Response(`data: ${JSON.stringify({ candidates:[{ content:{ parts:[{ text:JSON.stringify({ questions }) }] }, finishReason:'STOP' }] })}\n\n`);
+  }
   if (prompt.startsWith('Write original, useful revision material')) {
     if (prompt.includes('STUDY_FIXTURE_PACK_OUTAGE') && prompt.includes('for "What is Anthropology?" only') && initialPackFailures < 2) {
       initialPackFailures++;

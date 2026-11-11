@@ -1,10 +1,10 @@
 'use client';
+import { GlobalSearch } from './GlobalSearch';
 
 import React, { useState } from 'react';
 import Link from 'next/link';
 import {
   Bell,
-  Search,
   Sparkles,
   Zap,
   User,
@@ -59,17 +59,7 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
         </Link>
       </div>
 
-      {/* Global quick search bar */}
-      <div className="hidden sm:flex items-center flex-1 max-w-md mx-4">
-        <div className="relative w-full">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#9B9CAA]" />
-          <input
-            type="text"
-            placeholder="Search notes, formulas, prompts, or questions (Ctrl + K)..."
-            className="w-full bg-[#1D1F26] border border-[#2A2C35] focus:border-[#B6F36A] rounded-lg pl-9 pr-4 py-1.5 text-xs text-[#F1F2F4] placeholder-[#9B9CAA] focus:outline-none transition-colors"
-          />
-        </div>
-      </div>
+      <GlobalSearch />
 
       {/* Right controls */}
       <div className="flex items-center gap-2 sm:gap-4">

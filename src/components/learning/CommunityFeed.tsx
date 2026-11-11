@@ -1,0 +1,190 @@
+'use client';
+
+import { useEffect, useState, type FormEvent } from 'react';
+import { Heart, MessageCircle, Plus, Trophy } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
+import { PageShell } from '@/components/layout/PageShell';
+import { learningRequest, useLearningCatalog } from './use-learning';
+
+type Post = { id: string; title: string; content: string; subject_id: string | null; display_name: string;
+  own: boolean; liked: boolean; likes: number; resolved: boolean; accepted_id: string | null; tags: string[] };
+type Reply = { id: string; parent_id: string | null; display_name: string; content: string | null; own: boolean };
+const field = 'w-full rounded-xl border border-[#333643] bg-[#111218] p-2.5 text-sm';
+const action = 'rounded-lg border border-[#393b46] px-3 py-2 text-xs hover:border-[#B6F36A] disabled:opacity-50';
+const primary = 'rounded-lg bg-[#B6F36A] px-4 py-2 text-sm font-bold text-black disabled:opacity-50';
+
+export function CommunityFeed({ kind }: { kind: 'topper' | 'doubt' }) {
+  const linkedId = useSearchParams().get('id');
+  return <CommunityFeedView key={linkedId ?? 'feed'} kind={kind} linkedId={linkedId} />;
+}
+
+function CommunityFeedView({ kind, linkedId }: { kind: 'topper' | 'doubt'; linkedId: string | null }) {
+  const topper = kind === 'topper';
+  const api = topper ? '/api/student/toppers' : '/api/student/doubts';
+  const { data: catalog, error: catalogError } = useLearningCatalog();
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [active, setActive] = useState<string | null>(linkedId);
+  const [linkedOnly, setLinkedOnly] = useState(Boolean(linkedId));
+  const [replies, setReplies] = useState<Reply[]>([]);
+  const [filter, setFilter] = useState('all');
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(0);
+  const [more, setMore] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [writing, setWriting] = useState(false);
+  const [replyText, setReplyText] = useState('');
+  const [parent, setParent] = useState<Reply | null>(null);
+  const [loadedThread, setLoadedThread] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const query = new URLSearchParams({ filter, page: String(page), q: search });
+    if (linkedOnly && linkedId) query.set('id', linkedId);
+    const timer = window.setTimeout(() => {
+      setLoading(true);
+      void learningRequest(`${api}?${query}`, { signal: controller.signal })
+        .then(data => { if (!controller.signal.aborted) { setPosts(data.posts); setMore(data.hasMore); } })
+        .catch(error => { if (!controller.signal.aborted) setError(error.message); })
+        .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    }, 180);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [api, filter, linkedId, linkedOnly, page, revision, search]);
+
+  useEffect(() => {
+    if (!active) return;
+    const controller = new AbortController();
+    void learningRequest(`${api}?id=${encodeURIComponent(active)}`, { signal: controller.signal })
+      .then(data => { if (!controller.signal.aborted) { setReplies(data.replies); setLoadedThread(active); } })
+      .catch(error => { if (!controller.signal.aborted) setError(error.message); });
+    return () => controller.abort();
+  }, [active, api, revision]);
+
+  async function mutate(input: object) {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await learningRequest(api, { method: 'POST', body: JSON.stringify(input) });
+      setRevision(current => current + 1);
+      return true;
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Your change could not be saved.');
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function create(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(event.currentTarget));
+    if (await mutate({ action: 'create', ...values })) {
+      setWriting(false);
+      if (topper) setNotice('Advice submitted for review.');
+      else { setFilter('mine'); setSearch(''); setPage(0); setLinkedOnly(false); }
+    }
+  }
+
+  function renderReply(post: Post, reply: Reply) {
+    return <div className="space-y-2 rounded-lg bg-[#14151B] p-3">
+      {reply.content === null ? <p className="text-xs text-[#9B9CAA]">Comment deleted</p> : <>
+        <p className="text-xs font-semibold">{reply.display_name}
+          {post.accepted_id === reply.id && <span className="ml-2 text-[#B6F36A]">Accepted answer</span>}
+        </p>
+        <p className="whitespace-pre-wrap break-words text-sm">{reply.content}</p>
+        <div className="flex flex-wrap gap-2">
+          {topper && !reply.parent_id && <button className={action} onClick={() => setParent(reply)}>Reply</button>}
+          {topper && reply.own && <button className={action} disabled={busy}
+            onClick={() => void mutate({ action: 'deleteReply', id: post.id, replyId: reply.id })}>Delete</button>}
+          {!topper && post.own && post.accepted_id !== reply.id && <button className={action} disabled={busy}
+            onClick={() => void mutate({ action: 'resolve', id: post.id, resolved: true, replyId: reply.id })}>Accept answer</button>}
+        </div>
+      </>}
+    </div>;
+  }
+
+  return <PageShell>
+    <section className="space-y-5">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="flex items-center gap-2 text-2xl font-extrabold">{topper ? <Trophy size={22} /> : <MessageCircle size={22} />}
+          {topper ? 'Topper’s Corner' : 'Doubt Drop'}</h1>
+        <button className={primary} onClick={() => setWriting(current => !current)}><Plus className="mr-1 inline" size={15} />{topper ? 'Submit advice' : 'Ask a doubt'}</button>
+      </header>
+      {(error || (writing && catalogError)) && <p role="alert" className="text-sm text-[#FF826C]">{error || catalogError}</p>}
+      {notice && <p role="status" className="text-sm text-[#B6F36A]">{notice}</p>}
+      {writing && <form onSubmit={create} className="space-y-3 rounded-xl border border-[#333643] bg-[#1D1F26] p-4">
+        <label className="block space-y-1"><span className="text-sm">Subject</span>
+          <select className={field} name="subjectId" required defaultValue="">
+            <option value="" disabled>Choose a subject</option>
+            {catalog?.subjects.map(subject => <option value={subject.id} key={subject.id}>{subject.name}</option>)}
+          </select>
+        </label>
+        <label className="block space-y-1"><span className="text-sm">Title</span><input className={field} required maxLength={200} name="title" /></label>
+        <label className="block space-y-1"><span className="text-sm">{topper ? 'Advice' : 'Question details'}</span>
+          <textarea className={field} required maxLength={6000} name="content" rows={4} />
+        </label>
+        {topper ? <label className="block space-y-1"><span className="text-sm">Display name (optional)</span><input className={field} name="pseudonym" maxLength={100} /></label>
+          : <label className="block space-y-1"><span className="text-sm">Tags (optional, separated by commas)</span><input className={field} name="tags" maxLength={200} /></label>}
+        <div className="flex gap-2"><button className={primary} disabled={busy || !catalog?.subjects.length}>Submit</button>
+          <button type="button" className={action} onClick={() => setWriting(false)}>Cancel</button></div>
+      </form>}
+      {linkedOnly && <button className={action} onClick={() => setLinkedOnly(false)}>Back to all {topper ? 'posts' : 'doubts'}</button>}
+      {!topper && !linkedOnly && <div className="space-y-3">
+        <input className={field} type="search" aria-label="Search doubts" placeholder="Search doubts" value={search}
+          onChange={event => { setSearch(event.target.value); setPage(0); }} />
+        <div className="flex flex-wrap gap-2">{Object.entries({ all:'All', open:'Unanswered', resolved:'Resolved', mine:'Your doubts' }).map(([value,label]) =>
+          <button key={value} aria-pressed={filter === value} className={filter === value ? primary : action}
+            onClick={() => { setFilter(value); setPage(0); setActive(null); }}>{label}</button>)}</div>
+      </div>}
+      {loading && !posts.length && <p role="status">Loading {topper ? 'advice' : 'doubts'}…</p>}
+      {!loading && !posts.length && !error && <p className="text-sm text-[#9B9CAA]">{topper ? 'No advice has been published.' : 'No doubts match this view.'}</p>}
+      {posts.map(post => <article key={post.id} className="space-y-3 rounded-xl border border-[#333643] bg-[#1D1F26] p-4 sm:p-5">
+        <p className="flex flex-wrap gap-2 text-xs text-[#A78BFA]">
+          <span>{catalog?.subjects.find(subject => subject.id === post.subject_id)?.name}</span>
+          <span>{post.display_name}</span>{!topper && post.resolved && <span className="text-[#B6F36A]">Resolved</span>}
+        </p>
+        <h2 className="text-lg font-semibold">{post.title}</h2>
+        <p className="whitespace-pre-wrap break-words text-sm text-[#D1D2DA]">{post.content}</p>
+        {!!post.tags.length && <p className="text-xs text-[#9B9CAA]">{post.tags.join(' · ')}</p>}
+        <div className="flex flex-wrap gap-2">
+          <button className={action} aria-label={post.liked ? 'Unlike' : 'Like'} aria-pressed={post.liked} disabled={busy}
+            onClick={() => void mutate({ action:'like', id:post.id, liked:!post.liked })}>
+            <Heart size={15} className="mr-1 inline" fill={post.liked ? 'currentColor' : 'none'} />{post.likes}
+          </button>
+          <button className={action} aria-expanded={active === post.id} onClick={() => {
+            setActive(active === post.id ? null : post.id); setParent(null); setReplyText('');
+          }}>{topper ? 'Comments' : 'Answers'}</button>
+          {!topper && post.own && <button className={action} disabled={busy}
+            onClick={() => void mutate({ action:'resolve', id:post.id, resolved:!post.resolved })}>{post.resolved ? 'Reopen doubt' : 'Mark resolved'}</button>}
+        </div>
+        {active === post.id && <div className="space-y-3 border-t border-[#333643] pt-4">
+          {loadedThread !== post.id ? <p role="status">Loading discussion…</p> :
+            replies.filter(reply => !reply.parent_id).map(reply => <div className="space-y-2" key={reply.id}>
+              {renderReply(post, reply)}
+              {replies.filter(child => child.parent_id === reply.id).map(child => <div key={child.id} className="ml-5 border-l border-[#333643] pl-3">{renderReply(post, child)}</div>)}
+            </div>)}
+          <form className="space-y-2" onSubmit={async event => {
+            event.preventDefault();
+            if (await mutate({ action:'reply', id:post.id, content:replyText, parentId:parent?.id })) {
+              setReplyText(''); setParent(null);
+            }
+          }}>
+            {parent && <p className="text-xs">Replying to {parent.display_name} <button type="button" className={action} onClick={() => setParent(null)}>Cancel reply</button></p>}
+            <textarea className={field} aria-label={topper ? 'Write a comment' : 'Write an answer'}
+              placeholder={topper ? 'Write a comment' : 'Write an answer'} required maxLength={2500} rows={2}
+              value={replyText} onChange={event => setReplyText(event.target.value)} />
+            <button className={primary} disabled={busy || !replyText.trim()}>{parent ? 'Post reply' : topper ? 'Post comment' : 'Post answer'}</button>
+          </form>
+        </div>}
+      </article>)}
+      {(more || page > 0) && <div className="flex gap-2">
+        <button className={action} disabled={!page || loading} onClick={() => setPage(value => value - 1)}>Previous</button>
+        <button className={action} disabled={!more || loading} onClick={() => setPage(value => value + 1)}>Next</button>
+      </div>}
+    </section>
+  </PageShell>;
+}

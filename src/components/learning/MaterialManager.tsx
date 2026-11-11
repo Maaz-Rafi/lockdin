@@ -1139,7 +1139,8 @@ export function MaterialManager() {
       )}
       {viewer && (
         <DocumentViewer
-          resourceId={viewer}
+          key={viewer} resourceId={viewer}
+          activeVersion={data?.resources.find(resource => resource.id === viewer && /^(ppt|pptx)$/.test(resource.file_kind))?.active_version_id ?? undefined}
           admin
           onClose={() => setViewer(null)}
         />

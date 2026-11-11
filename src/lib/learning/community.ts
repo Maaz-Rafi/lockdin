@@ -1,0 +1,139 @@
+import 'server-only';
+import { body, failure, json, LearningError, mutationOrigin, rateLimit, studentContext } from './server';
+import { studyUuid } from './study-sources';
+
+type Kind = 'topper' | 'doubt';
+type PostRow = { id: string; title: string; content: string; subject_id: string | null; author_id: string | null;
+  display_name: string; tags: string[]; resolved: boolean; accepted_id: string | null; created_at: string;
+  community_likes: { count: number }[] | null };
+const requiredText = (value: unknown, max: number) => {
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > max)
+    throw new LearningError(400, `Enter text between 1 and ${max} characters.`);
+  return value.trim();
+};
+function uuid(value: unknown) {
+  if (typeof value !== 'string' || !studyUuid.test(value))
+    throw new LearningError(400, 'Invalid record.');
+  return value;
+}
+
+export async function community(request: Request, kind: Kind) {
+  try {
+    const read = request.method === 'GET';
+    if (!read) mutationOrigin(request);
+    const { db, profile } = await studentContext();
+    const url = new URL(request.url);
+    const posts = db.from('community_posts');
+    if (read) {
+      const filter = url.searchParams.get('filter');
+      const target = url.searchParams.get('id');
+      const page = Number(url.searchParams.get('page') ?? 0);
+      if (!Number.isSafeInteger(page) || page < 0 || page > 1000)
+        throw new LearningError(400, 'Invalid feed page.');
+      const query = posts.select('id,title,content,subject_id,author_id,display_name,tags,resolved,accepted_id,created_at,community_likes(count),answers:community_replies!community_replies_post_id_fkey()')
+        .eq('kind', kind).eq('status', 'published');
+      if (target) query.eq('id', uuid(target));
+      if (filter === 'mine') query.eq('author_id', profile.id);
+      if (filter === 'open') query.eq('resolved', false).is('answers', null);
+      if (filter === 'resolved') query.eq('resolved', true);
+      const search = url.searchParams.get('q')?.trim().slice(0, 120);
+      if (search) query.textSearch('search_vector', search, { type: 'websearch', config: 'english' });
+      const result = await query.order('created_at', { ascending: false })
+        .order('id').range(page * 25, page * 25 + 25);
+      if (result.error) throw result.error;
+      const data = result.data as unknown as PostRow[];
+      if (target && !data.length) throw new LearningError(404, 'Discussion not found.');
+      const ids = data.slice(0,25).map(post => post.id);
+      const likes = ids.length ? await db.from('community_likes').select('post_id')
+        .eq('student_id', profile.id).in('post_id', ids) : { data: [], error: null };
+      if (likes.error) throw likes.error;
+      const replies = target ? await db.from('community_replies')
+        .select('id,parent_id,author_id,display_name,content,created_at').eq('post_id', target)
+        .order('created_at').order('id').range(0,499) : { data: [], error: null };
+      if (replies.error) throw replies.error;
+      return json({
+        posts: data.slice(0,25).map(({ author_id, community_likes, ...post }) => ({
+          ...post, own: author_id === profile.id, likes: community_likes?.[0]?.count ?? 0,
+          liked: likes.data?.some(like => like.post_id === post.id) ?? false,
+        })),
+        replies: replies.data?.map(({ author_id, ...reply }) => ({ ...reply, own: author_id === profile.id })),
+        hasMore: data.length > 25,
+      });
+    }
+
+    const input = await body(request, 14000);
+    const name = (profile.nickname || profile.full_name || 'Student').slice(0, 100);
+    if (input.action === 'create') {
+      const subjectId = uuid(input.subjectId);
+      const subject = await db.from('subjects').select('id').eq('id', subjectId).eq('status', 'published').maybeSingle();
+      if (subject.error) throw subject.error;
+      if (!subject.data) throw new LearningError(400, 'Choose a published subject.');
+      await rateLimit(db, `community-post:${profile.id}`, 10, 3600);
+      const { data, error } = await posts.insert({
+        kind, subject_id: subjectId, author_id: profile.id,
+        title: requiredText(input.title, 200), content: requiredText(input.content, 6000),
+        display_name: kind === 'topper' && input.pseudonym ? requiredText(input.pseudonym, 100) : name,
+        status: kind === 'topper' ? 'pending' : 'published',
+        tags: typeof input.tags === 'string' ? input.tags.split(',').map(tag => tag.trim().slice(0, 32)).filter(Boolean).slice(0, 5) : [],
+      }).select('id').single();
+      if (error) throw error;
+      return json(data, 201);
+    }
+
+    const id = uuid(input.id);
+    const current = await posts.select('author_id').eq('id', id).eq('kind', kind).eq('status', 'published').maybeSingle();
+    if (current.error) throw current.error;
+    if (!current.data) throw new LearningError(404, 'Discussion not found.');
+    if (input.action === 'like' && typeof input.liked === 'boolean') {
+      const table = db.from('community_likes');
+      const changed = input.liked
+        ? await table.upsert({ post_id: id, student_id: profile.id }, { ignoreDuplicates: true })
+        : await table.delete().eq('post_id', id).eq('student_id', profile.id);
+      if (changed.error) throw changed.error;
+      const count = await table.select('post_id', { count: 'exact', head: true }).eq('post_id', id);
+      if (count.error) throw count.error;
+      return json({ liked: input.liked, likes: count.count ?? 0 });
+    }
+
+    const replies = db.from('community_replies');
+    if (input.action === 'reply') {
+      await rateLimit(db, `community-reply:${profile.id}`, 30, 3600);
+      let parentId: string | null = null;
+      if (input.parentId != null) {
+        if (kind !== 'topper') throw new LearningError(400, 'Post an answer to the doubt.');
+        parentId = uuid(input.parentId);
+        const parent = await replies.select('id').eq('post_id', id).eq('id', parentId)
+          .is('parent_id', null).not('content', 'is', null).maybeSingle();
+        if (parent.error) throw parent.error;
+        if (!parent.data) throw new LearningError(404, 'Comment not found.');
+      }
+      const { error } = await replies.insert({ post_id: id, parent_id: parentId, author_id: profile.id,
+        display_name: name, content: requiredText(input.content, 2500) });
+      if (error) throw error;
+      return json({ saved: true }, 201);
+    }
+    if (input.action === 'deleteReply' && kind === 'topper') {
+      const result = await replies.update({ content: null }).eq('id', uuid(input.replyId))
+        .eq('post_id', id).eq('author_id', profile.id).select('id').maybeSingle();
+      if (result.error) throw result.error;
+      if (!result.data) throw new LearningError(404, 'Comment not found.');
+      return json({ saved: true });
+    }
+    if (input.action === 'resolve' && kind === 'doubt' && typeof input.resolved === 'boolean') {
+      if (current.data.author_id !== profile.id) throw new LearningError(403, 'Only the asker can resolve or reopen this doubt.');
+      const acceptedId = input.resolved && input.replyId != null ? uuid(input.replyId) : null;
+      if (acceptedId) {
+        const answer = await replies.select('id').eq('id', acceptedId).eq('post_id', id).maybeSingle();
+        if (answer.error) throw answer.error;
+        if (!answer.data) throw new LearningError(404, 'Answer not found.');
+      }
+      const { error } = await posts.update({ resolved: input.resolved, accepted_id: acceptedId })
+        .eq('id', id).eq('author_id', profile.id);
+      if (error) throw error;
+      return json({ saved: true });
+    }
+    throw new LearningError(400, 'Unknown discussion action.');
+  } catch (error) {
+    return failure(error);
+  }
+}

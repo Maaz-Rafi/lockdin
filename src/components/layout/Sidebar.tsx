@@ -1,4 +1,5 @@
 'use client';
+import { DailyFocus } from '@/components/learning/DailyFocus';
 
 import React from 'react';
 import { useLayoutPreference } from './use-layout-preference';
@@ -16,7 +17,6 @@ import {
   Brain,
   Swords,
   Medal,
-  Download,
   ShieldAlert,
   ChevronRight,
   Flame,
@@ -137,20 +137,7 @@ export function Sidebar() {
         </div>
       </nav>
 
-      {/* Streak / Lock-in Status Footer */}
-      <div hidden={collapsed} className="p-3 m-3 rounded-xl bg-[#1D1F26] border border-[#2A2C35]">
-        <div className="flex items-center justify-between text-xs mb-1">
-          <span className="text-[#9B9CAA] font-medium">Daily Focus</span>
-          <span className="text-[#B6F36A] font-bold">LOCKED IN</span>
-        </div>
-        <div className="w-full h-1.5 bg-[#111218] rounded-full overflow-hidden">
-          <div className="h-full bg-[#B6F36A] rounded-full w-3/4" />
-        </div>
-        <div className="flex justify-between items-center mt-2 text-[10px] text-[#9B9CAA]">
-          <span>Sem 1 Survival</span>
-          <span className="text-[#F1F2F4]">75% complete</span>
-        </div>
-      </div>
+      <DailyFocus hidden={collapsed} />
     </aside>
   );
 }

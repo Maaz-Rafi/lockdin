@@ -137,6 +137,104 @@ launchRun: try {
   const chapter = ok(await db.from('units').insert({
     subject_id: subject.id, name: 'What is Anthropology?', unit_number: 1, display_label: '6 & 7', sort_order: 1, status: 'published',
   }).select('id').single());
+  if (process.argv.includes('--community-quiz')) {
+    const get = { method: 'GET' };
+    const doubts = '/api/student/doubts';
+    const toppers = '/api/student/toppers';
+    const quizzes = '/api/student/quiz-arena';
+    const focus = '/api/student/focus';
+    const globalSearch = '/api/student/search';
+    const patch = { method: 'PATCH' };
+    const created = await json(doubts, owner, { action:'create', subjectId:subject.id, title:'Why does ethnography use interviews?', content:'How do interviews complement observation?' }, 201);
+    const id = created.id;
+    assert.equal((await json(doubts + '?filter=mine', owner, null, 200, get)).posts[0].id, id);
+    assert.ok(!(await json(doubts + '?filter=mine', other, null, 200, get)).posts.some(post => post.id === id));
+    assert.ok((await json(doubts + '?filter=open', owner, null, 200, get)).posts.some(post => post.id === id));
+    const likes = await Promise.all(Array.from({ length:4 }, () => json(doubts, other, { action:'like', id, liked:true })));
+    assert.ok(likes.every(result => result.likes === 1));
+    assert.equal((await json(doubts, owner, { action:'like', id, liked:true })).likes, 2);
+    assert.equal((await json(doubts, other, { action:'like', id, liked:false })).likes, 1);
+    await json(doubts, other, { action:'reply', id, content:'Interviews help explain what participants mean.' }, 201);
+    const discussion = await json(doubts + '?id=' + id, owner, null, 200, get);
+    const replyId = discussion.replies[0].id;
+    assert.ok(!(await json(doubts + '?filter=open', owner, null, 200, get)).posts.some(post => post.id === id));
+    await json(doubts, other, { action:'resolve', id, resolved:true, replyId }, 403);
+    await json(doubts, owner, { action:'resolve', id, resolved:true, replyId });
+    assert.equal((await json(doubts + '?filter=resolved', other, null, 200, get)).posts[0].accepted_id, replyId);
+    await json(doubts, owner, { action:'resolve', id, resolved:false });
+    const search = await json(globalSearch + '?q=ethnography', other, null, 200, get);
+    assert.ok(search.results.some(row => row.href === '/doubts?id=' + id));
+
+    const top = (await json(toppers, owner, null, 200, get)).posts[0].id;
+    const topUrl = toppers + '?id=' + top;
+    await json(toppers, owner, { action:'reply', id:top, content:'Useful revision advice.' }, 201);
+    const comment = (await json(topUrl, owner, null, 200, get)).replies.find(row => row.content === 'Useful revision advice.');
+    await json(toppers, other, { action:'reply', id:top, parentId:comment.id, content:'I tried this too.' }, 201);
+    await json(toppers, other, { action:'deleteReply', id:top, replyId:comment.id }, 404);
+    await json(toppers, owner, { action:'deleteReply', id:top, replyId:comment.id });
+    const replies = (await json(topUrl, other, null, 200, get)).replies;
+    assert.ok(replies.some(row => row.id === comment.id && row.content === null));
+    assert.ok(replies.some(row => row.parent_id === comment.id && row.content === 'I tried this too.'));
+    const pending = await json(toppers, owner, { action:'create', subjectId:subject.id, title:'Unpublished Peer Advice', content:'Keep a revision notebook.' }, 201);
+    await json(toppers + '?id=' + pending.id, other, null, 404, get);
+    assert.ok(!(await json(globalSearch + '?q=unpublished', other, null, 200, get)).results.some(row => row.href.includes(pending.id)));
+    assert.ok((await anon.from('community_posts').select('id')).error);
+
+    const prior = await json(focus, owner, null, 200, get);
+    await json('/api/student/chapter-progress/' + chapter.id, owner, { completed:true }, 200, patch);
+    assert.equal((await json(focus, owner, null, 200, get)).completed, prior.completed + 1);
+    assert.equal((await json(focus, other, null, 200, get)).completed, 0);
+    await json('/api/student/chapter-progress/' + chapter.id, owner, { completed:false }, 200, patch);
+    assert.equal((await json(focus, owner, null, 200, get)).completed, prior.completed);
+
+    ok(await db.from('subjects').update({ name:'Fixture Quota ' + run }).eq('id',subject.id));
+    const second = ok(await db.from('units').insert({ subject_id:subject.id,name:'Field Methods',unit_number:2,status:'published' }).select('id').single());
+    const settings = { subjectId:subject.id, chapterId:'all', difficulty:'hard', count:5, requestId:randomUUID() };
+    ok(await db.from('subscription_entitlements').update({ revoked_at:new Date().toISOString() }).eq('student_id',owner.id));
+    assert.equal((await json(quizzes, owner, null, 200, get)).paid, false);
+    await json(quizzes, owner, settings, 422);
+    assert.equal((await json(quizzes, owner, null, 200, get)).freeUsed, false);
+    ok(await db.from('topics').insert([chapter,second].map((row,index) => ({
+      unit_id:row.id, name:'Published concept ' + index, status:'published',
+      description:'Shared practices are transmitted within communities through repeated interactions. Participants describe the meanings they attach to their routines.',
+    }))));
+    await json(quizzes, owner, settings, 429);
+    assert.equal((await json(quizzes, owner, null, 200, get)).freeUsed, false);
+    const jobs = await Promise.all([settings,{...settings,requestId:randomUUID()}].map(input => call(quizzes,owner,input)));
+    const successIndex = jobs.findIndex(result => result.status === 200);
+    assert.equal(jobs.filter(result => result.status === 200).length, 1);
+    assert.ok([403,409].includes(jobs[1-successIndex].status));
+    const generated = await jobs[successIndex].json();
+    assert.equal(generated.questions.length, 5);
+    assert.equal(new Set(generated.questions.map(question => question.source.chapter)).size, 2);
+    assert.ok(generated.questions.every(question => question.difficulty === 'hard'));
+    const status = await json(quizzes,owner,null,200,get);
+    assert.equal(status.freeUsed, true);
+    assert.deepEqual(await json(quizzes,owner,status.saved), generated);
+    await json(quizzes,owner,{...settings,requestId:randomUUID()},403);
+    const paid = await json(quizzes,other,{...settings,requestId:randomUUID(),chapterId:chapter.id,difficulty:'easy',count:10});
+    assert.equal(paid.questions.length,10);
+    ok(await db.from('subscription_entitlements').update({ revoked_at:new Date().toISOString() }).eq('student_id',other.id));
+    await json(quizzes,other,{...settings,requestId:paid.requestId,chapterId:chapter.id,difficulty:'easy',count:10},403);
+
+    browser = await chromium.launch({ channel:'msedge',headless:true });
+    const context = await browser.newContext({ viewport:{ width:1440,height:900 } });
+    await context.addCookies(owner.cookies);
+    const page = await context.newPage();
+    await page.goto(origin + '/dashboard');
+    await page.keyboard.press('Control+k');
+    await page.getByRole('combobox',{name:'Search for study content'}).fill('ethnography');
+    const result = page.getByRole('option',{name:'Why does ethnography use interviews?'});
+    await expect(result).toBeVisible();
+    await result.click();
+    await expect(page.getByRole('heading',{name:'Why does ethnography use interviews?'})).toBeVisible();
+    await page.goto(origin + '/quiz?subject=anthropology-fixture-' + run);
+    await expect(page.getByRole('combobox',{name:'Subject',exact:true})).toHaveValue(subject.id);
+    await expect(page.getByRole('combobox',{name:'Chapter',exact:true})).toHaveValue('all');
+    await expect(page.getByRole('link',{name:'Subscribe for more quizzes'})).toBeVisible();
+    console.log('PASS community persistence and ownership, duplicate likes, search, Daily Focus, Gemini quiz coverage, free allowance, retries, and subscription revocation.');
+    break launchRun;
+  }
   const progress = `/api/student/chapter-progress/${chapter.id}`;
   await json(progress, owner, { completed: true }, 200, { method: 'PATCH' });
   const catalog = '/api/student/learning';

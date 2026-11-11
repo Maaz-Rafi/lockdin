@@ -13,6 +13,18 @@ const errors = [];
 let context;
 async function launch() {
   const result = await chromium.launchPersistentContext(profileDir, { channel: 'msedge', headless: true });
+  await result.route(origin + '/api/student/quiz-arena', async route => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({ json:{ paid:true, freeUsed:false, saved:null } });
+      return;
+    }
+    const selection = route.request().postDataJSON();
+    await route.fulfill({ json:{ requestId:selection.requestId, questions:[1,0,1,0,2].map((correct_answer,index) => ({
+      question_text:`Practice fixture question ${index + 1}`, options:['A','B','C','D'], correct_answer,
+      difficulty:selection.difficulty, explanation:'Practice fixture explanation.',
+      source:{ id:'fixture', title:'Fixture course evidence', page:null },
+    })) } });
+  });
   result.on('page', page => {
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });

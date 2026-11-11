@@ -1,76 +1,39 @@
 'use client';
+import { useEffect, useState } from 'react';
+import { learningRequest } from '@/components/learning/use-learning';
 
-import React, { useState } from 'react';
-import {
-  Trophy,
-  CheckCircle2,
-  Trash2,
-  Plus,
-  UserCheck,
-} from 'lucide-react';
-import { DEMO_TOPPERS_ADVICE } from '@/lib/demo-data';
-
+type Advice = { id: string; title: string; content: string; display_name: string; status: string };
+const url = '/api/admin/topper-advice';
 export default function AdminToppersPage() {
-  const [adviceList, setAdviceList] = useState(DEMO_TOPPERS_ADVICE);
-
-  const handleApprove = (id: string) => {
-    setAdviceList(
-      adviceList.map((a) => (a.id === id ? { ...a, status: 'published' } : a))
-    );
-  };
-
-  const handleDelete = (id: string) => {
-    setAdviceList(adviceList.filter((a) => a.id !== id));
-  };
-
-  return (
-    <div className="space-y-6">
-      <div>
-        <div className="text-xs font-bold text-[#FBBF24] uppercase tracking-wider mb-1 flex items-center gap-1.5">
-          <Trophy className="w-3.5 h-3.5" />
-          <span>Peer Content Moderation</span>
-        </div>
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-[#F1F2F4] tracking-tight">
-          Topper&apos;s Advice Submissions
-        </h1>
-        <p className="text-xs sm:text-sm text-[#9B9CAA] mt-1">
-          Review, approve, or edit advice submitted by BBA seniors before publishing to the student hub.
-        </p>
-      </div>
-
-      <div className="p-6 rounded-2xl bg-[#1D1F26] border border-[#2A2C35] space-y-4 shadow-xl">
-        {adviceList.map((advice) => (
-          <div
-            key={advice.id}
-            className="p-5 rounded-xl bg-[#111218] border border-[#2A2C35] flex flex-col sm:flex-row sm:items-start justify-between gap-4 text-xs"
-          >
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-[#F1F2F4] text-sm">{advice.title}</span>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#4ADE80]/15 text-[#4ADE80]">
-                  {advice.status.toUpperCase()}
-                </span>
-              </div>
-              <div className="text-[11px] text-[#9B9CAA]">
-                By {advice.contributor_name} ({advice.contributor_pseudonym}) • {advice.contributor_batch}
-              </div>
-              <p className="text-xs text-[#9B9CAA] leading-relaxed max-w-2xl">
-                {advice.content}
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
-              <button
-                onClick={() => handleDelete(advice.id)}
-                className="px-3 py-1.5 rounded-lg bg-[#1D1F26] text-[#F87171] hover:bg-[#F87171]/10 text-xs font-semibold transition-colors"
-              >
-                Delete
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
+  const [posts, setPosts] = useState<Advice[] | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    void learningRequest(url, { signal: controller.signal }).then(data => setPosts(data.posts))
+      .catch(error => { if (!controller.signal.aborted) setError(error.message); });
+    return () => controller.abort();
+  }, []);
+  async function decide(id: string, status: 'published' | 'rejected') {
+    setError(''); setBusy(true);
+    try {
+      await learningRequest(url, { method: 'PATCH', body: JSON.stringify({ id, status }) });
+      setPosts(posts => posts?.map(post => post.id === id ? { ...post, status } : post) ?? null);
+    } catch (error) { setError(error instanceof Error ? error.message : 'The decision could not be saved.'); }
+    finally { setBusy(false); }
+  }
+  return <section className="space-y-4">
+    <h1 className="text-2xl font-bold">Topper’s Corner</h1>
+    {error && <p role="alert" className="text-[#FF826C]">{error}</p>}
+    {!posts && !error && <p role="status">Loading advice…</p>}
+    {posts?.length === 0 && <p>No advice has been submitted.</p>}
+    {posts?.map(post => <article key={post.id} className="space-y-2 rounded-xl border border-[#333643] bg-[#1D1F26] p-4">
+      <h2 className="font-semibold">{post.title}</h2><p className="text-xs text-[#A78BFA]">{post.display_name} · {post.status}</p>
+      <p className="whitespace-pre-wrap break-words text-sm">{post.content}</p>
+      {post.status === 'pending' && <div className="flex gap-2">
+        <button disabled={busy} className="rounded bg-[#B6F36A] px-3 py-2 text-sm font-bold text-black" onClick={() => void decide(post.id, 'published')}>Publish</button>
+        <button disabled={busy} className="rounded border border-[#484A58] px-3 py-2 text-sm" onClick={() => void decide(post.id, 'rejected')}>Reject</button>
+      </div>}
+    </article>)}
+  </section>;
 }
-
