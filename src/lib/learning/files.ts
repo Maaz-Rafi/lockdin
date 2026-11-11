@@ -1,4 +1,5 @@
 import 'server-only';
+import { previewHeaders, streamPreview } from './preview-stream';
 import { randomUUID } from 'node:crypto';
 import {
   adminContext,
@@ -395,6 +396,7 @@ export async function previewPage(
       .eq('page_number', number)
       .maybeSingle();
     if (error || !record) throw new LearningError(404, 'Page not found.');
+    if (!watermark) return await streamPreview(db, 'learning-previews', record.object_path, request.signal);
     const { data, error: se } = await db.storage
       .from('learning-previews')
       .download(record.object_path);
@@ -425,14 +427,7 @@ export async function previewPage(
         .toBuffer();
     }
     return new Response(new Uint8Array(image), {
-      headers: {
-        'Content-Type': 'image/jpeg',
-        'Cache-Control': 'private, no-store',
-        'X-Content-Type-Options': 'nosniff',
-        'Content-Disposition': 'inline',
-        Vary: 'Cookie',
-        'Referrer-Policy': 'no-referrer',
-      },
+      headers: previewHeaders,
     });
   } catch (error) {
     return failure(error);

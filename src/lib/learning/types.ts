@@ -19,6 +19,7 @@ export interface Chapter {
   subject_id: string;
   name: string;
   unit_number: number;
+  display_label?: string | null;
   description: string;
   status: Publication;
   sort_order: number;
@@ -100,6 +101,7 @@ export interface Catalog {
   syllabi: SyllabusRevision[];
   syllabusItems: SyllabusItem[];
   progress: string[];
+  chapterProgress: string[];
   paid: boolean;
   entitlement: Entitlement | null;
 }

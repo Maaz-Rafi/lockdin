@@ -1,6 +1,6 @@
 // Real app, Storage, Auth and PostgreSQL. The target is limited to the disposable local Supabase stack.
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -92,6 +92,7 @@ async function student(label) {
   };
 }
 
+const workerToken = randomBytes(32).toString('hex');
 const env = {
   ...process.env,
   NEXT_PUBLIC_SUPABASE_URL: url,
@@ -99,6 +100,7 @@ const env = {
   SUPABASE_SERVICE_ROLE_KEY: key,
   NEXT_PUBLIC_APP_URL: origin,
   GEMINI_API_KEY: 'synthetic-local-only',
+  LEARNING_WORKER_TOKEN_HASH: createHash('sha256').update(workerToken).digest('hex'),
   LOCKDIN_MODEL_FIXTURE: 'enabled',
   NODE_OPTIONS: `--import ${pathToFileURL(resolve('tests/learning/model-fixture.mjs')).href}`,
 };
@@ -122,7 +124,7 @@ async function json(path, user, input, status = 200, options) {
   assert.equal(response.status, status, JSON.stringify(data));
   return data;
 }
-try {
+launchRun: try {
   for (let attempt = 0; !log.includes('Ready'); attempt++) {
     if (child.exitCode !== null || attempt > 480) throw new Error('Local app did not start. ' + log);
     await delay(250);
@@ -133,8 +135,16 @@ try {
     name: `Anthropology fixture ${run}`, code: `FIX-${run}`, slug: `anthropology-fixture-${run}`, semester: 1, status: 'published',
   }).select('id').single());
   const chapter = ok(await db.from('units').insert({
-    subject_id: subject.id, name: 'What is Anthropology?', unit_number: 1, sort_order: 1, status: 'published',
+    subject_id: subject.id, name: 'What is Anthropology?', unit_number: 1, display_label: '6 & 7', sort_order: 1, status: 'published',
   }).select('id').single());
+  const progress = `/api/student/chapter-progress/${chapter.id}`;
+  await json(progress, owner, { completed: true }, 200, { method: 'PATCH' });
+  const catalog = '/api/student/learning';
+  assert.ok((await json(catalog, owner, null, 200, { method: 'GET' })).chapterProgress.includes(chapter.id));
+  assert.ok(!(await json(catalog, other, null, 200, { method: 'GET' })).chapterProgress.includes(chapter.id));
+  await json(progress, owner, { completed: false }, 200, { method: 'PATCH' });
+  assert.ok(!(await json(catalog, owner, null, 200, { method: 'GET' })).chapterProgress.includes(chapter.id));
+
   const title = `Culture fixture ${run}`;
   const resourceId = randomUUID();
   const versionId = randomUUID();
@@ -208,6 +218,87 @@ try {
   await json(notes + '?id=' + note.id, owner, null, 403, { ...deleteNote, from: 'https://example.invalid' });
   await json(notes + '?id=' + resourceId, owner, null, 404, deleteNote);
   await json(chat, other, { question: 'What is ethnography?', selectedResourceIds: [note.id] }, 403);
+
+  const documents = '/api/student/study-documents';
+  const history = '/api/study-companion/history';
+  const get = { method: 'GET' };
+  const original = Buffer.from('Ethnography studies communities through observation. '.repeat(12));
+  const ticket = await json(documents, owner, { name: 'Field notes.txt', size: original.length }, 201);
+  ok(await anon.storage.from('study-private-originals').uploadToSignedUrl(ticket.path, ticket.token, original, { contentType: 'text/plain' }));
+  assert.ok((await anon.storage.from('study-private-originals').download(ticket.path)).error);
+  assert.equal((await json(documents, owner, { id: ticket.id })).status, 'queued');
+  await json(documents, other, { id: ticket.id }, 404);
+  const mime = 'text/plain';
+  const processing = spawn(resolve('.venv-worker/Scripts/python.exe'), ['-c', `
+from worker.run import api, process
+job = api('claim', {'supportedMimes': ['${mime}']}, True)['job']
+assert job and job['id'] == '${ticket.id.slice(9)}'
+process(job)
+`], { env: { ...process.env, WORKER_APP_URL: origin, WORKER_TOKEN: workerToken }, stdio: 'ignore' });
+  assert.equal(await new Promise((resolve, reject) => { processing.once('error', reject); processing.once('exit', resolve); }), 0, 'The real worker must process private TXT');
+  const docList = await json(documents, owner, null, 200, get);
+  assert.equal(docList.documents.find(doc => 'document-' + doc.id === ticket.id)?.status, 'ready');
+  assert.ok(!(await json(documents, other, null, 200, get)).documents.some(doc => 'document-' + doc.id === ticket.id));
+  const preview = `${documents}/${ticket.id}`;
+  const manifest = await json(preview + '/manifest', owner, null, 200, get);
+  await json(preview + '/manifest', other, null, 404, get);
+  const previewPage = await call(`${preview}/pages/1?version=${manifest.version}`, owner, null, get);
+  assert.equal(previewPage.status, 200);
+  assert.equal(previewPage.headers.get('content-type'), 'image/jpeg');
+  assert.equal(previewPage.headers.get('cache-control'), 'private, no-store');
+  assert.ok((await previewPage.arrayBuffer()).byteLength > 1000);
+
+  const privateTurn = await json(chat, owner, { question: 'Explain the material', selectedResourceIds: [ticket.id] });
+  assert.equal(privateTurn.citations[0].resourceId, ticket.id);
+  assert.equal(privateTurn.citations[0].pageNumber, 1);
+  await json(chat, other, { question: 'Read the material', selectedResourceIds: [ticket.id] }, 403);
+  const historyUrl = history + '?id=' + privateTurn.conversationId;
+  const entries = (await json(history, owner, null, 200, get)).conversations;
+  assert.equal(entries.find(entry => entry.id === privateTurn.conversationId)?.title, 'Explain the material');
+  assert.equal((await json(historyUrl, owner, null, 200, get)).messages.at(-1).citations[0].resourceId, ticket.id);
+  await json(historyUrl, other, null, 404, get);
+  await json(documents + '?id=' + ticket.id, other, null, 404, { method: 'DELETE' });
+  await json(documents + '?id=' + ticket.id, owner, null, 200, { method: 'DELETE' });
+  await json(preview + '/manifest', owner, null, 404, get);
+  const reopened = await json(historyUrl, owner, null, 200, get);
+  assert.equal(reopened.messages[0].content, 'Explain the material');
+  assert.match(reopened.messages.at(-1).content, /response is unavailable/);
+  assert.deepEqual(reopened.selectedResourceIds, []);
+
+  if (process.argv.includes('--launch-only')) {
+    browser = await chromium.launch({ channel: 'msedge', headless: true });
+    const desktop = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await desktop.addCookies(owner.cookies);
+    const subjectPage = await desktop.newPage();
+    await subjectPage.goto(origin + `/subjects/anthropology-fixture-${run}`, { timeout: 240000 });
+    const chapterRow = subjectPage.getByRole('button', { name: /Chapter 6 & 7/ });
+    await chapterRow.click();
+    await subjectPage.getByRole('checkbox', { name: 'Completed', exact: true }).click();
+    await expect(subjectPage.getByText('1/3 chapters completed')).toBeVisible();
+    await subjectPage.reload();
+    await expect(chapterRow).toContainText('Completed');
+    await subjectPage.goto(origin + '/vault');
+    await subjectPage.getByRole('combobox', { name: 'Subject', exact: true }).selectOption(subject.id);
+    await expect(subjectPage.getByRole('option', { name: /Chapter 6 & 7/ })).toHaveCount(1);
+    await subjectPage.getByRole('combobox', { name: 'Chapter', exact: true }).selectOption(chapter.id);
+    await expect(subjectPage.getByText(title, { exact: true })).toBeVisible();
+    await subjectPage.getByRole('combobox', { name: 'Resource type' }).selectOption('handwritten');
+    await expect(subjectPage.getByText(title, { exact: true })).toHaveCount(0);
+    for (const width of [1440, 390]) {
+      const context = await browser.newContext({ viewport: { width, height: 850 } });
+      await context.addCookies(owner.cookies);
+      const page = await context.newPage();
+      await page.goto(origin + '/study-companion', { timeout: 240000 });
+      if (width < 700) await page.getByRole('tab', { name: /Sources/ }).click();
+      await page.getByRole('button', { name: 'Chat history', exact: true }).click();
+      await page.getByRole('button', { name: /Explain the material/ }).click();
+      await expect(page.getByText(/This response is unavailable because a source was removed/)).toBeVisible();
+      await expect(page.getByRole('textbox', { name: 'Ask about your sources' })).toBeEnabled();
+      await context.close();
+    }
+    console.log('PASS chapter progress, combined labels, Vault filters, signed private upload, real worker and preview, second-account denial, deletion, and desktop/mobile chat history.');
+    break launchRun;
+  }
 
   const revoked = await call(chat, other, {
     question: 'STUDY_FIXTURE_STALL', selectedResourceIds: [resourceId],

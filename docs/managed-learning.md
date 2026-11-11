@@ -4,7 +4,7 @@
 
 The app now reads the curriculum, resources, official syllabus, subscriptions, personal
 progress, and exam countdown from Supabase. Existing Google login and admin password
-configuration are unchanged. Student approval and paid subscription access are separate.
+configuration are unchanged. Verified Google sign-in activates free access. Premium access uses a separate subscription grant.
 
 The five existing subject names were retained. Existing sample chapters, topics, and
 resource descriptions were imported as **drafts**, without invented files or distribution
@@ -48,16 +48,16 @@ revision archives the previous published revision for that subject/exam; it does
 history or change students' personal completion checkboxes. There is no assumed official
 coverage until you publish it.
 
-### Student approvals and subscriptions
+### Student access and subscriptions
 
-Use **Student Approvals** to approve sign-in. In the Subscription access section, choose
-the student and set start/expiry times in **Asia/Kolkata**, then Grant / renew access.
-Revoke subscription removes paid access independently of approval. Returning a student to
-pending also blocks learning access, even if their subscription date has not expired.
+Verified Google users can open the free study materials as soon as they sign in. Use
+**Student Access** to suspend or restore a student. In Subscription access, choose the
+student, set start and expiry times in **Asia/Kolkata**, and grant or renew access.
+Revoking a grant removes access to premium material and Study Companion. Suspension
+blocks all student access, including for subscribers.
 
-An admin account is not automatically subscribed as a student. To test the student experience
-with your Google account, explicitly approve that student profile and grant its subscription.
-No subscription grants were automatically issued to the existing users.
+To test paid features with your Google account, sign in as a student and grant a subscription
+to that student profile.
 
 ### Exam countdown
 
@@ -69,6 +69,18 @@ and a 15-second fallback refresh; no redeployment is needed for content changes.
 The initial featured event is **Semester 1 End-Semester Examination, 7 December 2026**,
 with no official start time entered. Leave time blank until known. Date-only events count
 Kolkata calendar days and show Starts today/Started rather than inventing an hourly deadline.
+
+## Private Study Companion sources
+
+Under **Add source**, students can type notes or upload PDF, PPT, PPTX, DOCX, TXT, JPG, and PNG.
+Files are limited to 20 MB each and 100 MB per account. TXT files use UTF-8. The app accepts
+an upload for processing within 10 minutes of issuing its object-scoped Supabase ticket.
+Queued files wait for the worker. Once ready, the owner can preview, select, or delete them.
+A file can be ready to preview while having no readable index. The next worker run cleans up
+expired upload reservations and checks deleted files for leftover uploads.
+
+Open **Chat history** in Sources to reopen a saved conversation. A response that used a
+deleted, replaced, or revoked source is shown as unavailable.
 
 ## Local document worker
 
@@ -141,8 +153,7 @@ the programs are installed elsewhere. `WORKER_APP_URL` normally points to
   npm run worker:start
   ```
 
-  PPT, JPEG, and PNG wait for an updated compatible worker. The administrator’s
-  existing worker configuration continues to apply.
+  Private uploads wait for the updated worker. Its existing URL and credential continue to apply.
 - Replacing a file preserves the resource ID. Existing previews stay active until the new
   version has uploaded, rendered, and indexed successfully. An incomplete or failed
   replacement cannot silently replace the working version.

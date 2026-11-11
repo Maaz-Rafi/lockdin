@@ -9,7 +9,7 @@ npm install
 npm run dev -- --port 3001
 ```
 
-Open http://localhost:3001. The project uses Supabase **lockdin-tapmi** (`cbspfkhtjigovxjhfrst`). Admin password login works independently of Google. Real students sign in with Google and wait for admin approval; public demo access has been removed.
+Open http://localhost:3001. The project uses Supabase **lockdin-tapmi** (`cbspfkhtjigovxjhfrst`). Admin password login works independently of Google. Verified Google sign-in gives students immediate access to free study materials.
 
 ## Admin password
 
@@ -29,7 +29,7 @@ Google sign-in stays disabled until the Supabase Google provider is enabled. Thi
 
 The local Supabase URL and publishable key are already configured. `NEXT_PUBLIC_SUPABASE_ANON_KEY` retains its existing name but accepts the modern publishable key. No secret key belongs in a `NEXT_PUBLIC_` variable.
 
-## Enable real admin approvals
+## Enable student access management
 
 1. Open [Supabase API keys](https://supabase.com/dashboard/project/cbspfkhtjigovxjhfrst/settings/api-keys).
 2. Copy a server-only secret key (or the legacy `service_role` key) privately into `.env.local`:
@@ -39,13 +39,13 @@ SUPABASE_SERVICE_ROLE_KEY=YOUR_SERVER_ONLY_KEY
 ```
 
 3. Restart the development server on port 3001. Sign in at `/admin-login` using your configured password, then open `/admin/users`.
-4. Ask a student to sign in with Google. Their real account appears as pending. Click **Approve**; the student clicks **Check approval status** to enter. **Revoke approval** returns their account to pending and blocks future student page/API requests. Already open tabs recheck on focus and every minute.
+4. Open **Student Access** in the Admin Control Center to suspend or restore a verified student account. Manage premium subscriptions separately on the same page. Already open student tabs recheck access on focus and every minute.
 
-Keep `.env.local` private and out of version control. No key or password needs to be sent in chat. Without the server-only key, the admin panel remains accessible with your password, but the approvals screen explains the missing configuration and does not simulate success.
+Keep `.env.local` private and out of version control. No key or password needs to be sent in chat. Without the server-only key, the admin panel remains accessible with your password, but the Student Access screen explains the missing configuration and does not simulate success.
 
 ## Database state and boundaries
 
-The reviewed auth-only migration `20261109133605_approved_student_auth.sql` has been applied to the selected hosted project. It creates `profiles`, safe profile triggers, and row-level security. Google users default to pending students, regardless of user-editable metadata. Students may read their own profile and update only nickname and privacy fields; approval status and role are server-controlled.
+The reviewed auth-only migration `20261109133605_approved_student_auth.sql` has been applied to the selected hosted project. It creates `profiles`, safe profile triggers, and row-level security. Profiles start pending. The launch migration activates accounts after verifying their confirmed Google identity and leaves existing suspensions and bans in place. Students may read their own profile and update only nickname and privacy fields; approval status and role are server-controlled.
 
 The numbered legacy SQL files describe the broader demo product. Do **not** run them or blindly push all migrations against the hosted project as part of login setup. Only the reviewed auth migration was applied; academic content and other management features retain their existing sample data.
 
@@ -60,4 +60,4 @@ npx tsc --noEmit
 npm run build
 ```
 
-For the full login/approval browser test, stop the normal development server and run `npm run test:auth:integration`. Use `npm run test:xp:browser` to include full practice-XP browser checks. These commands use a local Supabase test double and temporary in-memory credentials on port 3001; they do not change real accounts or your saved password. Restart your normal server afterward. Live Google consent still requires the provider configuration above.
+For the full login and student access browser test, stop the normal development server and run `npm run test:auth:integration`. Use `npm run test:xp:browser` to include full practice-XP browser checks. These commands use a local Supabase test double and temporary in-memory credentials on port 3001; they do not change real accounts or your saved password. Restart your normal server afterward. Live Google consent still requires the provider configuration above.

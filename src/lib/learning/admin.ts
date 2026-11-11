@@ -34,6 +34,7 @@ const definitions: Record<
       subject_id: 'text',
       name: 'text',
       unit_number: 'number',
+      display_label: 'text',
       description: 'text',
       status: 'text',
       sort_order: 'number',

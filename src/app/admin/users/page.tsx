@@ -31,16 +31,16 @@ export default function AdminUsersPage() {
   async function change(user: Profile) {
     setSaving(user.id); setError('');
     try {
-      const response = await fetch(`/api/admin/users/${user.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: user.status === 'approved' ? 'pending' : 'approved' }) });
+      const response = await fetch(`/api/admin/users/${user.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: user.status === 'approved' ? 'suspended' : 'approved' }) });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Approval could not be saved.');
+      if (!response.ok) throw new Error(data.error || 'Student access could not be updated.');
       setUsers(current => current.map(item => item.id === user.id ? data.user : item));
-    } catch (error) { setError(error instanceof Error ? error.message : 'Approval could not be saved.'); }
+    } catch (error) { setError(error instanceof Error ? error.message : 'Student access could not be updated.'); }
     finally { setSaving(null); }
   }
   return <div className="space-y-6">
-    <h1 className="text-2xl font-bold">Student Approvals</h1>
-    <p className="text-sm text-[#9B9CAA]">Approve Google accounts to grant student access. Returning an account to pending revokes access.</p>
+    <h1 className="text-2xl font-bold">Student Access</h1>
+    <p className="text-sm text-[#9B9CAA]">Verified Google accounts get free access immediately. Suspend an account to block access or restore a suspended account.</p>
     <button onClick={() => { setLoading(true); setError(''); void load(); }} disabled={loading || saving !== null} className="p-2 rounded border border-[#2A2C35]">Refresh students</button>
     {error && <p role="alert" className="text-sm text-[#FF826C]">{error}</p>}
     {loading ? <p role="status">Loading students…</p> : !error && !users.length ? <p>No students have signed in yet.</p> : null}
@@ -49,7 +49,7 @@ export default function AdminUsersPage() {
       <tbody>{users.map(user => <tr key={user.id} className="border-t border-[#2A2C35]">
         <td className="p-3"><div>{user.full_name || user.email}</div><div className="text-xs text-[#9B9CAA]">{user.email}</div></td>
         <td className="p-3">{user.status}</td>
-        <td className="p-3">{user.role === 'student' && ['pending', 'approved'].includes(user.status) && <button disabled={saving !== null || loading} onClick={() => change(user)} className="p-2 rounded bg-[#B6F36A] text-black disabled:opacity-50">{saving === user.id ? 'Saving…' : user.status === 'approved' ? 'Revoke approval' : 'Approve'}</button>}</td>
+        <td className="p-3">{user.role === 'student' && ['suspended', 'approved'].includes(user.status) && <button disabled={saving !== null || loading} onClick={() => change(user)} className="p-2 rounded bg-[#B6F36A] text-black disabled:opacity-50">{saving === user.id ? 'Saving…' : user.status === 'approved' ? 'Suspend' : 'Restore'}</button>}</td>
       </tr>)}</tbody>
     </table></div>}
     <SubscriptionManager users={users}/>

@@ -92,6 +92,25 @@ class WorkerTests(unittest.TestCase):
             self.assertTrue(any('Ethnography' in c['content'] for c in chunks))
             (FIXTURES/'anthropology.ppt').write_bytes(legacy.read_bytes())
 
+    def test_private_text_and_docx_keep_readable_page_citations(self):
+        with tempfile.TemporaryDirectory(dir=FIXTURES) as temp:
+            target = Path(temp)
+            plain = target / 'notes.txt'
+            plain.write_text('Ethnography explores shared practices.\n' * 45, encoding='utf-8')
+            pages, chunks, _ = worker.render_document(plain, target)
+            self.assertEqual(len(pages), 2)
+            self.assertEqual({c['page_number'] for c in chunks}, {1, 2})
+            self.assertTrue((target / '0002.jpg').exists())
+            subprocess.run([worker.office_path(), '-env:UserInstallation=' + (target / 'docx-fixture').as_uri(),
+                            '--headless', '--convert-to', 'docx', '--outdir', str(target), str(plain)],
+                           check=True, timeout=120, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            pages, chunks, _ = worker.render_document(target / 'notes.docx', target)
+            self.assertTrue(pages)
+            self.assertTrue(any('Ethnography' in c['content'] for c in chunks))
+            plain.write_bytes(b'\x00\xff\x0f')
+            with self.assertRaisesRegex(worker.ProcessingError, 'invalid_file'):
+                worker.render_document(plain, target)
+
     def test_mislabeled_scan_is_rejected(self):
         with tempfile.TemporaryDirectory(dir=FIXTURES) as temp:
             fake = Path(temp)/'invalid.png'

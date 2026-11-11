@@ -18,7 +18,7 @@ export function StudentLoginForm({ googleEnabled, error }: { googleEnabled: bool
     <section className="w-full max-w-md rounded-2xl border border-[#2A2C35] bg-[#1D1F26] p-8 space-y-5">
       <Link href="/" className="text-[#B6F36A] font-extrabold">LOCKD.IN</Link>
       <h1 className="text-2xl font-bold">Student sign-in</h1>
-      <p className="text-sm text-[#9B9CAA]">Sign in with your Google account. New students need admin approval before accessing the study zone.</p>
+      <p className="text-sm text-[#9B9CAA]">Sign in with Google to access the free study materials. Premium materials and the Study Companion require a subscription.</p>
       {message && <p role="alert" className="text-sm text-[#FF826C]">{message}</p>}
       <button onClick={login} disabled={loading || !googleEnabled} className="w-full p-3 rounded-lg bg-white text-black font-bold disabled:opacity-50">{loading ? 'Connecting…' : 'Continue with Google'}</button>
       {!googleEnabled && <p className="text-sm text-[#FBBF24]">Google sign-in has not been configured. Please contact the website administrator.</p>}

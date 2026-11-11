@@ -22,6 +22,8 @@ export async function GET(request: Request) {
     }
     let destination = adminFlow ? safeAdminDestination(url.searchParams.get('next')) : '/dashboard';
     if (!adminFlow) {
+      const { error: activationError } = await supabase.rpc('activate_my_google_profile');
+      if (activationError) return failed();
       const { data: profile, error: profileError } = await supabase.from('profiles').select('*').eq('id', user.id).maybeSingle();
       const decision = studentDecision(user, profile, Boolean(profileError));
       if (!decision.authorized) destination = '/access-pending';

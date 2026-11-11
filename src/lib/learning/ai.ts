@@ -221,7 +221,8 @@ async function runStudy(context: StudentContext, input: ReturnType<typeof readIn
   if (packAware && explicitNumber && !namedSources.length && new Set(numberedSources.map(source => source.chapterId)).size > 1)
     return { success: true, clarification: `Chapter ${explicitNumber} appears in more than one selected subject. Choose the sources for the intended chapter.` };
   const scoped = focused.length ? focused : sources;
-  const scopedVersions = sourceVersions(scoped);
+  const scopedVersions = sourceVersions(scoped.filter(source => !source.privateDocument));
+  const privateVersions = sourceVersions(scoped.filter(source => source.privateDocument));
   let syllabusContext = '';
   if (activity === 'practice' && scoped.some(source => source.chapterId)) {
     const course = await catalog(context);
@@ -233,14 +234,19 @@ async function runStudy(context: StudentContext, input: ReturnType<typeof readIn
   }
   const search = !overview && (/\b(it|this|that|those|former|latter)\b/i.test(question) || question.split(/\s+/).length < 5)
     ? `${question} ${previousQuestion.slice(0, 500)}` : question;
-  const indexed = scopedVersions.length ? await context.db.rpc('study_passages', {
-    p_versions: scopedVersions, p_question: search.slice(0, 1200), p_overview: overview,
-  }) : { data: [], error: null };
-  if (indexed.error) {
+  const [indexed, privateIndex] = await Promise.all([
+    scopedVersions.length ? context.db.rpc('study_passages', {
+      p_versions: scopedVersions, p_question: search.slice(0, 1200), p_overview: overview,
+    }) : { data: [], error: null },
+    privateVersions.length ? context.db.rpc('study_private_passages', {
+      p_owner: context.profile.id, p_ids: privateVersions, p_question: search.slice(0, 1200), p_overview: overview,
+    }) : { data: [], error: null },
+  ]);
+  if (indexed.error || privateIndex.error) {
     console.warn('study retrieval failed', { requestId, code: 'AI_INDEX_QUERY_FAILED' });
     throw new LearningError(503, 'Authorised source retrieval is unavailable.', 'AI_INDEX_QUERY_FAILED');
   }
-  const candidates: Passage[] = [...(indexed.data || []), ...scoped.flatMap(source =>
+  const candidates: Passage[] = [...(indexed.data || []), ...(privateIndex.data || []), ...scoped.flatMap(source =>
     source.content === undefined ? [] : notePassages({ id: source.id, content: source.content }, search, overview))];
   const passages: CitedPassage[] = choosePassages(scoped.map(source => source.id), candidates, overview);
   const gaps = scoped.filter(source => !passages.some(passage => passage.resource_id === source.id)).map(source => source.title);

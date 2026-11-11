@@ -12,7 +12,7 @@ export function SubscriptionRequired({
       <p className="text-sm leading-relaxed text-[#9B9CAA]">{message}</p>
       <p className="text-xs text-[#9B9CAA]">
         Ask the website administrator to grant or renew your access. Online
-        checkout is not available yet. Student approval and subscription access
+        checkout is not available yet. Free access and premium subscription access
         are separate.
       </p>
       <Link

@@ -12,7 +12,7 @@ export async function startSupabaseFixture() {
   const profiles = new Map();
   const tokens = new Map();
   const refreshTokens = new Map();
-  const state = { nextIdentity: studentId, googleEnabled: true, lookupUnavailable: false, refreshes: 0, privilegedRequests: 0 };
+  const state = { nextIdentity: studentId, googleEnabled: true, lookupUnavailable: false, refreshes: 0, privilegedRequests: 0, privilegedProfileRequests: 0 };
   for (const [id, email, name] of [[ownerId, 'maazrafi111@gmail.com', 'Owner'], [studentId, 'learner-one@example.com', 'Learner One'], [secondId, 'learner-two@example.com', 'Learner Two']]) {
     identities.set(id, { id, email, aud: 'authenticated', role: 'authenticated', email_confirmed_at: new Date().toISOString(), app_metadata: { provider: 'google', providers: ['google'] }, user_metadata: { full_name: name }, identities: [{ id, user_id: id, provider: 'google', identity_data: { email, email_verified: true } }] });
     profiles.set(id, { id, email, full_name: name, nickname: name, avatar_url: null, semester: 1, role: 'student', status: 'pending', onboarding_completed: false, is_public: false, created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
@@ -46,14 +46,24 @@ export async function startSupabaseFixture() {
       if (url.pathname === '/auth/v1/logout') { response.writeHead(204); return response.end(); }
       const id = tokens.get((request.headers.authorization || '').replace('Bearer ', ''));
       if (url.pathname === '/auth/v1/user') return id ? reply(identities.get(id)) : reply({ message: 'Invalid session', code: 'bad_jwt' }, 401);
+      if (url.pathname === '/rest/v1/rpc/activate_my_google_profile') {
+        if (!id) return reply({ message: 'Not authenticated' }, 401);
+        const profile = profiles.get(id);
+        const identity = identities.get(id);
+        if (profile?.status === 'pending' && profile.role === 'student' && identity.email_confirmed_at &&
+            identity.identities.some(item => item.provider === 'google' && item.identity_data.email_verified === true &&
+              item.identity_data.email === identity.email)) profile.status = 'approved';
+        return reply(null);
+      }
       if (url.pathname === '/rest/v1/profiles') {
         if (state.lookupUnavailable) return reply({ message: 'Test lookup unavailable fixture-service-key', code: 'TEST' }, 503);
         const service = request.headers.apikey === 'fixture-service-key';
-        if (service) state.privilegedRequests++;
+        if (service) { state.privilegedRequests++; state.privilegedProfileRequests++; }
         if (!service && !id) return reply({ message: 'Not authenticated' }, 401);
         const target = url.searchParams.get('id')?.replace('eq.', '');
         let rows = [...profiles.values()].filter(profile => (!target || profile.id === target) && (service || profile.id === id));
         if (url.searchParams.has('role')) rows = rows.filter(profile => profile.role === url.searchParams.get('role').replace('eq.', ''));
+        if (url.searchParams.has('status')) rows = rows.filter(profile => profile.status === url.searchParams.get('status').replace('eq.', ''));
         if (request.method === 'PATCH') {
           let text = ''; for await (const part of request) text += part;
           const patch = JSON.parse(text);
@@ -73,7 +83,7 @@ export async function startSupabaseFixture() {
         const tables = {
           subjects:[subject], units:[chapter], topics:[], resources:['res-1','res-2'].map((id,i)=>({id,subject_id:subject.id,unit_id:chapter.id,title:i===0?'Accounting course.pdf':'Financial Mathematics Formula Cheat Sheet.pdf',description:'Test source',category:'teacher',file_kind:'pdf',source_attribution:'Test teacher',preview_enabled:true,distribution_approved:true,requires_subscription:true,is_ai_enabled:true,status:'published',active_version_id:'44444444-0000-0000-0000-00000000000'+(i+1)})),
           subscription_entitlements:[...profiles.values()].map(p=>({student_id:p.id,starts_at:new Date(Date.now()-3600000).toISOString(),expires_at:new Date(Date.now()+86400000).toISOString(),revoked_at:null,note:'Test fixture grant'})),
-          syllabus_revisions:[],syllabus_items:[],student_topic_progress:[],study_personal_sources:[],exam_events:[]
+          syllabus_revisions:[],syllabus_items:[],student_topic_progress:[],student_chapter_progress:[],study_personal_documents:[],study_personal_sources:[],exam_events:[]
         };
         if (Object.hasOwn(tables,table)) {
           let rows=tables[table];

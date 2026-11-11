@@ -18,7 +18,7 @@ Inspired by platforms like AfterBoards, Knowt, and NotebookLM, but featuring an 
 - **🏆 Topper's Corner**: Field-tested advice, preparation mistakes to avoid, and exam day habits from senior BBA batches.
 - **💬 Doubt Drop**: Moderated academic Q&A forum with upvoting, accepted solutions, and contribution XP rewards.
 - **🧠 Solo Quiz Arena**: Practice 5, 10, or 15 questions by topic with immediate pedagogical explanations.
-- **🛡️ Complete Admin Control Center**: 13-screen administrative control system to manage subjects, syllabus, materials, AI question generation, student approvals, broadcast notices, and security audit logs without editing code.
+- **🛡️ Complete Admin Control Center**: 13-screen administrative control system to manage subjects, syllabus, materials, AI question generation, student access, broadcast notices, and security audit logs without editing code.
 
 ---
 
@@ -46,7 +46,7 @@ npm install
 npm run dev -- --port 3001
 ```
 
-Visit [http://localhost:3001](http://localhost:3001) in your browser. Students use Google sign-in followed by admin approval. The admin panel supports your configured password or the owner Google account. Academic content currently uses sample data. See SETUP.md for required Google OAuth and approval-key configuration.
+Visit [http://localhost:3001](http://localhost:3001) in your browser. Verified Google sign-in gives students immediate access to free material. The admin panel supports your configured password or the owner Google account. Academic content currently uses sample data. See SETUP.md for required Google OAuth and student access configuration.
 
 ### 3. Run Automated Playwright Tests
 ```bash

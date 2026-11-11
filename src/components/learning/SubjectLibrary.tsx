@@ -116,12 +116,18 @@ export function MaterialGroups({
 
 export function SubjectLibrary({
   chapters,
+  completed,
+  saving,
+  onCompletion,
   resources,
   slug,
   paid,
   onPreview,
 }: {
   chapters: Chapter[];
+  completed: ReadonlySet<string>;
+  saving: boolean;
+  onCompletion: (id: string, completed: boolean) => void;
   resources: LearningResource[];
   slug: string;
   paid: boolean;
@@ -138,6 +144,7 @@ export function SubjectLibrary({
 
   return (
     <section className="min-w-0 space-y-3" aria-label="Subject library">
+      <p className="text-xs text-[#9B9CAA]">{chapters.filter((c) => completed.has(c.id)).length}/{chapters.length} chapters completed</p>
       <div
         className="flex gap-2 overflow-x-auto pb-2"
         role="group"
@@ -183,8 +190,9 @@ export function SubjectLibrary({
                 }
               >
                 <span>
-                  Chapter {chapter.unit_number} · {chapter.name}
+                  Chapter {chapter.display_label?.trim() || chapter.unit_number} · {chapter.name}
                 </span>
+                {completed.has(chapter.id) && <span className="ml-auto text-xs text-[#B6F36A]">Completed</span>}
                 <ChevronDown
                   size={16}
                   aria-hidden
@@ -203,6 +211,10 @@ export function SubjectLibrary({
                     className="overflow-hidden"
                   >
                     <div className="space-y-3 border-t border-[#2A2C35] p-3 sm:p-4">
+                      <label className="flex w-fit items-center gap-2 text-sm">
+                        <input type="checkbox" className="accent-[#B6F36A]" checked={completed.has(chapter.id)} disabled={saving} onChange={(event) => onCompletion(chapter.id, event.target.checked)} />
+                        Completed
+                      </label>
                       <MaterialGroups
                         items={items}
                         paid={paid}

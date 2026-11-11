@@ -18,6 +18,7 @@ import { PageShell } from '@/components/layout/PageShell';
 import { DocumentViewer } from './DocumentViewer';
 import { MaterialGroups, SubjectLibrary } from './SubjectLibrary';
 import { learningRequest, useLearningCatalog } from './use-learning';
+import { materialGroup, materialLabels } from '@/lib/learning/materials.mjs';
 import type { LearningResource, LearningTopic } from '@/lib/learning/types';
 
 const emptySaved: string[] = [];
@@ -48,6 +49,7 @@ export function LearningBrowser({
   );
   const [savedOnly, setSavedOnly] = useState(false),
     [kind, setKind] = useState('all');
+  const [vaultChapter, setVaultChapter] = useState('all');
   const [semester, setSemester] = useState('all'),
     [subjectFilter, setSubjectFilter] = useState<string | null>(null),
     [search, setSearch] = useState(''),
@@ -71,13 +73,16 @@ export function LearningBrowser({
   );
   const subjectIds = new Set(subjects.map((s) => s.id));
   const progress = new Set(data?.progress || []);
-  async function toggle(topic: LearningTopic) {
-    setSaving(topic.id);
+  const completedChapters = new Set(data?.chapterProgress || []);
+  const vaultChapters = (data?.chapters || []).filter((c) => subjectIds.has(c.subject_id));
+  const effectiveChapter = vaultChapters.some((c) => c.id === vaultChapter) ? vaultChapter : 'all';
+  async function saveProgress(id: string, kind: 'chapter' | 'topic', completed: boolean) {
+    setSaving(id);
     setSaveError('');
     try {
-      await learningRequest('/api/student/progress/' + topic.id, {
+      await learningRequest(`/api/student/${kind === 'chapter' ? 'chapter-progress' : 'progress'}/${id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ completed: !progress.has(topic.id) }),
+        body: JSON.stringify({ completed }),
       });
       await refresh();
     } catch (error) {
@@ -103,7 +108,7 @@ export function LearningBrowser({
               className="mt-1 accent-[#B6F36A]"
               checked={progress.has(t.id)}
               disabled={saving !== null}
-              onChange={() => void toggle(t)}
+              onChange={() => void saveProgress(t.id, 'topic', !progress.has(t.id))}
             />
             <span>
               <span>{t.chapter_coverage ? 'Whole chapter' : t.name}</span>
@@ -233,7 +238,8 @@ export function LearningBrowser({
   const filteredResources = (data?.resources || []).filter(
     (r) =>
       subjectIds.has(r.subject_id) &&
-      (kind === 'all' || r.file_kind === kind) &&
+      (kind === 'all' || materialGroup(r.category) === kind) &&
+      (effectiveChapter === 'all' || r.unit_id === effectiveChapter) &&
       (!savedOnly || saved.includes(r.id)) &&
       (!search || r.title.toLowerCase().includes(search.toLowerCase())),
   );
@@ -329,7 +335,10 @@ export function LearningBrowser({
               value={semester}
               onChange={(e) => {
                 setSemester(e.target.value);
-                setSubjectFilter('all');
+                const nextSemester = e.target.value;
+                const compatible = data.subjects.filter((s) => nextSemester === 'all' || String(s.semester) === nextSemester);
+                if (!compatible.some((s) => s.id === effectiveSubject)) setSubjectFilter('all');
+                if (!vaultChapters.some((c) => c.id === vaultChapter && compatible.some((s) => s.id === c.subject_id))) setVaultChapter('all');
               }}
               className={link}
             >
@@ -347,7 +356,11 @@ export function LearningBrowser({
                 aria-label="Subject"
                 className={`${link} max-w-full`}
                 value={effectiveSubject}
-                onChange={(e) => setSubjectFilter(e.target.value)}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setSubjectFilter(next);
+                  if (next !== 'all' && !data.chapters.some((c) => c.id === vaultChapter && c.subject_id === next)) setVaultChapter('all');
+                }}
               >
                 <option value="all">All subjects</option>
                 {data.subjects
@@ -393,12 +406,14 @@ export function LearningBrowser({
               className={link}
             >
               <option value="all">All document types</option>
-              <option value="pdf">PDF</option>
-              <option value="ppt">PowerPoint (PPT)</option>
-              <option value="pptx">PowerPoint (PPTX)</option>
-              <option value="jpeg">JPEG scans</option>
-              <option value="png">PNG scans</option>
-              <option value="link">Study links</option>
+              {Object.entries(materialLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+            <select aria-label="Chapter" value={effectiveChapter} onChange={(e) => setVaultChapter(e.target.value)} className={`${link} max-w-full`}>
+              <option value="all">All chapters</option>
+              {vaultChapters.map((c) => <option key={c.id} value={c.id}>
+                {effectiveSubject === 'all' ? `${data.subjects.find((s) => s.id === c.subject_id)?.code} · ` : ''}
+                Chapter {c.display_label?.trim() || c.unit_number} · {c.name}
+              </option>)}
             </select>
             <label className="flex items-center gap-2 text-[#9B9CAA]">
               <input
@@ -420,11 +435,7 @@ export function LearningBrowser({
                   .includes(search.toLowerCase()),
               )
               .map((s) => {
-                const list = data.topics.filter((t) =>
-                  data.chapters.some(
-                    (c) => c.id === t.unit_id && c.subject_id === s.id,
-                  ),
-                );
+                const list = data.chapters.filter((c) => c.subject_id === s.id);
                 return (
                   <article key={s.id} className={`${box} space-y-4`}>
                     <div className="flex justify-between text-xs">
@@ -443,12 +454,7 @@ export function LearningBrowser({
                       {s.description}
                     </p>
                     <p className="text-xs text-[#9B9CAA]">
-                      {
-                        data.chapters.filter((c) => c.subject_id === s.id)
-                          .length
-                      }{' '}
-                      chapters · {list.filter((t) => progress.has(t.id)).length}
-                      /{list.length} topics complete
+                      {list.filter((c) => completedChapters.has(c.id)).length}/{list.length} chapters completed
                     </p>
                     <Link className={link} href={`/subjects/${s.slug}`}>
                       Open subject
@@ -471,6 +477,9 @@ export function LearningBrowser({
               slug={subject.slug}
               paid={data.paid}
               onPreview={setViewer}
+              completed={completedChapters}
+              saving={Boolean(saving)}
+              onCompletion={(id, value) => saveProgress(id, 'chapter', value)}
               chapters={data.chapters.filter(
                 (chapter) => chapter.subject_id === subject.id,
               )}
@@ -549,7 +558,7 @@ export function LearningBrowser({
                           className="space-y-3 border-t border-[#2A2C35] pt-4"
                         >
                           <h3 className="text-sm font-medium">
-                            Chapter {chapter.unit_number}: {chapter.name}
+                            Chapter {chapter.display_label?.trim() || chapter.unit_number}: {chapter.name}
                           </h3>
                           {entries.map((i) => {
                             const topic = data.topics.find(
@@ -567,7 +576,7 @@ export function LearningBrowser({
                                     checked={
                                       i.included && progress.has(topic.id)
                                     }
-                                    onChange={() => void toggle(topic)}
+                                    onChange={() => void saveProgress(topic.id, 'topic', !progress.has(topic.id))}
                                     className="accent-[#B6F36A]"
                                   />
                                   <span>

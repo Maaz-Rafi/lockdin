@@ -1,9 +1,10 @@
 import 'server-only';
+import { documentId } from './private-documents';
 import { canPreview } from './policy.mjs';
 import { LearningError, type StudentContext } from './server';
 
 export const studyUuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-export type StudySource = { id: string; title: string; version: string | null; chapterId?: string; chapterName?: string; chapterNumber?: number; content?: string };
+export type StudySource = { id: string; title: string; version: string | null; chapterId?: string; chapterName?: string; chapterNumber?: number; content?: string; privateDocument?: boolean };
 export type Passage = {
   resource_id: string;
   version_id: string | null;
@@ -16,14 +17,17 @@ export type Passage = {
 
 export async function authorisedSources(context: StudentContext, ids: string[]): Promise<StudySource[]> {
   if (!ids.length) return [];
-  const [resources, personal] = await Promise.all([
+  const privateIds = ids.flatMap(id => documentId(id) || []);
+  const [resources, personal, documents] = await Promise.all([
     context.db.from('resources')
       .select('id,title,subject_id,unit_id,status,file_kind,category,preview_enabled,distribution_approved,distribution_permission,requires_subscription,is_ai_enabled,active_version_id')
       .in('id', ids),
     context.db.from('study_personal_sources').select('id,title,content')
       .eq('user_id', context.profile.id).in('id', ids),
+    privateIds.length ? context.db.from('study_personal_documents').select('id,title')
+      .eq('user_id', context.profile.id).eq('status', 'ready').in('id', privateIds) : { data: [], error: null },
   ]);
-  if (resources.error || personal.error) throw new LearningError(503, 'Selected sources could not be verified.');
+  if (resources.error || personal.error || documents.error) throw new LearningError(503, 'Selected sources could not be verified.');
   const candidates = (resources.data || []).filter(resource =>
     resource.is_ai_enabled && resource.file_kind !== 'link' && canPreview(resource, context.paid));
   const subjects = [...new Set(candidates.map(resource => resource.subject_id))];
@@ -44,6 +48,10 @@ export async function authorisedSources(context: StudentContext, ids: string[]):
   }
   for (const note of personal.data || [])
     result.set(note.id, { id: note.id, title: note.title, version: null, content: note.content });
+  for (const doc of documents.data || []) {
+    const id = `document-${doc.id}`;
+    result.set(id, { id, title: doc.title, version: doc.id, privateDocument: true });
+  }
   if (ids.some(id => !result.has(id)))
     throw new LearningError(403, 'A selected source is no longer available. Update your selection and send a new question.', 'AI_SOURCE_CHANGED');
   return ids.map(id => result.get(id)!);

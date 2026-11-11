@@ -34,7 +34,7 @@ const ADMIN_ITEMS = [
   { title: 'Doubt Moderation', href: '/admin/doubts', icon: MessageCircleQuestion },
   { title: 'AI Questions (Gemini)', href: '/admin/questions', icon: Brain },
   { title: 'Battle Room Controls', href: '/admin/battles', icon: Swords },
-  { title: 'Student Approvals', href: '/admin/users', icon: Users, badge: 'NEW' },
+  { title: 'Student Access', href: '/admin/users', icon: Users },
   { title: 'Content & Notices', href: '/admin/content', icon: FileText },
   { title: 'System Settings', href: '/admin/settings', icon: Settings },
   { title: 'Audit Logs', href: '/admin/audit-logs', icon: ScrollText },
@@ -94,11 +94,7 @@ export function AdminSidebar() {
                 />
                 <span>{item.title}</span>
               </div>
-              {item.badge && (
-                <span className="text-[9px] uppercase px-1.5 py-0.2 rounded bg-[#FF826C]/20 text-[#FF826C] font-bold">
-                  {item.badge}
-                </span>
-              )}
+
             </Link>
           );
         })}

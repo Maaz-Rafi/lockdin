@@ -24,12 +24,14 @@ type Manifest = {
 export function DocumentViewer({
   resourceId,
   admin = false,
+  privateDocument = false,
   initialPage = 1,
   expectedVersion,
   onClose,
 }: {
   resourceId: string;
   admin?: boolean;
+  privateDocument?: boolean;
   initialPage?: number;
   expectedVersion?: string;
   onClose: () => void;
@@ -39,71 +41,107 @@ export function DocumentViewer({
   const [manifest, setManifest] = useState<Manifest | null>(null),
     [page, setPage] = useState(1),
     [zoom, setZoom] = useState(100),
-    [url, setUrl] = useState(''),
+    [display, setDisplay] = useState<{ url: string; page: number; scope: string } | null>(null),
     [error, setError] = useState(''),
-    [loading, setLoading] = useState(true),
     [fullscreen, setFullscreen] = useState(false),
     [reload, setReload] = useState(0);
   const base = admin
     ? `/api/admin/resources/${encodeURIComponent(resourceId)}`
-    : `/api/student/resources/${encodeURIComponent(resourceId)}`;
+    : `/api/student/${privateDocument ? 'study-documents' : 'resources'}/${encodeURIComponent(resourceId)}`;
+  const scope = `${base}?reload=${reload}&version=${manifest?.version || ''}`;
+  const displayed = display?.scope === scope ? display : null;
+  const loading = !error && (!displayed || displayed.page !== page);
+  const navigate = (next: number) => {
+    setError('');
+    setPage(next);
+  };
+  const images = useRef(new Map<number, { controller: AbortController; promise: Promise<string>; url?: string; expires: number }>());
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
   useEffect(() => {
-    let live = true;
-    learningRequest(base + '/manifest')
+    const controller = new AbortController();
+    learningRequest(base + '/manifest', { signal: controller.signal })
       .then((value) => {
-        if (live) {
+        if (!controller.signal.aborted) {
           setManifest(value);
           setPage(expectedVersion && expectedVersion !== value.version
             ? 1 : Math.min(value.pageCount, Math.max(1, initialPage)));
         }
       })
       .catch((error) => {
-        if (live) {
+        if (!controller.signal.aborted) {
           setError(error.message);
-          setLoading(false);
         }
       });
     return () => {
-      live = false;
+      controller.abort();
     };
   }, [base, reload, expectedVersion, initialPage]);
   useEffect(() => {
-    if (!manifest) return;
-    const controller = new AbortController();
-    let objectUrl = '';
-    async function load() {
-      setLoading(true);
-      setError('');
-      setUrl('');
-      try {
-        const response = await fetch(
-          `${base}/pages/${page}?version=${manifest!.version}`,
-          { cache: 'no-store', signal: controller.signal },
-        );
+    const cache = images.current;
+    return () => {
+      for (const entry of cache.values()) {
+        entry.controller.abort();
+        if (entry.url) URL.revokeObjectURL(entry.url);
+      }
+      cache.clear();
+    };
+  }, [scope]);
+  useEffect(() => {
+    if (!manifest || manifest.id !== resourceId) return;
+    let active = true;
+    const cache = images.current;
+    const preload = (number: number, prefetch = false) => {
+      const cached = cache.get(number);
+      if (cached && cached.expires > Date.now()) return cached.promise;
+      if (cached) {
+        cached.controller.abort();
+        if (cached.url) URL.revokeObjectURL(cached.url);
+      }
+      const controller = new AbortController();
+      const entry = { controller, expires: Date.now() + 15_000, url: '', promise: Promise.resolve('') };
+      entry.promise = (async () => {
+        const response = await fetch(`${base}/pages/${number}?version=${manifest.version}`, {
+          cache: 'no-store', signal: controller.signal, priority: prefetch ? 'low' : 'high',
+        });
         if (!response.ok) {
           const data = await response.json();
           throw new Error(data.error || 'Preview unavailable.');
         }
-        objectUrl = URL.createObjectURL(await response.blob());
-        if (!controller.signal.aborted) setUrl(objectUrl);
-      } catch (error) {
-        if (!controller.signal.aborted)
-          setError(
-            error instanceof Error ? error.message : 'Preview unavailable.',
-          );
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
-      }
-    }
-    void load();
-    return () => {
-      controller.abort();
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
+        const blob = await response.blob();
+        controller.signal.throwIfAborted();
+        entry.url = URL.createObjectURL(blob);
+        const image = new window.Image();
+        image.src = entry.url;
+        await image.decode();
+        controller.signal.throwIfAborted();
+        return entry.url;
+      })().catch((error) => {
+        if (entry.url) URL.revokeObjectURL(entry.url);
+        if (cache.get(number) === entry) cache.delete(number);
+        throw error;
+      });
+      cache.set(number, entry);
+      return entry.promise;
     };
-  }, [base, manifest, page, reload]);
+    void preload(page).then((url) => {
+      if (!active) return;
+      setDisplay({ url, page, scope });
+      for (const [number, entry] of cache) {
+        if (number === page || number === page + 1) continue;
+        entry.controller.abort();
+        if (entry.url) URL.revokeObjectURL(entry.url);
+        cache.delete(number);
+      }
+      if (page < manifest.pageCount) void preload(page + 1, true).catch(() => {});
+    }).catch((error) => {
+      if (!active) return;
+      setDisplay(null);
+      setError(error instanceof Error ? error.message : 'Preview unavailable.');
+    });
+    return () => { active = false; };
+  }, [base, manifest, page, resourceId, scope]);
   useEffect(() => {
     const change = () => setFullscreen(Boolean(document.fullscreenElement));
     document.addEventListener('fullscreenchange', change);
@@ -136,11 +174,11 @@ export function DocumentViewer({
           if (event.target instanceof HTMLInputElement) return;
           if (event.key === 'ArrowRight' && manifest) {
             event.preventDefault();
-            setPage((p) => Math.min(manifest.pageCount, p + 1));
+            navigate(Math.min(manifest.pageCount, page + 1));
           }
           if (event.key === 'ArrowLeft') {
             event.preventDefault();
-            setPage((p) => Math.max(1, p - 1));
+            navigate(Math.max(1, page - 1));
           }
         }}
       >
@@ -172,7 +210,7 @@ export function DocumentViewer({
           <button
             aria-label="Previous page"
             disabled={page <= 1 || loading}
-            onClick={() => setPage((p) => p - 1)}
+            onClick={() => navigate(page - 1)}
             className={control}
           >
             <ChevronLeft size={17} />
@@ -186,7 +224,7 @@ export function DocumentViewer({
               max={manifest?.pageCount || 1}
               value={page}
               onChange={(e) =>
-                setPage(
+                navigate(
                   Math.min(
                     manifest?.pageCount || 1,
                     Math.max(1, Number(e.target.value) || 1),
@@ -200,7 +238,7 @@ export function DocumentViewer({
           <button
             aria-label="Next page"
             disabled={!manifest || page >= manifest.pageCount || loading}
-            onClick={() => setPage((p) => p + 1)}
+            onClick={() => navigate(page + 1)}
             className={control}
           >
             <ChevronRight size={17} />
@@ -237,7 +275,7 @@ export function DocumentViewer({
           {loading && (
             <p
               role="status"
-              className="p-10 text-center text-sm text-[#9B9CAA]"
+              className={`${displayed ? "p-1" : "p-10"} text-center text-sm text-[#9B9CAA]`}
             >
               Loading preview…
             </p>
@@ -252,7 +290,6 @@ export function DocumentViewer({
                 className="inline-flex items-center gap-2 rounded border border-[#2A2C35] p-2"
                 onClick={() => {
                   setError('');
-                  setLoading(true);
                   setReload((v) => v + 1);
                 }}
               >
@@ -261,8 +298,9 @@ export function DocumentViewer({
               </button>
             </div>
           )}
-          {url && !loading && !error && (
+          {displayed && !error && (
             <div
+              className={zoom <= 100 ? 'flex h-full items-start justify-center' : undefined}
               style={{
                 width: `${zoom}%`,
                 minWidth: zoom > 100 ? `${zoom}%` : undefined,
@@ -280,9 +318,10 @@ export function DocumentViewer({
                 unoptimized
                 width={2000}
                 height={2000}
-                src={url}
-                alt={`${manifest?.kind === 'pptx' || manifest?.kind === 'ppt' ? 'Slide' : 'Page'} ${page} of ${manifest?.title}`}
-                className="block h-auto w-full rounded bg-white"
+                src={displayed.url}
+                loading="eager"
+                alt={`${manifest?.kind === 'pptx' || manifest?.kind === 'ppt' ? 'Slide' : 'Page'} ${displayed.page} of ${manifest?.title}`}
+                className={zoom <= 100 ? "block h-full w-full object-contain object-top" : "block h-auto w-full rounded bg-white"}
               />
             </div>
           )}

@@ -71,6 +71,7 @@ const definitions: Record<string, Definition> = {
       subject_id: '',
       name: '',
       unit_number: 1,
+      display_label: '',
       description: '',
       status: 'draft',
       sort_order: 0,
@@ -83,6 +84,7 @@ const definitions: Record<string, Definition> = {
         table: 'subjects',
         required: true,
       },
+      { key: 'display_label', label: 'Chapter label (optional, e.g. 6 & 7)' },
       {
         key: 'unit_number',
         label: 'Chapter number',
@@ -537,7 +539,7 @@ export function LearningManager({
                   </p>
                   {entity === 'chapters' && (
                     <p className="mt-1 text-xs text-[#9B9CAA]">
-                      Chapter {row.unit_number} · Order {row.sort_order}
+                      Chapter {String(row.display_label || '').trim() || row.unit_number} · Order {row.sort_order}
                     </p>
                   )}
                   {entity === 'exam-events' && (

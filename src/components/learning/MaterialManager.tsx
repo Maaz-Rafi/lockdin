@@ -199,7 +199,7 @@ function PlacementFields({
             )
             .map((item) => (
               <option key={item.id} value={item.id}>
-                {item.unit_number} · {item.name}
+                {item.display_label?.trim() || item.unit_number} · {item.name}
                 {item.status !== 'published' && ` (${item.status})`}
               </option>
             ))}

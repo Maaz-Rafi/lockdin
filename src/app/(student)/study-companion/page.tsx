@@ -22,10 +22,12 @@ import {
   ArrowLeft,
   X,
   RotateCw,
+  History,
 } from 'lucide-react';
 import { DocumentViewer } from '@/components/learning/DocumentViewer';
 import { PersonalNotePreview } from '@/components/learning/PersonalNotePreview';
 import { learningRequest, useLearningCatalog } from '@/components/learning/use-learning';
+import { usePrivateDocuments } from '@/components/study/use-private-documents';
 import { StudyWorkspace } from '@/components/study/StudyWorkspace';
 import { requestStudy, type StudyReply } from '@/lib/learning/study-client';
 import { StudyMarkdown } from '@/components/study/StudyMarkdown';
@@ -53,6 +55,7 @@ interface SourceDocument {
   selected: boolean;
   chapterId?: string;
   personal?: boolean;
+  documentStatus?: 'queued' | 'processing' | 'ready' | 'failed';
 }
 
 
@@ -91,6 +94,9 @@ function StudyCompanionContent() {
   const [chapterFilter, setChapterFilter] = useState(chapterParam || 'all');
   const [actionError, setActionError] = useState('');
   const [conversationId, setConversationId] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyBusy, setHistoryBusy] = useState(false);
+  const [historyRows, setHistoryRows] = useState<{ id: string; title: string; last_activity: string }[]>([]);
 
 
   // Sources State
@@ -106,10 +112,25 @@ function StudyCompanionContent() {
   const deleting = useRef(new Set<string>());
   const [customNoteModalOpen, setCustomNoteModalOpen] = useState(false);
   const [customNoteTitle, setCustomNoteTitle] = useState('');
+  const [addMode, setAddMode] = useState<'note' | 'document'>('note');
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const privateDocuments = usePrivateDocuments();
   const [customNoteContent, setCustomNoteContent] = useState('');
 
   let matchingCourseCount = 0;
   const sources: SourceDocument[] = [
+    ...privateDocuments.documents.map(doc => {
+      const id = `document-${doc.id}`;
+      const description = doc.status === 'queued' ? 'Queued for processing'
+        : doc.status === 'processing' ? 'Processing'
+        : doc.status === 'failed' ? (doc.error === 'invalid_file' ? 'Failed · invalid file contents' : 'Failed · document could not be processed')
+        : doc.indexed ? 'Ready · private document' : 'Ready to preview · no readable text';
+      return {
+        id, title: doc.title, subject: 'Your sources', subjectCode: 'MY-NOTES', unit: 'Personal',
+        type: 'document', fileSize: 'Private', pageCount: doc.page_count, author: 'You', description,
+        documentStatus: doc.status, personal: true, selected: doc.status === 'ready' && Boolean(sourceSelection[id]),
+      };
+    }),
     ...personalSources.map(source=>({...source, selected:sourceSelection[source.id] ?? source.selected})),
     ...(learning?.resources || []).filter(resource=>resource.accessible && resource.is_ai_enabled && resource.active_version_id).map((resource,index)=>{
       const subject=learning!.subjects.find(item=>item.id===resource.subject_id)!;
@@ -136,6 +157,44 @@ function StudyCompanionContent() {
   const workspaceNavigation = useRef<{ openChat: () => void }>(null);
   const studyPack = useStudyPack();
   const subjectId = learning?.subjects.find(subject => subject.code === sourceSubjectFilter)?.id;
+
+  async function openHistory() {
+    if (historyOpen) {
+      setHistoryOpen(false);
+      return;
+    }
+    setHistoryOpen(true);
+    setHistoryBusy(true);
+    setActionError('');
+    try {
+      const result = await learningRequest('/api/study-companion/history');
+      setHistoryRows(result.conversations);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Chat history could not be loaded.');
+    } finally {
+      setHistoryBusy(false);
+    }
+  }
+
+  async function reopenConversation(id: string) {
+    setHistoryBusy(true);
+    setActionError('');
+    try {
+      const result = await learningRequest(`/api/study-companion/history?id=${encodeURIComponent(id)}`);
+      const selection = new Set<string>(result.selectedResourceIds);
+      setSourceSelection(Object.fromEntries([...sources.map(source => [source.id, false] as const), ...Array.from(selection, id => [id, true] as const)]));
+      setMessages(result.messages);
+      setConversationId(id);
+      setLastTurn(null);
+      setChatStatus('');
+      setHistoryOpen(false);
+      workspaceNavigation.current?.openChat();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'This conversation could not be opened.');
+    } finally {
+      setHistoryBusy(false);
+    }
+  }
 
   // Studio State
   const [activeStudioTool, setActiveStudioTool] = useState<StudioToolType | null>(null);
@@ -171,7 +230,8 @@ function StudyCompanionContent() {
     setSourceSelection(previous=>({...previous,[id]:!sources.find(source=>source.id===id)?.selected}));
   };
   const selectAllSources = (select: boolean) => {
-    setSourceSelection(previous=>({...previous,...Object.fromEntries(sources.map((source, index)=>[source.id,select && index < 12]))}));
+    const ready = sources.filter(source => !source.documentStatus || source.documentStatus === 'ready');
+    setSourceSelection(previous => ({ ...previous, ...Object.fromEntries(ready.map((source, index) => [source.id, select && index < 12])) }));
   };
 
   const selectedCount = sources.filter((s) => s.selected).length;
@@ -199,7 +259,8 @@ function StudyCompanionContent() {
     deleting.current.add(source.id);
     setActionError('');
     try {
-      await learningRequest(`/api/student/study-notes?id=${encodeURIComponent(source.id)}`, { method: 'DELETE' });
+      if (source.documentStatus) await privateDocuments.remove(source.id);
+      else await learningRequest(`/api/student/study-notes?id=${encodeURIComponent(source.id)}`, { method: 'DELETE' });
       setPersonalSources(previous => previous.filter(note => note.id !== source.id));
       setSourceSelection(previous => Object.fromEntries(Object.entries(previous).filter(([id]) => id !== source.id)));
       setPreviewDoc(previous => previous?.source.id === source.id ? null : previous);
@@ -253,10 +314,10 @@ function StudyCompanionContent() {
     </div>
   ) : null;
 
-  const availableSelection = (ids: string[]) => ids.every(id => sources.some(source => source.id === id));
+  const availableSelection = (ids: string[]) => ids.every(id => sources.some(source => source.id === id && (!source.documentStatus || source.documentStatus === 'ready')));
 
   const runChat = async (turn: ChatTurn) => {
-    if (chatRequest.current || !availableSelection(turn.selectedResourceIds)) return;
+    if (historyBusy || chatRequest.current || !availableSelection(turn.selectedResourceIds)) return;
     const makePack = studyActivity(turn.question) === 'answer' && wantsStudyPack(turn.question);
     if (makePack || studyPack.revise(turn.question, turn.requestId)) {
       setMessages(previous => previous.some(message => message.id === turn.requestId) ? previous
@@ -305,7 +366,7 @@ function StudyCompanionContent() {
 
   const handleSendMessage = (queryText?: string) => {
     const question = (queryText ?? inputQuestion).trim();
-    if (!question || chatRequest.current || studyPack.busy) return;
+    if (!question || historyBusy || chatRequest.current || studyPack.busy) return;
     setInputQuestion('');
     void runChat({ question, mode, conversationId, selectedResourceIds,
       chapterId: chapterFilter === 'all' ? undefined : chapterFilter, requestId: crypto.randomUUID() });
@@ -363,16 +424,30 @@ function StudyCompanionContent() {
           </div>
           <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => { workspaceNavigation.current?.openChat(); void studyPack.open(); }} disabled={studyPack.busy} className={styles.newSession}>Saved study pack</button>
-          <button onClick={() => { setMessages([]); setConversationId(null); setLastTurn(null); setChatStatus(''); setActionError(''); }} disabled={isLoading} className={styles.newSession} title="Start a new conversation">
+          <button onClick={() => { setMessages([]); setConversationId(null); setLastTurn(null); setChatStatus(''); setActionError(''); }} disabled={isLoading || historyBusy} className={styles.newSession} title="Start a new conversation">
             <RotateCw size={14} /><span>New session</span>
           </button>
           </div>
         </div>
-        {(sourceError || actionError) && <p role="alert" className="text-xs text-[#FF826C]">{actionError || sourceError}</p>}
+        {(sourceError || actionError || (!customNoteModalOpen && privateDocuments.error)) && <p role="alert" className="text-xs text-[#FF826C]">{actionError || sourceError || privateDocuments.error}</p>}
         <StudyWorkspace selectedCount={selectedCount} navigationRef={workspaceNavigation}
-          sourceActions={<button onClick={() => setCustomNoteModalOpen(true)} aria-label="Add custom student note" title="Add custom student note"><Plus size={16} /></button>}
+          sourceActions={<><button type="button" aria-label="Chat history" title="Chat history" aria-expanded={historyOpen} disabled={historyBusy} onClick={() => void openHistory()}><History size={16} /></button><button onClick={() => setCustomNoteModalOpen(true)} aria-label="Add source" title="Add source"><Plus size={16} /></button></>}
           studioActions={activeArtifact ? <button onClick={() => setActiveArtifact(null)} className="text-[10px]" aria-label="Show all study tools" title="All tools"><ArrowLeft size={15} /></button> : undefined}
           sources={<>
+            {historyOpen && <section className="space-y-2 border-b border-[#2A2C35] p-3" aria-label="Chat history">
+              <h2 className="text-xs font-semibold">Chat history</h2>
+              {historyBusy && <p role="status" className="text-xs text-[#9B9CAA]">Loading conversations…</p>}
+              {!historyBusy && !historyRows.length && <p className="text-xs text-[#9B9CAA]">No saved conversations yet.</p>}
+              <ul className="max-h-52 space-y-1 overflow-y-auto">
+                {historyRows.map(row => <li key={row.id}>
+                  <button type="button" disabled={historyBusy || isLoading || studyPack.busy} onClick={() => void reopenConversation(row.id)}
+                    className="block w-full rounded-lg p-2 text-left hover:bg-[#262832] disabled:opacity-50" aria-current={row.id === conversationId ? 'true' : undefined}>
+                    <span className="block truncate text-xs">{row.title}</span>
+                    <time dateTime={row.last_activity} className="text-[10px] text-[#9B9CAA]">{new Date(row.last_activity).toLocaleString()}</time>
+                  </button>
+                </li>)}
+              </ul>
+            </section>}
             {/* Source Controls */}
             <div className={styles.sourceControls}>
               <div className="relative">
@@ -409,9 +484,9 @@ function StudyCompanionContent() {
                 >
                   <option value="all">All Subjects</option>
                   {learning?.subjects.map(subject => <option key={subject.id} value={subject.code}>{subject.name}</option>)}
-                  <option value="MY-NOTES">Your personal notes</option>
+                  <option value="MY-NOTES">Your personal sources</option>
                 </select>
-                <select aria-label="Filter by chapter" value={chapterFilter} onChange={e=>setChapterFilter(e.target.value)} className="w-full rounded border border-[#2A2C35] bg-[#111218] px-2 py-1.5 text-[10px] text-[#9B9CAA]"><option value="all">All chapters</option>{learning?.chapters.filter(c=>sourceSubjectFilter==='all'||learning.subjects.some(s=>s.id===c.subject_id&&s.code===sourceSubjectFilter)).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select>
+                <select aria-label="Filter by chapter" value={chapterFilter} onChange={e=>setChapterFilter(e.target.value)} className="w-full rounded border border-[#2A2C35] bg-[#111218] px-2 py-1.5 text-[10px] text-[#9B9CAA]"><option value="all">All chapters</option>{learning?.chapters.filter(c=>sourceSubjectFilter==='all'||learning.subjects.some(s=>s.id===c.subject_id&&s.code===sourceSubjectFilter)).map(c=><option key={c.id} value={c.id}>Chapter {c.display_label?.trim() || c.unit_number} · {c.name}</option>)}</select>
               </div>
             </div>
 
@@ -425,7 +500,7 @@ function StudyCompanionContent() {
                 >
                   <div className="flex items-start gap-2.5">
                     <button
-                      onClick={() => toggleSource(doc.id)} role="checkbox" aria-checked={doc.selected} aria-label={`Select ${doc.title}`}
+                      onClick={() => toggleSource(doc.id)} disabled={Boolean(doc.documentStatus && doc.documentStatus !== 'ready')} role="checkbox" aria-checked={doc.selected} aria-label={`Select ${doc.title}`}
                       className={`${styles.sourceCheck} mt-0.5 shrink-0 text-[#B6F36A]`}
                     >
                       {doc.selected ? (
@@ -445,12 +520,12 @@ function StudyCompanionContent() {
                         {doc.title}
                       </h4>
                       <div className={styles.sourceMeta}>
-                        <span>{doc.personal ? 'Private note' : 'Authorised preview'}</span>
+                        <span>{doc.documentStatus ? doc.description : doc.personal ? 'Private note' : 'Authorised preview'}</span>
                         <div className="flex flex-wrap gap-x-2 gap-y-1">
-                          <button onClick={() => setPreviewDoc({ source: doc })} className="hover:text-[#B6F36A] flex items-center gap-1 font-semibold">
+                          {(!doc.documentStatus || doc.documentStatus === 'ready') && <><button onClick={() => setPreviewDoc({ source: doc })} className="hover:text-[#B6F36A] flex items-center gap-1 font-semibold">
                             <Eye size={12} /> Preview
                           </button>
-                          <button onClick={() => void openGuide(doc)} className="hover:text-[#B6F36A] font-semibold">Source Guide</button>
+                          <button onClick={() => void openGuide(doc)} className="hover:text-[#B6F36A] font-semibold">Source Guide</button></>}
                           {doc.personal && <button onClick={() => void deleteSource(doc)} className="hover:text-[#FF826C] font-semibold">Delete source</button>}
                         </div>
                       </div>
@@ -523,9 +598,9 @@ function StudyCompanionContent() {
             <div className={styles.composer}>
               <form onSubmit={(event) => { event.preventDefault(); handleSendMessage(); }}>
                 <textarea rows={1} aria-label="Ask about your sources" placeholder={selectedCount === 0 ? 'Ask a question or choose course sources…' : 'Ask about your sources…'}
-                  value={inputQuestion} disabled={isLoading || studyPack.busy} onChange={(event) => setInputQuestion(event.target.value)}
+                  value={inputQuestion} disabled={historyBusy || isLoading || studyPack.busy} onChange={(event) => setInputQuestion(event.target.value)}
                   onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); handleSendMessage(); } }} />
-                <button type="submit" aria-label="Send message" disabled={!inputQuestion.trim() || isLoading || studyPack.busy}><Send size={17} /></button>
+                <button type="submit" aria-label="Send message" disabled={!inputQuestion.trim() || historyBusy || isLoading || studyPack.busy}><Send size={17} /></button>
               </form>
               <div className={styles.composerMeta}>
                 <span><BookOpen size={11} />{selectedCount} {selectedCount === 1 ? 'source' : 'sources'} selected</span>
@@ -801,9 +876,9 @@ function StudyCompanionContent() {
               }}>Stop</button>}
           </div>}
         </dialog>}
-        {previewDoc && (previewDoc.source.personal
+        {previewDoc && (previewDoc.source.personal && !previewDoc.source.documentStatus
           ? <PersonalNotePreview id={previewDoc.source.id} paragraph={previewDoc.citation?.paragraph} onClose={() => setPreviewDoc(null)} />
-          : <DocumentViewer resourceId={previewDoc.source.id} initialPage={previewDoc.citation?.pageNumber ?? undefined}
+          : <DocumentViewer resourceId={previewDoc.source.id} privateDocument={Boolean(previewDoc.source.documentStatus)} initialPage={previewDoc.citation?.pageNumber ?? undefined}
               expectedVersion={previewDoc.citation?.versionId ?? undefined} onClose={() => setPreviewDoc(null)} />)}
         {/* Modal: Custom Note Source */}
         {customNoteModalOpen && (
@@ -812,17 +887,42 @@ function StudyCompanionContent() {
               <div className="flex items-center justify-between pb-3 border-b border-[#2A2C35]">
                 <div className="flex items-center gap-2">
                   <Plus className="w-4 h-4 text-[#B6F36A]" />
-                  <h3 className="font-extrabold text-sm text-[#F1F2F4]">Add Student Note Source</h3>
+                  <h3 className="font-extrabold text-sm text-[#F1F2F4]">Add a personal source</h3>
                 </div>
                 <button
                   onClick={() => setCustomNoteModalOpen(false)}
+                  disabled={privateDocuments.uploading}
                   className="p-1 text-[#9B9CAA] hover:text-[#F1F2F4]"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <form onSubmit={handleAddCustomNote} className="space-y-3 text-xs">
+              <div className="flex gap-2 text-xs">
+                <button type="button" aria-pressed={addMode === 'note'} disabled={privateDocuments.uploading} onClick={() => setAddMode('note')} className={styles.newSession}>Type or paste notes</button>
+                <button type="button" aria-pressed={addMode === 'document'} disabled={privateDocuments.uploading} onClick={() => setAddMode('document')} className={styles.newSession}>Upload document</button>
+              </div>
+              {addMode === 'document' ? <form className="space-y-3 text-xs" onSubmit={async event => {
+                event.preventDefault();
+                if (uploadFile && await privateDocuments.upload(uploadFile)) {
+                  setUploadFile(null);
+                  setCustomNoteModalOpen(false);
+                  setSourceSubjectFilter('MY-NOTES');
+                  setChapterFilter('all');
+                  setSourceSearch('');
+                }
+              }}>
+                <label className="block space-y-2">
+                  <span className="block font-semibold">Choose a file</span>
+                  <input type="file" accept=".pdf,.ppt,.pptx,.docx,.txt,.jpg,.jpeg,.png" required disabled={privateDocuments.uploading}
+                    onChange={event => setUploadFile(event.target.files?.[0] || null)} />
+                </label>
+                <p className="text-[#9B9CAA]">PDF, PPT, PPTX, DOCX, TXT, JPG or PNG. Up to 20 MB per file and 100 MB per account.</p>
+                {privateDocuments.error && <p role="alert" className="text-[#FF826C]">{privateDocuments.error}</p>}
+                <button type="submit" disabled={!uploadFile || privateDocuments.uploading} className="rounded-lg bg-[#B6F36A] px-4 py-2 font-bold text-black disabled:opacity-50">
+                  {privateDocuments.uploading ? 'Uploading…' : 'Upload and process'}
+                </button>
+              </form> : <form onSubmit={handleAddCustomNote} className="space-y-3 text-xs">
                 <div>
                   <label className="font-semibold text-[#9B9CAA] block mb-1">Note Title</label>
                   <input
@@ -861,7 +961,7 @@ function StudyCompanionContent() {
                     Add as AI Source
                   </button>
                 </div>
-              </form>
+              </form>}
             </div>
           </div>
         )}

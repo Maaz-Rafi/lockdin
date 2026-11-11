@@ -8,7 +8,7 @@ export default async function AccessPendingPage() {
   if (access.authorized) redirect('/dashboard');
   if (access.status === 401) redirect('/login?error=session');
   const messages: Record<string, string> = {
-    pending: 'Your Google account is signed in. An administrator must approve your account before you can enter the study zone.',
+    pending: 'Your Google account could not be activated yet. Try signing in again with a verified Google account.',
     suspended: 'Your student access has been suspended. Contact the website administrator.',
     banned: 'Your student access has been blocked. Contact the website administrator.',
     profile: 'Your account profile is unavailable. Contact the administrator to check the profiles setup.',
@@ -18,7 +18,7 @@ export default async function AccessPendingPage() {
   return <main className="min-h-screen flex items-center justify-center p-6">
     <section className="w-full max-w-lg bg-[#1D1F26] border border-[#2A2C35] p-8 rounded-2xl space-y-5">
       <Link href="/" className="text-[#B6F36A] font-bold">LOCKD.IN</Link>
-      <h1 className="text-2xl font-bold">{access.reason === 'pending' ? 'Student Verification Pending' : 'Student access unavailable'}</h1>
+      <h1 className="text-2xl font-bold">{access.reason === 'pending' ? 'Student verification unavailable' : 'Student access unavailable'}</h1>
       {access.email && <p className="text-sm">Signed in as {access.email}</p>}
       <p role="status" className="text-sm text-[#9B9CAA]">{messages[access.reason] || messages.unavailable}</p>
       <StudentStatusActions />

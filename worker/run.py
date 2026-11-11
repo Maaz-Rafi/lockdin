@@ -8,6 +8,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import textwrap
 import time
 import zipfile
 from urllib.parse import urlparse
@@ -17,6 +18,8 @@ FORMATS = {
     'application/pdf': 'pdf',
     'application/vnd.ms-powerpoint': 'ppt',
     'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+    'text/plain': 'txt',
     'image/jpeg': 'jpeg',
     'image/png': 'png',
 }
@@ -59,7 +62,7 @@ def doctor():
     return all(result.values())
 
 
-def api(action, payload):
+def api(action, payload, private=False):
     import requests
     values = config()
     origin = values.get('WORKER_APP_URL', '').rstrip('/')
@@ -68,7 +71,10 @@ def api(action, payload):
         raise ProcessingError('invalid_configuration')
     if not values.get('WORKER_TOKEN'):
         raise ProcessingError('invalid_configuration')
-    response = requests.post(origin + '/api/internal/resource-jobs/' + action, json=payload, headers={'Authorization': 'Bearer ' + values['WORKER_TOKEN']}, timeout=(10, 90), allow_redirects=False)
+    route = 'private-document-jobs' if private else 'resource-jobs'
+    response = requests.post(f'{origin}/api/internal/{route}/{action}', json=payload, headers={'Authorization': 'Bearer ' + values['WORKER_TOKEN']}, timeout=(10, 90), allow_redirects=False)
+    if private and action == 'claim' and response.status_code == 404:
+        return {'job': None}
     if response.status_code != 200:
         raise ProcessingError('job_request_failed')
     return response.json()
@@ -78,7 +84,8 @@ def convert_to_pdf(original, target):
     office = office_path()
     if not office:
         raise ProcessingError('conversion_failed')
-    if original.suffix.lower() == '.ppt':
+    kind = original.suffix.lower()
+    if kind == '.ppt':
         import olefile
         if not olefile.isOleFile(str(original)):
             raise ProcessingError('invalid_file')
@@ -94,13 +101,15 @@ def convert_to_pdf(original, target):
         with zipfile.ZipFile(original) as archive:
             if len(archive.infolist()) > 20000 or sum(i.file_size for i in archive.infolist()) > 250_000_000:
                 raise ProcessingError('too_large')
-            if '[Content_Types].xml' not in archive.namelist() or 'ppt/presentation.xml' not in archive.namelist() or any('vbaproject' in i.filename.lower() for i in archive.infolist()):
+            entry = 'word/document.xml' if kind == '.docx' else 'ppt/presentation.xml'
+            if '[Content_Types].xml' not in archive.namelist() or entry not in archive.namelist() or any('vbaproject' in i.filename.lower() for i in archive.infolist()):
                 raise ProcessingError('invalid_file')
     profile = target / 'office-profile'
     (profile / 'user').mkdir(parents=True)
     (profile / 'user' / 'registrymodifications.xcu').write_text('''<?xml version="1.0"?><oor:items xmlns:oor="http://openoffice.org/2001/registry"><item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="MacroSecurityLevel" oor:op="fuse"><value>3</value></prop></item><item oor:path="/org.openoffice.Office.Common/Load"><prop oor:name="UpdateDocMode" oor:op="fuse"><value>0</value></prop></item></oor:items>''', encoding='utf-8')
+    export = 'pdf:writer_pdf_Export' if kind == '.docx' else 'pdf:impress_pdf_Export'
     try:
-        result = subprocess.run([office, '-env:UserInstallation=' + profile.as_uri(), '--headless', '--nologo', '--norestore', '--convert-to', 'pdf:impress_pdf_Export', '--outdir', str(target), str(original)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=180, creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+        result = subprocess.run([office, '-env:UserInstallation=' + profile.as_uri(), '--headless', '--nologo', '--norestore', '--convert-to', export, '--outdir', str(target), str(original)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=180, creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
     except subprocess.TimeoutExpired:
         raise ProcessingError('worker_timeout') from None
     output = target / (original.stem + '.pdf')
@@ -126,11 +135,48 @@ def scanned_pdf(original, target, max_edge):
         raise ProcessingError('invalid_file') from None
 
 
+def render_text(original, target, max_pages, max_edge):
+    from PIL import Image, ImageDraw, ImageFont
+    try:
+        text = original.read_text(encoding='utf-8-sig')
+    except UnicodeError:
+        raise ProcessingError('invalid_file') from None
+    if not text.strip() or any(ord(char) < 32 and char not in '\r\n\t\f' for char in text):
+        raise ProcessingError('invalid_file')
+    if len(text) > max_pages * 3200:
+        raise ProcessingError('too_many_pages')
+    lines = []
+    for line in text.splitlines():
+        lines.extend(textwrap.wrap(line, width=78, replace_whitespace=False) or [''])
+        if len(lines) > max_pages * 38:
+            raise ProcessingError('too_many_pages')
+    width, height = min(1200, max_edge), min(1520, max_edge)
+    try:
+        font = ImageFont.truetype('consola.ttf' if os.name == 'nt' else 'DejaVuSansMono.ttf', 22)
+    except OSError:
+        font = ImageFont.load_default(size=20)
+    pages, chunks = [], []
+    for offset in range(0, len(lines), 38):
+        number = len(pages) + 1
+        block = '\n'.join(lines[offset:offset+38])
+        image = Image.new('RGB', (width, height), 'white')
+        ImageDraw.Draw(image).multiline_text((44, 44), block, font=font, fill='black', spacing=10)
+        image.save(target / f'{number:04d}.jpg', 'JPEG', quality=82, optimize=True)
+        pages.append({'page_number': number, 'width': width, 'height': height})
+        for start in range(0, len(block), 2000):
+            content = block[start:start+2200].strip()
+            if content:
+                chunks.append({'page_number': number, 'chunk_index': len(chunks), 'content': content})
+    return pages, chunks, ''
+
+
 def render_document(original, target, max_pages=300, max_edge=2000):
     """Local conversion entrypoint, also used by deterministic worker tests."""
     import pypdfium2 as pdfium
     kind = original.suffix.lower()
-    if kind in ('.ppt', '.pptx'):
+    if kind == '.txt':
+        return render_text(original, target, max_pages, max_edge)
+    if kind in ('.ppt', '.pptx', '.docx'):
         source = convert_to_pdf(original, target)
     elif kind in ('.jpeg', '.jpg', '.png'):
         source = scanned_pdf(original, target, max_edge)
@@ -207,13 +253,15 @@ def process(job):
         original = target / ('source.' + kind)
         digest = hashlib.sha256()
         total = 0
+        private = bool(job.get('private'))
+        max_bytes = 20_971_520 if private else 52_428_800
         with requests.get(job['originalUrl'], stream=True, timeout=(10, 60), allow_redirects=False) as response:
             if response.status_code != 200:
                 raise ProcessingError('invalid_file')
             with original.open('wb') as handle:
                 for block in response.iter_content(65536):
                     total += len(block)
-                    if total > 52_428_800:
+                    if total > max_bytes:
                         raise ProcessingError('too_large')
                     digest.update(block)
                     handle.write(block)
@@ -222,13 +270,13 @@ def process(job):
         pages, chunks, warnings = render_document(original, target, job['maxPages'], job['maxEdge'])
         base = {'jobId': job['id'], 'lease': job['lease']}
         for offset in range(0, len(pages), 20):
-            tickets = api('tickets', {**base, 'pages': [p['page_number'] for p in pages[offset:offset+20]]})['tickets']
+            tickets = api('tickets', {**base, 'pages': [p['page_number'] for p in pages[offset:offset+20]]}, private)['tickets']
             for ticket in tickets:
                 with (target / f"{ticket['page']:04d}.jpg").open('rb') as image:
                     response = requests.put(ticket['url'], data=image, headers={'Content-Type': 'image/jpeg', 'x-upsert': 'true'}, timeout=(10, 60), allow_redirects=False)
                 if response.status_code not in (200, 201):
                     raise ProcessingError('upload_failed')
-        api('complete', {**base, 'pages': pages, 'chunks': chunks, 'warnings': warnings, 'checksum': digest.hexdigest()})
+        api('complete', {**base, 'pages': pages, 'chunks': chunks, 'warnings': warnings, 'checksum': digest.hexdigest()}, private)
 
 
 def main():
@@ -239,6 +287,7 @@ def main():
     if args.doctor:
         return 0 if doctor() else 1
     print('LOCKD.IN worker started. Stop with Ctrl+C. No document contents or credentials are logged.', flush=True)
+    prefer_private = False
     while True:
         job = None
         try:
@@ -247,7 +296,14 @@ def main():
                 supported.append('application/vnd.openxmlformats-officedocument.presentationml.presentation')
                 if importlib.util.find_spec('olefile'):
                     supported.append('application/vnd.ms-powerpoint')
-            job = api('claim', {'workerId': 'local-worker', 'supportedMimes': supported})['job']
+            private_mimes = supported + ['text/plain']
+            if office_path():
+                private_mimes.append('application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+            for private in (prefer_private, not prefer_private):
+                job = api('claim', {'workerId': 'local-worker', 'supportedMimes': private_mimes if private else supported}, private)['job']
+                if job:
+                    prefer_private = not private
+                    break
             if job:
                 process(job)
                 print('Document previews and index completed.', flush=True)
@@ -256,7 +312,7 @@ def main():
             print('Processing unavailable or failed; check worker prerequisites and admin job status.', flush=True)
             if job:
                 try:
-                    api('fail', {'jobId': job['id'], 'lease': job['lease'], 'reason': reason})
+                    api('fail', {'jobId': job['id'], 'lease': job['lease'], 'reason': reason}, bool(job.get('private')))
                 except Exception:
                     pass  # Lease expiry safely makes an interrupted job retryable.
             if args.once:

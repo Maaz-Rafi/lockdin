@@ -62,7 +62,7 @@ try {
     assert.equal((await request(path, { headers: { cookie: warmCookie } })).status, 200, path);
   }
   assert.equal((await request('/admin/users', { headers: { cookie } })).status, 200);
-  await request(`/api/admin/users/${fixture.secondId}`, { ...json({ status: 'pending' }), method: 'PATCH', headers: { ...json({}).headers, cookie } });
+  await request(`/api/admin/users/${fixture.secondId}`, { ...json({ status: 'suspended' }), method: 'PATCH', headers: { ...json({}).headers, cookie } });
   await request('/api/student/profile', { ...json({ nickname: 'Learner One', is_public: false }), method: 'PATCH', headers: { ...json({}).headers, cookie: warmCookie } });
   await request('/api/auth/student/google', { method: 'POST', headers: { origin } });
   await request('/api/auth/admin/google', { method: 'POST', headers: { origin } });
@@ -93,15 +93,15 @@ try {
   await page.goto(origin + '/login');
   assert.equal(await page.getByRole('button', { name: 'Demo Student' }).count(), 0);
   await page.getByRole('button', { name: 'Continue with Google' }).click();
-  await page.waitForURL(origin + '/access-pending');
-  await expect(page.getByText('Signed in as learner-one@example.com')).toBeVisible();
-  assert.equal((await studentContext.request.get(origin + '/api/student/session')).status(), 403);
-  const privilegedBeforeAttack = fixture.state.privilegedRequests;
+  await page.waitForURL(origin + '/dashboard');
+  assert.equal(fixture.profiles.get(fixture.studentId).status, 'approved');
+  assert.equal((await studentContext.request.get(origin + '/api/student/session')).status(), 200);
+  const privilegedBeforeAttack = fixture.state.privilegedProfileRequests;
   const deniedList = await studentContext.request.get(origin + '/api/admin/users');
   assert.equal(deniedList.status(), 403);
   assert.equal((await deniedList.text()).includes('fixture-service-key'), false);
   assert.equal((await studentContext.request.patch(origin + `/api/admin/users/${fixture.studentId}`, { headers: { origin }, data: { status: 'approved' } })).status(), 403);
-  assert.equal(fixture.state.privilegedRequests, privilegedBeforeAttack, 'Student requests must never use privileged credentials');
+  assert.equal(fixture.state.privilegedProfileRequests, privilegedBeforeAttack, 'Student requests to admin endpoints must never use the privileged profile client');
 
   const adminContext = await browser.newContext();
   adminContext.setDefaultNavigationTimeout(120000);
@@ -112,11 +112,7 @@ try {
   await admin.waitForURL(origin + '/admin');
   await admin.goto(origin + '/admin/users');
   const row = admin.getByRole('row').filter({ hasText: 'learner-one@example.com' });
-  await row.getByRole('button', { name: 'Approve', exact: true }).click();
-  await expect(row.getByRole('button', { name: 'Revoke approval' })).toBeVisible();
-  assert.equal(fixture.profiles.get(fixture.studentId).status, 'approved');
-  await page.getByRole('button', { name: 'Check approval status' }).click();
-  await page.waitForURL(origin + '/dashboard');
+  await expect(row.getByRole('button', { name: 'Suspend' })).toBeVisible();
   await expect(page.getByTestId('navbar-total-xp')).toHaveText('0');
   await page.goto(origin + '/profile');
   await expect(page.getByRole('heading', { name: 'Learner One', exact: true })).toBeVisible();
@@ -142,8 +138,8 @@ try {
   if (process.argv.includes('--xp')) await runXpBrowser({ origin, studentId: fixture.studentId, cookies: authCookies });
   if (process.argv.includes('--workspace')) await runWorkspaceBrowser({ browser, context: studentContext, origin });
 
-  await row.getByRole('button', { name: 'Revoke approval' }).click();
-  await expect(row.getByRole('button', { name: 'Approve', exact: true })).toBeVisible();
+  await row.getByRole('button', { name: 'Suspend' }).click();
+  await expect(row.getByRole('button', { name: 'Restore', exact: true })).toBeVisible();
   assert.equal((await studentContext.request.get(origin + '/api/student/session')).status(), 403);
   await page.goto(origin + '/dashboard');
   await page.waitForURL(origin + '/access-pending');
@@ -151,7 +147,9 @@ try {
     fixture.profiles.get(fixture.studentId).status = status;
     assert.equal((await studentContext.request.get(origin + '/api/student/session')).status(), 403);
   }
-  fixture.profiles.get(fixture.studentId).status = 'approved';
+  fixture.profiles.get(fixture.studentId).status = 'suspended';
+  await row.getByRole('button', { name: 'Restore', exact: true }).click();
+  await expect(row.getByRole('button', { name: 'Suspend' })).toBeVisible();
   fixture.state.lookupUnavailable = true;
   assert.equal((await studentContext.request.get(origin + '/api/student/session')).status(), 503);
   fixture.state.lookupUnavailable = false;
@@ -193,7 +191,7 @@ try {
   assert.equal((await request('/api/auth/admin/password', json({ password }))).status, 429);
   assert.deepEqual(errors, []);
   assert.equal(log.includes('fixture-service-key'), false, 'Server console output must not include privileged credentials');
-  console.log('PASS: admin password/Google login, student OAuth to pending to approval to revocation, real identity/settings, account isolation, API guards, status denial, provider failures, callback safety, expiry/tampering, logout, and throttling.');
+  console.log('PASS: admin password/Google login, immediate Google student access, suspension and restoration, real identity/settings, account isolation, API guards, status denial, provider failures, callback safety, expiry/tampering, logout, and throttling.');
   }
 } catch (error) {
   console.error(error); console.error(log.slice(-6000)); process.exitCode = 1;

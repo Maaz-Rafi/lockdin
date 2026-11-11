@@ -240,7 +240,8 @@ export async function catalog(context: StudentContext): Promise<Catalog> {
     .select('topic_id')
     .eq('student_id', context.profile.id)
     .eq('completed', true);
-  if (error) throw new LearningError(503, 'Progress could not be loaded.');
+  const completedChapters = await context.db.from('student_chapter_progress').select('chapter_id').eq('student_id', context.profile.id);
+  if (error || completedChapters.error) throw new LearningError(503, 'Progress could not be loaded.');
   const sort = (a: { sort_order: number }, b: { sort_order: number }) =>
     a.sort_order - b.sort_order;
   return {
@@ -252,6 +253,7 @@ export async function catalog(context: StudentContext): Promise<Catalog> {
     syllabusItems: syllabusItems.sort(sort),
     progress:
       progress?.map((p) => p.topic_id).filter((id) => topicIds.has(id)) || [],
+    chapterProgress: (completedChapters.data || []).map((p) => p.chapter_id).filter((id) => chapterIds.has(id)),
     paid: context.paid,
     entitlement: context.entitlement,
   } as Catalog;
