@@ -137,6 +137,137 @@ launchRun: try {
   const chapter = ok(await db.from('units').insert({
     subject_id: subject.id, name: 'What is Anthropology?', unit_number: 1, display_label: '6 & 7', sort_order: 1, status: 'published',
   }).select('id').single());
+  if (process.argv.includes('--ranked-xp')) {
+    const doubts = '/api/student/doubts';
+    const quiz = '/api/student/quiz-arena';
+    const get = { method: 'GET' };
+    const totals = async user => (await json('/api/student/xp',user,null,200,get)).xp;
+    const asker = owner;
+    const solver = other;
+    const alternate = await student('alternate');
+    for (const [user,nickname] of [[asker,'Ranked Asker '+run],[solver,'Ranked Solver '+run],[alternate,'Ranked Alternate '+run]]) {
+      ok(await db.from('profiles').update({ nickname,is_public:user.id!==alternate.id }).eq('id',user.id));
+    }
+    const base = { action:'create', subjectId:subject.id, title:'How do ethnographers compare interviews?', content:'What do researchers do with contradictory accounts?', tags:'ethnography' };
+    const requestId = randomUUID();
+    const [firstPost, samePost] = await Promise.all([1,2].map(()=>json(doubts,asker,{...base,id:requestId},201)));
+    assert.equal(firstPost.id,samePost.id);
+    const posts = [firstPost,...await Promise.all(Array.from({length:3},(_,index)=>json(doubts,asker,{...base,title:base.title+' '+index},201)))];
+    assert.equal(await totals(asker),60);
+    const rows = ok(await db.from('student_xp_awards').select('source_id').eq('student_id',asker.id).eq('kind','doubt_asked'));
+    const id = rows[0].source_id;
+    assert.ok(posts.some(post=>post.id===id));
+    await json(doubts,solver,{...base,action:'edit',id},404);
+    await json(doubts,solver,{action:'delete',id},403);
+    await json(doubts,solver,{action:'reply',id,content:'They compare the accounts and look for shared patterns.'},201);
+    await json(doubts,alternate,{action:'reply',id,content:'They compare what people say with observed behaviour.'},201);
+    await json(doubts,asker,{action:'reply',id,content:'I found an answer myself.'},201);
+    const thread = () => json(doubts+'?id='+id,asker,null,200,get);
+    const answers = (await thread()).replies;
+    const accept = reply => json(doubts,asker,{action:'resolve',id,resolved:true,replyId:reply.id});
+    await accept(answers.find(reply=>reply.own));
+    assert.equal(await totals(asker),60);
+    const first = answers.find(reply=>reply.content.includes('shared patterns'));
+    const second = answers.find(reply=>reply.content.includes('observed behaviour'));
+    await Promise.all([accept(first),accept(first)]);
+    assert.equal(await totals(solver),100);
+    await json(doubts,asker,{...base,action:'edit',id,title:'Ethnography fieldwork correction'});
+    const edited = await thread();
+    assert.equal(edited.posts[0].accepted_id,first.id);
+    assert.equal(edited.replies.length,3);
+    assert.equal(await totals(asker),60);
+    await accept(second);
+    assert.equal(await totals(solver),0);
+    assert.equal(await totals(alternate),100);
+    assert.ok(!(await json('/api/student/xp?leaderboard=1',asker,null,200,get)).ranking.some(row=>row.nickname==='Ranked Alternate '+run));
+    await json(doubts,asker,{action:'resolve',id,resolved:false});
+    assert.equal(await totals(alternate),0);
+    await accept(first);
+
+    const cutoff = await db.from('community_posts').insert([
+      '2026-10-10T18:29:59Z','2026-10-10T18:30:00Z',
+    ].flatMap((created_at,day)=>Array.from({length:4},(_,index)=>({
+      kind:'doubt', subject_id:subject.id, author_id:alternate.id, status:'published',display_name:'Test student',
+      title:`Midnight fixture ${day} ${index}`,content:'Isolated calendar fixture.',created_at,
+    }))));
+    ok(cutoff);
+    assert.equal(await totals(alternate),120);
+    const topic = ok(await db.from('topics').insert({ unit_id:chapter.id, name:'Methods evidence', status:'published',
+      description:'Ethnographers compare interviews and observation to understand social practices.' }).select('id').single());
+    const quizId = randomUUID();
+    const selection = { subjectId:subject.id, chapterId:chapter.id, difficulty:'easy', count:2 };
+    const result = { chapterIds:[chapter.id], sources:{ '[S1]':{ id:topic.id,title:'Methods evidence',version:null,page:null,chapter:chapter.id } },
+      questions:[0,1].map((correctIndex,index)=>({ question:'Methods question '+index,options:['Interviews','Observation','Ledger','Orbit'],
+        correctIndex, explanation:'Study practices in context.',citation:'[S1]',general:false })) };
+    for (const user of [asker,solver]) ok(await db.from('quiz_arena_requests').insert({
+      student_id:user.id,request_id:quizId,selection,free:true,lease_until:new Date().toISOString(),result,
+    }));
+    const open = () => json(quiz,asker,{...selection,requestId:quizId});
+    const opened = await open();
+    assert.deepEqual(opened.feedback,{});
+    assert.ok(opened.questions.every(question=>!('correct_answer' in question)&&!('explanation' in question)));
+    await json(quiz,alternate,{action:'answer',requestId:quizId,index:0,choice:0},404);
+    await json(quiz,asker,{action:'finish',requestId:quizId},409);
+    const submitted = await json(quiz,asker,{action:'answer',requestId:quizId,index:0,choice:0});
+    assert.equal(submitted.correctAnswer,0);
+    assert.equal((await json(quiz,asker,{action:'answer',requestId:quizId,index:0,choice:3})).choice,0);
+    assert.equal((await open()).feedback[0].choice,0);
+    assert.equal(await totals(asker),60);
+    await json(quiz,asker,{action:'answer',requestId:quizId,index:1,choice:3});
+    const finish = () => json(quiz,asker,{action:'finish',requestId:quizId});
+    const completions = await Promise.all([finish(),finish(),finish()]);
+    assert.ok(completions.every(item=>item.score===1&&item.xp===10));
+    assert.equal(await totals(asker),70);
+    for (const [index,choice] of [[0,0],[1,1]]) await json(quiz,solver,{action:'answer',requestId:quizId,index,choice});
+    await json(quiz,solver,{action:'finish',requestId:quizId});
+    assert.equal(await totals(solver),120);
+    const zeroId = randomUUID();
+    ok(await db.from('quiz_arena_requests').insert({
+      student_id:alternate.id,request_id:zeroId,selection,free:false,lease_until:new Date().toISOString(),result,
+    }));
+    for (const index of [0,1]) await json(quiz,alternate,{action:'answer',requestId:zeroId,index,choice:3});
+    assert.equal((await json(quiz,alternate,{action:'finish',requestId:zeroId})).xp,0);
+    assert.equal(await totals(alternate),120);
+    ok(await db.from('profiles').update({is_public:true}).eq('id',alternate.id));
+    const tied = (await json('/api/student/xp?leaderboard=1',asker,null,200,get)).ranking;
+    assert.equal(tied.find(row=>row.nickname==='Ranked Solver '+run).rank,tied.find(row=>row.nickname==='Ranked Alternate '+run).rank);
+    await json(doubts,asker,{action:'delete',id});
+    assert.equal(await totals(asker),50);
+    assert.equal(await totals(solver),20);
+    await json(doubts+'?id='+id,solver,null,404,get);
+    await json(doubts,solver,{action:'like',id,liked:true},404);
+    await json(doubts,solver,{action:'reply',id,content:'Too late.'},404);
+    await json(doubts,asker,{action:'resolve',id,resolved:true},404);
+    assert.ok(!(await json('/api/student/search?q=fieldwork%20correction',solver,null,200,get)).results.some(item=>item.href.includes(id)));
+    await json(doubts,asker,{...base,title:'Fifth doubt'},201);
+    assert.equal(await totals(asker),50);
+    ok(await db.from('profiles').update({is_public:true}).eq('id',alternate.id));
+    const ranking = (await json('/api/student/xp?leaderboard=1',asker,null,200,get)).ranking;
+    assert.ok(ranking.some(row=>row.own&&row.xp===50));
+    assert.ok(ranking.some(row=>row.nickname==='Ranked Solver '+run&&row.xp===20));
+
+    browser = await chromium.launch({channel:'msedge',headless:true});
+    const context = await browser.newContext({viewport:{width:390,height:850}});
+    await context.addCookies(asker.cookies);
+    const page = await context.newPage();
+    const another = posts.find(post=>post.id!==id);
+    await page.goto(origin+'/doubts?id='+another.id);
+    await page.getByRole('button',{name:'Edit doubt'}).click();
+    const title = page.getByRole('textbox',{name:'Title'});
+    await expect(title).toHaveValue(/^How do ethnographers/);
+    await title.fill('Edited from the mobile browser');
+    await page.getByRole('button',{name:'Save changes'}).click();
+    await expect(page.getByRole('heading',{name:'Edited from the mobile browser'})).toBeVisible();
+    await page.goto(origin+'/quiz');
+    await page.getByRole('button',{name:'Reopen free quiz'}).click();
+    await expect(page.getByText('Practice Complete!')).toBeVisible();
+    await expect(page.getByTestId('quiz-xp-award')).toHaveText('+10');
+    await page.goto(origin+'/leaderboard');
+    await expect(page.getByRole('heading',{name:'XP Leaderboard'})).toBeVisible();
+    await expect(page.getByTestId('navbar-total-xp')).toHaveText('50');
+    console.log('PASS ranked XP, ownership, India midnight cutoff, acceptance changes, grading, reload and leaderboard.');
+    break launchRun;
+  }
   if (process.argv.includes('--community-quiz')) {
     const get = { method: 'GET' };
     const doubts = '/api/student/doubts';
@@ -206,7 +337,7 @@ launchRun: try {
     assert.ok([403,409].includes(jobs[1-successIndex].status));
     const generated = await jobs[successIndex].json();
     assert.equal(generated.questions.length, 5);
-    assert.equal(new Set(generated.questions.map(question => question.source.chapter)).size, 2);
+    assert.equal(new Set(generated.questions.map(question => question.chapterId)).size, 2);
     assert.ok(generated.questions.every(question => question.difficulty === 'hard'));
     const status = await json(quizzes,owner,null,200,get);
     assert.equal(status.freeUsed, true);

@@ -16,12 +16,12 @@ import {
 import { PageShell } from '@/components/layout/PageShell';
 import { learningRequest, useLearningCatalog } from '@/components/learning/use-learning';
 import { Difficulty } from '@/types';
-import { usePracticeXpStore } from '@/lib/use-practice-xp';
 
 type Selection = { subjectId: string; chapterId: string; difficulty: Difficulty; count: number; requestId: string };
-type QuizAccess = { paid: boolean; freeUsed: boolean; saved: Selection | null };
-type ArenaQuestion = { question_text: string; options: string[]; correct_answer: number; explanation: string;
-  difficulty: Difficulty; source: { id: string; title: string; chapter: string; version: string | null; page: number | null } };
+type QuizAccess = { paid: boolean; freeUsed: boolean; saved: Selection | null; resume: Selection | null };
+type ArenaQuestion = { question_text: string; options: string[]; difficulty: Difficulty };
+type Feedback = { choice: number; correctAnswer: number; explanation: string; source: { title: string; page: number | null } };
+type Completion = { score: number; total: number; xp: number };
 
 export default function QuizArenaPage() {
   return <Suspense fallback={<p>Loading Quiz Arena…</p>}><QuizArena /></Suspense>;
@@ -29,7 +29,6 @@ export default function QuizArenaPage() {
 
 function QuizArena() {
   const search = useSearchParams();
-  const practiceXpStore = usePracticeXpStore();
   const [inProgress, setInProgress] = useState(false);
   const { data: course, error: courseError } = useLearningCatalog();
   const [selectedSubject, setSelectedSubject] = useState('');
@@ -54,11 +53,12 @@ function QuizArena() {
 
   // Active quiz state
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({});
-  const [isSubmitted, setIsSubmitted] = useState<Record<number, boolean>>({});
-  const [quizFinished, setQuizFinished] = useState(false);
+  const [choice, setChoice] = useState<number | null>(null);
+  const [feedback, setFeedback] = useState<Record<number, Feedback>>({});
+  const [completion, setCompletion] = useState<Completion | null>(null);
+  const [saving, setSaving] = useState(false);
+  const mutation = useRef(false);
   const attemptId = useRef<string | null>(null);
-  const [xpAward, setXpAward] = useState<{ saved: boolean; amount: number } | null>(null);
 
   const subjectId = selectedSubject || course?.subjects.find(subject => subject.slug === search.get('subject'))?.id || course?.subjects[0]?.id || '';
   const chapters = course?.chapters.filter(chapter => chapter.subject_id === subjectId) ?? [];
@@ -83,7 +83,11 @@ function QuizArena() {
       });
       attemptId.current = data.requestId;
       setActiveQuestions(data.questions);
-      setXpAward(null);
+      setFeedback(data.feedback);
+      const firstUnanswered = data.questions.findIndex((_: ArenaQuestion, index: number) => !data.feedback[index]);
+      setCurrentIndex(firstUnanswered < 0 ? data.questions.length - 1 : firstUnanswered);
+      setChoice(null);
+      setCompletion(data.completed);
       setInProgress(true);
     } catch (error) {
       if (!active.signal.aborted) setQuizError(error instanceof Error ? error.message : 'The quiz could not be generated.');
@@ -96,49 +100,48 @@ function QuizArena() {
     }
   };
   const currentQ = activeQuestions[currentIndex];
+  const currentFeedback = feedback[currentIndex];
+  const readyToFinish = Object.keys(feedback).length === activeQuestions.length;
 
-  const handleSelectOption = (optIndex: number) => {
-    if (isSubmitted[currentIndex]) return;
-    setSelectedAnswers({ ...selectedAnswers, [currentIndex]: optIndex });
-  };
-
-  const handleCheckAnswer = () => {
-    if (selectedAnswers[currentIndex] === undefined) return;
-    setIsSubmitted({ ...isSubmitted, [currentIndex]: true });
-  };
-
-  const handleNext = () => {
-    if (quizFinished || !isSubmitted[currentIndex]) return;
-    if (currentIndex < activeQuestions.length - 1) {
-      setCurrentIndex(currentIndex + 1);
-    } else {
-      if (!attemptId.current) return;
-      setXpAward(practiceXpStore.recordCompletion({
-        attemptId: attemptId.current,
-        correctAnswers: calculateScore(),
-        questionCount: activeQuestions.length,
-      }));
-      setQuizFinished(true);
-    }
-  };
-
-  const calculateScore = () => {
-    let correct = 0;
-    activeQuestions.forEach((q, idx) => {
-      if (selectedAnswers[idx] === q.correct_answer) {
-        correct++;
+  async function saveAnswer(action: 'answer' | 'finish') {
+    if (mutation.current || !attemptId.current || (action === 'answer' && choice === null)) return;
+    mutation.current = true;
+    setSaving(true);
+    setQuizError('');
+    try {
+      const data = await learningRequest('/api/student/quiz-arena', {
+        method: 'POST',
+        body: JSON.stringify({ action, requestId: attemptId.current, index: currentIndex, choice }),
+      });
+      if (action === 'answer') setFeedback(current => ({ ...current, [currentIndex]: data }));
+      else {
+        setCompletion(data);
+        window.dispatchEvent(new Event('student-xp-changed'));
       }
-    });
-    return correct;
-  };
+    } catch (error) {
+      setQuizError(error instanceof Error ? error.message : 'Your quiz could not be saved. Try again.');
+    } finally {
+      setSaving(false);
+      mutation.current = false;
+    }
+  }
+
+  function handleNext() {
+    if (readyToFinish) {
+      void saveAnswer('finish');
+      return;
+    }
+    const next = activeQuestions.findIndex((_, index) => !feedback[index]);
+    if (next >= 0) { setCurrentIndex(next); setChoice(null); }
+  }
 
   const restartQuiz = () => {
     setInProgress(false);
     setCurrentIndex(0);
-    setSelectedAnswers({});
-    setIsSubmitted({});
-    setQuizFinished(false);
-    setXpAward(null);
+    setChoice(null);
+    setFeedback({});
+    setCompletion(null);
+    setQuizError('');
     attemptId.current = null;
     request.current = null;
     setAccessRefresh(value => value + 1);
@@ -265,9 +268,9 @@ function QuizArena() {
             {access?.freeUsed && !access.paid && <div className="flex flex-wrap items-center gap-3 text-sm">
               <p>Your free quiz has been used.</p>
               <Link className="text-[#B6F36A] underline" href="/subscription-required">Subscribe for more quizzes</Link>
-              {access.saved && <button disabled={generating} type="button" className="rounded-lg border border-[#424451] px-3 py-2"
-                onClick={() => void startQuiz(access.saved!)}>Reopen free quiz</button>}
             </div>}
+            {access?.resume && <button disabled={generating} type="button" className="rounded-lg border border-[#424451] px-3 py-2 text-sm" onClick={() => void startQuiz(access.resume!)}>Resume saved quiz</button>}
+            {access?.saved && access.saved.requestId !== access.resume?.requestId && <button disabled={generating} type="button" className="rounded-lg border border-[#424451] px-3 py-2 text-sm" onClick={() => void startQuiz(access.saved!)}>Reopen free quiz</button>}
             {questionCount < minimum && !locked && <p className="text-sm">
               Choose at least {minimum} questions to cover every chapter. {minimum <= 60 && <button type="button" disabled={generating} className="text-[#B6F36A] underline"
                 onClick={() => setQuestionCount(minimum)}>Use {minimum} questions</button>}
@@ -281,7 +284,7 @@ function QuizArena() {
               <span>{generating ? 'Generating quiz…' : 'Start Practice Session'}</span>
             </button>}
           </div>
-        ) : !quizFinished ? (
+        ) : !completion ? (
           /* Active Question Card */
           <div className="max-w-2xl mx-auto space-y-4">
             {/* Progress header */}
@@ -307,7 +310,7 @@ function QuizArena() {
             <div className="p-6 sm:p-8 rounded-2xl bg-[#1D1F26] border border-[#2A2C35] shadow-2xl space-y-6">
               <div className="space-y-1">
                 <span className="text-[10px] text-[#9B9CAA] uppercase font-bold tracking-wider">
-                  Financial Accounting • Journal Entries
+                  Practice question
                 </span>
                 <h2 className="text-base sm:text-lg font-bold text-[#F1F2F4] leading-relaxed">
                   {currentQ.question_text}
@@ -317,9 +320,9 @@ function QuizArena() {
               {/* 4 Choices */}
               <div className="space-y-2.5">
                 {currentQ.options.map((opt, oIdx) => {
-                  const isSelected = selectedAnswers[currentIndex] === oIdx;
-                  const isSubmittedCurrent = isSubmitted[currentIndex];
-                  const isCorrect = oIdx === currentQ.correct_answer;
+                  const isSelected = (currentFeedback?.choice ?? choice) === oIdx;
+                  const isSubmittedCurrent = Boolean(currentFeedback);
+                  const isCorrect = oIdx === currentFeedback?.correctAnswer;
 
                   let borderClass = 'border-[#2A2C35] hover:border-[#3A3C45] bg-[#111218]';
                   if (isSelected && !isSubmittedCurrent) {
@@ -336,8 +339,8 @@ function QuizArena() {
                     <button
                       key={oIdx}
                       data-testid={`quiz-option-${oIdx}`}
-                      onClick={() => handleSelectOption(oIdx)}
-                      disabled={isSubmittedCurrent}
+                      onClick={() => setChoice(oIdx)}
+                      disabled={isSubmittedCurrent || saving}
                       className={`w-full p-4 rounded-xl border text-left text-xs transition-all flex items-center justify-between gap-3 ${borderClass}`}
                     >
                       <div className="flex items-center gap-3">
@@ -358,33 +361,35 @@ function QuizArena() {
               </div>
 
               {/* Rationale / Explanation reveal */}
-              {isSubmitted[currentIndex] && (
+              {currentFeedback && (
                 <div className="p-4 rounded-xl bg-[#111218] border border-[#2A2C35] space-y-1.5 animate-in fade-in duration-300">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-[#B6F36A]">
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>Explanation & Pedagogical Rationale</span>
                   </div>
                   <p className="text-xs text-[#9B9CAA] leading-relaxed">
-                    {currentQ.explanation}
-                    <span className="mt-2 block text-xs text-[#9B9CAA]">Source: {currentQ.source.title}{currentQ.source.page ? ` · page ${currentQ.source.page}` : ''}</span>
+                    {currentFeedback.explanation}
+                    <span className="mt-2 block text-xs text-[#9B9CAA]">Source: {currentFeedback.source.title}{currentFeedback.source.page ? ` · page ${currentFeedback.source.page}` : ''}</span>
                   </p>
                 </div>
               )}
 
+              {quizError && <p role="alert" className="text-sm text-[#FF826C]">{quizError}</p>}
               {/* Action buttons */}
               <div className="flex items-center justify-between pt-2">
                 <button
                   onClick={restartQuiz}
+                  disabled={saving}
                   className="text-xs text-[#9B9CAA] hover:text-[#F1F2F4] flex items-center gap-1"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Quit Practice</span>
                 </button>
 
-                {!isSubmitted[currentIndex] ? (
+                {!currentFeedback ? (
                   <button
-                    onClick={handleCheckAnswer}
-                    disabled={selectedAnswers[currentIndex] === undefined}
+                    onClick={() => void saveAnswer('answer')}
+                    disabled={choice === null || saving}
                     className="px-5 py-2.5 rounded-xl bg-[#B6F36A] text-black font-bold text-xs hover:bg-[#B6F36A]/90 transition-colors disabled:opacity-50"
                   >
                     Check Answer
@@ -392,10 +397,11 @@ function QuizArena() {
                 ) : (
                   <button
                     onClick={handleNext}
+                    disabled={saving}
                     className="px-5 py-2.5 rounded-xl bg-[#B6F36A] text-black font-bold text-xs hover:bg-[#B6F36A]/90 transition-colors flex items-center gap-1.5"
                   >
                     <span>
-                      {currentIndex === activeQuestions.length - 1 ? 'Finish Quiz' : 'Next Question'}
+                      {readyToFinish ? 'Finish Quiz' : 'Next Question'}
                     </span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
@@ -413,29 +419,26 @@ function QuizArena() {
             <div className="space-y-1">
               <h2 className="text-2xl font-extrabold text-[#F1F2F4]">Practice Complete!</h2>
               <p className="text-xs text-[#9B9CAA]">
-                Here is your accuracy breakdown for Financial Accounting: Journal Entries.
+                Your score and XP have been saved to your account.
               </p>
             </div>
 
             <div className="p-4 rounded-xl bg-[#111218] border border-[#2A2C35] flex items-center justify-around">
               <div>
                 <div className="text-2xl font-black text-[#B6F36A]">
-                  {calculateScore()} / {activeQuestions.length}
+                  {completion.score} / {completion.total}
                 </div>
                 <div className="text-[10px] text-[#9B9CAA] uppercase font-bold">Accuracy</div>
               </div>
               <div className="w-px h-8 bg-[#2A2C35]" />
               <div>
                 <div data-testid="quiz-xp-award" className="text-2xl font-black text-[#A78BFA]">
-                  +{xpAward?.amount ?? 0}
+                  +{completion.xp}
                 </div>
-                <div className="text-[10px] text-[#9B9CAA] uppercase font-bold">{xpAward?.saved ? 'XP Awarded' : 'XP Earned (Not Saved)'}</div>
+                <div className="text-[10px] text-[#9B9CAA] uppercase font-bold">XP Awarded</div>
               </div>
             </div>
 
-            {xpAward && !xpAward.saved && (
-              <p role="alert" className="text-sm text-[#FF826C]">Your quiz is complete, but the XP reward could not be saved in this browser. Your profile total has not increased. Allow site storage before starting another practice.</p>
-            )}
 
             <div className="flex gap-3">
               <button

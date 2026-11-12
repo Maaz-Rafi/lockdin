@@ -31,7 +31,7 @@ export async function community(request: Request, kind: Kind) {
       if (!Number.isSafeInteger(page) || page < 0 || page > 1000)
         throw new LearningError(400, 'Invalid feed page.');
       const query = posts.select('id,title,content,subject_id,author_id,display_name,tags,resolved,accepted_id,created_at,community_likes(count),answers:community_replies!community_replies_post_id_fkey()')
-        .eq('kind', kind).eq('status', 'published');
+        .eq('kind', kind).eq('status', 'published').is('deleted_at', null);
       if (target) query.eq('id', uuid(target));
       if (filter === 'mine') query.eq('author_id', profile.id);
       if (filter === 'open') query.eq('resolved', false).is('answers', null);
@@ -63,27 +63,62 @@ export async function community(request: Request, kind: Kind) {
 
     const input = await body(request, 14000);
     const name = (profile.nickname || profile.full_name || 'Student').slice(0, 100);
-    if (input.action === 'create') {
+    const editing = input.action === 'edit' && kind === 'doubt';
+    if (input.action === 'create' || editing) {
       const subjectId = uuid(input.subjectId);
       const subject = await db.from('subjects').select('id').eq('id', subjectId).eq('status', 'published').maybeSingle();
       if (subject.error) throw subject.error;
       if (!subject.data) throw new LearningError(400, 'Choose a published subject.');
+      const fields = {
+        subject_id: subjectId, title: requiredText(input.title, 200), content: requiredText(input.content, 6000),
+        tags: typeof input.tags === 'string' ? input.tags.split(',').map(tag => tag.trim().slice(0, 32)).filter(Boolean).slice(0, 5) : [],
+      };
+      if (editing) {
+        const { data, error } = await posts.update(fields).eq('id', uuid(input.id)).eq('kind', kind)
+          .eq('author_id', profile.id).eq('status', 'published').is('deleted_at', null).select('id').maybeSingle();
+        if (error) throw error;
+        if (!data) throw new LearningError(404, 'Your doubt was not found.');
+        return json({ saved: true });
+      }
+      const draftId = kind === 'doubt' && input.id != null ? uuid(input.id) : null;
+      const existing = async () => {
+        if (!draftId) return null;
+        const { data, error } = await posts.select('id,deleted_at').eq('id', draftId)
+          .eq('kind', kind).eq('author_id', profile.id).maybeSingle();
+        if (error) throw error;
+        if (data?.deleted_at) throw new LearningError(409, 'This doubt has already been deleted.');
+        return data;
+      };
+      const previous = await existing();
+      if (previous) return json({ id: previous.id }, 201);
       await rateLimit(db, `community-post:${profile.id}`, 10, 3600);
       const { data, error } = await posts.insert({
-        kind, subject_id: subjectId, author_id: profile.id,
-        title: requiredText(input.title, 200), content: requiredText(input.content, 6000),
+        ...(draftId ? { id: draftId } : {}),
+        ...fields,
+        kind, author_id: profile.id,
         display_name: kind === 'topper' && input.pseudonym ? requiredText(input.pseudonym, 100) : name,
         status: kind === 'topper' ? 'pending' : 'published',
-        tags: typeof input.tags === 'string' ? input.tags.split(',').map(tag => tag.trim().slice(0, 32)).filter(Boolean).slice(0, 5) : [],
       }).select('id').single();
+      if (error?.code === '23505') {
+        const concurrent = await existing();
+        if (concurrent) return json({ id: concurrent.id }, 201);
+      }
       if (error) throw error;
       return json(data, 201);
     }
 
     const id = uuid(input.id);
-    const current = await posts.select('author_id').eq('id', id).eq('kind', kind).eq('status', 'published').maybeSingle();
+    const current = await posts.select('author_id').eq('id', id).eq('kind', kind).eq('status', 'published').is('deleted_at', null).maybeSingle();
     if (current.error) throw current.error;
     if (!current.data) throw new LearningError(404, 'Discussion not found.');
+    if (input.action === 'delete' && kind === 'doubt') {
+      if (current.data.author_id !== profile.id) throw new LearningError(403, 'Only the asker can delete this doubt.');
+      const { data, error } = await posts.update({ deleted_at: new Date().toISOString(), resolved: false, accepted_id: null })
+        .eq('id', id).eq('author_id', profile.id).is('deleted_at', null).select('id').maybeSingle();
+      if (error) throw error;
+      if (!data) throw new LearningError(404, 'Discussion not found.');
+      return json({ deleted: true });
+    }
     if (input.action === 'like' && typeof input.liked === 'boolean') {
       const table = db.from('community_likes');
       const changed = input.liked
@@ -127,13 +162,15 @@ export async function community(request: Request, kind: Kind) {
         if (answer.error) throw answer.error;
         if (!answer.data) throw new LearningError(404, 'Answer not found.');
       }
-      const { error } = await posts.update({ resolved: input.resolved, accepted_id: acceptedId })
-        .eq('id', id).eq('author_id', profile.id);
+      const { data, error } = await posts.update({ resolved: input.resolved, accepted_id: acceptedId })
+        .eq('id', id).eq('author_id', profile.id).is('deleted_at', null).select('id').maybeSingle();
       if (error) throw error;
+      if (!data) throw new LearningError(404, 'Discussion not found.');
       return json({ saved: true });
     }
     throw new LearningError(400, 'Unknown discussion action.');
   } catch (error) {
+    if ((error as { code?: string } | null)?.code === 'P0002') return failure(new LearningError(404, 'Discussion not found.'));
     return failure(error);
   }
 }

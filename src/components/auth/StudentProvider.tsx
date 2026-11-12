@@ -2,10 +2,36 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import type { Profile } from '@/types';
 
-const StudentContext = createContext<{ profile: Profile; setProfile: (profile: Profile) => void } | null>(null);
+const StudentContext = createContext<{ profile: Profile; setProfile: (profile: Profile) => void; xp: number | null } | null>(null);
 
 export function StudentProvider({ profile: initialProfile, children }: { profile: Profile; children: React.ReactNode }) {
   const [profile, setProfile] = useState(initialProfile);
+  const [xp, setXp] = useState<number | null>(null);
+  useEffect(() => {
+    let pending: AbortController | undefined;
+    const refresh = () => {
+      if (document.hidden) return;
+      pending?.abort();
+      const controller = new AbortController();
+      pending = controller;
+      void fetch('/api/student/xp', { cache: 'no-store', signal: controller.signal })
+        .then(async response => {
+          if (!response.ok) return;
+          const { xp } = await response.json();
+          if (!controller.signal.aborted && Number.isSafeInteger(xp)) setXp(xp);
+        }).catch(() => {});
+    };
+    refresh();
+    window.addEventListener('focus', refresh);
+    window.addEventListener('student-xp-changed', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      pending?.abort();
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('student-xp-changed', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [initialProfile.id]);
   useEffect(() => {
     let active = true;
     const check = async () => {
@@ -25,7 +51,7 @@ export function StudentProvider({ profile: initialProfile, children }: { profile
     const interval = window.setInterval(onFocus, 60000);
     return () => { active = false; window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onFocus); window.clearInterval(interval); };
   }, [initialProfile.id]);
-  return <StudentContext.Provider value={{ profile, setProfile }}>{children}</StudentContext.Provider>;
+  return <StudentContext.Provider value={{ profile, setProfile, xp }}>{children}</StudentContext.Provider>;
 }
 
 export function useStudent() {

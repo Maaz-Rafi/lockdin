@@ -33,20 +33,58 @@ function visible(result: Result, course: Catalog) {
       : course.topics.some(topic => topic.id === source.id && topic.unit_id === source.chapter));
 }
 
-function response(requestId: string, result: Result, difficulty: string) {
-  return { requestId, questions: result.questions.map(question => {
-    const source = result.sources[question.citation];
-    return { question_text: question.question, options: question.options, correct_answer: question.correctIndex,
-      explanation: question.explanation, difficulty, source };
-  }) };
+function feedback(result: Result, index: number, choice: number) {
+  const question = result.questions[index];
+  return { choice, correctAnswer: question.correctIndex, explanation: question.explanation,
+    source: result.sources[question.citation] };
+}
+
+function response(requestId: string, result: Result, difficulty: string, answers: Record<string, number> = {}, score: number | null = null) {
+  return { requestId, questions: result.questions.map(question => ({
+    question_text: question.question, options: question.options, difficulty, chapterId: result.sources[question.citation]?.chapter,
+  })), feedback: Object.fromEntries(Object.entries(answers).map(([index, choice]) =>
+    [index, feedback(result, Number(index), choice)])),
+    completed: score === null ? null : { score, total: result.questions.length, xp: score * 10 },
+  };
+}
+
+export async function scoreQuiz(context: Context, raw: Record<string, unknown>) {
+  const { requestId, action, index, choice } = raw;
+  if (typeof requestId !== 'string' || !studyUuid.test(requestId) ||
+    (action === 'answer' && (!Number.isInteger(index) || !Number.isInteger(choice))))
+    throw new LearningError(400, 'Choose a valid quiz answer.');
+  const { data: saved, error } = await context.db.from('quiz_arena_requests').select('result,free')
+    .eq('student_id', context.profile.id).eq('request_id', requestId).maybeSingle();
+  if (error) throw error;
+  if (!saved?.result) throw new LearningError(404, 'Quiz not found.');
+  if (!saved.free && !context.paid) throw new LearningError(403, 'An active subscription is required.', 'SUBSCRIPTION_REQUIRED');
+  const result = saved.result as Result;
+  if (!visible(result, await catalog({ ...context, paid: context.paid && !saved.free })))
+    throw new LearningError(409, 'The quiz uses material that has changed or is no longer available.');
+  const submitted = await context.db.rpc('score_quiz_arena', {
+    p_student: context.profile.id, p_request: requestId,
+    p_index: action === 'answer' ? index : null, p_option: action === 'answer' ? choice : null,
+  });
+  if (submitted.error) {
+    const status = { P0002: 404, '42501': 403, '22023': 400, '23514': 409 }[submitted.error.code];
+    if (status) throw new LearningError(status, submitted.error.message);
+    throw submitted.error;
+  }
+  return action === 'answer' ? feedback(result, Number(index), submitted.data.choice) : submitted.data;
 }
 
 export async function quizStatus(context: Context) {
-  const saved = await context.db.from('quiz_arena_requests').select('request_id,selection')
-    .eq('student_id', context.profile.id).eq('free', true).not('result', 'is', null).maybeSingle();
-  if (saved.error) throw saved.error;
-  return { paid: context.paid, freeUsed: Boolean(saved.data),
-    saved: saved.data ? { requestId: saved.data.request_id, ...saved.data.selection } : null };
+  const own = () => context.db.from('quiz_arena_requests').select('request_id,selection')
+    .eq('student_id', context.profile.id).not('result', 'is', null);
+  const inProgress = own().is('completed_at', null);
+  if (!context.paid) inProgress.eq('free', true);
+  const [saved, resume] = await Promise.all([
+    own().eq('free', true).maybeSingle(),
+    inProgress.order('lease_until', { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  if (saved.error || resume.error) throw saved.error || resume.error;
+  const selection = (row: typeof saved.data) => row ? { requestId: row.request_id, ...row.selection } : null;
+  return { paid: context.paid, freeUsed: Boolean(saved.data), saved: selection(saved.data), resume: selection(resume.data) };
 }
 
 async function evidence(context: Context, course: Catalog, chapters: Catalog['chapters']) {
@@ -156,7 +194,10 @@ export async function quizArena(context: Context, raw: Record<string, unknown>, 
     const saved = reservation.result as Result;
     if (!visible(saved, await catalog({ ...context, paid: context.paid && !reservation.free })))
       throw new LearningError(409, 'The saved quiz uses material that has changed or is no longer available.');
-    return response(requestId, saved, difficulty);
+    const progress = await context.db.from('quiz_arena_requests').select('submitted_answers,completed_score')
+      .eq('student_id', context.profile.id).eq('request_id', requestId).single();
+    if (progress.error) throw progress.error;
+    return response(requestId, saved, difficulty, progress.data.submitted_answers, progress.data.completed_score);
   }
   try {
     await rateLimit(context.db, `quiz-arena:${context.profile.id}`, 6, 3600);

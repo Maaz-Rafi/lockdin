@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Heart, MessageCircle, Plus, Trophy } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { PageShell } from '@/components/layout/PageShell';
@@ -36,6 +36,9 @@ function CommunityFeedView({ kind, linkedId }: { kind: 'topper' | 'doubt'; linke
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [writing, setWriting] = useState(false);
+  const [editing, setEditing] = useState<Post | null>(null);
+  const draftId = useRef<{ signature: string; id: string } | null>(null);
+  const editor = useRef<HTMLFormElement>(null);
   const [replyText, setReplyText] = useState('');
   const [parent, setParent] = useState<Reply | null>(null);
   const [loadedThread, setLoadedThread] = useState<string | null>(null);
@@ -63,12 +66,13 @@ function CommunityFeedView({ kind, linkedId }: { kind: 'topper' | 'doubt'; linke
     return () => controller.abort();
   }, [active, api, revision]);
 
-  async function mutate(input: object) {
+  async function mutate(input: { action: string; [key: string]: unknown }) {
     setBusy(true);
     setError('');
     setNotice('');
     try {
       await learningRequest(api, { method: 'POST', body: JSON.stringify(input) });
+      if (!topper && ['create', 'resolve', 'delete'].includes(input.action)) window.dispatchEvent(new Event('student-xp-changed'));
       setRevision(current => current + 1);
       return true;
     } catch (error) {
@@ -79,13 +83,31 @@ function CommunityFeedView({ kind, linkedId }: { kind: 'topper' | 'doubt'; linke
     }
   }
 
-  async function create(event: FormEvent<HTMLFormElement>) {
+  async function savePost(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget));
-    if (await mutate({ action: 'create', ...values })) {
+    if (!topper && !editing) {
+      const signature = JSON.stringify(values);
+      if (draftId.current?.signature !== signature) draftId.current = { signature, id: crypto.randomUUID() };
+    }
+    if (await mutate({ action: editing ? 'edit' : 'create', id: editing?.id ?? draftId.current?.id, ...values })) {
+      draftId.current = null;
       setWriting(false);
+      setEditing(null);
+      if (editing) { setNotice('Doubt updated.'); return; }
       if (topper) setNotice('Advice submitted for review.');
       else { setFilter('mine'); setSearch(''); setPage(0); setLinkedOnly(false); }
+    }
+  }
+
+  async function deleteDoubt(post: Post) {
+    if (!window.confirm('Delete this doubt and hide its discussion? Any XP from this doubt will be removed.')) return;
+    if (await mutate({ action: 'delete', id: post.id })) {
+      setPosts(items => items.filter(item => item.id !== post.id));
+      if (active === post.id) setActive(null);
+      if (linkedOnly) setLinkedOnly(false);
+      if (editing?.id === post.id) { setEditing(null); setWriting(false); }
+      setNotice('Doubt deleted.');
     }
   }
 
@@ -112,25 +134,25 @@ function CommunityFeedView({ kind, linkedId }: { kind: 'topper' | 'doubt'; linke
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="flex items-center gap-2 text-2xl font-extrabold">{topper ? <Trophy size={22} /> : <MessageCircle size={22} />}
           {topper ? 'Topper’s Corner' : 'Doubt Drop'}</h1>
-        <button className={primary} onClick={() => setWriting(current => !current)}><Plus className="mr-1 inline" size={15} />{topper ? 'Submit advice' : 'Ask a doubt'}</button>
+        <button className={primary} onClick={() => { setEditing(null); setWriting(current => editing ? true : !current); }}><Plus className="mr-1 inline" size={15} />{topper ? 'Submit advice' : 'Ask a doubt'}</button>
       </header>
       {(error || (writing && catalogError)) && <p role="alert" className="text-sm text-[#FF826C]">{error || catalogError}</p>}
       {notice && <p role="status" className="text-sm text-[#B6F36A]">{notice}</p>}
-      {writing && <form onSubmit={create} className="space-y-3 rounded-xl border border-[#333643] bg-[#1D1F26] p-4">
+      {writing && <form ref={editor} key={editing?.id ?? 'new'} onSubmit={savePost} className="space-y-3 rounded-xl border border-[#333643] bg-[#1D1F26] p-4">
         <label className="block space-y-1"><span className="text-sm">Subject</span>
-          <select className={field} name="subjectId" required defaultValue="">
+          <select className={field} name="subjectId" required defaultValue={editing?.subject_id ?? ''}>
             <option value="" disabled>Choose a subject</option>
             {catalog?.subjects.map(subject => <option value={subject.id} key={subject.id}>{subject.name}</option>)}
           </select>
         </label>
-        <label className="block space-y-1"><span className="text-sm">Title</span><input className={field} required maxLength={200} name="title" /></label>
+        <label className="block space-y-1"><span className="text-sm">Title</span><input className={field} required maxLength={200} name="title" defaultValue={editing?.title} /></label>
         <label className="block space-y-1"><span className="text-sm">{topper ? 'Advice' : 'Question details'}</span>
-          <textarea className={field} required maxLength={6000} name="content" rows={4} />
+          <textarea className={field} required maxLength={6000} name="content" rows={4} defaultValue={editing?.content} />
         </label>
         {topper ? <label className="block space-y-1"><span className="text-sm">Display name (optional)</span><input className={field} name="pseudonym" maxLength={100} /></label>
-          : <label className="block space-y-1"><span className="text-sm">Tags (optional, separated by commas)</span><input className={field} name="tags" maxLength={200} /></label>}
-        <div className="flex gap-2"><button className={primary} disabled={busy || !catalog?.subjects.length}>Submit</button>
-          <button type="button" className={action} onClick={() => setWriting(false)}>Cancel</button></div>
+          : <label className="block space-y-1"><span className="text-sm">Tags (optional, separated by commas)</span><input className={field} name="tags" maxLength={200} defaultValue={editing?.tags.join(', ')} /></label>}
+        <div className="flex gap-2"><button className={primary} disabled={busy || !catalog?.subjects.length}>{editing ? 'Save changes' : 'Submit'}</button>
+          <button type="button" className={action} onClick={() => { setWriting(false); setEditing(null); }}>Cancel</button></div>
       </form>}
       {linkedOnly && <button className={action} onClick={() => setLinkedOnly(false)}>Back to all {topper ? 'posts' : 'doubts'}</button>}
       {!topper && !linkedOnly && <div className="space-y-3">
@@ -161,6 +183,13 @@ function CommunityFeedView({ kind, linkedId }: { kind: 'topper' | 'doubt'; linke
           {!topper && post.own && <button className={action} disabled={busy}
             onClick={() => void mutate({ action:'resolve', id:post.id, resolved:!post.resolved })}>{post.resolved ? 'Reopen doubt' : 'Mark resolved'}</button>}
         </div>
+        {!topper && post.own && <div className="flex gap-2">
+          <button type="button" className={action} disabled={busy || !catalog} onClick={() => {
+            setEditing(post); setWriting(true);
+            requestAnimationFrame(() => editor.current?.querySelector<HTMLInputElement>('input[name="title"]')?.focus());
+          }}>Edit doubt</button>
+          <button type="button" className={action + ' text-[#FF9B8A]'} disabled={busy} onClick={() => void deleteDoubt(post)}>Delete doubt</button>
+        </div>}
         {active === post.id && <div className="space-y-3 border-t border-[#333643] pt-4">
           {loadedThread !== post.id ? <p role="status">Loading discussion…</p> :
             replies.filter(reply => !reply.parent_id).map(reply => <div className="space-y-2" key={reply.id}>

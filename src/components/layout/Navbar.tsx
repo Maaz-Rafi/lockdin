@@ -14,7 +14,6 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { useStudent } from '@/components/auth/StudentProvider';
-import { usePracticeXp } from '@/lib/use-practice-xp';
 
 interface NavbarProps {
   onMobileMenuOpen?: () => void;
@@ -22,9 +21,8 @@ interface NavbarProps {
 
 export function Navbar({ onMobileMenuOpen }: NavbarProps) {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-  const { profile } = useStudent();
+  const { profile, xp } = useStudent();
   const [logoutError, setLogoutError] = useState(false);
-  const totalXp = usePracticeXp();
 
   const handleLogout = async () => {
     try {
@@ -66,7 +64,7 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
         {/* XP pill */}
         <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#1D1F26] border border-[#2A2C35] text-xs">
           <Zap className="w-3.5 h-3.5 text-[#B6F36A] fill-[#B6F36A]" />
-          <span data-testid="navbar-total-xp" className="font-bold text-[#F1F2F4]">{totalXp}</span>
+          <span data-testid="navbar-total-xp" className="font-bold text-[#F1F2F4]">{xp ?? '—'}</span>
           <span className="text-[10px] text-[#9B9CAA] font-medium hidden sm:inline">XP</span>
         </div>
 

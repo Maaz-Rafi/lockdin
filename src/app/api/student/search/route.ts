@@ -11,7 +11,7 @@ export async function GET(request: Request) {
     if (!words.length) return json({ results: [] });
     const [course, discussions] = await Promise.all([
       catalog(context),
-      context.db.from('community_posts').select('id,kind,title').eq('status','published')
+      context.db.from('community_posts').select('id,kind,title').eq('status','published').is('deleted_at', null)
         .textSearch('search_vector', text, { type: 'websearch', config: 'english' }).order('created_at', { ascending: false }).limit(12),
     ]);
     if (discussions.error) throw discussions.error;
