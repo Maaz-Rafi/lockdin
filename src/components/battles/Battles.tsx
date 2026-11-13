@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
 import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
-import {Clock,Swords,Trophy} from 'lucide-react';
+import {Check,Clock,Lock,Swords,Trophy} from 'lucide-react';
 import {useStudent} from '@/components/auth/StudentProvider';
 import {useLearningCatalog} from '@/components/learning/use-learning';
 import {asText,button,card,field,hubFetch,Label,primary} from '@/components/hub/ui';
@@ -40,7 +40,7 @@ function useLobby(){
 }
 function AccessCard(){
   return <section className={card+' grid gap-2'}><h2 className="font-semibold">Battle Arena is for active subscribers</h2>
-    <p className="text-sm text-[#BFC0CC]">Play syllabus-based 1v1 matches with reviewed questions and synced timers.</p>
+    <p className="text-sm text-[#BFC0CC]">Play syllabus-based 1v1 matches with fresh questions and a shared clock.</p>
     <Link className={primary+' justify-self-start'} href="/subscription-required">View subscription access</Link></section>;
 }
 function ErrorLine({text}:{text:string}){return text?<p role="alert" className="text-sm text-[#FF9B88]">{text}</p>:null;}
@@ -66,7 +66,7 @@ export function BattleLobby(){
   return <div className="grid gap-4">
     <header className={card+' flex flex-wrap items-center justify-between gap-3'}>
       <div><h1 className="flex items-center gap-2 text-2xl font-bold"><Swords className="text-[#B6F36A]"/> Battle Arena</h1>
-        <p className="mt-1 text-sm text-[#BFC0CC]">Reviewed questions. Two players. One shared clock.</p></div>
+        <p className="mt-1 text-sm text-[#BFC0CC]">Challenge a classmate and earn XP.</p></div>
       {data?.paid&&<div className="flex flex-wrap gap-2"><Link className={primary} href="/arena/create">Create battle</Link>
         <Link className={button} href="/arena/join">Join by invitation</Link></div>}
     </header>
@@ -143,7 +143,7 @@ export function CreateBattle(){
           <option value="public">Public lobby</option><option value="private">Invitation only</option></select></Label>
       </div>
       <button className={primary+' justify-self-start'} disabled={busy||!subject}>
-        <span role="status">{busy?'Preparing your questions…':'Create room'}</span>
+        <span role="status">{busy?'Creating room…':'Create room'}</span>
       </button>
     </form>}
   </section>;
@@ -154,6 +154,7 @@ export function JoinBattle(){
   const [invite,setInvite]=useState('');
   const [busy,setBusy]=useState(false);
   const [problem,setProblem]=useState('');
+  const [pending,setPending]=useState<string|null>(null);
   const router=useRouter();
   useEffect(()=>{
     const raw=window.location.hash.slice(1);
@@ -163,18 +164,48 @@ export function JoinBattle(){
       return()=>window.clearTimeout(timer);
     }
   },[]);
+  useEffect(()=>{
+    if(!pending)return;
+    const controller=new AbortController();
+    let timer:number;
+    const check=async()=>{
+      try{
+        const result=await hubFetch<{id:string;status:string}>(api,{action:'seat-status',room:pending},controller.signal);
+        if(controller.signal.aborted)return;
+        if(result.status==='joined'){router.push('/arena/'+result.id);return;}
+        if(result.status!=='pending'){setPending(null);setProblem(result.status==='declined'?'The host declined your request.':'This room is no longer open.');return;}
+      }catch(error){
+        if(controller.signal.aborted)return;
+        if(error instanceof Error&&'status' in error&&[401,403,404].includes(Number(error.status))){
+          setPending(null);setProblem(error.message);return;
+        }
+      }
+      timer=window.setTimeout(check,2500);
+    };
+    timer=window.setTimeout(check,1000);
+    return()=>{controller.abort();window.clearTimeout(timer);};
+  },[pending,router]);
   return <section className="mx-auto grid max-w-xl gap-3">
     <Link className={button+' justify-self-start'} href="/arena">Back to Battle Arena</Link>
     <h1 className="text-2xl font-bold">Join a private battle</h1><ErrorLine text={problem||error}/>
     {!data&&!error&&<p role="status">Checking subscription…</p>}
     {data&&!data.paid&&<AccessCard/>}
-    {data?.paid&&<form className={card+' grid gap-3'} onSubmit={async event=>{
+    {pending&&<div className={card+' grid gap-2'}><p role="status">Waiting for the host to approve your request.</p>
+      <button type="button" className={button+' justify-self-start'} onClick={()=>setPending(null)}>Back to join form</button></div>}
+    {data?.paid&&!pending&&<form className={card+' grid gap-3'} onSubmit={async event=>{
       event.preventDefault();if(busy)return;setBusy(true);setProblem('');
-      try{const result=await hubFetch<BattleState>(api,{action:'join',invite});router.push('/arena/'+result.id);}
+      try{
+        const token=invite.trim();
+        const result=await hubFetch<{id:string;status:string}>(api,token.length===5
+          ? {action:'request-seat',code:token.toUpperCase()} : {action:'join',invite:token});
+        if(result.status==='pending')setPending(result.id);
+        else if(result.status==='declined'||result.status==='closed')setProblem('The room is no longer accepting your request.');
+        else router.push('/arena/'+result.id);
+      }
       catch(error){setProblem(error instanceof Error?error.message:'Could not join.');}
       finally{setBusy(false);}
-    }}><Label text="Invitation code"><input autoComplete="off" className={field} required maxLength={64} value={invite}
-      onChange={event=>setInvite(event.target.value)} placeholder="Paste the host’s code"/></Label>
+    }}><Label text="Room code"><input autoComplete="off" autoCapitalize="characters" className={field} required maxLength={43} value={invite}
+      onChange={event=>setInvite(event.target.value)} placeholder="Enter the five-character code"/></Label>
       <button className={primary+' justify-self-start'} disabled={busy||!invite.trim()}>{busy?'Joining…':'Join battle'}</button></form>}
   </section>;
 }
@@ -213,14 +244,14 @@ function useRoom(id:string){
     return()=>{window.clearTimeout(initial);window.clearInterval(interval);window.removeEventListener('focus',run);
       window.removeEventListener('online',run);document.removeEventListener('visibilitychange',run);};
   },[refresh,watching]);
-  const action=async(input:Record<string,unknown>)=>{
+  const action=useCallback(async(input:Record<string,unknown>)=>{
     if(actionInFlight.current)return null;
     actionInFlight.current=true;version.current++;setBusy(true);setError('');
     const started=Date.now();
     try{const next=await hubFetch<BattleState>(api,{room:id,...input});update(next,started);return next;}
     catch(problem){setError(problem instanceof Error?problem.message:'Battle action failed.');return null;}
     finally{actionInFlight.current=false;setBusy(false);}
-  };
+  },[id,update]);
   return {state,error,busy,offset,refresh,action};
 }
 
@@ -231,6 +262,20 @@ export function BattleRoom({id,showResults=false}:{id:string;showResults?:boolea
   const [invite,setInvite]=useState('');
   const [copy,setCopy]=useState('');
   const [report,setReport]=useState<number|null>(null);
+  const [selection,setSelection]=useState<{round:number;choice:number}|null>(null);
+  const [prepareFailed,setPrepareFailed]=useState(false);
+  const preparationRequested=useRef(false);
+  const eligibleToPrepare=Boolean(state?.arena_v2&&state.status==='waiting'&&state.host_ready&&state.guest_ready);
+  const shouldPrepare=eligibleToPrepare&&!state?.preparing&&!state?.preparation_error;
+  useEffect(()=>{
+    if(!shouldPrepare){preparationRequested.current=false;return;}
+    if(busy||preparationRequested.current)return;
+    const timer=window.setTimeout(()=>{
+      preparationRequested.current=true;
+      void action({action:'prepare'}).then(result=>setPrepareFailed(!result));
+    },0);
+    return()=>window.clearTimeout(timer);
+  },[action,busy,shouldPrepare]);
   useEffect(()=>{
     const tick=()=>setClock(Date.now());
     const start=window.setTimeout(tick,0),timer=window.setInterval(tick,250);
@@ -244,7 +289,7 @@ export function BattleRoom({id,showResults=false}:{id:string;showResults?:boolea
   const beforeStart=state?.status==='active'&&state.starts_at&&state.round===null;
   const deadline=state?.deadline?Date.parse(state.deadline):null;
   const reveal=state?.revealsUntil?Date.parse(state.revealsUntil):null;
-  const answering=state?.status==='active'&&state.round!==null&&deadline!==null&&clock>0&&now<deadline;
+  const answering=state?.status==='active'&&state.round!==null&&deadline!==null&&clock>0&&now<deadline&&state.question?.correct===undefined;
   useEffect(()=>{
     window.dispatchEvent(new CustomEvent('battle-question',{detail:answering}));
     return()=>{window.dispatchEvent(new CustomEvent('battle-question',{detail:false}));};
@@ -253,65 +298,108 @@ export function BattleRoom({id,showResults=false}:{id:string;showResults?:boolea
     state?.status==='active'?(state.question?.correct===undefined?deadline:reveal):null;
   useEffect(()=>{
     if(nextBoundary===null)return;
-    const timer=window.setTimeout(()=>void refresh(),Math.max(150,nextBoundary-(Date.now()+offset)+150));
+    const timer=window.setTimeout(()=>void refresh(),Math.max(50,nextBoundary-(Date.now()+offset)+50));
     return()=>window.clearTimeout(timer);
   },[nextBoundary,offset,refresh]);
   const terminated=state&&['completed','forfeited'].includes(state.status);
+  useEffect(()=>{
+    if(terminated)window.dispatchEvent(new Event('student-xp-changed'));
+  },[terminated]);
   const score=state?(state.mine?state.host_score:state.guest_score):0;
   const opponentScore=state?(state.mine?state.guest_score:state.host_score):0;
+  const picked=state?.choice??(selection?.round===state?.round?selection?.choice:null)??null;
+  const seconds=deadline&&clock?Math.max(0,Math.ceil((deadline-now)/1000)):state?.timer??0;
+  const hostName=state?.hostName??(state?.mine?profile.nickname||profile.full_name||'Player 1':state?.opponent||'Player 1');
+  const guestName=state?.guestName??(state?.guest?(state.mine?state.opponent||'Player 2':profile.nickname||profile.full_name||'Player 2'):'Waiting for player');
+  const activeInvite=state?.invite||(state?.arena_v2?'':invite);
   const inviteLink=()=>{
-    if(!invite)return '';
-    return new URL('/arena/join#'+invite,window.location.origin).href;
+    return new URL('/arena/join#'+activeInvite,window.location.origin).href;
   };
   return <section className="mx-auto grid max-w-3xl gap-3">
     <Link className={button+' justify-self-start'} href="/arena">Back to Battle Arena</Link>
     <ErrorLine text={error}/>
-    {!state&&!error&&<p role="status">Loading battle…</p>}
+    {!state&&!error&&<div className={card+' min-h-32 motion-safe:animate-pulse'} role="status">Loading battle…</div>}
     {state&&<>
       <header className={card+' flex flex-wrap items-start justify-between gap-3'}>
         <div><h1 className="break-words text-2xl font-bold">{terminated&&showResults?'Battle results':state.subject}</h1>
           <p className="text-sm capitalize text-[#BFC0CC]">{state.difficulty} · {state.question_count} questions · {state.timer}s</p></div>
         <span className="rounded-md bg-[#322A41] px-2 py-1 text-xs text-[#C6AFFF]">{names[state.status]??state.status}</span>
       </header>
+      {state.chapter&&<p className="text-sm text-[#BFC0CC]">{state.chapter}</p>}
+      {state.status==='active'&&state.round!==null&&<progress aria-label="Match progress" max={state.question_count} value={state.round+(state.question?.correct===undefined?0:1)}
+        className="h-1.5 w-full overflow-hidden rounded-full accent-[#B6F36A]"/>}
+      {state.status!=='expired'&&<section className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-4" aria-label="Battle scoreboard">
+        <PlayerCard name={hostName} you={state.mine} points={state.host_score} info={playerInfo(state,true)}/>
+        <span aria-hidden="true" className="text-xs font-bold text-[#C6AFFF]">VS</span>
+        <PlayerCard name={guestName} you={!state.mine} points={state.guest_score} info={playerInfo(state,false)}/>
+      </section>}
       {state.status==='waiting'&&<section className={card+' grid gap-3'}>
         <h2 className="font-semibold">Waiting room</h2>
-        <p className="text-sm">{state.guest?'Opponent: '+(state.opponent??'Student'):'Waiting for an opponent.'}</p>
+        {!state.guest&&<p className="text-sm">Waiting for an opponent.</p>}
+        {state.preparing&&<p role="status" className="text-[#C6AFFF] motion-safe:animate-pulse">Preparing questions…</p>}
+        <ErrorLine text={state.preparation_error??''}/>
+        {eligibleToPrepare&&state.mine&&(state.preparation_error||prepareFailed)&&!state.preparing&&<button className={primary+' justify-self-start'}
+          disabled={busy} onClick={()=>{setPrepareFailed(false);void action({action:'prepare',retry:true}).then(result=>setPrepareFailed(!result));}}>Retry preparation</button>}
+        {state.mine&&state.joinRequests?.map(request=><div key={request.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-[#414354] p-3">
+          <span className="mr-auto break-words text-sm">{request.name} wants to join</span>
+          <button className={primary} disabled={busy} onClick={()=>void action({action:'approve',student:request.id})}>Approve</button>
+          <button className={button} disabled={busy} onClick={()=>void action({action:'decline',student:request.id})}>Decline</button>
+        </div>)}
         {state.mine&&state.visibility==='private'&&!state.guest&&<div className="grid gap-2">
-          {invite&&<><Label text="Invitation code"><input readOnly className={field} value={invite}/></Label>
+          {state.roomCode&&<div className="rounded-lg border border-[#414354] p-3">
+            <p className="text-xs text-[#BFC0CC]">Room code</p>
+            <div className="mt-1 flex flex-wrap items-center gap-3"><strong className="font-mono text-xl tracking-widest text-[#B6F36A]">{state.roomCode}</strong>
+              <button type="button" className={button} onClick={()=>void navigator.clipboard.writeText(state.roomCode!)
+                .then(()=>setCopy('Room code copied.')).catch(()=>setCopy('Select and copy the room code.'))}>Copy code</button></div>
+          </div>}
+          {activeInvite&&<>
             <button type="button" className={button+' justify-self-start'} onClick={()=>void navigator.clipboard.writeText(inviteLink())
-              .then(()=>setCopy('Invitation link copied.')).catch(()=>setCopy('Copy the code to share the invitation.'))}>Copy invitation link</button></>}
+              .then(()=>setCopy('Invitation link copied.')).catch(()=>setCopy('Could not copy the invitation link.'))}>Copy invitation link</button></>}
           <button type="button" className={button+' justify-self-start'} disabled={busy} onClick={async()=>{
             const result=await action({action:'invite'});
             if(result?.invite){setInvite(result.invite);saveInvite(profile.id,id,result.invite);setCopy('');}
-          }}>{invite?'Renew invitation':'Create invitation'}</button>
+          }}>{activeInvite?'Renew invitation':'Create invitation'}</button>
           {copy&&<p className="text-xs" role="status">{copy}</p>}
         </div>}
-        {state.guest&&<p className="text-xs text-[#BFC0CC]">Host {state.host_ready?'ready':'waiting'} · Guest {state.guest_ready?'ready':'waiting'}</p>}
         <div className="flex flex-wrap gap-2"><button className={primary} disabled={busy||!state.guest||(state.mine?state.host_ready:state.guest_ready)}
           onClick={()=>void action({action:'ready'})}>{(state.mine?state.host_ready:state.guest_ready)?'Ready':'I’m ready'}</button>
           <button className={button} disabled={busy} onClick={()=>{if(window.confirm('Close this waiting room?'))void action({action:'forfeit'});}}>Leave room</button></div>
       </section>}
       {state.status==='expired'&&<p className={card}>This room expired or was closed.</p>}
-      {(state.status==='active'||terminated)&&<section className={card+' flex flex-wrap items-center justify-between gap-2'} aria-label="Battle scores">
-        <span>You <strong className="text-[#B6F36A]">{score}</strong></span><span>{state.opponent??'Opponent'} <strong>{opponentScore}</strong></span>
-      </section>}
-      {beforeStart&&<p className={card+' text-center font-semibold'} role="status">Battle starts in {clock&&state.starts_at?Math.max(0,Math.ceil((Date.parse(state.starts_at)-now)/1000)):3}s</p>}
+      {beforeStart&&<p className={card+' py-8 text-center text-3xl font-semibold text-[#B6F36A]'} role="status">
+        {clock&&state.starts_at?Math.ceil((Date.parse(state.starts_at)-now)/1000)>0?Math.ceil((Date.parse(state.starts_at)-now)/1000):'BATTLE!':3}
+      </p>}
       {state.status==='active'&&state.question&&state.round!==null&&<section className={card+' grid gap-3'}>
         <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm">Question {state.round+1} / {state.question_count}</span>
-          <span className="flex items-center gap-1 text-sm text-[#B6F36A]"><Clock size={15}/>{deadline&&clock?Math.max(0,Math.ceil((deadline-now)/1000)):state.timer}s</span></div>
+          <span className={'flex items-center gap-1 rounded-full border px-3 py-1 text-sm tabular-nums '+(seconds<=5?'border-[#FF9B88] text-[#FF9B88]':'border-[#B6F36A]/40 text-[#B6F36A]')} aria-label={seconds+' seconds remaining'}><Clock size={15}/>{seconds}s</span></div>
         <h2 className="whitespace-pre-wrap break-words font-semibold">{state.question.question}</h2>
-        {state.question.options.map((option,index)=><button type="button" key={index} className={button+' break-words text-left '+(state.question?.correct===index?
-          'border-[#B6F36A] text-[#B6F36A]':state.choice===index?'border-[#A78BFA] text-[#C6AFFF]':'')}
-          disabled={busy||!answering||state.choice!==null} aria-pressed={state.choice===index}
-          onClick={()=>void action({action:'answer',round:state.round,choice:index})}>{String.fromCharCode(65+index)}. {option}</button>)}
-        {state.question.explanation?<p className="whitespace-pre-wrap break-words text-sm text-[#BFC0CC]">{state.question.explanation}</p>:
-          state.choice!==null?<p role="status" className="text-sm">Answer locked. Waiting for the round to close.</p>:null}
+        <div className="grid gap-2" role="group" aria-label="Answer options">
+          {state.question.options.map((option,index)=><button type="button" key={index} className={button+' flex min-h-12 items-center gap-3 break-words text-left text-sm motion-safe:transition-colors disabled:opacity-100 '+(state.question?.correct===index?
+            'border-[#B6F36A] bg-[#B6F36A]/10 text-[#B6F36A]':picked===index?'border-[#A78BFA] bg-[#A78BFA]/10 text-[#E0D4FF]':'')}
+            disabled={busy||!answering||state.choice!==null} aria-pressed={picked===index}
+            onClick={()=>{if(state.round!==null)setSelection({round:state.round,choice:index});}}>
+            <span className="rounded bg-[#14151b] px-2 py-1 font-mono">{String.fromCharCode(65+index)}</span>
+            <span className="min-w-0 flex-1">{option}</span>{(picked===index||state.question?.correct===index)&&<Check size={16} aria-hidden="true"/>}
+          </button>)}
+        </div>
+        {state.question.correct!==undefined?<div role="status" className="rounded-lg border border-[#414354] bg-[#14151b] p-3 text-sm">
+          <p className="font-semibold">{state.choice===state.question.correct?'Correct · +100 pts':state.choice===null?'Time’s up · 0 pts':'Incorrect · 0 pts'}</p>
+          <p className="mt-1 break-words text-[#BFC0CC]">{state.question.explanation}</p>
+        </div>:state.choice!==null?<p role="status" className="flex items-center gap-2 text-sm text-[#B6F36A]"><Lock size={15}/>Answer Locked · Waiting for opponent</p>:
+          <button type="button" className={primary+' justify-self-start'} disabled={busy||!answering||picked===null}
+            onClick={()=>{if(picked!==null)void action({action:'answer',round:state.round,choice:picked});}}>{busy?'Locking…':'Lock Answer'}</button>}
       </section>}
       {state.status==='active'&&<button className={button+' justify-self-start'} disabled={busy}
         onClick={()=>{if(window.confirm('Forfeit this battle?'))void action({action:'forfeit'});}}>Forfeit battle</button>}
       {terminated&&<section className={card+' grid gap-3'}>
         <h2 className="flex items-center gap-2 font-semibold"><Trophy size={18} className="text-[#B6F36A]"/>
           {state.winner===profile.id?'You won':state.winner?'Opponent won':state.status==='forfeited'?'Match ended':'Draw'}</h2>
+        <dl className="grid grid-cols-3 gap-2 text-sm">
+          <div><dt className="text-[#BFC0CC]">Correct</dt><dd>{score/100} of {state.question_count}</dd></div>
+          <div><dt className="text-[#BFC0CC]">Accuracy</dt><dd>{Math.round(score/state.question_count)}%</dd></div>
+          <div><dt className="text-[#BFC0CC]">XP earned</dt><dd className="text-[#B6F36A]">+{state.xpEarned??0} XP</dd></div>
+        </dl>
+        {showResults&&<p className="text-sm text-[#BFC0CC]">Opponent · {opponentScore/100} correct · {Math.round(opponentScore/state.question_count)}% accuracy</p>}
         {!showResults?<Link className={primary+' justify-self-start'} href={'/arena/'+id+'/results'}>Review results</Link>:
           <>{!state.results?.length&&<p className="text-sm text-[#BFC0CC]">No rounds were revealed.</p>}
           {state.results?.map(item=><article className="grid gap-2 rounded-lg border border-[#333643] p-3" key={item.round}>
@@ -332,4 +420,24 @@ export function BattleRoom({id,showResults=false}:{id:string;showResults?:boolea
       </section>}
     </>}
   </section>;
+}
+
+function playerInfo(state:BattleState,host:boolean){
+  const own=state.mine===host;
+  if(!host&&!state.guest)return 'Open seat';
+  if(state.status==='waiting')return (host?state.host_ready:state.guest_ready)?'Ready':'Getting ready';
+  if(state.status!=='active')return '';
+  if(!own&&state.opponentConnected===false)return 'Reconnecting';
+  if(!state.question)return 'Ready';
+  return (own?state.choice!==null:state.opponentLocked)?'Locked In':'Thinking…';
+}
+
+function PlayerCard({name,you,points,info}:{name:string;you:boolean;points:number;info:string}){
+  const initials=name.trim().split(/\s+/).slice(0,2).map(word=>word[0]).join('').toUpperCase();
+  return <article className={card+' grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-2 p-2 sm:gap-3 sm:p-4'}>
+    <span aria-hidden="true" className={'grid size-8 place-items-center rounded-full text-xs font-semibold sm:size-10 '+(you?'bg-[#B6F36A]/15 text-[#B6F36A]':'bg-[#A78BFA]/15 text-[#C6AFFF]')}>{initials}</span>
+    <div className="min-w-0"><p className="break-words text-sm font-semibold">{name}{you&&<span className="ml-1 text-xs text-[#B6F36A]">You</span>}</p>
+      <p className="text-xs text-[#BFC0CC]">{info}</p></div>
+    <strong key={points} className="col-span-2 text-xl tabular-nums motion-safe:animate-in motion-safe:fade-in">{points} <span className="text-xs font-normal text-[#BFC0CC]">pts</span></strong>
+  </article>;
 }

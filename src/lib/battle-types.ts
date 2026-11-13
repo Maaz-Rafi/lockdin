@@ -7,4 +7,7 @@ export type BattleResult=Required<BattleQuestion>&{round:number;choice:number|nu
 export type BattleState={id:string;host:string;guest:string|null;subject:string;visibility:'private'|'public';status:string;
   host_ready:boolean;guest_ready:boolean;question_count:number;timer:number;difficulty:string;host_score:number;guest_score:number;
   starts_at:string|null;serverNow:string;round:number|null;deadline:string|null;revealsUntil:string|null;
-  question:BattleQuestion|null;choice:number|null;results:BattleResult[]|null;winner:string|null;mine:boolean;opponent:string|null;invite?:string};
+  question:BattleQuestion|null;choice:number|null;results:BattleResult[]|null;winner:string|null;mine:boolean;opponent:string|null;invite?:string;
+  arena_v2?:boolean;chapter?:string|null;hostName?:string;guestName?:string|null;opponentConnected?:boolean;
+  opponentLocked?:boolean;preparing?:boolean;preparation_error?:string|null;roomCode?:string|null;xpEarned?:number;
+  joinRequests?:{id:string;name:string}[]};

@@ -64,7 +64,7 @@ export async function testUpdates({admin,owner,other,student,subject,chapter,db,
   await json(inbox,owner,{action:'dismiss',key:community.key});
   assert.ok(!(await json(hub,owner,null,200,get)).notifications.some(item=>item.message_id===message.id));
 
-  const topic=ok(await db.from('topics').insert({unit_id:chapter.id,name:'Community norms',status:'published',
+  ok(await db.from('topics').insert({unit_id:chapter.id,name:'Community norms',status:'published',
     description:'Shared practices are transmitted within communities through repeated interactions. Participants describe the meanings they attach to their routines.'}).select('id').single());
   const config={subject:subject.id,chapter:chapter.id,count:5,timer:30,difficulty:'easy',visibility:'public'};
   await json(battle,free,{action:'create',requestId:randomUUID(),...config},403);
@@ -76,79 +76,118 @@ export async function testUpdates({admin,owner,other,student,subject,chapter,db,
   const room=(await make({requestId})).id;
   for(const response of attempts.filter(response=>response.ok))assert.equal((await response.json()).id,room);
   assert.equal((await json(bankApi,admin,null,200,get)).bank.filter(item=>item.subject_id===subject.id).length,0);
-  assert.equal(ok(await db.from('ranked_battle_questions').select('question_id').eq('battle_id',room)).filter(item=>item.question_id===null).length,5);
+  const rounds=async id=>ok(await db.from('ranked_battle_questions').select('*').eq('battle_id',id).order('round'));
+  assert.equal((await rounds(room)).length,0);
   const state=(user,id=room)=>json(battle+'?room='+id,user,null,200,get);
   assert.ok((await json(battle,other,null,200,get)).lobby.some(item=>item.id===room));
-  assert.equal((await json(battle,free,null,200,get)).lobby.length,0);
   await json(battle,free,{action:'join',room},403);
   await json(battle+'?room='+room,other,null,404,get);
   const joins=await Promise.all([other,guest].map(user=>call(battle,user,{action:'join',room})));
-  assert.deepEqual(joins.map(response=>response.status).sort(),[200,400]);
+  assert.deepEqual(joins.map(response=>response.status).sort(),[200,409]);
   const opponent=joins[0].ok?other:guest;
   const third=joins[0].ok?guest:other;
-  assert.equal((await state(owner)).guest,opponent.id);
-  assert.ok((await json(inbox,owner,null,200,get)).items.some(item=>item.title==='Opponent joined'));
-  await json(battle,owner,{action:'ready',room});
-  assert.equal((await state(owner)).status,'waiting');
-  await json(battle,opponent,{action:'ready',room});
-  assert.equal((await state(owner)).status,'active');
-  ok(await db.from('ranked_battles').update({starts_at:new Date(Date.now()-1000).toISOString()}).eq('id',room));
+  await Promise.all([owner,opponent].map(user=>json(battle,user,{action:'ready',room})));
+  assert.equal((await rounds(room)).length,0);
+  const prepared=await Promise.all([owner,opponent].map(user=>json(battle,user,{action:'prepare',room})));
+  assert.ok(prepared.some(item=>item.status==='active'));
+  assert.equal((await rounds(room)).length,5);
+  assert.equal((await state(owner)).question,null);
+  await new Promise(resolve=>setTimeout(resolve,3200));
   const [first,secondState]=await Promise.all([state(owner),state(opponent)]);
   assert.deepEqual(first.question,secondState.question);
+  assert.ok(first.hostName&&first.guestName&&!first.hostName.includes('@'));
   assert.ok(!('correct' in first.question)&&!('source' in first.question));
   assert.equal(Date.parse(first.deadline)-Date.parse(first.starts_at),30000);
   await json(battle,owner,{action:'answer',room,round:0,choice:0});
+  assert.equal((await state(opponent)).opponentLocked,true);
   assert.equal((await json(battle,owner,{action:'answer',room,round:0,choice:1})).choice,0);
-  ok(await db.from('ranked_battles').update({starts_at:new Date(Date.now()-31000).toISOString()}).eq('id',room));
-  await json(battle,opponent,{action:'answer',room,round:0,choice:0},409);
-  assert.equal((await state(owner)).question.correct,0);
-  ok(await db.from('ranked_battles').update({starts_at:new Date(Date.now()-181000).toISOString()}).eq('id',room));
+  const reveal=await json(battle,opponent,{action:'answer',room,round:0,choice:1});
+  assert.equal(reveal.question.correct,0);
+  assert.ok(Date.parse(reveal.revealsUntil)<Date.parse(first.deadline));
+  assert.equal((await state(owner)).host_score,100);
+  await new Promise(resolve=>setTimeout(resolve,1700));
+  const nextRound=await state(owner);
+  assert.equal(nextRound.round,1);
+  assert.ok(!('correct' in nextRound.question));
+  await json(battle,owner,{action:'answer',room,round:0,choice:0},409);
+  const old=new Date(Date.now()-170000).toISOString();
+  ok(await db.from('ranked_battle_questions').update({opens_at:old,deadline_at:old}).eq('battle_id',room).eq('round',1));
   const final=await state(owner);
   assert.equal(final.status,'completed');
   assert.equal(final.host_score,100);
   assert.equal(final.results.length,5);
+  assert.equal(final.xpEarned,70);
+  assert.equal((await state(owner)).xpEarned,70);
+  assert.equal((await state(opponent)).xpEarned,0);
   await json(battle,owner,{action:'report',room,round:0,reason:'Synthetic question report'});
   assert.ok((await json(bankApi,admin,null,200,get)).reports.some(item=>item.battle_id===room));
   assert.ok((await asOther.from('ranked_battle_questions').select('snapshot')).error);
+  assert.ok((await asOther.from('battle_join_requests').select('student_id')).error);
 
-  for(const [timer,difficulty] of [[45,'medium'],[60,'hard']]){
-    const requestId=randomUUID();
-    const created=await make({requestId,timer,difficulty,count:timer===45?10:15,visibility:'private'});
-    assert.ok(created.invite);
-    assert.deepEqual(await make({requestId,timer,difficulty,count:timer===45?10:15,visibility:'private'}),created);
-    assert.ok(!(await json(battle,third,null,200,get)).lobby.some(item=>item.id===created.id));
-    await json(battle,third,{action:'join',room:created.id},404);
-    assert.equal((await json(battle,third,{action:'join',invite:created.invite})).id,created.id);
-    await json(battle,owner,{action:'ready',room:created.id});
-    await json(battle,third,{action:'ready',room:created.id});
-    ok(await db.from('ranked_battles').update({starts_at:new Date(Date.now()-1000).toISOString()}).eq('id',created.id));
-    const match=await state(third,created.id);
-    assert.equal(Date.parse(match.deadline)-Date.parse(match.starts_at),timer*1000);
-    if(timer===60){
-      ok(await db.from('subscription_entitlements').delete().eq('student_id',third.id));
-      await json(battle,third,{action:'answer',room:created.id,round:0,choice:0},403);
-      assert.equal((await state(owner,created.id)).status,'forfeited');
-    }
-  }
+  const privateRoom=(await make({timer:45,difficulty:'medium',count:10,visibility:'private'})).id;
+  const hostView=await state(owner,privateRoom);
+  assert.match(hostView.roomCode,/^[A-HJ-NP-Z2-9]{5}$/);
+  assert.match(hostView.invite,/^[A-Za-z0-9_-]{43}$/);
+  await json(battle,free,{action:'request-seat',code:hostView.roomCode},403);
+  await json(battle,third,{action:'join',room:privateRoom},404);
+  const seat=await json(battle,third,{action:'request-seat',code:hostView.roomCode.toLowerCase()});
+  assert.equal(seat.status,'pending');
+  await json(battle+'?room='+privateRoom,third,null,404,get);
+  assert.equal((await state(owner,privateRoom)).joinRequests[0].id,third.id);
+  await json(battle,owner,{action:'approve',room:privateRoom,student:third.id});
+  assert.equal((await json(battle,third,{action:'seat-status',room:privateRoom})).status,'joined');
+  await json(battle,opponent,{action:'request-seat',code:hostView.roomCode},404);
+  assert.equal((await state(owner,privateRoom)).roomCode,null);
+  await Promise.all([owner,third].map(user=>json(battle,user,{action:'ready',room:privateRoom})));
+  await json(battle,owner,{action:'prepare',room:privateRoom});
+  const mobileMatch=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  try {
+    await mobileMatch.addCookies(owner.cookies);
+    const matchPage=await mobileMatch.newPage();
+    await matchPage.goto(origin+'/arena/'+privateRoom,{waitUntil:'domcontentloaded',timeout:90000});
+    // Give the browser a full window after the dev server compiles the room route.
+    const now=Date.now();
+    ok(await db.from('ranked_battle_questions').update({opens_at:new Date(now-1000).toISOString(),
+      deadline_at:new Date(now+45000).toISOString()}).eq('battle_id',privateRoom).eq('round',0));
+    const lock=matchPage.getByRole('button',{name:'Lock Answer',exact:true});
+    await expect(lock).toBeDisabled();
+    await matchPage.getByRole('button',{name:/^A Shared practices/}).press('Space');
+    await matchPage.getByRole('button',{name:/^B A cash ledger/}).press('Space');
+    assert.equal((await state(owner,privateRoom)).choice,null);
+    await lock.click();
+    await expect(matchPage.getByText(/Answer Locked/)).toBeVisible();
+    assert.equal((await state(owner,privateRoom)).choice,1);
+    assert.equal((await state(third,privateRoom)).opponentLocked,true);
+    await matchPage.reload({waitUntil:'domcontentloaded',timeout:90000});
+    await expect(matchPage.getByText(/Answer Locked/)).toBeVisible();
+    assert.ok(await matchPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  } finally { await mobileMatch.close(); }
 
-  await make({chapter:'',count:5});
-  for(const [marker,status] of [['Quota',429],['Outage',503],['Repair',200],['No evidence',422]]){
+  const direct=(await make({timer:60,difficulty:'hard',count:15,visibility:'private'})).id;
+  assert.equal((await json(battle,third,{action:'join',invite:(await state(owner,direct)).invite})).id,direct);
+  await Promise.all([owner,third].map(user=>json(battle,user,{action:'ready',room:direct})));
+  await json(battle,owner,{action:'prepare',room:direct});
+  assert.equal((await rounds(direct)).length,15);
+  ok(await db.from('subscription_entitlements').delete().eq('student_id',third.id));
+  assert.equal((await state(owner,direct)).status,'forfeited');
+  assert.equal((await state(owner,direct)).xpEarned,0);
+
+  for(const marker of ['Quota','Outage','Repair','No evidence']){
     const fixture=ok(await db.from('subjects').insert({name:'Battle Fixture '+marker,code:'B-'+run+'-'+marker,
       slug:'battle-'+run+'-'+marker.toLowerCase().replace(' ','-'),semester:1,status:'published'}).select('id').single());
     const unit=ok(await db.from('units').insert({subject_id:fixture.id,name:'Fixture chapter',unit_number:1,status:'published'}).select('id').single());
     if(marker!=='No evidence')ok(await db.from('topics').insert({unit_id:unit.id,name:'Fixture evidence',status:'published',
       description:'Shared practices are transmitted within communities through repeated interactions. Members describe the meanings they attach to their routines.'}));
-    const generated=await json(battle,owner,{action:'create',requestId:randomUUID(),...config,subject:fixture.id,chapter:unit.id},status);
-    if(marker==='Quota')assert.match(generated.error,/Gemini’s token or usage limit was reached/);
-    const matches=ok(await db.from('ranked_battles').select('id').eq('subject_id',fixture.id));
-    assert.equal(matches.length,status===200?1:0);
+    const match=(await make({subject:fixture.id,chapter:unit.id})).id;
+    await json(battle,opponent,{action:'join',room:match});
+    await Promise.all([owner,opponent].map(user=>json(battle,user,{action:'ready',room:match})));
+    const generated=await json(battle,owner,{action:'prepare',room:match});
+    assert.equal(generated.status,marker==='Repair'?'active':'waiting');
+    assert.equal((await rounds(match)).length,marker==='Repair'?5:0);
+    if(marker==='Quota')assert.match(generated.preparation_error,/Gemini’s token or usage limit was reached/);
+    if(marker==='No evidence')assert.match(generated.preparation_error,/published course material/);
+    if(marker==='Outage')assert.ok(generated.preparation_error);
   }
-  const withdrawn=await make();
-  await json(battle,opponent,{action:'join',room:withdrawn.id});
-  ok(await db.from('topics').update({status:'draft'}).eq('id',topic.id));
-  await json(battle,owner,{action:'ready',room:withdrawn.id},400);
-  assert.equal((await state(owner,withdrawn.id)).status,'waiting');
-  ok(await db.from('topics').update({status:'published'}).eq('id',topic.id));
 
   const noteApi='/api/student/study-notes';
   const original=(await json(noteApi,owner,{title:'My private notes',content:'Synthetic ownership test material.'})).note;
@@ -181,7 +220,7 @@ export async function testUpdates({admin,owner,other,student,subject,chapter,db,
   const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   await context.addCookies(owner.cookies);
   const page=await context.newPage();
-  await page.goto(origin+'/dashboard');
+  await page.goto(origin+'/dashboard',{waitUntil:'domcontentloaded',timeout:90000});
   await expect(page.getByRole('heading',{name:'My Tasks'})).toBeVisible();
   await expect(page.getByRole('region',{name:'Announcements'})).toBeVisible();
   await page.bringToFront();
@@ -197,10 +236,11 @@ export async function testUpdates({admin,owner,other,student,subject,chapter,db,
   await page.getByRole('link',{name:'View all notifications'}).click();
   await expect(page.getByRole('heading',{name:'Notifications',exact:true})).toBeVisible();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  await page.goto(origin+'/arena');
+  await page.goto(origin+'/arena',{waitUntil:'domcontentloaded',timeout:90000});
   await expect(page.getByRole('heading',{name:'Battle Arena is for active subscribers'})).toBeVisible();
-  await page.goto(origin+'/arena/'+room+'/results');
+  await page.goto(origin+'/arena/'+room+'/results',{waitUntil:'domcontentloaded',timeout:90000});
   await expect(page.getByRole('heading',{name:'Battle results'})).toBeVisible();
+  await expect(page.getByText('+70 XP',{exact:true})).toBeVisible();
   await context.close();
-  console.log('PASS: notification targets, scheduling/idempotency, Community dismissal, task isolation, reviewed generation, 30/45/60 timers, late answers, two-player race, scoring, subscription revocation, private-source ownership/deletion, and mobile navigation');
+  console.log('PASS: Battle Arena preparation, early lock, timer catch-up, private joins, scoring and XP, plus notifications, tasks, private sources and mobile navigation');
 }
