@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium, expect as baseExpect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
+import { ADMIN_COOKIE, hashPassword, issuePasswordSession } from '../../src/lib/auth/password.mjs';
 const settings = JSON.parse(
   (
     await readFile('test-results/chapter-supabase/status.private.json', 'utf8')
@@ -93,12 +94,14 @@ async function student(label) {
 }
 
 const workerToken = randomBytes(32).toString('hex');
+const localAdmin = {email:'isolated-admin@example.invalid',passwordHash:await hashPassword(randomBytes(20).toString('hex')),secret:randomBytes(32).toString('hex')};
 const env = {
   ...process.env,
   NEXT_PUBLIC_SUPABASE_URL: url,
   NEXT_PUBLIC_SUPABASE_ANON_KEY: publicKey,
   SUPABASE_SERVICE_ROLE_KEY: key,
   NEXT_PUBLIC_APP_URL: origin,
+  ADMIN_EMAIL:localAdmin.email, ADMIN_PASSWORD_HASH:localAdmin.passwordHash, ADMIN_SESSION_SECRET:localAdmin.secret,
   GEMINI_API_KEY: 'synthetic-local-only',
   LEARNING_WORKER_TOKEN_HASH: createHash('sha256').update(workerToken).digest('hex'),
   LOCKDIN_MODEL_FIXTURE: 'enabled',
@@ -137,6 +140,20 @@ launchRun: try {
   const chapter = ok(await db.from('units').insert({
     subject_id: subject.id, name: 'What is Anthropology?', unit_number: 1, display_label: '6 & 7', sort_order: 1, status: 'published',
   }).select('id').single());
+  if (process.argv.includes('--updates')) {
+    const {testUpdates}=await import('./updates-local.mjs');
+    browser=await chromium.launch({channel:'msedge',headless:true});
+    const admin={cookie:ADMIN_COOKIE+'='+issuePasswordSession(localAdmin)};
+    await testUpdates({admin,owner,other,student,subject,chapter,db,run,json,call,origin,url,publicKey,browser,expect,ok});
+    break launchRun;
+  }
+  if (process.argv.includes('--hub')) {
+    const { testCommunity } = await import('./community-local.mjs');
+    browser = await chromium.launch({ channel: 'msedge', headless: true, args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream'] });
+    const admin = {cookie:ADMIN_COOKIE+'='+issuePasswordSession(localAdmin)};
+    await testCommunity({admin,owner,other,student,subject,chapter,db,run,json,call,workerToken,origin,url,publicKey,browser,expect});
+    break launchRun;
+  }
   if (process.argv.includes('--ranked-xp')) {
     const doubts = '/api/student/doubts';
     const quiz = '/api/student/quiz-arena';
@@ -276,7 +293,8 @@ launchRun: try {
     const focus = '/api/student/focus';
     const globalSearch = '/api/student/search';
     const patch = { method: 'PATCH' };
-    const created = await json(doubts, owner, { action:'create', subjectId:subject.id, title:'Why does ethnography use interviews?', content:'How do interviews complement observation?' }, 201);
+    const doubtTitle = 'Why does ethnography use interviews? '+run;
+    const created = await json(doubts, owner, { action:'create', subjectId:subject.id, title:doubtTitle, content:'How do interviews complement observation?' }, 201);
     const id = created.id;
     assert.equal((await json(doubts + '?filter=mine', owner, null, 200, get)).posts[0].id, id);
     assert.ok(!(await json(doubts + '?filter=mine', other, null, 200, get)).posts.some(post => post.id === id));
@@ -353,12 +371,16 @@ launchRun: try {
     await context.addCookies(owner.cookies);
     const page = await context.newPage();
     await page.goto(origin + '/dashboard');
-    await page.keyboard.press('Control+k');
-    await page.getByRole('combobox',{name:'Search for study content'}).fill('ethnography');
-    const result = page.getByRole('option',{name:'Why does ethnography use interviews?'});
+    const searchBox = page.getByRole('combobox',{name:'Search for study content'});
+    await expect(async () => {
+      await page.keyboard.press('Control+k');
+      await expect(searchBox).toBeVisible({timeout:1000});
+    }).toPass({timeout:20000});
+    await searchBox.fill('ethnography');
+    const result = page.getByRole('option',{name:doubtTitle});
     await expect(result).toBeVisible();
     await result.click();
-    await expect(page.getByRole('heading',{name:'Why does ethnography use interviews?'})).toBeVisible();
+    await expect(page.getByRole('heading',{name:doubtTitle})).toBeVisible();
     await page.goto(origin + '/quiz?subject=anthropology-fixture-' + run);
     await expect(page.getByRole('combobox',{name:'Subject',exact:true})).toHaveValue(subject.id);
     await expect(page.getByRole('combobox',{name:'Chapter',exact:true})).toHaveValue('all');

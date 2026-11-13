@@ -9,8 +9,9 @@ import {
 } from '@/lib/learning/server';
 export async function GET(request: Request) {
   try {
-    const { db, profile } = await studentContext(true);
-    const id = new URL(request.url).searchParams.get('id');
+    const params=new URL(request.url).searchParams;
+    const id=params.get('id');
+    const { db, profile } = await studentContext(Boolean(id)||!params.has('manage'));
     let query = db
       .from('study_personal_sources')
       .select(id ? 'id,title,content' : 'id,title,created_at')
@@ -59,6 +60,22 @@ export async function POST(request: Request) {
   } catch (error) {
     return failure(error);
   }
+}
+
+export async function PATCH(request:Request){
+  try {
+    mutationOrigin(request);
+    const {db,profile}=await studentContext(true);
+    const id=new URL(request.url).searchParams.get('id')||'';
+    const {title}=await body(request,1000);
+    if(!/^[a-zA-Z0-9_-]{1,100}$/.test(id)||typeof title!=='string'||!title.trim()||title.trim().length>200)
+      throw new LearningError(400,'Enter a source name up to 200 characters.');
+    const result=await db.from('study_personal_sources').update({title:title.trim()}).eq('id',id).eq('user_id',profile.id)
+      .select('id,title').maybeSingle();
+    if(result.error)throw result.error;
+    if(!result.data)throw new LearningError(404,'Personal note not found.');
+    return json({note:result.data});
+  }catch(error){return failure(error);}
 }
 
 export async function DELETE(request: Request) {

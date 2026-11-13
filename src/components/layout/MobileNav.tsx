@@ -36,6 +36,7 @@ export function MobileNav({ drawerOpen, setDrawerOpen }: { drawerOpen: boolean; 
     { title: 'AI Study Companion', href: '/study-companion', icon: Sparkles },
     { title: 'Rescue Kit', href: '/rescue-kit', icon: LifeBuoy },
     { title: "Topper's Corner", href: '/toppers', icon: Trophy },
+    { title: 'Community', href: '/community', icon: MessageCircleQuestion },
     { title: 'Doubt Drop', href: '/doubts', icon: MessageCircleQuestion },
     { title: 'Leaderboard', href: '/leaderboard', icon: Medal },
     { title: 'Admin Control Center', href: '/admin', icon: ShieldAlert, color: '#A78BFA' },

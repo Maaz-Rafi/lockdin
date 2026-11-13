@@ -57,6 +57,8 @@ npx playwright test
 
 ## 📖 Documentation
 
+- [Community operations](./COMMUNITY.md) — Launch settings, moderation, and media worker setup.
+
 - [SETUP.md](./SETUP.md) — Beginner-friendly guide for local development, Supabase, Google OAuth, and Gemini AI.
 - [DEPLOYMENT.md](./DEPLOYMENT.md) — Step-by-step production deployment to Vercel.
 - [ADMIN_GUIDE.md](./ADMIN_GUIDE.md) — Comprehensive guide for operating the Admin Control Center without touching code.

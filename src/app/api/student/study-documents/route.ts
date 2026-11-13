@@ -1,10 +1,11 @@
 import { body, failure, json, LearningError, mutationOrigin, rateLimit, studentContext } from '@/lib/learning/server';
 import { documentFields, originalBucket, originalPath, ownedDocument, privateFormats, removeDocumentObjects } from '@/lib/learning/private-documents';
 
-export async function GET() {
+export async function GET(request:Request) {
   try {
-    const { db, profile } = await studentContext(true);
-    const result = await db.from('study_personal_documents').select(documentFields).eq('user_id', profile.id)
+    const manage=new URL(request.url).searchParams.has('manage');
+    const { db, profile } = await studentContext(!manage);
+    const result = await db.from('study_personal_documents').select(manage?'id,title':documentFields).eq('user_id', profile.id)
       .in('status', ['queued', 'processing', 'ready', 'failed']).order('created_at', { ascending: false }).limit(250);
     if (result.error) throw new Error();
     return json({ documents: result.data });
@@ -65,10 +66,25 @@ export async function POST(request: Request) {
   }
 }
 
+export async function PATCH(request:Request){
+  try {
+    mutationOrigin(request);
+    const {db,profile}=await studentContext(true);
+    const doc=await ownedDocument(db,profile.id,new URL(request.url).searchParams.get('id')||'');
+    const {title}=await body(request,1000);
+    if(typeof title!=='string'||!title.trim()||title.trim().length>200)throw new LearningError(400,'Enter a source name up to 200 characters.');
+    const result=await db.from('study_personal_documents').update({title:title.trim()}).eq('id',doc.id).eq('user_id',profile.id)
+      .neq('status','deleted').select('id,title').maybeSingle();
+    if(result.error)throw result.error;
+    if(!result.data)throw new LearningError(404,'Document not found.');
+    return json({document:result.data});
+  }catch(error){return failure(error);}
+}
+
 export async function DELETE(request: Request) {
   try {
     mutationOrigin(request);
-    const { db, profile } = await studentContext(true);
+    const { db, profile } = await studentContext();
     const doc = await ownedDocument(db, profile.id, new URL(request.url).searchParams.get('id') || '');
     const removed = await db.rpc('delete_study_document', { p_id: doc.id, p_owner: profile.id });
     if (removed.error) throw new Error();

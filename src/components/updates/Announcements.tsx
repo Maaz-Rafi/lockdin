@@ -1,0 +1,40 @@
+'use client';
+
+import Link from 'next/link';
+import {useEffect,useState} from 'react';
+import {Megaphone,ChevronLeft,ChevronRight} from 'lucide-react';
+import {button,card,hubFetch} from '@/components/hub/ui';
+import type {Notice} from '@/lib/student-updates';
+
+export function Announcements({publicHome=false}:{publicHome?:boolean}){
+  const [items,setItems]=useState<Notice[]>([]);
+  const [slide,setSlide]=useState(0);
+  useEffect(()=>{
+    const abort=new AbortController();
+    const refresh=()=>{
+      void hubFetch<{items:Notice[]}>(publicHome?'/api/announcements':'/api/student/notifications?announcements=1',undefined,abort.signal)
+        .then(data=>{if(!abort.signal.aborted)setItems(data.items);}).catch(()=>{if(!abort.signal.aborted)setItems([]);});
+    };
+    refresh();
+    const timer=window.setInterval(refresh,60000);
+    window.addEventListener('focus',refresh);window.addEventListener('inbox-updated',refresh);window.addEventListener('inbox-data-changed',refresh);
+    return()=>{abort.abort();window.clearInterval(timer);window.removeEventListener('focus',refresh);window.removeEventListener('inbox-updated',refresh);
+      window.removeEventListener('inbox-data-changed',refresh);};
+  },[publicHome]);
+  const index=Math.min(slide,Math.max(0,items.length-1));
+  const item=items[index];
+  if(!item)return null;
+  return <section className={card+' grid gap-2'} aria-label="Announcements">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="flex items-center gap-2 text-sm font-semibold"><Megaphone size={16} className="text-[#C6AFFF]"/> What’s new</h2>
+      {items.length>1&&<div className="flex items-center gap-2"><button type="button" className={button} aria-label="Previous announcement"
+        onClick={()=>setSlide((index+items.length-1)%items.length)}><ChevronLeft size={14}/></button>
+        <span className="text-xs" aria-live="polite">{index+1} / {items.length}</span>
+        <button type="button" className={button} aria-label="Next announcement" onClick={()=>setSlide((index+1)%items.length)}><ChevronRight size={14}/></button></div>}
+    </div>
+    <article className="min-w-0 text-sm"><h3 className="break-words font-semibold">{item.title}</h3>
+      <p className="mt-1 whitespace-pre-wrap break-words text-[#BFC0CC]">{item.body}</p>
+      <time dateTime={item.sent_at} className="mr-3 text-xs text-[#A9AABB]">{new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeZone:'Asia/Kolkata'}).format(new Date(item.sent_at))}</time>
+      {item.destination&&<Link className="text-xs text-[#B6F36A]" href={item.destination}>Open announcement link</Link>}</article>
+  </section>;
+}

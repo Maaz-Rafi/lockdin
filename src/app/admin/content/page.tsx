@@ -1,166 +1,126 @@
 'use client';
 
-import React, { useState } from 'react';
-import {
-  FileText,
-  Plus,
-  Trash2,
-  CheckCircle2,
-  Bell,
-} from 'lucide-react';
-import { DEMO_ANNOUNCEMENTS } from '@/lib/demo-data';
-import { Announcement } from '@/types';
+import {useEffect,useState,type FormEvent} from 'react';
+import {asText,button,card,field,hubFetch,Label,primary} from '@/components/hub/ui';
+import {announcementLinks} from '@/lib/student-updates';
 
-export default function AdminContentPage() {
-  const [announcements, setAnnouncements] = useState<Announcement[]>(DEMO_ANNOUNCEMENTS);
-  const [isAddOpen, setIsAddOpen] = useState(false);
-  const [title, setTitle] = useState('');
-  const [content, setContent] = useState('');
-  const [priority, setPriority] = useState<'normal' | 'important' | 'urgent'>('normal');
+const api='/api/admin/notifications';
+type Announcement={id:string;title:string;body:string;category:string;destination:string|null;audience:string;selected:string[];
+  dashboard:boolean;public_home:boolean;status:string;publish_at:string|null;expires_at:string|null;last_error:string|null};
+type Student={id:string;email:string;nickname:string|null};
+type Listing={announcements:Announcement[];stats:{id:string;delivered:number;read_count:number}[]};
+function kolkataInput(value:string|null|undefined){return value?new Date(Date.parse(value)+19800000).toISOString().slice(0,16):'';}
 
-  const handleCreateAnnouncement = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim() || !content.trim()) return;
-
-    const newNotice: Announcement = {
-      id: `ann-${Date.now()}`,
-      title,
-      content,
-      priority,
-      is_active: true,
-      expires_at: null,
-      created_by: 'admin',
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    };
-
-    setAnnouncements([newNotice, ...announcements]);
-    setIsAddOpen(false);
-    setTitle('');
-    setContent('');
+export default function NotificationManagement(){
+  const [data,setData]=useState<Listing|null>(null);
+  const [editing,setEditing]=useState<Announcement|null>(null);
+  const [composer,setComposer]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const [status,setStatus]=useState('');
+  const reload=async()=>setData(await hubFetch<Listing>(api));
+  useEffect(()=>{
+    const controller=new AbortController();
+    void hubFetch<Listing>(api,undefined,controller.signal).then(setData).catch(problem=>{if(!controller.signal.aborted)setError(problem.message);});
+    return()=>controller.abort();
+  },[]);
+  const submit=async(input:Record<string,unknown>)=>{
+    if(busy)return;
+    setBusy(true);setError('');setStatus('');
+    try{
+      await hubFetch(api,input);await reload();
+      setComposer(false);setEditing(null);setStatus('Notification updated.');return true;
+    }catch(problem){setError(problem instanceof Error?problem.message:'Notification could not be saved.');}
+    finally{setBusy(false);}
   };
-
-  const handleDelete = (id: string) => {
-    setAnnouncements(announcements.filter((a) => a.id !== id));
-  };
-
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="text-xs font-bold text-[#A78BFA] uppercase tracking-wider mb-1 flex items-center gap-1.5">
-            <FileText className="w-3.5 h-3.5" />
-            <span>Notice Board & Homepage Text</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#F1F2F4] tracking-tight">
-            Broadcast Announcements
-          </h1>
-          <p className="text-xs sm:text-sm text-[#9B9CAA] mt-1">
-            Publish official university announcements, examination deadlines, and platform alerts.
-          </p>
+  return <section className="grid gap-4">
+    <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-bold">Notification Management</h1>
+      <div className="flex gap-2"><button className={button} onClick={()=>void reload().catch(()=>setError('Notifications unavailable.'))}>Refresh</button>
+      <button className={primary} onClick={()=>{setEditing(null);setComposer(true);}}>New announcement</button></div></div>
+    {error&&<p role="alert" className="text-sm text-[#FF9B88]">{error}</p>}
+    {status&&<p role="status" className="text-sm text-[#B6F36A]">{status}</p>}
+    {composer&&<Composer key={editing?.id??'new'} item={editing} busy={busy} close={()=>setComposer(false)} submit={submit}/>}
+    {data?.announcements.length===0&&<p className={card}>No announcements yet.</p>}
+    <ul className="space-y-2">{data?.announcements.map(item=>{
+      const stats=data.stats.find(row=>row.id===item.id);
+      return <li key={item.id} className={card+' grid gap-2'}>
+        <div className="flex flex-wrap items-start justify-between gap-2"><h2 className="break-words font-semibold">{item.title}</h2>
+          <span className="text-xs capitalize text-[#C6AFFF]">{item.status}</span></div>
+        <p className="whitespace-pre-wrap break-words text-sm text-[#BFC0CC]">{item.body}</p>
+        <p className="text-xs text-[#A9AABB]">{stats?.delivered??0} delivered · {stats?.read_count??0} read
+          {item.publish_at&&' · '+kolkataInput(item.publish_at).replace('T',' ')+' IST'}
+          {item.last_error&&' · Delivery status '+item.last_error}</p>
+        <div className="flex flex-wrap gap-2">
+          {['draft','scheduled'].includes(item.status)&&<button className={button} onClick={()=>{setEditing(item);setComposer(true);}}>Edit</button>}
+          {item.status==='scheduled'&&<button className={button} disabled={busy} onClick={()=>void submit({action:'cancel',id:item.id})}>Cancel schedule</button>}
+          {item.status==='failed'&&<button className={button} disabled={busy} onClick={()=>void submit({action:'retry',id:item.id})}>Retry delivery</button>}
+          {['draft','sent','failed','cancelled'].includes(item.status)&&<button className={button} disabled={busy} onClick={()=>void submit({action:'archive',id:item.id})}>Archive</button>}
         </div>
-
-        <button
-          onClick={() => setIsAddOpen(true)}
-          className="px-4 py-2.5 rounded-xl bg-[#B6F36A] text-black font-bold text-xs hover:bg-[#B6F36A]/90 transition-all flex items-center gap-2 self-start sm:self-auto shadow-sm"
-        >
-          <Plus className="w-4 h-4" />
-          <span>New Announcement</span>
-        </button>
-      </div>
-
-      {isAddOpen && (
-        <form onSubmit={handleCreateAnnouncement} className="p-6 rounded-2xl bg-[#1D1F26] border border-[#B6F36A]/40 space-y-4 shadow-xl">
-          <h2 className="text-sm font-bold text-[#F1F2F4]">Draft University Announcement</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="text-[11px] font-semibold text-[#9B9CAA] block mb-1">Title</label>
-              <input
-                type="text"
-                placeholder="e.g. Accounting Mid-Term Hall Tickets Issued"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                required
-                className="w-full bg-[#111218] border border-[#2A2C35] rounded-xl px-3 py-2 text-xs text-[#F1F2F4] focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="text-[11px] font-semibold text-[#9B9CAA] block mb-1">Priority</label>
-              <select
-                value={priority}
-                onChange={(e) => setPriority(e.target.value as any)}
-                className="w-full bg-[#111218] border border-[#2A2C35] rounded-xl px-3 py-2 text-xs text-[#F1F2F4] focus:outline-none"
-              >
-                <option value="normal">Normal</option>
-                <option value="important">Important (Highlighted in Yellow)</option>
-                <option value="urgent">Urgent (Red Banner)</option>
-              </select>
-            </div>
-          </div>
-          <div>
-            <label className="text-[11px] font-semibold text-[#9B9CAA] block mb-1">Content</label>
-            <textarea
-              rows={3}
-              placeholder="Notice body text..."
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              required
-              className="w-full bg-[#111218] border border-[#2A2C35] rounded-xl p-3 text-xs text-[#F1F2F4] focus:outline-none"
-            />
-          </div>
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setIsAddOpen(false)}
-              className="px-4 py-2 rounded-xl bg-[#111218] text-xs text-[#9B9CAA]"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="px-4 py-2 rounded-xl bg-[#B6F36A] text-black font-bold text-xs"
-            >
-              Broadcast Notice
-            </button>
-          </div>
-        </form>
-      )}
-
-      {/* Announcements List */}
-      <div className="p-6 rounded-2xl bg-[#1D1F26] border border-[#2A2C35] space-y-3 shadow-xl">
-        {announcements.map((ann) => (
-          <div
-            key={ann.id}
-            className="p-4 rounded-xl bg-[#111218] border border-[#2A2C35] flex items-start justify-between gap-4 text-xs"
-          >
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-[#F1F2F4]">{ann.title}</span>
-                <span
-                  className={`text-[9px] font-bold px-1.5 py-0.2 rounded uppercase ${
-                    ann.priority === 'urgent'
-                      ? 'bg-[#F87171]/20 text-[#F87171]'
-                      : ann.priority === 'important'
-                      ? 'bg-[#FBBF24]/20 text-[#FBBF24]'
-                      : 'bg-[#B6F36A]/15 text-[#B6F36A]'
-                  }`}
-                >
-                  {ann.priority}
-                </span>
-              </div>
-              <p className="text-[11px] text-[#9B9CAA]">{ann.content}</p>
-            </div>
-            <button
-              onClick={() => handleDelete(ann.id)}
-              className="p-1.5 rounded-lg text-[#F87171] hover:bg-[#F87171]/10 transition-colors shrink-0"
-              title="Delete announcement"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
+      </li>;
+    })}</ul>
+  </section>;
 }
 
+function Composer({item,busy,close,submit}:{item:Announcement|null;busy:boolean;close:()=>void;submit:(input:Record<string,unknown>)=>Promise<unknown>}){
+  const [audience,setAudience]=useState(item?.audience??'all');
+  const [delivery,setDelivery]=useState(item?.status==='scheduled'?'schedule':'send');
+  const [search,setSearch]=useState('');
+  const [students,setStudents]=useState<Student[]>([]);
+  const [selected,setSelected]=useState<string[]>(item?.selected??[]);
+  const [known,setKnown]=useState<Record<string,string>>({});
+  const [error,setError]=useState('');
+  useEffect(()=>{
+    if(audience!=='selected'||search.trim().length<2)return;
+    const controller=new AbortController();
+    const timer=window.setTimeout(()=>{
+      void hubFetch<{students:Student[]}>(api+'?'+new URLSearchParams({students:search.trim()}),undefined,controller.signal).then(data=>{
+        if(controller.signal.aborted)return;
+        setStudents(data.students);setError('');
+        setKnown(labels=>({...labels,...Object.fromEntries(data.students.map(user=>[user.id,user.email]))}));
+      }).catch(problem=>{if(!controller.signal.aborted)setError(problem.message);});
+    },250);
+    return()=>{controller.abort();window.clearTimeout(timer);};
+  },[search,audience]);
+  function save(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    const f=new FormData(event.currentTarget);
+    const action=(event.nativeEvent as SubmitEvent).submitter?.getAttribute('value')==='draft'?'draft':delivery;
+    void submit({action,id:item?.id,title:asText(f,'title'),body:asText(f,'body'),category:asText(f,'category'),
+      destination:asText(f,'destination'),audience,selected,publish_at:asText(f,'publish'),expires_at:asText(f,'expiry'),
+      dashboard:f.get('dashboard')==='on',public_home:audience==='all'&&f.get('public')==='on'});
+  }
+  return <form className={card+' grid gap-3'} onSubmit={save}>
+    <h2 className="font-semibold">{item?'Edit announcement':'New announcement'}</h2>
+    <Label text="Title"><input name="title" className={field} required maxLength={140} defaultValue={item?.title}/></Label>
+    <Label text="Message"><textarea name="body" className={field} required maxLength={1000} defaultValue={item?.body}/></Label>
+    <div className="grid gap-2 sm:grid-cols-2">
+      <Label text="Category"><select name="category" className={field} defaultValue={item?.category??'notice'}>
+        <option value="notice">Notice</option><option value="academic">Academic</option><option value="event">Event</option></select></Label>
+      <Label text="Destination"><select name="destination" className={field} defaultValue={item?.destination??''}>
+        <option value="">No destination</option>{announcementLinks.map(([path,label])=><option key={path} value={path}>{label}</option>)}</select></Label>
+      <Label text="Send to"><select className={field} value={audience} onChange={event=>setAudience(event.target.value)}>
+        <option value="all">All approved students</option><option value="paid">Active subscribers</option><option value="free">Free students</option>
+        <option value="selected">Selected students</option></select></Label>
+      <Label text="Delivery"><select className={field} value={delivery} onChange={event=>setDelivery(event.target.value)}>
+        <option value="send">Send now</option><option value="schedule">Schedule for later</option></select></Label>
+      {delivery==='schedule'&&<Label text="Publish time (India)"><input className={field} name="publish" type="datetime-local" required defaultValue={kolkataInput(item?.publish_at)}/></Label>}
+      <Label text="Expiry time (India, optional)"><input className={field} name="expiry" type="datetime-local" defaultValue={kolkataInput(item?.expires_at)}/></Label>
+    </div>
+    {audience==='selected'&&<div className="grid gap-2">
+      <Label text="Find approved students by email"><input className={field} value={search} onChange={event=>setSearch(event.target.value)}/></Label>
+      {error&&<p role="alert" className="text-xs text-[#FF9B88]">{error}</p>}
+      {search.trim().length>=2&&students.map(user=><label key={user.id} className="break-words text-xs"><input type="checkbox" checked={selected.includes(user.id)}
+        onChange={()=>setSelected(items=>items.includes(user.id)?items.filter(id=>id!==user.id):[...items,user.id])}/> {user.email}</label>)}
+      <p className="text-xs">{selected.length} selected</p>
+      <div className="flex flex-wrap gap-1">{selected.map(id=><button key={id} type="button" className={button} onClick={()=>setSelected(items=>items.filter(key=>key!==id))}>
+        Remove {known[id]??id.slice(0,8)}</button>)}</div>
+    </div>}
+    <label className="text-xs"><input type="checkbox" name="dashboard" defaultChecked={item?.dashboard}/> Show in dashboard announcements</label>
+    {audience==='all'&&<label className="text-xs"><input type="checkbox" name="public" defaultChecked={item?.public_home}/> Publish on the public homepage</label>}
+    <div className="flex flex-wrap gap-2">
+      <button className={primary} disabled={busy}>{delivery==='send'?'Send now':'Schedule'}</button>
+      <button className={button} disabled={busy} value="draft" formNoValidate>Save draft</button>
+      <button type="button" className={button} onClick={close}>Close</button>
+    </div>
+  </form>;
+}

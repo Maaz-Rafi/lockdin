@@ -1,322 +1,92 @@
 'use client';
 
-import React, { useState } from 'react';
-import {
-  Brain,
-  Sparkles,
-  CheckCircle2,
-  XCircle,
-  AlertCircle,
-  Plus,
-  RefreshCw,
-  Search,
-  Filter,
-} from 'lucide-react';
-import { DEMO_ACCOUNTING_QUESTIONS, DEMO_SUBJECTS } from '@/lib/demo-data';
-import { Difficulty, Question } from '@/types';
+import {useCallback,useEffect,useState,type FormEvent} from 'react';
+import {asText,button,card,field,hubFetch,Label,primary} from '@/components/hub/ui';
+import type {BattleQuestion} from '@/lib/battle-types';
 
-export default function AdminQuestionsPage() {
-  const [questions, setQuestions] = useState<Question[]>(DEMO_ACCOUNTING_QUESTIONS);
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [selectedSubject, setSelectedSubject] = useState('accounting');
-  const [targetTopic, setTargetTopic] = useState('Journal Entries');
-  const [difficulty, setDifficulty] = useState<Difficulty>('medium');
-  const [count, setCount] = useState(5);
-  const [sourceText, setSourceText] = useState('');
-  const [generationError, setGenerationError] = useState<string | null>(null);
+const api='/api/admin/battle-questions';
+type Subject={id:string;name:string};
+type Question=Required<BattleQuestion>&{id:string;difficulty:string;status:string;subject_id:string;chapter_id:string;topic_id:string|null;evidence_excerpt:string;
+  source:{id:string;title:string;page:number|null;version:string|null}};
+type Report={battle_id:string;round:number;reason:string;created_at:string;question?:{question_id:string;snapshot:BattleQuestion}};
+type Data={bank:Question[];reports:Report[];subjects:Subject[];chapters:(Subject&{subject_id:string})[];topics:(Subject&{unit_id:string})[]};
 
-  const handleGenerate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsGenerating(true);
-    setGenerationError(null);
-
-    // Call API route or Gemini service
-    try {
-      const res = await fetch('/api/admin/questions/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          subjectName: selectedSubject,
-          topicName: targetTopic,
-          difficulty,
-          count,
-          sourceText: sourceText.trim() || undefined,
-        }),
-      });
-
-      const data = await res.json();
-      if (!data.success) {
-        setGenerationError(data.error || 'Gemini generation returned an error.');
-      } else if (data.questions) {
-        // Prepend generated drafts
-        const newDrafts: Question[] = data.questions.map((q: any, i: number) => ({
-          id: `ai-${Date.now()}-${i}`,
-          subject_id: '11111111-0000-0000-0000-000000000001',
-          topic_id: null,
-          question_text: q.question_text,
-          options: q.options,
-          correct_answer: q.correct_answer,
-          explanation: q.explanation,
-          difficulty: q.difficulty,
-          source_type: 'ai_generated',
-          source_reference: sourceText ? 'Admin provided excerpt' : 'Syllabus aligned',
-          ai_model: 'gemini-2.0-flash',
-          status: 'review',
-          review_notes: 'Newly generated draft',
-          reviewed_by: null,
-          created_by: 'admin',
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        }));
-        setQuestions([...newDrafts, ...questions]);
-      }
-    } catch {
-      setGenerationError(
-        'GEMINI_API_KEY is not set or network failed. Provide your GEMINI_API_KEY in .env.local to generate live questions with Google AI Studio.'
-      );
-    } finally {
-      setIsGenerating(false);
-    }
+export default function BattleQuestions(){
+  const [data,setData]=useState<Data|null>(null);
+  const [filter,setFilter]=useState('draft');
+  const [subject,setSubject]=useState('');
+  const [chapter,setChapter]=useState('');
+  const [error,setError]=useState('');
+  const [notice,setNotice]=useState('');
+  const [busy,setBusy]=useState(false);
+  const refresh=useCallback(async(signal?:AbortSignal)=>{
+    try{
+      const result=await hubFetch<Data>(api+(filter?'?status='+filter:''),undefined,signal);
+      if(!signal?.aborted){setData(result);setError('');}
+    }catch(problem){if(!signal?.aborted)setError(problem instanceof Error?problem.message:'Question bank unavailable.');}
+  },[filter]);
+  useEffect(()=>{
+    const controller=new AbortController();
+    queueMicrotask(()=>{if(!controller.signal.aborted)void refresh(controller.signal);});
+    return()=>controller.abort();
+  },[refresh]);
+  const change=async(input:Record<string,unknown>)=>{
+    if(busy)return;
+    setBusy(true);setError('');setNotice('');
+    try{
+      const result=await hubFetch<{available?:number;pending?:number;generating?:boolean}>(api,input);
+      setNotice(input.action==='generate'?(result.generating?'This question set is already generating.':
+        (result.available??0)+' approved · '+(result.pending??0)+' waiting for review.'):'Review saved.');
+      await refresh();
+    }catch(problem){setError(problem instanceof Error?problem.message:'Question bank update failed.');}
+    finally{setBusy(false);}
   };
-
-  const handleApprove = (id: string) => {
-    setQuestions(
-      questions.map((q) => (q.id === id ? { ...q, status: 'approved' } : q))
-    );
+  const generate=(event:FormEvent<HTMLFormElement>)=>{
+    event.preventDefault();const form=new FormData(event.currentTarget);
+    void change({action:'generate',subject,chapter,topic:asText(form,'topic'),difficulty:asText(form,'difficulty'),count:Number(form.get('count'))});
   };
-
-  const handleReject = (id: string) => {
-    setQuestions(
-      questions.map((q) => (q.id === id ? { ...q, status: 'rejected' } : q))
-    );
-  };
-
-  return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <div className="text-xs font-bold text-[#FF826C] uppercase tracking-wider mb-1 flex items-center gap-1.5">
-          <Brain className="w-3.5 h-3.5" />
-          <span>Authoritative Question Repository</span>
-        </div>
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-[#F1F2F4] tracking-tight">
-          AI Question Generator & Bank
-        </h1>
-        <p className="text-xs sm:text-sm text-[#9B9CAA] mt-1">
-          Generate syllabus-aligned MCQs using Gemini 2.0 Flash, inspect explanations, and approve them for live 1v1 battles and quizzes.
-        </p>
+  return <section className="grid gap-4">
+    <h1 className="text-2xl font-bold">Battle question bank</h1>
+    {error&&<p role="alert" className="text-sm text-[#FF9B88]">{error}</p>}
+    {notice&&<p role="status" className="text-sm text-[#B6F36A]">{notice}</p>}
+    <form className={card+' grid gap-2'} onSubmit={generate}>
+      <h2 className="font-semibold">Prepare Gemini drafts</h2>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Label text="Subject"><select className={field} required value={subject} onChange={event=>{setSubject(event.target.value);setChapter('');}}>
+          <option value="">Choose a subject</option>{data?.subjects.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></Label>
+        <Label text="Chapter"><select className={field} value={chapter} onChange={event=>setChapter(event.target.value)}>
+          <option value="">Any published chapter</option>{data?.chapters.filter(item=>item.subject_id===subject).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></Label>
+        <Label text="Topic"><select className={field} key={chapter} disabled={!chapter} name="topic"><option value="">Any published topic</option>
+          {data?.topics.filter(item=>item.unit_id===chapter).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></Label>
+        <Label text="Difficulty"><select className={field} name="difficulty" defaultValue="medium">
+          <option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option></select></Label>
+        <Label text="Target question count"><select className={field} name="count"><option>5</option><option>10</option><option>15</option></select></Label>
       </div>
-
-      {/* AI Generation Form Card */}
-      <div className="p-6 rounded-2xl bg-[#1D1F26] border border-[#2A2C35] space-y-5 shadow-xl">
-        <div className="flex items-center justify-between pb-3 border-b border-[#2A2C35]">
-          <div className="flex items-center gap-2 text-xs font-bold text-[#F1F2F4]">
-            <Sparkles className="w-4 h-4 text-[#B6F36A]" />
-            <span>Generate New Questions with Gemini</span>
-          </div>
-          <span className="text-[10px] text-[#A78BFA] font-mono px-2 py-0.5 rounded bg-[#A78BFA]/10 border border-[#A78BFA]/20">
-            Model: gemini-2.0-flash
-          </span>
-        </div>
-
-        {generationError && (
-          <div className="p-4 rounded-xl bg-[#F87171]/10 border border-[#F87171]/30 text-xs text-[#F87171] flex items-start gap-3 leading-relaxed">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            <div>
-              <div className="font-bold">AI Generation Notice:</div>
-              {generationError}
-            </div>
-          </div>
-        )}
-
-        <form onSubmit={handleGenerate} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-            <div>
-              <label className="text-[11px] font-semibold text-[#9B9CAA] block mb-1">
-                Subject
-              </label>
-              <select
-                value={selectedSubject}
-                onChange={(e) => setSelectedSubject(e.target.value)}
-                className="w-full bg-[#111218] border border-[#2A2C35] rounded-xl px-3 py-2 text-xs text-[#F1F2F4] focus:outline-none"
-              >
-                {DEMO_SUBJECTS.map((s) => (
-                  <option key={s.slug} value={s.slug}>
-                    {s.name} ({s.code})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="text-[11px] font-semibold text-[#9B9CAA] block mb-1">
-                Topic Focus
-              </label>
-              <input
-                type="text"
-                value={targetTopic}
-                onChange={(e) => setTargetTopic(e.target.value)}
-                placeholder="e.g. Journal Entries"
-                className="w-full bg-[#111218] border border-[#2A2C35] rounded-xl px-3 py-2 text-xs text-[#F1F2F4] focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="text-[11px] font-semibold text-[#9B9CAA] block mb-1">
-                Target Difficulty
-              </label>
-              <select
-                value={difficulty}
-                onChange={(e) => setDifficulty(e.target.value as Difficulty)}
-                className="w-full bg-[#111218] border border-[#2A2C35] rounded-xl px-3 py-2 text-xs text-[#F1F2F4] focus:outline-none capitalize"
-              >
-                <option value="easy">Easy</option>
-                <option value="medium">Medium</option>
-                <option value="hard">Hard</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="text-[11px] font-semibold text-[#9B9CAA] block mb-1">
-                Draft Count
-              </label>
-              <select
-                value={count}
-                onChange={(e) => setCount(Number(e.target.value))}
-                className="w-full bg-[#111218] border border-[#2A2C35] rounded-xl px-3 py-2 text-xs text-[#F1F2F4] focus:outline-none"
-              >
-                <option value={3}>3 Questions</option>
-                <option value={5}>5 Questions</option>
-                <option value={10}>10 Questions</option>
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="text-[11px] font-semibold text-[#9B9CAA] block mb-1">
-              Source Text / Course Notes Excerpt (Optional - for strict grounding)
-            </label>
-            <textarea
-              rows={2}
-              placeholder="Paste relevant textbook paragraph or professor lecture slide note..."
-              value={sourceText}
-              onChange={(e) => setSourceText(e.target.value)}
-              className="w-full bg-[#111218] border border-[#2A2C35] rounded-xl p-3 text-xs text-[#F1F2F4] focus:outline-none"
-            />
-          </div>
-
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              disabled={isGenerating}
-              className="px-5 py-2.5 rounded-xl bg-[#B6F36A] text-black font-bold text-xs hover:bg-[#B6F36A]/90 transition-all flex items-center gap-2 shadow-[0_0_15px_rgba(182,243,106,0.3)] disabled:opacity-50"
-            >
-              {isGenerating ? (
-                <>
-                  <RefreshCw className="w-4 h-4 animate-spin" />
-                  <span>Generating via Gemini...</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles className="w-4 h-4" />
-                  <span>Generate AI Questions</span>
-                </>
-              )}
-            </button>
-          </div>
-        </form>
+      <button className={primary+' justify-self-start'} disabled={busy||!subject}>{busy?'Working…':'Prepare drafts'}</button>
+    </form>
+    <div className="flex flex-wrap items-end justify-between gap-2"><Label text="Question status"><select className={field} value={filter} onChange={event=>setFilter(event.target.value)}>
+      <option value="draft">Drafts awaiting review</option><option value="approved">Approved</option><option value="retired">Retired</option><option value="">All</option></select></Label>
+      <button className={button} onClick={()=>void refresh()}>Refresh bank</button></div>
+    {data?.bank.length===0&&<p className={card}>No questions in this view.</p>}
+    <ul className="space-y-2">{data?.bank.map(question=><li key={question.id} className={card+' grid gap-2'}>
+      <p className="text-xs capitalize text-[#C6AFFF]">{question.status} · {question.difficulty} · {data.chapters.find(item=>item.id===question.chapter_id)?.name??'Archived chapter'}</p>
+      <h2 className="whitespace-pre-wrap break-words font-semibold">{question.question}</h2>
+      <ol className="space-y-1 text-sm">{question.options.map((item,index)=><li key={index} className={index===question.correct?'text-[#B6F36A]':''}>{String.fromCharCode(65+index)}. {item}</li>)}</ol>
+      <p className="whitespace-pre-wrap break-words text-sm text-[#BFC0CC]">{question.explanation}</p>
+      <p className="text-xs text-[#C6AFFF]">{question.source.title}{question.source.page?' · page '+question.source.page:''}</p>
+      {question.evidence_excerpt&&<blockquote className="break-words border-l border-[#A78BFA] pl-2 text-xs text-[#BFC0CC]">{question.evidence_excerpt}</blockquote>}
+      <div className="flex flex-wrap gap-2">
+        {question.status==='draft'&&<button className={primary} disabled={busy} onClick={()=>{if(window.confirm('Approve this question after reviewing its answer and source?'))void change({action:'approve',id:question.id});}}>Approve</button>}
+        {question.status!=='retired'&&<button className={button} disabled={busy} onClick={()=>{if(window.confirm('Retire this question from future matches?'))void change({action:'retire',id:question.id});}}>Retire</button>}
       </div>
-
-      {/* Question Bank Management Table */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-[#F1F2F4]">
-            Question Bank ({questions.length} Items)
-          </h2>
-          <span className="text-xs text-[#9B9CAA]">
-            Approved questions are automatically eligible for Battle Arena match generation.
-          </span>
-        </div>
-
-        <div className="space-y-3">
-          {questions.map((q, idx) => (
-            <div
-              key={q.id}
-              className="p-5 rounded-2xl bg-[#1D1F26] border border-[#2A2C35] space-y-3"
-            >
-              <div className="flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-[#9B9CAA]">#{idx + 1}</span>
-                  <span className="font-bold text-[10px] px-2 py-0.5 rounded bg-[#111218] text-[#B6F36A] border border-[#2A2C35]">
-                    {q.difficulty.toUpperCase()}
-                  </span>
-                  <span className="text-[10px] text-[#9B9CAA]">Source: {q.source_type}</span>
-                </div>
-
-                <span
-                  className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                    q.status === 'approved'
-                      ? 'bg-[#4ADE80]/15 text-[#4ADE80] border border-[#4ADE80]/30'
-                      : q.status === 'rejected'
-                      ? 'bg-[#F87171]/15 text-[#F87171]'
-                      : 'bg-[#FBBF24]/15 text-[#FBBF24]'
-                  }`}
-                >
-                  {q.status.toUpperCase()}
-                </span>
-              </div>
-
-              <div className="text-sm font-bold text-[#F1F2F4] leading-relaxed">
-                {q.question_text}
-              </div>
-
-              {/* 4 choices */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                {q.options.map((opt, oIdx) => (
-                  <div
-                    key={oIdx}
-                    className={`p-2.5 rounded-lg border flex items-center gap-2 text-xs ${
-                      oIdx === q.correct_answer
-                        ? 'bg-[#4ADE80]/10 border-[#4ADE80]/40 text-[#4ADE80] font-semibold'
-                        : 'bg-[#111218] border-[#2A2C35] text-[#9B9CAA]'
-                    }`}
-                  >
-                    <span className="font-mono font-bold">{['A', 'B', 'C', 'D'][oIdx]}.</span>
-                    <span>{opt}</span>
-                  </div>
-                ))}
-              </div>
-
-              <p className="text-[11px] text-[#9B9CAA] bg-[#111218] p-3 rounded-lg border border-[#2A2C35] leading-relaxed">
-                <span className="font-semibold text-[#F1F2F4]">Explanation: </span>
-                {q.explanation}
-              </p>
-
-              {/* Review Buttons */}
-              <div className="pt-2 flex justify-end gap-2 border-t border-[#2A2C35]">
-                {q.status !== 'approved' && (
-                  <button
-                    onClick={() => handleApprove(q.id)}
-                    className="px-3 py-1.5 rounded-lg bg-[#4ADE80] text-black font-bold text-xs hover:bg-[#4ADE80]/90 transition-colors flex items-center gap-1"
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Approve for Arena</span>
-                  </button>
-                )}
-                {q.status !== 'rejected' && (
-                  <button
-                    onClick={() => handleReject(q.id)}
-                    className="px-3 py-1.5 rounded-lg bg-[#111218] border border-[#2A2C35] text-[#F87171] hover:bg-[#F87171]/10 text-xs font-semibold transition-colors"
-                  >
-                    Reject
-                  </button>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
+    </li>)}</ul>
+    <section className={card+' grid gap-2'}><h2 className="font-semibold">Question reports</h2>
+      {!data?.reports.length&&<p className="text-sm text-[#BFC0CC]">No question reports.</p>}
+      {data?.reports.map((report,index)=><article className="rounded-lg border border-[#333643] p-2" key={report.battle_id+'-'+report.round+'-'+index}>
+        <p className="break-words text-sm font-semibold">{report.question?.snapshot.question??'Question '+(report.round+1)}</p>
+        <p className="break-words text-sm text-[#BFC0CC]">{report.reason}</p>
+        {report.question&&<button className={button+' mt-2'} disabled={busy} onClick={()=>{if(window.confirm('Retire this reported question?'))void change({action:'retire',id:report.question?.question_id});}}>Retire question</button>}
+      </article>)}
+    </section>
+  </section>;
 }
-

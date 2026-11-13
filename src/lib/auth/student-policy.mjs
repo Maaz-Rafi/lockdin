@@ -1,5 +1,19 @@
-export const STUDENT_PATHS = ['/dashboard', '/subjects', '/vault', '/prompts', '/study-companion', '/rescue-kit', '/toppers', '/doubts', '/quiz', '/arena', '/leaderboard', '/offline-packs', '/subscription-required', '/profile', '/settings'];
+export const STUDENT_PATHS = ['/dashboard', '/notifications', '/subjects', '/vault', '/prompts', '/study-companion', '/rescue-kit', '/toppers', '/doubts', '/community', '/quiz', '/arena', '/leaderboard', '/offline-packs', '/subscription-required', '/profile', '/settings'];
 export const isStudentPath = path => STUDENT_PATHS.some(prefix => path === prefix || path.startsWith(`${prefix}/`));
+
+export const COMMUNITY_INVITE_COOKIE = 'lockdin_community_invite';
+const inviteRoom = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const inviteToken = /^[A-Za-z0-9_-]{43}$/;
+
+export function communityInvite(room, token) {
+  return typeof room === 'string' && typeof token === 'string' && inviteRoom.test(room) && inviteToken.test(token)
+    ? room + ':' + token : null;
+}
+
+export function communityInviteDestination(value) {
+  const [room, token, extra] = typeof value === 'string' ? value.split(':') : [];
+  return extra === undefined && communityInvite(room, token) ? '/community?' + new URLSearchParams({room, invite:token}) : null;
+}
 
 export function studentDecision(user, profile, lookupFailed = false) {
   if (!user) return { authorized: false, status: 401, reason: 'session' };

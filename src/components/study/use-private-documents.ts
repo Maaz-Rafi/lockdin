@@ -89,5 +89,9 @@ export function usePrivateDocuments() {
     setDocuments(previous => previous.filter(doc => `document-${doc.id}` !== id));
   }
 
-  return { documents, uploading, error, upload, remove };
+  async function rename(id:string,title:string){
+    await learningRequest(`${privateDocumentsUrl}?id=${encodeURIComponent(id)}`,{method:'PATCH',body:JSON.stringify({title})});
+    await refresh();
+  }
+  return { documents, uploading, error, upload, remove, rename };
 }

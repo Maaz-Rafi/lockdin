@@ -104,6 +104,8 @@ function StudyCompanionContent() {
   const [personalSources, setPersonalSources] = useState<SourceDocument[]>([]);
   const [sourceSelection, setSourceSelection] = useState<Record<string, boolean>>({});
   const [sourceSearch, setSourceSearch] = useState('');
+  const [sourceView,setSourceView]=useState<'shared'|'personal'>('shared');
+  const [rename,setRename]=useState<{id:string;title:string}|null>(null);
   const [subjectFilterChoice, setSourceSubjectFilter] = useState<string | null>(null);
   const sourceSubjectFilter = subjectFilterChoice ?? learning?.subjects.find(item=>item.slug===subjectParam)?.code ?? 'all';
   const [previewDoc, setPreviewDoc] = useState<{ source: SourceDocument; citation?: StudyCitation } | null>(null);
@@ -238,8 +240,10 @@ function StudyCompanionContent() {
     setSourceSelection(previous=>({...previous,[id]:!sources.find(source=>source.id===id)?.selected}));
   };
   const selectAllSources = (select: boolean) => {
-    const ready = sources.filter(source => !source.documentStatus || source.documentStatus === 'ready');
-    setSourceSelection(previous => ({ ...previous, ...Object.fromEntries(ready.map((source, index) => [source.id, select && index < 12])) }));
+    const ready=filteredSources.filter(source=>!source.documentStatus||source.documentStatus==='ready');
+    const visible=new Set(ready.map(source=>source.id));
+    const room=12-sources.filter(source=>source.selected&&!visible.has(source.id)).length;
+    setSourceSelection(previous=>({...previous,...Object.fromEntries(ready.map((source,index)=>[source.id,select&&index<room]))}));
   };
 
   const selectedCount = sources.filter((s) => s.selected).length;
@@ -253,7 +257,7 @@ function StudyCompanionContent() {
     try {
       const data = await learningRequest('/api/student/study-notes', {method:'POST',body:JSON.stringify({title:customNoteTitle,content:customNoteContent})});
       setPersonalSources(previous => [{id:data.note.id,title:data.note.title,subject:'Your notes',subjectCode:'MY-NOTES',unit:'Personal',type:'notes',fileSize:'Private',pageCount:1,author:'You',description:'Private personal study note',personal:true,selected:selectedCount < 12},...previous]);
-      setCustomNoteTitle('');setCustomNoteContent('');setCustomNoteModalOpen(false);
+      setCustomNoteTitle('');setCustomNoteContent('');setCustomNoteModalOpen(false);setSourceView('personal');
     } catch(error) {setActionError(error instanceof Error ? error.message : 'Your note was not saved.');}
   };
 
@@ -278,6 +282,19 @@ function StudyCompanionContent() {
     } finally {
       deleting.current.delete(source.id);
     }
+  };
+
+  const renameSource=async(source:SourceDocument,title:string)=>{
+    setActionError('');
+    try{
+      if(source.documentStatus)await privateDocuments.rename(source.id,title);
+      else{
+        const data=await learningRequest('/api/student/study-notes?id='+encodeURIComponent(source.id),
+          {method:'PATCH',body:JSON.stringify({title})});
+        setPersonalSources(previous=>previous.map(item=>item.id===source.id?{...item,title:data.note.title}:item));
+      }
+      setRename(null);
+    }catch(problem){setActionError(problem instanceof Error?problem.message:'This source could not be renamed.');}
   };
 
   const openGuide = async (source: SourceDocument) => {
@@ -413,13 +430,14 @@ function StudyCompanionContent() {
   };
 
   const filteredSources = sources.filter((s) => {
+    if(Boolean(s.personal)!==(sourceView==='personal'))return false;
     const matchesSearch =
       s.title.toLowerCase().includes(sourceSearch.toLowerCase()) ||
       s.subject.toLowerCase().includes(sourceSearch.toLowerCase()) ||
       s.unit.toLowerCase().includes(sourceSearch.toLowerCase());
     const matchesSubject =
       sourceSubjectFilter === 'all' || s.subjectCode === sourceSubjectFilter;
-    return matchesSearch && matchesSubject && (chapterFilter === 'all' || s.chapterId === chapterFilter);
+    return matchesSearch && (sourceView==='personal'||(matchesSubject&&(chapterFilter==='all'||s.chapterId===chapterFilter)));
   });
 
   return (
@@ -458,6 +476,11 @@ function StudyCompanionContent() {
             </section>}
             {/* Source Controls */}
             <div className={styles.sourceControls}>
+              <div className="flex flex-wrap gap-1" aria-label="Source library">
+                <button type="button" className={styles.newSession} aria-pressed={sourceView==='shared'} onClick={()=>setSourceView('shared')}>Shared Library</button>
+                <button type="button" className={styles.newSession} aria-pressed={sourceView==='personal'} onClick={()=>setSourceView('personal')}>My Sources</button>
+              </div>
+              {sourceView==='personal'&&<p className="text-[10px] text-[#9B9CAA]">Only you can see these sources. Selected excerpts are sent to Gemini when you use AI.</p>}
               <div className="relative">
                 <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#9B9CAA]" />
                 <input
@@ -485,16 +508,15 @@ function StudyCompanionContent() {
                     Clear
                   </button>
                 </div>
-                <select aria-label="Filter by subject"
+                {sourceView==='shared'&&<><select aria-label="Filter by subject"
                   value={sourceSubjectFilter}
                   onChange={(e) => { setSourceSubjectFilter(e.target.value); setChapterFilter('all'); }}
                   className="bg-[#111218] border border-[#2A2C35] text-[10px] text-[#9B9CAA] rounded px-1.5 py-0.5 focus:outline-none"
                 >
                   <option value="all">All Subjects</option>
                   {learning?.subjects.map(subject => <option key={subject.id} value={subject.code}>{subject.name}</option>)}
-                  <option value="MY-NOTES">Your personal sources</option>
                 </select>
-                <select aria-label="Filter by chapter" value={chapterFilter} onChange={e=>setChapterFilter(e.target.value)} className="w-full rounded border border-[#2A2C35] bg-[#111218] px-2 py-1.5 text-[10px] text-[#9B9CAA]"><option value="all">All chapters</option>{learning?.chapters.filter(c=>sourceSubjectFilter==='all'||learning.subjects.some(s=>s.id===c.subject_id&&s.code===sourceSubjectFilter)).map(c=><option key={c.id} value={c.id}>Chapter {c.display_label?.trim() || c.unit_number} · {c.name}</option>)}</select>
+                <select aria-label="Filter by chapter" value={chapterFilter} onChange={e=>setChapterFilter(e.target.value)} className="w-full rounded border border-[#2A2C35] bg-[#111218] px-2 py-1.5 text-[10px] text-[#9B9CAA]"><option value="all">All chapters</option>{learning?.chapters.filter(c=>sourceSubjectFilter==='all'||learning.subjects.some(s=>s.id===c.subject_id&&s.code===sourceSubjectFilter)).map(c=><option key={c.id} value={c.id}>Chapter {c.display_label?.trim() || c.unit_number} · {c.name}</option>)}</select></>}
               </div>
             </div>
 
@@ -506,6 +528,10 @@ function StudyCompanionContent() {
                   key={doc.id}
                   data-selected={doc.selected} className={styles.sourceRow}
                 >
+                  {rename?.id===doc.id&&<form className="mb-2 grid gap-1" onSubmit={event=>{event.preventDefault();void renameSource(doc,rename.title);}}>
+                    <input aria-label="New source name" required maxLength={200} value={rename.title} className="min-w-0 rounded border border-[#424451] bg-[#111218] p-1 text-xs" onChange={event=>setRename({id:doc.id,title:event.target.value})}/>
+                    <div className="flex gap-2 text-xs"><button className="text-[#B6F36A]">Save name</button><button type="button" onClick={()=>setRename(null)}>Cancel</button></div>
+                  </form>}
                   <div className="flex items-start gap-2.5">
                     <button
                       onClick={() => toggleSource(doc.id)} disabled={Boolean(doc.documentStatus && doc.documentStatus !== 'ready')} role="checkbox" aria-checked={doc.selected} aria-label={`Select ${doc.title}`}
@@ -534,7 +560,7 @@ function StudyCompanionContent() {
                             <Eye size={12} /> Preview
                           </button>
                           <button onClick={() => void openGuide(doc)} className="hover:text-[#B6F36A] font-semibold">Source Guide</button></>}
-                          {doc.personal && <button onClick={() => void deleteSource(doc)} className="hover:text-[#FF826C] font-semibold">Delete source</button>}
+                          {doc.personal && <><button type="button" onClick={()=>setRename({id:doc.id,title:doc.title})} className="font-semibold hover:text-[#B6F36A]">Rename</button><button onClick={() => void deleteSource(doc)} className="hover:text-[#FF826C] font-semibold">Delete source</button></>}
                         </div>
                       </div>
                     </div>
@@ -908,6 +934,7 @@ function StudyCompanionContent() {
               {addMode === 'document' ? <form className="space-y-3 text-xs" onSubmit={async event => {
                 event.preventDefault();
                 if (uploadFile && await privateDocuments.upload(uploadFile)) {
+                  setSourceView('personal');
                   setUploadFile(null);
                   setCustomNoteModalOpen(false);
                   setSourceSubjectFilter('MY-NOTES');

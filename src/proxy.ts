@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import { ADMIN_COOKIE, isAllowedGoogleUser, verifyPasswordSession } from '@/lib/auth/password.mjs';
-import { isStudentPath, studentDecision } from '@/lib/auth/student-policy.mjs';
+import { COMMUNITY_INVITE_COOKIE, communityInvite, isStudentPath, studentDecision } from '@/lib/auth/student-policy.mjs';
 import { authFetch } from '@/lib/supabase/request';
 
 export async function proxy(request: NextRequest) {
@@ -25,9 +25,16 @@ export async function proxy(request: NextRequest) {
   const denyAdmin = (status: 401 | 403) => finish(adminApi
     ? NextResponse.json({ error: status === 403 ? 'Admin access denied.' : 'Admin sign-in required.' }, { status })
     : NextResponse.redirect(new URL(status === 403 ? '/admin-login?error=forbidden' : '/admin-login', request.url)));
-  const denyStudent = (status: number) => finish(studentApi
-    ? NextResponse.json({ error: 'Approved student access required.' }, { status })
-    : NextResponse.redirect(new URL(status === 401 ? '/login?error=session' : '/access-pending', request.url)));
+  const denyStudent = (status: number) => {
+    if (studentApi) return finish(NextResponse.json({ error: 'Approved student access required.' }, { status }));
+    const redirect = finish(NextResponse.redirect(new URL(status === 401 ? '/login?error=session' : '/access-pending', request.url)));
+    if (status === 401 && path === '/community') {
+      const invite = communityInvite(request.nextUrl.searchParams.get('room'), request.nextUrl.searchParams.get('invite'));
+      if (invite) redirect.cookies.set(COMMUNITY_INVITE_COOKIE, invite, {httpOnly:true, sameSite:'lax', secure:request.nextUrl.protocol==='https:', path:'/', maxAge:900});
+      redirect.headers.set('Referrer-Policy','no-referrer');
+    }
+    return redirect;
+  };
   const config = { email: (process.env.ADMIN_EMAIL || '').trim().toLowerCase(), passwordHash: process.env.ADMIN_PASSWORD_HASH || '', secret: process.env.ADMIN_SESSION_SECRET || '' };
   if (protectedAdmin && verifyPasswordSession(request.cookies.get(ADMIN_COOKIE)?.value, config)) return finish(response);
   if (!protectedAdmin && !protectedStudent && !sessionPage) return response;

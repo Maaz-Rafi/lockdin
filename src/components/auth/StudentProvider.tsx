@@ -1,5 +1,6 @@
 'use client';
 import { createContext, useContext, useEffect, useState } from 'react';
+import { InboxProvider } from '@/components/updates/Inbox';
 import type { Profile } from '@/types';
 
 const StudentContext = createContext<{ profile: Profile; setProfile: (profile: Profile) => void; xp: number | null } | null>(null);
@@ -51,7 +52,7 @@ export function StudentProvider({ profile: initialProfile, children }: { profile
     const interval = window.setInterval(onFocus, 60000);
     return () => { active = false; window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onFocus); window.clearInterval(interval); };
   }, [initialProfile.id]);
-  return <StudentContext.Provider value={{ profile, setProfile, xp }}>{children}</StudentContext.Provider>;
+  return <StudentContext.Provider value={{ profile, setProfile, xp }}><InboxProvider key={profile.id} owner={profile.id}>{children}</InboxProvider></StudentContext.Provider>;
 }
 
 export function useStudent() {

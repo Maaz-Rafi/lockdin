@@ -1,10 +1,10 @@
 'use client';
+import { NotificationBell } from '@/components/updates/Inbox';
 import { GlobalSearch } from './GlobalSearch';
 
 import React, { useState } from 'react';
 import Link from 'next/link';
 import {
-  Bell,
   Sparkles,
   Zap,
   User,
@@ -77,15 +77,7 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
           <span>New Battle</span>
         </Link>
 
-        {/* Notification Bell */}
-        <button
-          aria-label="View announcements"
-          className="p-2 rounded-lg bg-[#1D1F26] border border-[#2A2C35] text-[#9B9CAA] hover:text-[#F1F2F4] transition-colors relative"
-        >
-          <Bell className="w-4 h-4" />
-          <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#FF826C] animate-ping" />
-          <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#FF826C]" />
-        </button>
+        <NotificationBell/>
 
         {/* Profile Dropdown */}
         <div className="relative">

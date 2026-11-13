@@ -1,3 +1,4 @@
+import { Announcements } from '@/components/updates/Announcements';
 import { ExamCountdown } from '@/components/learning/ExamCountdown';
 import React from 'react';
 import Link from 'next/link';
@@ -55,7 +56,7 @@ export default function LandingPage() {
 
       {/* Main Content */}
       <main className="flex-1 flex flex-col">
-        <div className="mx-auto w-full max-w-6xl px-5 py-4"><ExamCountdown /></div>
+        <div className="mx-auto grid w-full max-w-6xl gap-3 px-5 py-4"><ExamCountdown/><Announcements publicHome/></div>
         {/* Hero Section */}
         <section className="relative pt-16 pb-20 md:pt-24 md:pb-32 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto text-center flex-1">
         {/* Subtle background glow */}
@@ -114,7 +115,7 @@ export default function LandingPage() {
           </div>
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-[#B6F36A]" />
-            <span>Zero Hallucination AI Prompts</span>
+            <span>AI Study Answers with Source Citations</span>
           </div>
         </div>
       </section>

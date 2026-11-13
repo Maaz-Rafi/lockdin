@@ -41,6 +41,7 @@ const NAV_ITEMS: NavItem[] = [
   { title: 'AI Study Companion', href: '/study-companion', icon: Sparkles },
   { title: 'Rescue Kit', href: '/rescue-kit', icon: LifeBuoy, highlight: true },
   { title: "Topper's Corner", href: '/toppers', icon: Trophy },
+  { title: 'Community', href: '/community', icon: MessageCircleQuestion },
   { title: 'Doubt Drop', href: '/doubts', icon: MessageCircleQuestion },
   { title: 'Quiz Arena', href: '/quiz', icon: Brain },
   { title: 'Battle Arena', href: '/arena', icon: Swords, badge: 'LIVE', highlight: true },

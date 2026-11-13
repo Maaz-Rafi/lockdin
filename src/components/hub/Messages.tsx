@@ -1,0 +1,100 @@
+'use client';
+import Link from 'next/link';
+import { useState } from 'react';
+import { reactions, reasons, type Message, type Space } from '@/lib/hub/shared';
+import { CommunityMedia } from './Media';
+import { button, field, Label } from './ui';
+
+type Change=(input:Record<string,unknown>)=>Promise<boolean>;
+export function ChatMessage({space,message,reply,onReply,onThread,onParent,change,highlight}:{space:Space;message:Message;
+  reply?:Message;onReply:()=>void;onThread:()=>void;onParent:()=>void;change:Change;highlight:boolean}) {
+  const [editing,setEditing]=useState(false);
+  const [report,setReport]=useState<{media?:string}|null>(null);
+  const [notice,setNotice]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [text,setText]=useState(message.body);
+  const action=async(input:Record<string,unknown>)=>{
+    setBusy(true);
+    try{return await change({...input,space:space.id,message:message.id});}finally{setBusy(false);}
+  };
+  if(message.deleted_at) return <li id={`hub-msg-${message.id}`} className="px-2 py-1 text-xs italic text-[#A9AABB]">Message removed</li>;
+  return <li id={`hub-msg-${message.id}`} className={`group rounded-lg px-2 py-2 hover:bg-[#262832] ${highlight?'bg-[#333047]':''}`}>
+    <div className="flex gap-2.5">
+      <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-[#38324A] text-xs font-bold text-[#D5BAFF]">
+        {message.author?.avatar?
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={message.author.avatar} alt="" referrerPolicy="no-referrer" className="h-full w-full object-cover" />:
+          message.official?'L':message.author?.name.slice(0,1).toUpperCase()||'S'}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-baseline gap-x-2 text-xs">
+          <span className="font-bold">{message.official?'LOCKD.IN':message.author?.name||'Student'}</span>
+          {message.author?.handle&&<span className="text-[#C6AFFF]">@{message.author.handle}</span>}
+          <time className="text-[#A9AABB]" dateTime={message.created_at}>{new Date(message.created_at).toLocaleString('en-IN',{dateStyle:'short',timeStyle:'short'})}</time>
+          {message.edited_at&&<span className="text-[#A9AABB]">Edited</span>}
+          {message.pinned&&<span className="text-[#B6F36A]">Pinned</span>}
+        </div>
+        {message.parent_id&&<button className="my-1 block max-w-full truncate border-l border-[#A78BFA] pl-2 text-left text-xs text-[#C6AFFF]" onClick={onParent}>
+          {reply?.body||'Open thread'}
+        </button>}
+        {editing?<form className="my-2 grid gap-2" onSubmit={async event=>{
+          event.preventDefault();if(await action({action:'edit',body:text}))setEditing(false);
+        }}>
+          <textarea className={field} aria-label="Edit message" value={text} maxLength={4000} onChange={event=>setText(event.target.value)} />
+          <div className="flex gap-2"><button className={button} disabled={busy}>Save</button><button type="button" className={button} onClick={()=>setEditing(false)}>Cancel</button></div>
+        </form>:<p className="mt-1 whitespace-pre-wrap break-words text-sm text-[#F1F2F4]">{message.body}</p>}
+        {message.vault_resource_id&&<Link className="mt-2 inline-block text-xs text-[#B6F36A] underline"
+          href={`/vault?resource=${encodeURIComponent(message.vault_resource_id)}`}>Open shared Vault material</Link>}
+        {message.media.map(media=><div key={media.id} className="mt-2 flex flex-wrap items-center gap-2">
+          <CommunityMedia media={media} url={`/api/student/community/media/${media.id}`} />
+          <button className={button} onClick={()=>setReport({media:media.id})}>Report file</button>
+          {message.own&&<button className={button} onClick={()=>void action({action:'mediaRemove',media:media.id})}>Remove file</button>}
+        </div>)}
+        {message.poll&&<div aria-label="Poll options" className="my-2 grid max-w-lg gap-1">
+          {message.poll.options.map((option,index)=><button key={option} className={button+' flex justify-between gap-2 text-left'}
+            disabled={busy} aria-pressed={message.poll?.mine===index} onClick={()=>void action({action:'vote',choice:index})}>
+            <span>{option}</span><span>{message.poll?.votes[index]}</span>
+          </button>)}
+        </div>}
+        {!!message.reactions.length&&<div className="mt-2 flex flex-wrap gap-1">
+          {message.reactions.map(item=><button key={item.emoji} className={button} aria-pressed={item.mine} disabled={busy}
+            onClick={()=>void action({action:'react',emoji:item.emoji,add:!item.mine})}>{item.emoji} {item.count}</button>)}
+        </div>}
+        <div className="mt-2 flex flex-wrap items-center gap-1">
+          {space.posting!=='staff'&&<button className={button} onClick={onReply}>Reply</button>}
+          <button className={button} onClick={onThread}>Thread</button>
+          <details>
+            <summary className={button+' cursor-pointer list-none'}>React</summary>
+            <div className="mt-1 flex flex-wrap gap-1">
+              {reactions.map(emoji=><button key={emoji} className={button} disabled={busy}
+                onClick={()=>void action({action:'react',emoji,add:!message.reactions.some(item=>item.emoji===emoji&&item.mine)})}>{emoji}</button>)}
+            </div>
+          </details>
+          <button className={button} onClick={()=>void navigator.clipboard.writeText(message.body).then(()=>setNotice('Copied.')).catch(()=>setNotice('Could not copy.'))}>Copy</button>
+          {message.own?<>
+            {message.body&&<button className={button} onClick={()=>{setText(message.body);setEditing(true);}}>Edit</button>}
+            <button className={button} disabled={busy} onClick={()=>{if(window.confirm('Delete this message?'))void action({action:'delete'});}}>Delete</button>
+          </>:<>
+            <button className={button} onClick={()=>setReport({})}>Report</button>
+            {message.author&&<button className={button} disabled={busy} onClick={()=>void action({action:'hide',student:message.author?.id})}>Hide student</button>}
+          </>}
+          {space.own&&<button className={button} disabled={busy} onClick={()=>void action({action:'pin',pinned:!message.pinned})}>{message.pinned?'Unpin':'Pin'}</button>}
+        </div>
+        {notice&&<p role="status" className="mt-1 text-xs text-[#B6F36A]">{notice}</p>}
+        {report&&<ReportForm busy={busy} onCancel={()=>setReport(null)} onSend={async(reason,details)=>{
+          if(await action({action:'report',media:report.media,reason,details})){setReport(null);setNotice('Report submitted.');}
+        }} />}
+      </div>
+    </div>
+  </li>;
+}
+
+export function ReportForm({busy,onCancel,onSend}:{busy:boolean;onCancel:()=>void;onSend:(reason:string,details:string)=>Promise<void>}) {
+  return <form className="my-2 grid gap-2 rounded-lg border border-[#414354] p-3" onSubmit={event=>{
+    event.preventDefault();const form=new FormData(event.currentTarget);void onSend(String(form.get('reason')),String(form.get('details')||''));
+  }}>
+    <Label text="Reason"><select name="reason" className={field}>{reasons.map(reason=><option key={reason} value={reason}>{reason.replaceAll('-',' ')}</option>)}</select></Label>
+    <Label text="Details (optional)"><textarea name="details" className={field} maxLength={1000} /></Label>
+    <div className="flex gap-2"><button className={button} disabled={busy}>Submit report</button><button type="button" className={button} onClick={onCancel}>Cancel</button></div>
+  </form>;
+}

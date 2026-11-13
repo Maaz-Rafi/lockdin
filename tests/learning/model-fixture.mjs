@@ -24,7 +24,7 @@ globalThis.fetch = async (input, init) => {
     const questions = scopes.flatMap(([, count, citation], chapter) => {
       const passage = prompt.split('\n').find(line => line.startsWith(citation + ' ')).slice(citation.length + 1);
       return Array.from({ length:Number(count) }, (_,index) => ({
-        question: `Which option fits chapter ${chapter + 1}, item ${index + 1}?`,
+        question: `Which option fits chapter ${chapter + 1}, item ${index + 1}? ${prompt.includes(' — Community norms') ? prompt.match(/\b(easy|medium|hard) multiple-choice/)?.[1] ?? '' : ''}`.trim(),
         options: ['Shared practices', 'A cash ledger', 'A tree species', 'An orbital path'],
         correctIndex: 0, explanation:'The evidence describes shared patterns within a community.',
         citation, general:false, evidenceQuote:passage.split('. ')[0].slice(0,90),
