@@ -99,17 +99,25 @@ export function CreateBattle(){
   const [busy,setBusy]=useState(false);
   const [problem,setProblem]=useState('');
   const request=useRef<{signature:string;id:string}|null>(null);
+  const pendingKey='lockdin-pending-battle:'+profile.id;
   const submit=async(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault();if(busy)return;
     const form=new FormData(event.currentTarget);
-    const settings={subject,chapter,topic:asText(form,'topic'),difficulty:asText(form,'difficulty'),count:Number(form.get('count')),
+    const settings={subject,chapter,difficulty:asText(form,'difficulty'),count:Number(form.get('count')),
       timer:Number(form.get('timer')),visibility:asText(form,'visibility')};
     const signature=JSON.stringify(settings);
-    if(request.current?.signature!==signature)request.current={signature,id:crypto.randomUUID()};
+    if(request.current?.signature!==signature){
+      let previous: {signature:string;id:string}|null = null;
+      try { previous=JSON.parse(sessionStorage.getItem(pendingKey)??'null'); } catch {}
+      request.current=previous?.signature===signature&&typeof previous.id==='string'
+        ? previous : {signature,id:crypto.randomUUID()};
+      try { sessionStorage.setItem(pendingKey,JSON.stringify(request.current)); } catch {}
+    }
     setBusy(true);setProblem('');
     try{
       const result=await hubFetch<{id:string;invite:string|null}>(api,{action:'create',requestId:request.current.id,...settings});
       if(result.invite)saveInvite(profile.id,result.id,result.invite);
+      try { sessionStorage.removeItem(pendingKey); } catch {}
       router.push('/arena/'+result.id);
     }catch(problem){setProblem(problem instanceof Error?problem.message:'Could not create the battle.');}
     finally{setBusy(false);}
@@ -127,8 +135,6 @@ export function CreateBattle(){
         <Label text="Chapter"><select className={field} value={chapter} onChange={event=>setChapter(event.target.value)}>
           <option value="">Any published chapter</option>{course?.chapters.filter(item=>item.subject_id===subject).map(item=>
             <option key={item.id} value={item.id}>{item.display_label?.trim()||item.unit_number} · {item.name}</option>)}</select></Label>
-        <Label text="Topic"><select className={field} name="topic" key={chapter} disabled={!chapter}><option value="">Any published topic</option>
-          {course?.topics.filter(item=>item.unit_id===chapter&&!item.chapter_coverage).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></Label>
         <Label text="Difficulty"><select className={field} name="difficulty" defaultValue="medium">
           <option value="easy">Easy · Fundamentals</option><option value="medium">Medium · Application</option><option value="hard">Hard · Multi-step reasoning</option></select></Label>
         <Label text="Question count"><select className={field} name="count" defaultValue="5"><option>5</option><option>10</option><option>15</option></select></Label>
@@ -136,8 +142,9 @@ export function CreateBattle(){
         <Label text="Room visibility"><select className={field} name="visibility" defaultValue="public">
           <option value="public">Public lobby</option><option value="private">Invitation only</option></select></Label>
       </div>
-      <p className="text-xs text-[#BFC0CC]">Ranked matches require approved questions. If the bank is short, Gemini prepares drafts for review.</p>
-      <button className={primary+' justify-self-start'} disabled={busy||!subject}>{busy?'Checking reviewed questions…':'Create room'}</button>
+      <button className={primary+' justify-self-start'} disabled={busy||!subject}>
+        <span role="status">{busy?'Preparing your questions…':'Create room'}</span>
+      </button>
     </form>}
   </section>;
 }

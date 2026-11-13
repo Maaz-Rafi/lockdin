@@ -66,24 +66,17 @@ export async function testUpdates({admin,owner,other,student,subject,chapter,db,
 
   const topic=ok(await db.from('topics').insert({unit_id:chapter.id,name:'Community norms',status:'published',
     description:'Shared practices are transmitted within communities through repeated interactions. Participants describe the meanings they attach to their routines.'}).select('id').single());
-  const config={subject:subject.id,chapter:chapter.id,topic:topic.id,count:5,timer:30,difficulty:'easy',visibility:'public'};
+  const config={subject:subject.id,chapter:chapter.id,count:5,timer:30,difficulty:'easy',visibility:'public'};
   await json(battle,free,{action:'create',requestId:randomUUID(),...config},403);
-  const initial=await json(battle,owner,{action:'create',requestId:randomUUID(),...config},409);
-  assert.equal(initial.code,'BATTLE_REVIEW_REQUIRED');
-  const draft=(await json(bankApi+'?status=draft',admin,null,200,get)).bank.filter(item=>item.subject_id===subject.id);
-  assert.equal(draft.length,5);
-  await json(bankApi,owner,{action:'approve',id:draft[0].id},403);
-  for(const item of draft)await json(bankApi,admin,{action:'approve',id:item.id});
-  for(const difficulty of ['medium','hard']){
-    const scope={...config,difficulty};
-    await json(bankApi,admin,{action:'generate',...scope});
-    const questions=(await json(bankApi+'?status=draft',admin,null,200,get)).bank
-      .filter(item=>item.subject_id===subject.id&&item.difficulty===difficulty);
-    assert.equal(questions.length,5);
-    for(const item of questions)await json(bankApi,admin,{action:'approve',id:item.id});
-  }
   const make=(extra={})=>json(battle,owner,{action:'create',requestId:randomUUID(),...config,...extra});
-  const room=(await make()).id;
+  const requestId=randomUUID();
+  const attempts=await Promise.all([1,2].map(()=>call(battle,owner,{action:'create',requestId,...config})));
+  assert.ok(attempts.some(response=>response.ok));
+  for(const response of attempts)assert.ok(response.ok||response.status===409);
+  const room=(await make({requestId})).id;
+  for(const response of attempts.filter(response=>response.ok))assert.equal((await response.json()).id,room);
+  assert.equal((await json(bankApi,admin,null,200,get)).bank.filter(item=>item.subject_id===subject.id).length,0);
+  assert.equal(ok(await db.from('ranked_battle_questions').select('question_id').eq('battle_id',room)).filter(item=>item.question_id===null).length,5);
   const state=(user,id=room)=>json(battle+'?room='+id,user,null,200,get);
   assert.ok((await json(battle,other,null,200,get)).lobby.some(item=>item.id===room));
   assert.equal((await json(battle,free,null,200,get)).lobby.length,0);
@@ -119,8 +112,10 @@ export async function testUpdates({admin,owner,other,student,subject,chapter,db,
   assert.ok((await asOther.from('ranked_battle_questions').select('snapshot')).error);
 
   for(const [timer,difficulty] of [[45,'medium'],[60,'hard']]){
-    const created=await make({timer,difficulty,visibility:'private'});
+    const requestId=randomUUID();
+    const created=await make({requestId,timer,difficulty,count:timer===45?10:15,visibility:'private'});
     assert.ok(created.invite);
+    assert.deepEqual(await make({requestId,timer,difficulty,count:timer===45?10:15,visibility:'private'}),created);
     assert.ok(!(await json(battle,third,null,200,get)).lobby.some(item=>item.id===created.id));
     await json(battle,third,{action:'join',room:created.id},404);
     assert.equal((await json(battle,third,{action:'join',invite:created.invite})).id,created.id);
@@ -135,6 +130,25 @@ export async function testUpdates({admin,owner,other,student,subject,chapter,db,
       assert.equal((await state(owner,created.id)).status,'forfeited');
     }
   }
+
+  await make({chapter:'',count:5});
+  for(const [marker,status] of [['Quota',429],['Outage',503],['Repair',200],['No evidence',422]]){
+    const fixture=ok(await db.from('subjects').insert({name:'Battle Fixture '+marker,code:'B-'+run+'-'+marker,
+      slug:'battle-'+run+'-'+marker.toLowerCase().replace(' ','-'),semester:1,status:'published'}).select('id').single());
+    const unit=ok(await db.from('units').insert({subject_id:fixture.id,name:'Fixture chapter',unit_number:1,status:'published'}).select('id').single());
+    if(marker!=='No evidence')ok(await db.from('topics').insert({unit_id:unit.id,name:'Fixture evidence',status:'published',
+      description:'Shared practices are transmitted within communities through repeated interactions. Members describe the meanings they attach to their routines.'}));
+    const generated=await json(battle,owner,{action:'create',requestId:randomUUID(),...config,subject:fixture.id,chapter:unit.id},status);
+    if(marker==='Quota')assert.match(generated.error,/Gemini’s token or usage limit was reached/);
+    const matches=ok(await db.from('ranked_battles').select('id').eq('subject_id',fixture.id));
+    assert.equal(matches.length,status===200?1:0);
+  }
+  const withdrawn=await make();
+  await json(battle,opponent,{action:'join',room:withdrawn.id});
+  ok(await db.from('topics').update({status:'draft'}).eq('id',topic.id));
+  await json(battle,owner,{action:'ready',room:withdrawn.id},400);
+  assert.equal((await state(owner,withdrawn.id)).status,'waiting');
+  ok(await db.from('topics').update({status:'published'}).eq('id',topic.id));
 
   const noteApi='/api/student/study-notes';
   const original=(await json(noteApi,owner,{title:'My private notes',content:'Synthetic ownership test material.'})).note;

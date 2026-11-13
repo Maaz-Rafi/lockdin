@@ -1,6 +1,7 @@
 import 'server-only';
+import {createHmac,randomUUID} from 'node:crypto';
 import type {SupabaseClient} from '@supabase/supabase-js';
-import {inviteToken,oneOf,plain,sha256,uuid,value} from '@/lib/hub/server';
+import {oneOf,plain,sha256,uuid,value} from '@/lib/hub/server';
 import {evidence,generate} from './question-generation';
 import {canPreview} from './policy.mjs';
 import {LearningError,rateLimit,type StudentContext} from './server';
@@ -78,25 +79,106 @@ export async function proposeBattleQuestions(db:SupabaseClient,input:Criteria,ac
     throw error;
   }
 }
+
+function battleInvite(host: string, request: string, nonce: string) {
+  // Derive a recoverable invite without storing the bearer token in the database.
+  return createHmac('sha256', process.env.SUPABASE_SERVICE_ROLE_KEY!)
+    .update(`lockdin:ranked-invite:v1:${host}:${request}:${nonce}`)
+    .digest('base64url');
+}
+
+async function createBattle(context: StudentContext, input: Record<string, unknown>, signal: AbortSignal) {
+  const {db, profile} = context;
+  const {subject, chapter, difficulty, count} = criteria({...input, topic: null});
+  const config = {
+    subject, chapter, difficulty, count,
+    timer: exact(input.timer, [30, 45, 60], 'timer'),
+    visibility: oneOf(input.visibility, ['public', 'private'], 'visibility'),
+  };
+  const request = uuid(input.requestId, 'request');
+  const scope = `room:${profile.id}:${request}`;
+  const resume = async () => {
+    const room = value(await db.from('ranked_battles')
+      .select('id,subject_id,chapter_id,topic_id,difficulty,question_count,timer,visibility,invite_hash,invite_nonce')
+      .eq('host', profile.id).eq('request_id', request).maybeSingle());
+    if (!room) return null;
+    if (room.subject_id !== subject || room.chapter_id !== chapter || room.topic_id !== null ||
+        room.difficulty !== difficulty || room.question_count !== count ||
+        room.timer !== config.timer || room.visibility !== config.visibility) {
+      throw new LearningError(400, 'Retry this battle with its original settings.');
+    }
+    const invite = room.invite_nonce ? battleInvite(profile.id, request, room.invite_nonce) : null;
+    return {id: room.id, invite: invite && sha256(invite) === room.invite_hash ? invite : null};
+  };
+
+  const existing = await resume();
+  if (existing) return existing;
+  const lease = value(await db.rpc('battle_claim_generation', {p_scope: scope}));
+  if (!lease) {
+    const finished = await resume();
+    if (finished) return finished;
+    throw new LearningError(409, 'Your questions are already being prepared. Try again in a moment.', 'BATTLE_PREPARING');
+  }
+
+  try {
+    const finished = await resume();
+    if (finished) return finished;
+    const {course, subject: courseSubject, chapters} = await scopedCourse(db, {...config, topic: null});
+    const passages = await evidence(db, course, chapters);
+    const usable = chapters.flatMap((item, index) => passages[index].length ? [{item, passages: passages[index]}] : []);
+    if (!usable.length) {
+      throw new LearningError(422, 'There isn’t enough published course material to prepare questions. Try another chapter or subject.');
+    }
+    // Spread a short set over the full subject, including chapters near the end.
+    const selected = usable.length <= count ? usable : Array.from({length: count}, (_, index) =>
+      usable[Math.round(index * (usable.length - 1) / (count - 1))]);
+    await rateLimit(db, 'ranked-battle-create:' + profile.id, 12, 3600);
+    const generationSignal = AbortSignal.any([signal, AbortSignal.timeout(137000)]);
+    const prepare = (repair = false) => generate(generationSignal, courseSubject.name,
+      selected.map(entry => entry.item), selected.map(entry => entry.passages), difficulty, count, [], true, repair);
+    const result = await prepare().catch(error => {
+      if (!generationSignal.aborted && error instanceof LearningError &&
+          ['QUESTION_SET_INVALID', 'AI_RESPONSE_INVALID', 'AI_EMPTY_RESPONSE'].includes(error.code ?? '')) {
+        return prepare(true);
+      }
+      throw error;
+    }).catch(error => {
+      if (error instanceof LearningError) {
+        if (['AI_QUOTA_EXCEEDED', 'AI_OUTPUT_LIMIT'].includes(error.code ?? '')) {
+          throw new LearningError(error.status, 'We couldn’t prepare the quiz because Gemini’s token or usage limit was reached. Please try again later.', error.code);
+        }
+        if (error.status >= 500 || error.code === 'QUESTION_SET_INVALID') {
+          console.warn('Battle question generation failed', {code: error.code ?? 'UNAVAILABLE'});
+          throw new LearningError(503, 'We couldn’t prepare your questions right now. Please try again shortly.', error.code);
+        }
+      }
+      throw error;
+    });
+    generationSignal.throwIfAborted();
+
+    const questions = result.questions.map(question => {
+      const source = result.sources[question.citation];
+      return {question: question.question, options: question.options, correct: question.correctIndex,
+        explanation: question.explanation, chapter: source.chapter, source};
+    });
+    const nonce = config.visibility === 'private' ? randomUUID() : null;
+    const invite = nonce ? battleInvite(profile.id, request, nonce) : null;
+    const id = value(await db.rpc('battle_save_generated', {
+      p_student: profile.id, p_request: request, p_lease: lease, p_config: config,
+      p_questions: questions, p_invite_hash: invite ? sha256(invite) : null, p_invite_nonce: nonce,
+    }));
+    return {id, invite};
+  } finally {
+    // Only the lease owner can release it. The expiry also covers a killed function.
+    await db.from('battle_generation').delete().eq('scope', scope).eq('lease', lease);
+  }
+}
+
 export async function battleChange(context:StudentContext,input:Record<string,unknown>,signal:AbortSignal){
   const {db,profile,paid}=context;
   const action=oneOf(input.action,['create','join','ready','answer','forfeit','report','invite'],'battle action');
   if(action!=='report'&&!paid)throw new LearningError(403,'An active subscription is required.','SUBSCRIPTION_REQUIRED');
-  if(action==='create'){
-    const settings=criteria(input);
-    await scopedCourse(db,settings);
-    const config={...settings,timer:exact(input.timer,[30,45,60],'timer'),visibility:oneOf(input.visibility,['public','private'],'visibility')};
-    const request=uuid(input.requestId,'request');
-    const invite=config.visibility==='private'?inviteToken():null;
-    const result=value(await db.rpc('battle_create',{p_student:profile.id,p_request:request,p_config:config,p_invite_hash:invite?sha256(invite):null}));
-    if(!result){
-      const pending=await proposeBattleQuestions(db,settings,profile.id,signal);
-      throw new LearningError(409,pending.generating?'A question set is already generating. Check again shortly.':
-        pending.available+' of '+settings.count+' questions approved. '+pending.pending+' draft'+(pending.pending===1?' is':'s are')+' waiting for review.','BATTLE_REVIEW_REQUIRED');
-    }
-    const saved=invite?value(await db.from('ranked_battles').select('invite_hash').eq('id',result).eq('host',profile.id).maybeSingle()):null;
-    return {id:result,invite:invite&&saved?.invite_hash===sha256(invite)?invite:null};
-  }
+  if(action==='create')return createBattle(context,input,signal);
   const room=input.room?uuid(input.room,'battle'):null;
   const details:Record<string,unknown>={};
   if(action==='join'&&!room){
@@ -110,8 +192,11 @@ export async function battleChange(context:StudentContext,input:Record<string,un
   }
   if(action==='answer')details.choice=exact(input.choice,[0,1,2,3],'answer');
   if(action==='report')details.reason=plain(input.reason,500,'report reason',true);
-  const invite=action==='invite'?inviteToken():null;
+  const nonce=action==='invite'?randomUUID():null;
+  const hostRequest=nonce?value(await db.from('ranked_battles').select('request_id').eq('id',room).eq('host',profile.id).maybeSingle()):null;
+  const invite=nonce&&hostRequest?battleInvite(profile.id,hostRequest.request_id,nonce):null;
   if(invite)details.invite_hash=sha256(invite);
+  if(invite)details.invite_nonce=nonce;
   const data=value(await db.rpc('battle_action',{p_student:profile.id,p_action:action,p_room:room,p_values:details}));
   if(data?.rejected)throw new LearningError(409,data.rejected);
   return invite?{...data,invite}:data;

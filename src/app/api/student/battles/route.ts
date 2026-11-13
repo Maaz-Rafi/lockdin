@@ -17,8 +17,7 @@ export async function POST(request:Request){
     mutationOrigin(request);
     const context=await studentContext();
     const input=await body(request,3500);
-    await rateLimit(context.db,'battle:'+context.profile.id+':'+(input.action==='create'?'create':'action'),
-      input.action==='create'?12:90,input.action==='create'?3600:60);
+    if(input.action!=='create')await rateLimit(context.db,'battle:'+context.profile.id+':action',90,60);
     return json(await battleChange(context,input,request.signal));
   }catch(error){return failure(error);}
 }

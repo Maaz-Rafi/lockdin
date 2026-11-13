@@ -16,6 +16,11 @@ globalThis.fetch = async (input, init) => {
   const body = JSON.parse(init?.body || '{}');
   const prompt = body.contents?.[0]?.parts?.[0]?.text || '';
   if (prompt.startsWith('Create exactly ') && prompt.includes('Required distribution:')) {
+    if (prompt.includes('Battle Fixture Quota')) return Response.json({}, {status:429});
+    if (prompt.includes('Battle Fixture Outage')) return Response.json({}, {status:503});
+    if (prompt.includes('Battle Fixture Repair') && !prompt.includes('The previous set failed validation')) {
+      return new Response('data: {"candidates":[{"content":{"parts":[{"text":"broken JSON"}]},"finishReason":"STOP"}]}\n\n');
+    }
     if (prompt.includes('Fixture Quota') && !packQuotaReturned) {
       packQuotaReturned = true;
       return Response.json({}, { status: 429 });
