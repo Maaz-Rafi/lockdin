@@ -32,9 +32,9 @@ def preview_cookie(share_url):
 
 
 def main():
-    passes = os.environ.get('WORKER_BATCH_PASSES', '2')
-    if passes not in ('1', '2', '3') or not os.environ.get('WORKER_TOKEN'):
-        raise ValueError('Configure the staging worker token and choose 1–3 passes.')
+    passes = os.environ.get('WORKER_BATCH_PASSES', '4')
+    if passes not in ('1', '2', '3', '4', '5', '6') or not os.environ.get('WORKER_TOKEN'):
+        raise ValueError('Configure the staging worker token and choose 1–6 passes.')
     cookie = preview_cookie(os.environ.get('WORKER_PREVIEW_SHARE_URL', ''))
     env = os.environ.copy()
     env.pop('WORKER_PREVIEW_SHARE_URL', None)

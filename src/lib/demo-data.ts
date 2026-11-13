@@ -107,7 +107,7 @@ export const DEMO_SUBJECTS: Subject[] = [
   },
   {
     id: '11111111-0000-0000-0000-000000000002',
-    name: 'Business Mathematics & Statistics',
+    name: 'Business Mathematics',
     code: 'BBA102',
     slug: 'business-math',
     semester: 1,
@@ -143,7 +143,7 @@ export const DEMO_SUBJECTS: Subject[] = [
   },
   {
     id: '11111111-0000-0000-0000-000000000003',
-    name: 'Cultural Anthropology in Management',
+    name: 'Cultural Anthropology',
     code: 'BBA103',
     slug: 'cultural-anthropology',
     semester: 1,
@@ -155,7 +155,7 @@ export const DEMO_SUBJECTS: Subject[] = [
   },
   {
     id: '11111111-0000-0000-0000-000000000004',
-    name: 'Language, Literacy and Rhetoric',
+    name: 'Language, Literature & Rhetoric',
     code: 'BBA104',
     slug: 'language-rhetoric',
     semester: 1,
@@ -167,7 +167,7 @@ export const DEMO_SUBJECTS: Subject[] = [
   },
   {
     id: '11111111-0000-0000-0000-000000000005',
-    name: 'Technology & Market Analysis',
+    name: 'Technology & Literacy for Managers',
     code: 'BBA105',
     slug: 'tech-market-analysis',
     semester: 1,

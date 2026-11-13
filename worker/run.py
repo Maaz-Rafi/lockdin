@@ -1,5 +1,6 @@
 """Outbound-only document worker. Never log job URLs, tokens, or document text."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import importlib.util
 import json
@@ -254,6 +255,18 @@ def render_document(original, target, max_pages=300, max_edge=2000):
     return pages, chunks, ','.join(sorted(warnings))
 
 
+def upload_preview(ticket, target):
+    import requests
+
+    check_storage_url(ticket['url'])
+    with (target / f"{ticket['page']:04d}.jpg").open('rb') as image:
+        response = requests.put(ticket['url'], data=image, headers={
+            'Content-Type': 'image/jpeg', 'x-upsert': 'true',
+        }, timeout=(10, 60), allow_redirects=False)
+    if response.status_code not in (200, 201):
+        raise ProcessingError('upload_failed')
+
+
 def process(job):
     import requests
     cache = ROOT / '.worker-cache'
@@ -285,14 +298,13 @@ def process(job):
             raise ProcessingError('invalid_file')
         pages, chunks, warnings = render_document(original, target, job['maxPages'], job['maxEdge'])
         base = {'jobId': job['id'], 'lease': job['lease']}
-        for offset in range(0, len(pages), 20):
-            tickets = api('tickets', {**base, 'pages': [p['page_number'] for p in pages[offset:offset+20]]}, private)['tickets']
-            for ticket in tickets:
-                check_storage_url(ticket['url'])
-                with (target / f"{ticket['page']:04d}.jpg").open('rb') as image:
-                    response = requests.put(ticket['url'], data=image, headers={'Content-Type': 'image/jpeg', 'x-upsert': 'true'}, timeout=(10, 60), allow_redirects=False)
-                if response.status_code not in (200, 201):
-                    raise ProcessingError('upload_failed')
+        with ThreadPoolExecutor(max_workers=4) as uploads:
+            for offset in range(0, len(pages), 20):
+                batch = [page['page_number'] for page in pages[offset:offset + 20]]
+                tickets = api('tickets', {**base, 'pages': batch}, private)['tickets']
+                pending = [uploads.submit(upload_preview, ticket, target) for ticket in tickets]
+                for preview in pending:
+                    preview.result()
         api('complete', {**base, 'pages': pages, 'chunks': chunks, 'warnings': warnings, 'checksum': digest.hexdigest()}, private)
 
 
@@ -303,7 +315,8 @@ def main():
     args = parser.parse_args()
     if args.doctor:
         return 0 if doctor() else 1
-    print('LOCKD.IN worker started. Stop with Ctrl+C. No document contents or credentials are logged.', flush=True)
+    if not args.once:
+        print('LOCKD.IN worker started. Stop with Ctrl+C. No document contents or credentials are logged.', flush=True)
     prefer_private = args.once and os.environ.get('WORKER_PRIVATE_FIRST') == '1'
     while True:
         job = None

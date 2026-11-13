@@ -178,7 +178,7 @@ export default function ProfilePage() {
                 <div>
                   <div className="font-bold text-[#F1F2F4]">vs Pooja M. (Defeat)</div>
                   <div className="text-[11px] text-[#9B9CAA]">
-                    Business Math • Calculus • Room MAT404
+                    Business Mathematics • Calculus • Room MAT404
                   </div>
                 </div>
                 <div className="text-right">
