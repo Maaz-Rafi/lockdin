@@ -1,0 +1,39 @@
+name: LOCKD.IN Document Processor
+
+on:
+  workflow_dispatch:
+    inputs:
+      passes:
+        description: 'Batch passes (each checks documents and Community media)'
+        type: choice
+        options: ['1', '2', '3']
+        default: '2'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lockdin-staging-document-processor
+  cancel-in-progress: false
+
+jobs:
+  process:
+    if: github.repository == 'Maaz-Rafi/lockdin' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install document and media tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libreoffice-impress libreoffice-writer tesseract-ocr ffmpeg python3-venv
+          python3 -m venv "$RUNNER_TEMP/lockdin-worker"
+          "$RUNNER_TEMP/lockdin-worker/bin/pip" install --disable-pip-version-check --no-cache-dir -q -r worker/requirements.txt
+      - name: Process the staging queue
+        env:
+          WORKER_TOKEN: ${{ secrets.LOCKDIN_STAGING_WORKER_TOKEN }}
+          WORKER_PREVIEW_SHARE_URL: ${{ secrets.LOCKDIN_STAGING_PREVIEW_SHARE_URL }}
+          WORKER_BATCH_PASSES: ${{ inputs.passes }}
+        run: '"$RUNNER_TEMP/lockdin-worker/bin/python" worker/staging_batch.py'

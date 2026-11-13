@@ -72,12 +72,27 @@ def api(action, payload, private=False):
     if not values.get('WORKER_TOKEN'):
         raise ProcessingError('invalid_configuration')
     route = 'private-document-jobs' if private else 'resource-jobs'
-    response = requests.post(f'{origin}/api/internal/{route}/{action}', json=payload, headers={'Authorization': 'Bearer ' + values['WORKER_TOKEN']}, timeout=(10, 90), allow_redirects=False)
+    response = requests.post(f'{origin}/api/internal/{route}/{action}', json=payload, headers=worker_headers(values), timeout=(10, 90), allow_redirects=False)
     if private and action == 'claim' and response.status_code == 404:
         return {'job': None}
     if response.status_code != 200:
         raise ProcessingError('job_request_failed')
     return response.json()
+
+
+def worker_headers(values):
+    headers = {'Authorization': 'Bearer ' + values['WORKER_TOKEN']}
+    if values.get('WORKER_PREVIEW_COOKIE'):
+        headers['Cookie'] = values['WORKER_PREVIEW_COOKIE']
+    return headers
+
+
+def check_storage_url(value):
+    expected = os.environ.get('WORKER_STORAGE_HOST')
+    if expected:
+        url = urlparse(value)
+        if url.scheme != 'https' or url.netloc != expected or not url.path.startswith('/storage/v1/object/'):
+            raise ProcessingError('invalid_storage_origin')
 
 
 def convert_to_pdf(original, target):
@@ -255,6 +270,7 @@ def process(job):
         total = 0
         private = bool(job.get('private'))
         max_bytes = 20_971_520 if private else 52_428_800
+        check_storage_url(job['originalUrl'])
         with requests.get(job['originalUrl'], stream=True, timeout=(10, 60), allow_redirects=False) as response:
             if response.status_code != 200:
                 raise ProcessingError('invalid_file')
@@ -272,6 +288,7 @@ def process(job):
         for offset in range(0, len(pages), 20):
             tickets = api('tickets', {**base, 'pages': [p['page_number'] for p in pages[offset:offset+20]]}, private)['tickets']
             for ticket in tickets:
+                check_storage_url(ticket['url'])
                 with (target / f"{ticket['page']:04d}.jpg").open('rb') as image:
                     response = requests.put(ticket['url'], data=image, headers={'Content-Type': 'image/jpeg', 'x-upsert': 'true'}, timeout=(10, 60), allow_redirects=False)
                 if response.status_code not in (200, 201):
@@ -287,7 +304,7 @@ def main():
     if args.doctor:
         return 0 if doctor() else 1
     print('LOCKD.IN worker started. Stop with Ctrl+C. No document contents or credentials are logged.', flush=True)
-    prefer_private = False
+    prefer_private = args.once and os.environ.get('WORKER_PRIVATE_FIRST') == '1'
     while True:
         job = None
         try:
@@ -307,6 +324,8 @@ def main():
             if job:
                 process(job)
                 print('Document previews and index completed.', flush=True)
+            elif args.once:
+                print('No document job was available.', flush=True)
         except Exception as error:
             reason = str(error) if isinstance(error, ProcessingError) else 'conversion_failed'
             print('Processing unavailable or failed; check worker prerequisites and admin job status.', flush=True)
