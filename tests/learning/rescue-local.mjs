@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {execFile} from 'node:child_process';
+import {readFile} from 'node:fs/promises';
+import {promisify} from 'node:util';
 
-export async function testRescue({owner,other,admin,subject,db,json,call,browser,expect,origin,ok}){
+export async function testRescue({owner,other,admin,subject,db,json,call,browser,expect,origin,ok,workerToken}){
   const student='/api/student/rescue', manager='/api/admin/rescue';
   const get={method:'GET'};
   const scope={subject:subject.id};
@@ -23,6 +26,28 @@ export async function testRescue({owner,other,admin,subject,db,json,call,browser
   const checklistItem=randomUUID();
   await json(manager,admin,{action:'subject',...scope,enabled:true,publish:true,content:{heading:'Synthetic rescue',checks:[{id:checklistItem,text:'Review the fixture',priority:true}]}});
   assert.equal((await json(view,owner,null,200,get)).content.heading,'Synthetic rescue');
+  const pdf=await readFile('test-results/learning-fixtures/accounting.pdf');
+  const upload=async(purpose)=>{
+    const ticket=await json(manager,admin,{action:'ticket',...scope,purpose,name:'fixture.pdf',size:pdf.length,rights:true});
+    const response=await fetch(ticket.uploadUrl,{method:'PUT',headers:{'Content-Type':ticket.mime},body:pdf});
+    assert.equal(response.status,200);
+    await json(manager,admin,{action:'complete',...scope,file:ticket.id});
+    return ticket.id;
+  };
+  const packet=await upload('pack'), quizFile=await upload('quiz');
+  await json(view+'&file='+packet,owner,null,404,get);
+  const content={heading:'Synthetic rescue',pack:packet,checks:[{id:checklistItem,text:'Review the fixture',priority:true}],
+    quizzes:[{id:randomUUID(),title:'Synthetic quiz',file:quizFile,download:false}]};
+  await json(manager,admin,{action:'subject',...scope,enabled:true,publish:true,content},400);
+  await promisify(execFile)('.venv-worker/Scripts/python.exe',['-c','from community import rescue_job; assert rescue_job()'],{
+    env:{...process.env,PYTHONPATH:'worker',WORKER_APP_URL:origin,WORKER_TOKEN:workerToken},timeout:180000,
+  });
+  await json(manager,admin,{action:'subject',...scope,enabled:true,publish:true,content});
+  assert.equal((await call(view+'&file='+packet,owner,null,get)).headers.get('content-type'),'application/pdf');
+  await json(view+'&file='+quizFile,owner,null,404,get);
+  const preview=await call(view+'&file='+quizFile+'&page=1',owner,null,get);
+  assert.equal(preview.status,200);
+  assert.equal(preview.headers.get('content-type'),'image/jpeg');
   await json(student,owner,{action:'check',...scope,item:checklistItem,done:true});
   assert.deepEqual((await json(view,owner,null,200,get)).checks,[checklistItem]);
   assert.deepEqual((await json(view,other,null,200,get)).checks,[]);

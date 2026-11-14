@@ -151,7 +151,7 @@ launchRun: try {
     const {testRescue}=await import('./rescue-local.mjs');
     browser=await chromium.launch({channel:'msedge',headless:true});
     const admin={cookie:ADMIN_COOKIE+'='+issuePasswordSession(localAdmin)};
-    await testRescue({owner,other,admin,subject,db,json,call,browser,expect,origin,ok});
+    await testRescue({owner,other,admin,subject,db,json,call,browser,expect,origin,ok,workerToken});
     break launchRun;
   }
   if (process.argv.includes('--hub')) {
