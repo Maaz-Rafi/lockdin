@@ -136,7 +136,7 @@ launchRun: try {
   const other = await student('other');
   const subject = ok(await db.from('subjects').insert({
     name: `Anthropology fixture ${run}`, code: `FIX-${run}`, slug: `anthropology-fixture-${run}`, semester: 1, status: 'published',
-  }).select('id').single());
+  }).select('id,name,code').single());
   const chapter = ok(await db.from('units').insert({
     subject_id: subject.id, name: 'What is Anthropology?', unit_number: 1, display_label: '6 & 7', sort_order: 1, status: 'published',
   }).select('id').single());
@@ -151,7 +151,7 @@ launchRun: try {
     const {testRescue}=await import('./rescue-local.mjs');
     browser=await chromium.launch({channel:'msedge',headless:true});
     const admin={cookie:ADMIN_COOKIE+'='+issuePasswordSession(localAdmin)};
-    await testRescue({owner,other,admin,subject,db,json,call,browser,expect,origin,ok,workerToken});
+    await testRescue({owner,other,admin,subject,chapter,db,json,call,browser,expect,origin,ok,workerToken});
     break launchRun;
   }
   if (process.argv.includes('--hub')) {

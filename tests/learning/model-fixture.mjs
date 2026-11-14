@@ -17,6 +17,13 @@ globalThis.fetch = async (input, init) => {
   const prompt = body.contents?.[0]?.parts?.[0]?.text || '';
   if (prompt.startsWith('Grade these written practice answers')) {
     const input=JSON.parse(prompt.slice(prompt.indexOf('\n')+1));
+    for (const question of input.questions) {
+      if (question.text==='Explain the effect of buying equipment for cash.' &&
+          (question.model!=='Debit Equipment and credit Cash. Total assets stay unchanged.' ||
+           question.criteria!=='Rescue rubric fixture: ten marks for the entries and ten for the effect on total assets.')) {
+        return Response.json({}, {status:400});
+      }
+    }
     const text=JSON.stringify({questions:input.questions.map(q=>({id:q.id,marks:q.marks,feedback:'Clear explanation.',
       deductions:'No deductions.',improved:'Add an illustrative example.',revision:'Practise applying this idea.'}))});
     return new Response('data: '+JSON.stringify({candidates:[{content:{parts:[{text}]},finishReason:'STOP'}]})+'\n\n');
