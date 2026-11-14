@@ -1,7 +1,7 @@
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium, expect as baseExpect } from '@playwright/test';
@@ -32,6 +32,32 @@ try {
   assert.equal((await fetch(origin + '/api/admin/membership')).status, 401);
 
   fixture.profiles.get(fixture.studentId).status = 'approved';
+  fixture.profiles.get(fixture.secondId).status = 'approved';
+  const purchaseId = randomUUID();
+  fixture.purchases.push({ id: purchaseId, student_id: fixture.studentId, amount: 12900, state: 'captured' });
+  const purchaseCookie = id => 'sb-127-auth-token=base64-' + Buffer.from(JSON.stringify(fixture.session(id))).toString('base64url');
+  const ownerHeaders = { cookie: purchaseCookie(fixture.studentId) };
+  const otherHeaders = { cookie: purchaseCookie(fixture.secondId) };
+  const ownerHistory = await fetch(origin + '/api/student/membership', { headers: ownerHeaders });
+  const otherHistory = await fetch(origin + '/api/student/membership', { headers: otherHeaders });
+  assert.equal(ownerHistory.status, 200);
+  assert.equal(otherHistory.status, 200);
+  assert.equal((await ownerHistory.json()).purchases[0].id, purchaseId);
+  assert.deepEqual((await otherHistory.json()).purchases, []);
+  const crossAccount = await fetch(origin + '/api/student/membership', {
+    method: 'POST', headers: { ...otherHeaders, origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'resume', id: purchaseId }),
+  });
+  assert.equal(crossAccount.status, 404);
+  const patch = await fetch(origin + '/api/student/membership', { method: 'PATCH', headers: otherHeaders });
+  assert.equal(patch.status, 405);
+  const companion = headers => fetch(origin + '/api/study-companion/chat', {
+    method: 'POST', headers: { ...headers, origin, 'Content-Type': 'application/json' }, body: '{}',
+  });
+  const deniedPremium = await companion(otherHeaders);
+  assert.equal(deniedPremium.status, 403);
+  assert.equal((await deniedPremium.json()).code, 'SUBSCRIPTION_REQUIRED');
+  assert.equal((await companion(ownerHeaders)).status, 400, 'Premium request passed access checks and reached input validation');
   const value = 'base64-' + Buffer.from(JSON.stringify(fixture.session(fixture.studentId))).toString('base64url');
   const studentCookie = { name: 'sb-127-auth-token', value, url: origin };
   const plans = [
@@ -95,7 +121,7 @@ try {
   await expect(page.getByRole('heading', { name: 'Disabled' })).toBeVisible();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await context.close();
-  console.log('Membership desktop/mobile, coupon quote, campaign controls and anonymous/admin route boundaries passed.');
+  console.log('Membership desktop/mobile, coupon quote, campaign controls, cross-account payment privacy, and Premium route boundaries passed.');
 } finally {
   await browser?.close();
   app.kill();

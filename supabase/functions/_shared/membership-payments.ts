@@ -66,6 +66,31 @@ export function captureConfirmed(payment: Payment) {
   return payment.captured === true && ['captured', 'refunded'].includes(payment.status);
 }
 
+export function checkoutOutcome(order: Order, payments: Payment[]) {
+  if (payments.some(payment => payment.order_id !== order.id)) throw new GatewayError(409);
+  const captured = payments.filter(captureConfirmed);
+  if (captured.length > 1) throw new GatewayError(409);
+  const payment = captured[0];
+  if (payment) {
+    if (payment.amount !== order.amount || payment.currency !== order.currency) throw new GatewayError(409);
+    return { kind: 'captured' as const, order, payment };
+  }
+  if (['created', 'attempted'].includes(order.status) && payments.every(payment => payment.status === 'failed')) {
+    return { kind: 'unpaid' as const, order };
+  }
+  return { kind: 'awaiting_capture' as const, order };
+}
+
+export async function inspectCheckout(config: GatewayConfig, purchase: { id: string; amount: number; provider_order: string | null }) {
+  const order = purchase.provider_order ? await readOrder(config, purchase.provider_order) : await findOrder(config, purchase.id);
+  if (!order) return { kind: 'unpaid' as const, order: null };
+  if (order.receipt !== purchase.id || order.amount !== purchase.amount || order.currency !== 'INR' ||
+      !/^order_[a-zA-Z0-9]+$/.test(order.id) || (purchase.provider_order && purchase.provider_order !== order.id)) {
+    throw new GatewayError(409);
+  }
+  return checkoutOutcome(order, await orderPayments(config, order.id));
+}
+
 export async function verifySignature(secret: string, message: string | Uint8Array, value: unknown) {
   if (typeof value !== 'string' || !/^[a-f0-9]{64}$/i.test(value)) return false;
   const bytes = typeof message === 'string' ? new TextEncoder().encode(message) : Uint8Array.from(message);

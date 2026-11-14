@@ -12,6 +12,7 @@ export async function startSupabaseFixture() {
   const profiles = new Map();
   const tokens = new Map();
   const refreshTokens = new Map();
+  const purchases = [];
   const state = { nextIdentity: studentId, googleEnabled: true, lookupUnavailable: false, refreshes: 0, privilegedRequests: 0, privilegedProfileRequests: 0 };
   for (const [id, email, name] of [[ownerId, 'maazrafi111@gmail.com', 'Owner'], [studentId, 'learner-one@example.com', 'Learner One'], [secondId, 'learner-two@example.com', 'Learner Two']]) {
     identities.set(id, { id, email, aud: 'authenticated', role: 'authenticated', email_confirmed_at: new Date().toISOString(), app_metadata: { provider: 'google', providers: ['google'] }, user_metadata: { full_name: name }, identities: [{ id, user_id: id, provider: 'google', identity_data: { email, email_verified: true } }] });
@@ -57,6 +58,20 @@ export async function startSupabaseFixture() {
       }
       if (url.pathname === '/rest/v1/rpc/student_xp_total') return reply(0);
       if (url.pathname === '/rest/v1/rpc/semester_focus') return reply({ completed:0, total:1 });
+      if (url.pathname === '/rest/v1/rpc/membership_for_student') {
+        if (request.headers.apikey !== 'fixture-service-key') return reply({ message: 'Permission denied' }, 403);
+        let input = ''; for await (const part of request) input += part;
+        const profile = profiles.get(JSON.parse(input).p_student);
+        return reply({ approved: profile?.status === 'approved', premium: profile?.id === studentId });
+      }
+      if (url.pathname === '/rest/v1/rpc/learning_rate_limit') return reply(true);
+      if (url.pathname === '/rest/v1/membership_purchases') {
+        if (request.headers.apikey !== 'fixture-service-key') return reply({ message: 'Permission denied' }, 403);
+        const target = url.searchParams.get('id');
+        const rows = purchases.filter(row => (!target || target === 'eq.' + row.id) &&
+          url.searchParams.get('student_id') === 'eq.' + row.student_id);
+        return reply((request.headers.accept || '').includes('vnd.pgrst.object') ? rows[0] ?? null : rows);
+      }
       if (url.pathname === '/rest/v1/profiles') {
         if (state.lookupUnavailable) return reply({ message: 'Test lookup unavailable fixture-service-key', code: 'TEST' }, 503);
         const service = request.headers.apikey === 'fixture-service-key';
@@ -83,6 +98,7 @@ export async function startSupabaseFixture() {
         const subject = {id:'11111111-0000-0000-0000-000000000001',name:'Financial Accounting',code:'BBA101',slug:'accounting',semester:1,status:'published',description:'Test curriculum',sort_order:1};
         const chapter = {id:'22222222-0000-0000-0000-000000000001',subject_id:subject.id,name:'Foundations',unit_number:1,status:'published',sort_order:1};
         const tables = {
+          membership_plans:[], hub_settings:[], rescue_settings:[],
           subjects:[subject], units:[chapter], topics:[], resources:['res-1','res-2'].map((id,i)=>({id,subject_id:subject.id,unit_id:chapter.id,title:i===0?'Accounting course.pdf':'Financial Mathematics Formula Cheat Sheet.pdf',description:'Test source',category:'teacher',file_kind:'pdf',source_attribution:'Test teacher',preview_enabled:true,distribution_approved:true,requires_subscription:true,is_ai_enabled:true,status:'published',active_version_id:'44444444-0000-0000-0000-00000000000'+(i+1)})),
           subscription_entitlements:[...profiles.values()].map(p=>({student_id:p.id,starts_at:new Date(Date.now()-3600000).toISOString(),expires_at:new Date(Date.now()+86400000).toISOString(),revoked_at:null,note:'Test fixture grant'})),
           syllabus_revisions:[],syllabus_items:[],student_topic_progress:[],student_chapter_progress:[],study_personal_documents:[],study_personal_sources:[],exam_events:[]
@@ -112,5 +128,5 @@ export async function startSupabaseFixture() {
     } catch { ws.close(1003); }
   }));
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  return { url: `http://127.0.0.1:${server.address().port}`, ownerId, studentId, secondId, identities, profiles, state, session, close: () => new Promise(resolve => { for (const ws of realtime.clients) ws.terminate(); realtime.close(); server.close(resolve); }) };
+  return { url: `http://127.0.0.1:${server.address().port}`, ownerId, studentId, secondId, identities, profiles, purchases, state, session, close: () => new Promise(resolve => { for (const ws of realtime.clients) ws.terminate(); realtime.close(); server.close(resolve); }) };
 }

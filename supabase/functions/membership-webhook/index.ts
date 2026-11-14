@@ -1,7 +1,7 @@
 
-import { captureConfirmed, findOrder, orderPayments, readOrder, readPayment, readWebhook, settlement, testGateway } from '../_shared/membership-payments.ts';
+import { captureConfirmed, inspectCheckout, readOrder, readPayment, readWebhook, settlement, testGateway } from '../_shared/membership-payments.ts';
 
-type Pending = { id: string; amount: number; provider_order: string | null };
+type Pending = { id: string; amount: number; provider_order: string | null; lease: string };
 
 Deno.serve(async (request: Request) => {
   const reply = (status: number) => new Response(null, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -19,7 +19,8 @@ Deno.serve(async (request: Request) => {
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
     if (!result.ok) throw new Error('Staging membership database request failed');
-    return await result.json();
+    const payload = await result.text();
+    return payload ? JSON.parse(payload) : null;
   };
   const bind = (order: { receipt: string; id: string; amount: number; currency: string }) =>
     supabase('rpc/membership_bind_order', {
@@ -28,28 +29,24 @@ Deno.serve(async (request: Request) => {
 
   try {
     if (new URL(request.url).pathname.endsWith('/reconcile')) {
-      const expected = Deno.env.get('MEMBERSHIP_RECONCILE_TOKEN');
       const provided = request.headers.get('x-lockdin-reconcile');
-      if (!expected || expected.length < 32 || provided !== expected) return reply(401);
-      const due = await supabase('membership_purchases?select=id,amount,provider_order&state=in.(creating,pending)' +
-        '&reserved_until=lte.' + encodeURIComponent(new Date().toISOString()) + '&order=reserved_until.asc&limit=8') as Pending[];
+      if (!provided || !/^[0-9a-f]{64}$/.test(provided)) return reply(401);
+      const due = await supabase('rpc/membership_claim_reconciliation', { p_token: provided }) as Pending[];
+      if (!due.length) return reply(204);
       const results = await Promise.allSettled(due.map(async purchase => {
-        let orderId = purchase.provider_order;
-        if (!orderId) {
-          const order = await findOrder(config, purchase.id);
-          if (order) {
-            if (order.amount !== purchase.amount || !(await bind(order))) throw new Error('Staging order mismatch');
-            orderId = order.id;
-          }
+        const result = await inspectCheckout(config, purchase);
+        if (result.order && !purchase.provider_order && !(await bind(result.order))) {
+          throw new Error('Staging order mismatch');
         }
-        const payments = orderId ? await orderPayments(config, orderId) : [];
-        const captured = payments.find(payment => payment.order_id === orderId && captureConfirmed(payment));
-        if (captured) {
-          const state = await supabase('rpc/membership_record_payment', settlement(captured));
+        if (result.kind === 'captured') {
+          const state = await supabase('rpc/membership_record_payment', settlement(result.payment));
           if (state === 'unknown_order' || state === 'invalid_payment') throw new Error('Staging payment mismatch');
-        } else if (!payments.some(payment => payment.status === 'authorized')) {
+        } else if (result.kind === 'unpaid') {
           await supabase('rpc/membership_expire', { p_purchase: purchase.id });
         }
+        await supabase('rpc/membership_finish_reconciliation', {
+          p_purchase: purchase.id, p_lease: purchase.lease, p_result: result.kind,
+        });
       }));
       return reply(results.some(result => result.status === 'rejected') ? 503 : 204);
     }
