@@ -199,6 +199,7 @@ export async function testCommunity({admin,owner,other,student,subject,chapter,d
     await generalPanel.getByRole('button',{name:'Emoji',exact:true}).click();
     await expect(page.getByRole('dialog',{name:'Choose an emoji'}).locator('em-emoji-picker')).toBeVisible();
     await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog',{name:'Choose an emoji'})).toHaveCount(0);
     await generalPanel.getByRole('button',{name:'Record voice note'}).click();
     await expect(generalPanel.getByRole('button',{name:'Cancel recording'})).toBeVisible();
     await generalPanel.getByRole('button',{name:'Cancel recording'}).click();

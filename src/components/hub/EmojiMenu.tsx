@@ -13,6 +13,12 @@ export function EmojiMenu({label,onSelect,disabled=false}:{label:string;onSelect
     if(!open)return;
     const node=dialog.current;
     node?.showModal();
+    const closeOnEscape=(event:KeyboardEvent)=>{
+      if(event.key!=='Escape'||!node?.open)return;
+      event.preventDefault();
+      setOpen(false);
+    };
+    window.addEventListener('keydown',closeOnEscape,true);
     let cancelled=false;
     const container=mount.current;
     void Promise.all([import('emoji-mart'),import('@emoji-mart/data')]).then(([{Picker},data])=>{
@@ -22,7 +28,12 @@ export function EmojiMenu({label,onSelect,disabled=false}:{label:string;onSelect
         onEmojiSelect:({native}:{native:string})=>{select.current(native);setOpen(false);},
       }) as unknown as HTMLElement);
     }).catch(()=>{if(!cancelled)setError(true);});
-    return()=>{cancelled=true;container?.replaceChildren();if(node?.open)node.close();};
+    return()=>{
+      cancelled=true;
+      window.removeEventListener('keydown',closeOnEscape,true);
+      container?.replaceChildren();
+      if(node?.open)node.close();
+    };
   },[open]);
   return <>
     <button type="button" className={button} disabled={disabled} aria-haspopup="dialog" onClick={()=>{setError(false);setOpen(true);}}>{label}</button>
