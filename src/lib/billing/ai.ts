@@ -1,0 +1,51 @@
+
+import 'server-only';
+
+import { createHash } from 'node:crypto';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { LearningError } from '@/lib/learning/server';
+
+export function syntheticAI() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
+  return process.env.MEMBERSHIP_AI_MODE === 'synthetic' &&
+    (process.env.VERCEL_ENV === 'preview' && url === 'https://hlhjukqalaprooxxqqje.supabase.co' ||
+    process.env.NODE_ENV !== 'production' && /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(url));
+}
+
+export function sourceOnlyAI() {
+  return process.env.MEMBERSHIP_AI_MODE === 'approved-sources' &&
+    process.env.MEMBERSHIP_AI_ELIGIBILITY_CONFIRMED === 'true' &&
+    !!process.env.MEMBERSHIP_AI_PUBLIC_SOURCES?.trim();
+}
+
+export function publicAIPermission(id: string, version: string | null, text?: string) {
+  if (!sourceOnlyAI()) return false;
+  const fingerprint = version ?? createHash('sha256').update(text ?? '').digest('hex');
+  return (process.env.MEMBERSHIP_AI_PUBLIC_SOURCES || '').split(',').some(entry => entry.trim() === id + ':' + fingerprint);
+}
+
+export function requireSyntheticAI(student?: string) {
+  const allowed = (process.env.MEMBERSHIP_AI_STAGING_USERS || '').split(',').map(value => value.trim());
+  if (!syntheticAI() || (student && process.env.VERCEL_ENV === 'preview' && !allowed.includes(student))) {
+    throw new LearningError(503, 'This AI tool is currently unavailable. Your saved study work is still available.', 'AI_DISABLED');
+  }
+}
+
+export function aiReservation(db: SupabaseClient, student: string | null) {
+  return async (prompt: string, outputTokens: number) => {
+    const limits = [
+      process.env.MEMBERSHIP_AI_USER_REQUESTS, process.env.MEMBERSHIP_AI_USER_TOKENS,
+      process.env.MEMBERSHIP_AI_SHARED_REQUESTS, process.env.MEMBERSHIP_AI_SHARED_TOKENS,
+    ].map(value => Number(value));
+    if (limits.some(value => !Number.isSafeInteger(value) || value < 1 || value > 2_000_000_000))
+      throw new LearningError(503, 'AI generation is unavailable until the administrator sets its usage budgets.', 'AI_DISABLED');
+    const [userRequests, userTokens, sharedRequests, sharedTokens] = limits;
+    const { data, error } = await db.rpc('membership_ai_reserve', {
+      p_student: student, p_tokens: Buffer.byteLength(prompt, 'utf8') + outputTokens + 1024,
+      p_user_requests: userRequests, p_user_tokens: userTokens,
+      p_shared_requests: sharedRequests, p_shared_tokens: sharedTokens,
+    });
+    if (error) throw new LearningError(503, 'AI usage could not be verified.', 'AI_DISABLED');
+    if (!data) throw new LearningError(429, 'The daily AI allowance has been reached. It resets at midnight IST.', 'AI_QUOTA_EXCEEDED');
+  };
+}

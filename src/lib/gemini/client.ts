@@ -46,7 +46,8 @@ export function getGeminiStatus(): GeminiServiceStatus {
  * If API key is not configured, returns clear notification without crashing.
  */
 export async function generateQuestionsWithGemini(
-  req: GenerationRequest
+  req: GenerationRequest,
+  reserve: (prompt: string, output: number) => Promise<void>
 ): Promise<{ success: boolean; questions: GeneratedQuestionResult[]; error?: string }> {
   const status = getGeminiStatus();
   if (!status.isConfigured) {
@@ -63,6 +64,7 @@ export async function generateQuestionsWithGemini(
       model: MODEL_NAME,
       generationConfig: {
         responseMimeType: 'application/json',
+        maxOutputTokens: 6500,
         temperature: 0.3, // Lower temperature for factual exam rigor
       },
     });
@@ -93,6 +95,7 @@ Respond with a JSON array strictly following this schema:
   }
 ]`;
 
+    await reserve(prompt, 6500);
     const result = await model.generateContent(prompt);
     const responseText = result.response.text();
     const parsed = JSON.parse(responseText);

@@ -1,36 +1,28 @@
-import { NextResponse } from 'next/server';
+
+import { aiReservation, requireSyntheticAI } from '@/lib/billing/ai';
 import { generateQuestionsWithGemini } from '@/lib/gemini/client';
-import { getAdminAccess } from '@/lib/auth/admin';
+import { adminContext, body, failure, json, LearningError, rateLimit } from '@/lib/learning/server';
 
 export async function POST(request: Request) {
-  const access = await getAdminAccess();
-  if (!access.authorized) return NextResponse.json({ error: 'Admin access required.' }, { status: access.status });
   try {
-    const body = await request.json();
-    const { subjectName, topicName, difficulty, count, sourceText } = body;
-
-    if (!subjectName || !topicName) {
-      return NextResponse.json(
-        { success: false, error: 'Subject and topic name are required.' },
-        { status: 400 }
-      );
+    const { db, actor } = await adminContext(request);
+    requireSyntheticAI();
+    await rateLimit(db, 'billing-legacy-question:' + actor, 4, 3600);
+    const input = await body(request, 12_000);
+    const { subjectName, topicName, sourceText } = input;
+    const difficulty = input.difficulty ?? 'medium';
+    const count = Number(input.count ?? 5);
+    if (typeof subjectName !== 'string' || !subjectName.trim() || subjectName.length > 100 ||
+      typeof topicName !== 'string' || !topicName.trim() || topicName.length > 100 ||
+      (sourceText !== undefined && (typeof sourceText !== 'string' || sourceText.length > 8000)) ||
+      (difficulty !== 'easy' && difficulty !== 'medium' && difficulty !== 'hard') ||
+      !Number.isSafeInteger(count) || count < 1 || count > 15) {
+      throw new LearningError(400, 'Check the subject, topic, difficulty and count.');
     }
-
-    const result = await generateQuestionsWithGemini({
-      subjectName,
-      topicName,
-      difficulty: difficulty || 'medium',
-      count: count || 5,
-      sourceText,
-    });
-
-    return NextResponse.json(result);
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Server error';
-    return NextResponse.json(
-      { success: false, error: `Internal generation error: ${message}` },
-      { status: 500 }
-    );
+    const result = await generateQuestionsWithGemini({ subjectName, topicName, difficulty, count, sourceText }, aiReservation(db, null));
+    return result.success ? json(result) : json({ success: false, error: 'AI questions could not be prepared.' }, 503);
+  } catch (error) {
+    return failure(error);
   }
 }
 

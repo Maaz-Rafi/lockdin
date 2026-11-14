@@ -1,6 +1,7 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
+import { aiReservation, requireSyntheticAI } from '@/lib/billing/ai';
 import { getGeminiStatus } from '@/lib/gemini/client';
 import { geminiFailure } from '@/lib/gemini/failure.mjs';
 import { streamStudyContent } from '@/lib/gemini/stream-study.mjs';
@@ -231,7 +232,9 @@ ${contextText}`;
     const prompt = makePrompt(recovery ? compactExcerpts : excerpts);
     let output;
     try {
+      requireSyntheticAI(context.profile.id);
       output = await streamStudyContent({
+        beforeAttempt: aiReservation(context.db, context.profile.id),
         apiKey, model, fallback: recovery ? model : fallback,
         prompt: recovery === 'repair' ? `${prompt}\nThe first response could not be used. Return one complete JSON object and cite only the exact bracketed labels shown in AUTHORISED EXCERPTS.` : prompt,
         fallbackPrompt: makePrompt(compactExcerpts),
@@ -239,6 +242,7 @@ ${contextText}`;
       }, { signal, progress: report, limits: { first: Math.min(20000, remaining), primary, combined: remaining } });
     } catch (error) {
       signal.throwIfAborted();
+      if (error instanceof LearningError) throw error;
       const issue = geminiFailure(error);
       console.warn('study-pack provider failure', { code: issue.code, providerStatus: issue.providerStatus, recovery });
       if (issue.code === 'AI_QUOTA_EXCEEDED') {

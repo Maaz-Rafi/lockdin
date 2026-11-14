@@ -32,6 +32,7 @@ const ADMIN_ITEMS = [
   { title: 'Community Management', href: '/admin/community', icon: Users },
   { title: 'AI Questions (Gemini)', href: '/admin/questions', icon: Brain },
   { title: 'Battle Room Controls', href: '/admin/battles', icon: Swords },
+  { title: 'Memberships & Billing', href: '/admin/memberships', icon: FileText },
   { title: 'Student Access', href: '/admin/users', icon: Users },
   { title: 'Notification Management', href: '/admin/content', icon: FileText },
   { title: 'System Settings', href: '/admin/settings', icon: Settings },

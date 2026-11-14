@@ -1,6 +1,7 @@
 import 'server-only';
 import { feedbackContext } from '@/lib/rescue/server';
 import { createHash, randomUUID } from 'node:crypto';
+import { aiReservation, publicAIPermission, requireSyntheticAI, sourceOnlyAI } from '@/lib/billing/ai';
 import { getGeminiStatus } from '@/lib/gemini/client';
 import { geminiFailure } from '@/lib/gemini/failure.mjs';
 import { streamStudyContent } from '@/lib/gemini/stream-study.mjs';
@@ -182,7 +183,9 @@ async function conversationHistory(context: StudentContext, conversation: string
 
 async function runStudy(context: StudentContext, input: ReturnType<typeof readInput>, action: StudyAction,
   signal: AbortSignal, report: ReportStudyPhase) {
-  const { ids, question, mode, tool, conversation, requestId } = input;
+  const { ids, mode, tool, conversation, requestId } = input;
+  const publicOnly = sourceOnlyAI() && action !== 'chat';
+  const question = publicOnly ? 'Create a study aid from the selected indexed course materials.' : input.question;
   const started = performance.now();
   const chat = action === 'chat';
   const packAware = action === 'chat' && input.packAware && !input.rescueAttempt;
@@ -195,6 +198,8 @@ async function runStudy(context: StudentContext, input: ReturnType<typeof readIn
   report('retrieving');
   const sources = await authorisedSources(context, ids);
   const privateFeedback = input.rescueAttempt ? await feedbackContext(context,input.rescueAttempt) : '';
+  if (publicOnly && sources.some(source => !source.version || !source.freePreview || !publicAIPermission(source.id, source.version)))
+    throw new LearningError(403, 'Choose administrator-cleared public sources for this AI tool.', 'AI_SOURCE_CHANGED');
   const versions = sourceVersions(sources);
   const fingerprint = createHash('sha256').update(JSON.stringify(input.rescueAttempt
     ? [question, ids, mode, conversation, input.chapterId, input.rescueAttempt]
@@ -261,7 +266,7 @@ async function runStudy(context: StudentContext, input: ReturnType<typeof readIn
     throw new LearningError(503, 'Gemini is not configured. Ask the administrator to check the Vercel API key.', 'AI_NOT_CONFIGURED');
   const sourceById = new Map(sources.map(source => [source.id, source]));
   const contextText = passages.map(passage =>
-    `[${passage.label}] ${sourceById.get(passage.resource_id)!.title} (${passage.paragraph ? `paragraph ${passage.paragraph}` : `page ${passage.page_number}`})\n${passage.content}`,
+    `[${passage.label}] ${publicOnly ? 'Course source' : sourceById.get(passage.resource_id)!.title} (${passage.paragraph ? `paragraph ${passage.paragraph}` : `page ${passage.page_number}`})\n${passage.content}`,
   ).join('\n---\n');
   const recent = history.map(message => `${message.role}: ${message.content.slice(0, 650)}`).join('\n');
   const format = action === 'studio' ? schemas[tool] : '{"answer":"Course-supported Markdown with [S1] citations, or empty","insufficientEvidence":false,"suggestedQuestions":["..."]'
@@ -301,12 +306,14 @@ ${question}`;
   let result;
   signal.throwIfAborted();
   report('generating');
+  if (!publicOnly) requireSyntheticAI(context.profile.id);
   try {
     result = await streamStudyContent({ apiKey: process.env.GEMINI_API_KEY!, model: configured.model,
-      fallback: process.env.GEMINI_FALLBACK_MODEL?.trim(), prompt,
+      fallback: process.env.GEMINI_FALLBACK_MODEL?.trim(), prompt, beforeAttempt: aiReservation(context.db, context.profile.id),
       ...(target || activity !== 'answer' ? { maxOutputTokens: outputBudget(target?.words ?? Math.max(500, count * 80)) } : {}) }, { signal, progress: report });
   } catch (error) {
     signal.throwIfAborted();
+    if (error instanceof LearningError) throw error;
     const issue = geminiFailure(error);
     console.warn('study-ai provider failure', { requestId, action, code: issue.code, providerStatus: issue.providerStatus, elapsedMs: Math.round(performance.now() - started) });
     throw new LearningError(issue.httpStatus, issue.message, issue.code);

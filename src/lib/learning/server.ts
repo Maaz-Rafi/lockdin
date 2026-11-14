@@ -4,10 +4,11 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { getAdminAccess } from '@/lib/auth/admin';
 import { getStudentAccess } from '@/lib/auth/student';
 import { sameOrigin } from '@/lib/auth/password.mjs';
-import { activeEntitlement, canPreview } from './policy.mjs';
+import { canPreview } from './policy.mjs';
 import { canDownloadProfessor } from './materials.mjs';
 import type { Catalog, LearningResource, Entitlement } from './types';
 import type { Profile } from '@/types';
+import type { Membership } from '@/lib/billing/types';
 
 export class LearningError extends Error {
   constructor(
@@ -49,6 +50,7 @@ export interface StudentContext {
   profile: Profile;
   paid: boolean;
   entitlement: Entitlement | null;
+  membership: Membership;
 }
 export async function studentContext(paid = false): Promise<StudentContext> {
   const access = await getStudentAccess();
@@ -58,24 +60,22 @@ export async function studentContext(paid = false): Promise<StudentContext> {
       'Approved student sign-in required.',
     );
   const db = privilegedClient();
-  const { data, error } = await db
-    .from('subscription_entitlements')
-    .select('student_id,starts_at,expires_at,revoked_at,note')
-    .eq('student_id', access.profile.id)
-    .maybeSingle();
+  const { data, error } = await db.rpc('membership_for_student', { p_student: access.profile.id });
   if (error)
     throw new LearningError(
       503,
       'Subscription access could not be verified. Please retry.',
     );
-  const active = activeEntitlement(data);
+  if (!data?.approved) throw new LearningError(403, 'Approved student sign-in required.');
+  const { legacy, ...membership } = data as Membership & { legacy?: Entitlement | null };
+  const active = membership?.premium === true;
   if (paid && !active)
     throw new LearningError(
       403,
-      'An active subscription is required. Ask the administrator to grant or renew access.',
+      'This feature requires Premium. Explore the available plans or check your membership.',
       'SUBSCRIPTION_REQUIRED',
     );
-  return { db, profile: access.profile, paid: active, entitlement: data };
+  return { db, profile: access.profile, paid: active, entitlement: legacy ?? null, membership };
 }
 export async function adminContext(request?: Request) {
   const access = await getAdminAccess();

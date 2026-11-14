@@ -10,16 +10,12 @@ export function SubscriptionRequired({
       <LockKeyhole className="mx-auto h-8 w-8 text-[#A78BFA]" />
       <h1 className="text-xl font-semibold">Subscription required</h1>
       <p className="text-sm leading-relaxed text-[#9B9CAA]">{message}</p>
-      <p className="text-xs text-[#9B9CAA]">
-        Ask the website administrator to grant or renew your access. Online
-        checkout is not available yet. Free access and premium subscription access
-        are separate.
-      </p>
+      <p className="text-xs text-[#9B9CAA]">View prepaid plans or check your current membership.</p>
       <Link
-        href="/subjects"
+        href="/premium"
         className="inline-block rounded-lg bg-[#B6F36A] px-4 py-2 text-sm font-medium text-black"
       >
-        Browse subjects & syllabus
+        Explore Premium Plans
       </Link>
     </div>
   );

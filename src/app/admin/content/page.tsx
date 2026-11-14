@@ -99,7 +99,7 @@ function Composer({item,busy,close,submit}:{item:Announcement|null;busy:boolean;
       <Label text="Destination"><select name="destination" className={field} defaultValue={item?.destination??''}>
         <option value="">No destination</option>{announcementLinks.map(([path,label])=><option key={path} value={path}>{label}</option>)}</select></Label>
       <Label text="Send to"><select className={field} value={audience} onChange={event=>setAudience(event.target.value)}>
-        <option value="all">All approved students</option><option value="paid">Active subscribers</option><option value="free">Free students</option>
+        <option value="all">All approved students</option><option value="paid">Active paid members</option><option value="free">Free students</option>
         <option value="selected">Selected students</option></select></Label>
       <Label text="Delivery"><select className={field} value={delivery} onChange={event=>setDelivery(event.target.value)}>
         <option value="send">Send now</option><option value="schedule">Schedule for later</option></select></Label>

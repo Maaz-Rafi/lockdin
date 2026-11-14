@@ -77,6 +77,9 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
           <span>New Battle</span>
         </Link>
 
+        <Link href="/premium" className="hidden xl:inline-flex text-xs font-semibold text-[#B6F36A] hover:underline">
+          Subscription Plans
+        </Link>
         <NotificationBell/>
 
         {/* Profile Dropdown */}
@@ -116,6 +119,14 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
               >
                 <User className="w-4 h-4 text-[#9B9CAA]" />
                 <span>My Profile & Stats</span>
+              </Link>
+              <Link href="/premium" onClick={() => setIsDropdownOpen(false)}
+                className="flex items-center gap-2.5 px-3 py-2 text-[#B6F36A] hover:bg-[#252832]">
+                Subscription Plans
+              </Link>
+              <Link href="/my-subscription" onClick={() => setIsDropdownOpen(false)}
+                className="flex items-center gap-2.5 px-3 py-2 hover:bg-[#252832]">
+                My Subscription
               </Link>
               <Link
                 href="/settings"

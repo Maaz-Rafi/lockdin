@@ -114,7 +114,7 @@ export async function quizArena(context: Context, raw: Record<string, unknown>, 
     const missing = chapters.filter((_, index) => !sources[index].length);
     if (missing.length) throw new LearningError(422,
       `There is too little readable course material for ${missing.map(chapter => chapter.name).join(', ')}. Choose a different chapter or ask your administrator to publish eligible material.`);
-    const result = await generate(AbortSignal.any([signal, AbortSignal.timeout(150000)]), subject.name, chapters, sources, difficulty, count);
+    const result = await generate(context.db, context.profile.id, AbortSignal.any([signal, AbortSignal.timeout(150000)]), subject.name, chapters, sources, difficulty, count);
     const current = await studentContext(!reservation.free);
     if (current.profile.id !== context.profile.id || !visible(result, await catalog({ ...current, paid: current.paid && !reservation.free })))
       throw new LearningError(409, 'Course access changed during generation. Retry with an available chapter.');

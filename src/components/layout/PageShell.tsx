@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Sidebar } from './Sidebar';
 import { Navbar } from './Navbar';
 import { MobileNav } from './MobileNav';
+import { LaunchBanner } from '@/components/billing/LaunchBanner';
 
 interface PageShellProps {
   children: React.ReactNode;
@@ -20,6 +21,7 @@ export function PageShell({ children, workspace = false }: PageShellProps) {
       {/* Main content column */}
       <div className="flex-1 flex flex-col min-w-0 pb-16 lg:pb-0">
         <Navbar onMobileMenuOpen={() => setMobileMenuOpen(true)} />
+        <LaunchBanner />
         <main className={workspace
           ? 'flex-1 min-h-0 w-full p-3 md:p-4'
           : 'flex-1 p-4 md:p-6 lg:p-8 max-w-7xl w-full mx-auto animate-in fade-in duration-300'}>

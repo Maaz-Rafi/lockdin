@@ -6,6 +6,8 @@ const retryable = error => error?.kind === 'TIMEOUT' || error?.kind === 'NETWORK
   || error?.status === 408 || (error?.status >= 500 && error.status < 600);
 
 async function attempt(options, model, signal, firstLimit, finishLimit, fetcher, progress) {
+  await options.beforeAttempt?.(options.prompt, options.maxOutputTokens ?? 2048);
+  signal.throwIfAborted();
   const request = buildStudyRequest({ ...options, model, studio: true }, true);
   const abort = new AbortController();
   const linked = AbortSignal.any([signal, abort.signal]);

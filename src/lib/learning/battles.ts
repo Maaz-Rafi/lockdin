@@ -60,7 +60,7 @@ export async function proposeBattleQuestions(db:SupabaseClient,input:Criteria,ac
     if(!usable.length)throw new LearningError(422,'This selection needs more published academic evidence.');
     const count=input.count-available-drafts;
     const distribution=usable.slice(0,count);
-    const result=await generate(AbortSignal.any([signal,AbortSignal.timeout(140000)]),subject.name+(topic?' — '+topic.name:''),
+    const result=await generate(db, null, AbortSignal.any([signal,AbortSignal.timeout(140000)]),subject.name+(topic?' — '+topic.name:''),
       distribution.map(item=>item.chapter),distribution.map(item=>item.passages),input.difficulty,count,bank.map(item=>item.question),true);
     const current=value(await db.from('battle_generation').select('scope').eq('scope',scope).eq('lease',lease)
       .gt('expires_at',new Date().toISOString()).maybeSingle());
@@ -149,7 +149,7 @@ async function prepareBattle(context: StudentContext, roomId: string, signal: Ab
       usable[Math.round(index * (usable.length - 1) / (count - 1))]);
     await rateLimit(db, 'ranked-battle-create:' + room.host, 12, 3600);
     const generationSignal = AbortSignal.any([signal, AbortSignal.timeout(137000)]);
-    const prepare = (repair = false) => generate(generationSignal, courseSubject.name,
+    const prepare = (repair = false) => generate(db, room.host, generationSignal, courseSubject.name,
       selected.map(entry => entry.item), selected.map(entry => entry.passages), difficulty, count, [], true, repair);
     const result = await prepare().catch(error => {
       if (!generationSignal.aborted && error instanceof LearningError &&
