@@ -3,6 +3,8 @@ import { PageShell } from '@/components/layout/PageShell';
 import { RescueKit } from '@/components/rescue/StudentRescue';
 import { LearningError, studentContext } from '@/lib/learning/server';
 
+export const dynamic='force-dynamic';
+
 export default async function RescuePage(){
   try{await studentContext(true);}
   catch(error){
