@@ -217,9 +217,12 @@ export async function testCommunity({admin,owner,other,student,subject,chapter,d
       await expect(generalPanel.getByText('Waiting for processing',{exact:true})).toBeVisible();
       await runWorker(0);
       await expect(generalPanel.getByText('Ready to send',{exact:true})).toBeVisible();
+      const {media:uploads}=await json(api+'?space='+general+'&uploads=1',owner,null,200,get);
+      const voice=uploads.find(item=>item.kind==='voice'&&item.state==='ready');
+      assert.ok(voice);
       await generalPanel.getByRole('button',{name:'Send',exact:true}).click();
-      await expect(generalPanel.locator('audio[src^="/api/student/community/media/"]')).toBeVisible();
-      const audio=await generalPanel.locator('audio[src^="/api/student/community/media/"]').getAttribute('src');
+      const audio=api+'/media/'+voice.id;
+      await expect(generalPanel.locator(`audio[src="${audio}"]`)).toBeVisible();
       const range=await fetch(origin+audio,{headers:{cookie:other.cookie,Range:'bytes=0-100'}});
       assert.equal(range.status,206);
       assert.equal(range.headers.get('content-type'),'audio/mp4');

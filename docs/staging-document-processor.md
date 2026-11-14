@@ -1,7 +1,7 @@
 # Run the staging document processor
 
 1. Open the private [LOCKD.IN repository’s Actions tab](https://github.com/Maaz-Rafi/lockdin/actions).
-2. Select **LOCKD.IN Document Processor**, click **Run workflow**, and leave the branch set to `master`.
+2. Select **LOCKD.IN Document Processor**, click **Run workflow**, and choose the `codex/launch-release` branch for the current staging Preview.
 3. Select **4** batch passes for an ordinary run, or up to **6** for a longer queue. Each pass checks for one document and one Community attachment. Start the run and open **Process the staging queue** to see its outcome.
 4. Check the staging Resource Manager for **Ready** or the reason an upload failed. If the run reports no jobs, first check that your upload has entered the staging queue. A run can finish successfully with no work available.
 

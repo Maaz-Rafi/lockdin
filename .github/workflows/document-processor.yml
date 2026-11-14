@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   process:
-    if: github.repository == 'Maaz-Rafi/lockdin' && github.ref == 'refs/heads/master'
+    if: github.repository == 'Maaz-Rafi/lockdin' && github.ref == 'refs/heads/codex/launch-release'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
