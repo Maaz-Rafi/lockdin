@@ -200,6 +200,30 @@ export async function testCommunity({admin,owner,other,student,subject,chapter,d
     await expect(page.getByRole('dialog',{name:'Choose an emoji'}).locator('em-emoji-picker')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog',{name:'Choose an emoji'})).toHaveCount(0);
+    const outgoing='Retry check '+run;
+    const sentRequests=[];
+    await page.route('**/api/student/community',async route=>{
+      if(route.request().method()!=='POST')return route.continue();
+      const payload=route.request().postDataJSON();
+      if(payload.action!=='send'||payload.body!==outgoing)return route.continue();
+      sentRequests.push(payload.requestId);
+      if(sentRequests.length===1){
+        await new Promise(resolve=>setTimeout(resolve,250));
+        return route.abort('failed');
+      }
+      return route.continue();
+    });
+    await generalPanel.getByRole('textbox',{name:'Write a message'}).fill(outgoing);
+    await generalPanel.getByRole('button',{name:'Send',exact:true}).click();
+    await expect(generalPanel.getByRole('list',{name:'Messages'}).getByText(outgoing,{exact:true})).toBeVisible();
+    const retry=generalPanel.getByRole('button',{name:'Retry',exact:true});
+    await expect(retry).toBeVisible();
+    await retry.click();
+    await expect(retry).toHaveCount(0);
+    await expect.poll(()=>sentRequests.length).toBe(2);
+    assert.equal(sentRequests[0],sentRequests[1]);
+    await expect.poll(async()=>(await history(owner,general,'&q='+encodeURIComponent(outgoing))).messages
+      .filter(item=>item.body===outgoing).length).toBe(1);
     await generalPanel.getByRole('button',{name:'Record voice note'}).click();
     await expect(generalPanel.getByRole('button',{name:'Cancel recording'})).toBeVisible();
     await generalPanel.getByRole('button',{name:'Cancel recording'}).click();
