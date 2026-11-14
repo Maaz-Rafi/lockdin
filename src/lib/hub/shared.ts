@@ -1,6 +1,5 @@
 export const reactions = ['👍', '❤️', '😂', '🔥', '👏', '🤔'] as const;
 export const reasons = ['harassment','unwanted-contact','spam','inappropriate','copyright','other'] as const;
-export const communityPdfUnavailable = 'PDF uploads are unavailable in Community chat. You can share a Vault link instead.';
 
 export type Space = {
   id: string; kind: 'channel' | 'room'; slug: string | null; name: string; description: string;

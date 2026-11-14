@@ -147,6 +147,13 @@ launchRun: try {
     await testUpdates({admin,owner,other,student,subject,chapter,db,run,json,call,origin,url,publicKey,browser,expect,ok});
     break launchRun;
   }
+  if (process.argv.includes('--rescue')) {
+    const {testRescue}=await import('./rescue-local.mjs');
+    browser=await chromium.launch({channel:'msedge',headless:true});
+    const admin={cookie:ADMIN_COOKIE+'='+issuePasswordSession(localAdmin)};
+    await testRescue({owner,other,admin,subject,db,json,call,browser,expect,origin,ok});
+    break launchRun;
+  }
   if (process.argv.includes('--hub')) {
     const { testCommunity } = await import('./community-local.mjs');
     browser = await chromium.launch({ channel: 'msedge', headless: true, args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream'] });

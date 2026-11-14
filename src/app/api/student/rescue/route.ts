@@ -1,0 +1,137 @@
+import { body, catalog, failure, json, LearningError, mutationOrigin, studentContext, type StudentContext } from '@/lib/learning/server';
+import { checked, deliverFile, gate, requireOpen, rescueFile, versionFor } from '@/lib/rescue/server';
+import { answersOf, id, int, studentPaper } from '@/lib/rescue/validation';
+import { evaluate } from '@/lib/rescue/evaluation';
+import type { Content } from '@/lib/rescue/types';
+
+export const maxDuration=100;
+
+async function attempt(context:StudentContext, attemptId:string) {
+  const row=checked(await context.db.from('rescue_attempts').select('id,version_id,paper_id,state').eq('id',attemptId)
+    .eq('student_id',context.profile.id).maybeSingle());
+  if(!row) throw new LearningError(404,'Attempt unavailable.');
+  const version=await versionFor(context.db,row.version_id);
+  return {row,paper:version.definition};
+}
+
+async function change(context:StudentContext, attemptId:string, action:string, revision?:number, answers?:object) {
+  const row=checked(await context.db.rpc('rescue_attempt_change',{p_student:context.profile.id,p_attempt:attemptId,
+    p_action:action,p_revision:revision??null,p_answers:answers??null}));
+  if(row.error) throw new LearningError(row.error==='missing'?404:row.error==='closed'?403:409,
+    row.error==='stale'?'Another tab saved a newer version. Reload before continuing.':
+    row.error==='closed'?'This exam is currently outside its availability window.':'This attempt cannot be changed.');
+  return row;
+}
+
+function view(row:Record<string,unknown>) {
+  const {id,paper_id,attempt_no,state,remaining,deadline,revision,answers,submitted_at,submission_reason,evaluation,updated_at}=row;
+  return {id,paper_id,attempt_no,state,remaining,deadline,revision,answers,submitted_at,submission_reason,evaluation,updated_at,serverNow:new Date().toISOString()};
+}
+export async function GET(request:Request){
+  try{
+    const context=await studentContext(true),{db,profile}=context;
+    const params=new URL(request.url).searchParams;
+    if(params.has('attempt')){
+      const attemptId=id(params.get('attempt'));
+      const {paper}=await attempt(context,attemptId);
+      const row=await change(context,attemptId,'read');
+      if(params.has('file')){
+        const file=id(params.get('file'));
+        const illustration=paper.sections.some(s=>s.questions.some(q=>q.illustration===file));
+        const key=row.state==='submitted'&&paper.reveal&&paper.keyFile===file;
+        if(!illustration&&!key) throw new LearningError(404,'File unavailable.');
+        return deliverFile(db,await rescueFile(db,file),request,key);
+      }
+      if(params.has('export')){
+        if(row.state!=='submitted') throw new LearningError(403,'Submit your exam first.');
+        const text=[paper.title,...paper.sections.flatMap(section=>section.questions.map(q=>
+          q.text+' ('+q.marks+' marks)\n'+(row.answers[q.id]?.text||'Unanswered')))].join('\n\n');
+        return new Response(text,{headers:{'Content-Type':'text/plain; charset=utf-8','Content-Disposition':'attachment; filename="answer-sheet.txt"','Cache-Control':'private, no-store'}});
+      }
+      return json({attempt:view(row),paper:studentPaper(paper,row.state==='submitted'&&paper.reveal),
+        ...(row.state==='submitted'&&paper.reveal&&paper.keyFile?{keyFile:paper.keyFile}:{})});
+    }
+    const status=await gate(context,null);
+    if(!status.history&&status.state!=='open') return json({status,subjects:[]});
+    const subjects=checked(await db.from('rescue_subjects').select('subject_id,subject:subjects!inner(id,name,code,slug,sort_order)')
+      .eq('enabled',true).eq('subject.status','published'))??[];
+    const order=subjects.map(entry=>entry.subject as unknown as {id:string;name:string;code:string;slug:string;sort_order:number})
+      .filter(Boolean).sort((a,b)=>a.sort_order-b.sort_order||a.name.localeCompare(b.name));
+    if(!params.has('subject')) return json({status,subjects:order});
+    const subject=id(params.get('subject'));
+    if(!order.some(item=>item.id===subject)) throw new LearningError(404,'Subject unavailable.');
+    const subjectStatus=await gate(context,subject);
+    if(!subjectStatus.history&&subjectStatus.state!=='open')return json({status:subjectStatus,subjects:order});
+    const history=checked(await db.from('rescue_attempts').select('id,version_id,paper_id,attempt_no,state,deadline,remaining,revision,updated_at,submitted_at,submission_reason,score:evaluation->total,paper:rescue_papers!inner(subject_id)')
+      .eq('student_id',profile.id).eq('paper.subject_id',subject).order('updated_at',{ascending:false}).limit(50))??[];
+    if(subjectStatus.state!=='open') return json({status:subjectStatus,subjects:order,history:history.filter(row=>row.state==='submitted')});
+    const info=checked(await db.from('rescue_subjects').select('published').eq('subject_id',subject).single());
+    const content=info?.published as Content|null;
+    if(params.has('file')){
+      const file=id(params.get('file'));
+      if(!content) throw new LearningError(404,'File unavailable.');
+      const quiz=content.quizzes.find(q=>q.file===file);
+      if(quiz)requireOpen(await gate(context,subject,quiz));
+      if(!quiz&&file!==content.pack&&file!==content.audio)throw new LearningError(404,'File unavailable.');
+      const stored=await rescueFile(db,file);
+      if(quiz&&params.has('page')){
+        const page=int(Number(params.get('page')),1,40);
+        if(stored.render_state!=='ready'||page>stored.page_count)throw new LearningError(404,'Preview page unavailable.');
+        return deliverFile(db,{...stored,mime:'image/jpeg',path:file+'/'+stored.render_lease+'/'+page+'.jpg'},request,false);
+      }
+      if(quiz&&!quiz.download)throw new LearningError(404,'Original unavailable.');
+      return deliverFile(db,stored,request,file===content.pack||Boolean(quiz));
+    }
+    const papers=checked(await db.from('rescue_papers').select('id,active_version').eq('subject_id',subject).eq('archived',false).not('active_version','is',null))??[];
+    const visiblePapers=(await Promise.all(papers.map(async row=>{
+      const {definition}=await versionFor(db,row.active_version);
+      return (await gate(context,subject,definition)).state==='open'?{id:row.id,...studentPaper(definition)}:null;
+    }))).filter(Boolean);
+    const course=content ? await catalog(context) : null;
+    const chapters=course?.chapters.filter(chapter=>chapter.subject_id===subject&&!content?.hiddenChapters?.includes(chapter.id))??[];
+    const notes=course?.resources.filter(item=>item.subject_id===subject&&content?.notes.includes(item.id)&&item.accessible)??[];
+    const checks=checked(await db.from('rescue_checks').select('item_id').eq('student_id',profile.id).eq('subject_id',subject));
+    const quizzes=(await Promise.all((content?.quizzes??[]).map(async q=>{
+      if((await gate(context,subject,q)).state!=='open')return null;
+      const file=await rescueFile(db,q.file);
+      return {...q,pageCount:file.render_state==='ready'?file.page_count:0};
+    }))).filter(Boolean);
+    return json({status:subjectStatus,subjects:order,content:content?{...content,notes:undefined,quizzes}:null,chapters,notes,
+      checks:checks?.map(row=>row.item_id),papers:visiblePapers,history});
+  }catch(error){return failure(error);}
+}
+
+export async function POST(request:Request){
+  try{
+    mutationOrigin(request);
+    const context=await studentContext(true),{db,profile}=context;
+    const input=await body(request,550000);
+    if(input.action==='check'){
+      const subject=id(input.subject),item=id(input.item);
+      requireOpen(await gate(context,subject));
+      const info=checked(await db.from('rescue_subjects').select('published').eq('subject_id',subject).single());
+      if(!(info?.published as Content|null)?.checks.some(check=>check.id===item)) throw new LearningError(404,'Checklist item unavailable.');
+      if(input.done===true) checked(await db.from('rescue_checks').upsert({student_id:profile.id,subject_id:subject,item_id:item}));
+      else checked(await db.from('rescue_checks').delete().eq('student_id',profile.id).eq('subject_id',subject).eq('item_id',item));
+      return json({ok:true});
+    }
+    if(input.action==='start'){
+      const result=checked(await db.rpc('rescue_start',{p_student:profile.id,p_paper:id(input.paper),p_request:id(input.requestId)}));
+      return json({id:result});
+    }
+    const attemptId=id(input.attempt);
+    const {paper}=await attempt(context,attemptId);
+    if(input.action==='evaluate'){
+      const row=await change(context,attemptId,'read');
+      if(row.state!=='submitted')throw new LearningError(403,'Submit your exam before requesting feedback.');
+      await studentContext(true);
+      const report=await evaluate(context,row,paper,request.signal);
+      await change(context,attemptId,'read');
+      return json({report});
+    }
+    if(!['save','pause','resume','submit'].includes(String(input.action)))throw new LearningError(400,'Invalid attempt action.');
+    const action=String(input.action);
+    const row=await change(context,attemptId,action,int(input.revision,0,1_000_000),action==='resume'?undefined:answersOf(input.answers,paper));
+    return json({attempt:view(row)});
+  }catch(error){return failure(error);}
+}

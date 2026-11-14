@@ -143,12 +143,10 @@ function Configuration({settings:s,busy,save}:{settings:Settings;busy:boolean;sa
   const submit=(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault();const f=new FormData(event.currentTarget);
     void save({action:'settings',enabled:f.get('enabled')==='on',access:asText(f,'access'),roomCreation:asText(f,'roomCreation'),roles:f.getAll('roles'),
-      kinds:f.getAll('kinds'),rate:Number(f.get('rate')),imageMb:Number(f.get('imageMb')),
-      voiceMb:Number(f.get('voiceMb')),voiceSeconds:Number(f.get('voiceSeconds')),retention:Number(f.get('retention'))});
+      rate:Number(f.get('rate')),retention:Number(f.get('retention'))});
   };
   const limits=[
-    ['rate','Posts per minute',1,60,s.posts_per_minute],['imageMb','Image limit (MB)',1,5,s.image_mb],
-    ['voiceMb','Voice limit (MB)',1,4,s.voice_mb],['voiceSeconds','Voice length (seconds)',5,90,s.voice_seconds],['retention','Media retention (days)',1,90,s.retention_days],
+    ['rate','Posts per minute',1,60,s.posts_per_minute],['retention','Legacy media retention (days)',1,90,s.retention_days],
   ] as const;
   return <form className={card+' grid max-w-3xl gap-4'} onSubmit={submit}>
     <h2 className="font-semibold">Access and media</h2>
@@ -159,9 +157,6 @@ function Configuration({settings:s,busy,save}:{settings:Settings;busy:boolean;sa
     </div>
     <fieldset className="flex flex-wrap gap-3 text-sm"><legend className="mb-1 text-xs text-[#BFC0CC]">Eligible roles</legend>
       {['student','moderator','admin'].map(role=><label key={role}><input type="checkbox" name="roles" value={role} defaultChecked={s.eligible_roles.includes(role)}/> {role}</label>)}</fieldset>
-    <fieldset className="flex flex-wrap gap-3 text-sm"><legend className="mb-1 text-xs text-[#BFC0CC]">File sharing</legend>
-      {([['image','JPG, PNG, WebP'],['voice','Voice notes']] as const).map(([kind,label])=>
-        <label key={kind}><input type="checkbox" name="kinds" value={kind} defaultChecked={s.file_kinds.includes(kind)}/> {label}</label>)}</fieldset>
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{limits.map(([name,label,min,max,value])=>
       <Label key={name} text={label}><input type="number" className={field} name={name} min={min} max={max} defaultValue={value} required/></Label>)}</div>
     <button className={primary+' justify-self-start'} disabled={busy}>Save Community settings</button>

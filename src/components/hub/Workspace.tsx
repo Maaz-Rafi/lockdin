@@ -169,7 +169,6 @@ function DiscussionPanel({space,overview,change,refresh,markRead,activity,mobile
   const [query,setQuery]=useState('');
   const [outbox,setOutbox]=useState<Parameters<React.ComponentProps<typeof Composer>['onSend']>[0][]>([]);
   const [acknowledged,setAcknowledged]=useState<Message[]>([]);
-  const [mediaSignal,setMediaSignal]=useState(0);
   const [error,setError]=useState('');
   const [accessLost,setAccessLost]=useState(false);
   const lastRead=useRef<string|null>(null);
@@ -249,7 +248,7 @@ function DiscussionPanel({space,overview,change,refresh,markRead,activity,mobile
       if(controller.signal.aborted)return;
       channel.on('broadcast',{event:'changed'},()=>{
         window.clearTimeout(timer);
-        timer=window.setTimeout(()=>{setMediaSignal(value=>value+1);void load(controller.signal);},80);
+        timer=window.setTimeout(()=>{void load(controller.signal);},80);
       }).subscribe(status=>{
         if(status==='SUBSCRIBED'||status==='CHANNEL_ERROR'||status==='TIMED_OUT')void load(controller.signal);
       });
@@ -345,8 +344,8 @@ function DiscussionPanel({space,overview,change,refresh,markRead,activity,mobile
       </ul>
       {!accessLost&&discussion&&<>
         {discussion.people.some(person=>person.typing)&&<p className="px-3 pb-2 text-xs text-[#BFC0CC]">{discussion.people.filter(person=>person.typing).map(person=>person.name).join(', ')} typing…</p>}
-        <Composer space={space} settings={overview.settings} reply={reply} clearReply={()=>setReply(null)} onTyping={()=>heartbeat(true)}
-          onSend={updateOutbox} mediaSignal={mediaSignal}/>
+        <Composer space={space} reply={reply} clearReply={()=>setReply(null)} onTyping={()=>heartbeat(true)}
+          onSend={updateOutbox}/>
       </>}
     </section>
     <ActivityPanel mobile={mobile} right={right} setRight={setRight} activity={activity} showActivity={showActivity} overview={overview}

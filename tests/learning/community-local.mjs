@@ -85,7 +85,7 @@ export async function testCommunity({admin,owner,other,student,subject,chapter,d
     await json(api,other,{action:'hide',student:owner.id,hidden:false});
     const privateRoom=(await json(api,owner,{action:'createRoom',name:'Private '+run,description:'Review fieldwork together.',
       capacity:2,visibility:'private',subject:subject.id,chapter:chapter.id})).id;
-    const pdfUnavailable='PDF uploads are unavailable in Community chat. You can share a Vault link instead.';
+    const pdfUnavailable='New attachments and Vault links are unavailable in Community chat.';
     for(const space of [general,privateRoom]){
       for(const mime of ['application/pdf','image/jpeg']){
         const rejected=await json(api,owner,{action:'upload',space,filename:'test.PDF',mime,bytes:100,rights:true},400);
@@ -146,14 +146,14 @@ export async function testCommunity({admin,owner,other,student,subject,chapter,d
       }catch(problem){if(expected!==1||problem.code!==1)throw problem;}
     };
     const upload=async(name,mime,bytes,expected=0)=>{
-      const ticket=await json(api,owner,{action:'upload',space:general,filename:name,mime,bytes:bytes.length,rights:true});
-      const response=await fetch(ticket.uploadUrl,{method:'PUT',headers:{'Content-Type':mime},body:bytes});
-      assert.equal(response.status,200);
-      const queued=await json(api,owner,{action:'uploadComplete',space:general,media:ticket.id});
-      assert.equal(queued.media.state,'queued');
-      await json(api+'?space='+general+'&upload='+ticket.id,other,null,404,get);
+      const {data:id,error}=await db.rpc('hub_media_reserve',{p_student:owner.id,p_space:general,
+        p_values:{filename:name,mime,kind:'image',bytes:bytes.length}});
+      assert.ifError(error);
+      assert.ifError((await db.storage.from('hub-quarantine').upload(owner.id+'/'+id,bytes,{contentType:mime})).error);
+      assert.ifError((await db.from('hub_media').update({state:'queued'}).eq('id',id)).error);
+      await json(api+'?space='+general+'&upload='+id,other,null,404,get);
       await runWorker(expected);
-      const {media}=await json(api+'?space='+general+'&upload='+ticket.id,owner,null,200,get);
+      const {media}=await json(api+'?space='+general+'&upload='+id,owner,null,200,get);
       assert.equal(media.state,expected?'failed':'ready');
       return media;
     };
@@ -224,15 +224,12 @@ export async function testCommunity({admin,owner,other,student,subject,chapter,d
       page.waitForURL(url=>url.pathname==='/community'),
       page.getByRole('link',{name:'Community',exact:true}).click(),
     ]);
-    assert.equal(await page.evaluate(()=>document.featurePolicy.allowsFeature('microphone')),true);
     await expect(page.getByRole('heading',{name:'Community',exact:true})).toBeVisible();
     const generalPanel=page.getByRole('region',{name:'General discussion'});
-    await expect(generalPanel.getByText('PDF sharing unavailable')).toBeVisible();
-    await generalPanel.getByText('Share image or Vault link').click();
-    await expect(generalPanel.getByLabel('Upload image')).toHaveAttribute('accept','image/jpeg,image/png,image/webp');
-    const pdfDrop=await page.evaluateHandle(()=>{const data=new DataTransfer();data.items.add(new File(['%PDF-'],'new.pdf',{type:'application/pdf'}));return data;});
-    await generalPanel.getByRole('textbox',{name:'Write a message'}).dispatchEvent('drop',{dataTransfer:pdfDrop});
-    await expect(generalPanel.getByRole('alert')).toHaveText(pdfUnavailable);
+    await expect(generalPanel.getByText('Unsent attachment')).toBeVisible();
+    await expect(generalPanel.getByRole('button',{name:'Record voice note'})).toHaveCount(0);
+    await expect(generalPanel.getByText('Share image or Vault link')).toHaveCount(0);
+    await json(api,owner,{action:'send',space:general,requestId:randomUUID(),body:'Attempted link',resource:'fixture'},400);
     await expect(generalPanel.locator('p').getByText(message,{exact:true})).toBeVisible();
     await expect(generalPanel.getByRole('button',{name:'Thread',exact:true})).toHaveCount(0);
     await expect(generalPanel.getByRole('button',{name:'Edit',exact:true})).toHaveCount(0);
@@ -270,33 +267,6 @@ export async function testCommunity({admin,owner,other,student,subject,chapter,d
     assert.ifError((await db.from('hub_media').update({created_at:new Date(Date.now()-3*3600000).toISOString(),lease_until:null})
       .in('id',[queuedPdf,image.id,pdf.id])).error);
     await runWorker(0);
-    await generalPanel.getByRole('button',{name:'Record voice note'}).click();
-    await expect(generalPanel.getByRole('button',{name:'Cancel recording'})).toBeVisible();
-    await generalPanel.getByRole('button',{name:'Cancel recording'}).click();
-    await expect(generalPanel.getByRole('button',{name:'Record voice note'})).toBeVisible();
-    if(portable){
-      await generalPanel.getByRole('button',{name:'Record voice note'}).click();
-      const stop=generalPanel.getByRole('button',{name:'Stop',exact:true});
-      await expect(stop).toBeVisible();
-      await page.waitForTimeout(650);
-      await stop.click();
-      await expect(generalPanel.getByLabel('Preview recording')).toBeVisible();
-      await generalPanel.getByRole('button',{name:'Attach voice note'}).click();
-      await expect(generalPanel.getByText('Waiting for processing',{exact:true})).toBeVisible();
-      await page.reload();
-      await expect(generalPanel.getByText('Waiting for processing',{exact:true})).toBeVisible();
-      await runWorker(0);
-      await expect(generalPanel.getByText('Ready to send',{exact:true})).toBeVisible();
-      const {media:uploads}=await json(api+'?space='+general+'&uploads=1',owner,null,200,get);
-      const voice=uploads.find(item=>item.kind==='voice'&&item.state==='ready');
-      assert.ok(voice);
-      await generalPanel.getByRole('button',{name:'Send',exact:true}).click();
-      const audio=api+'/media/'+voice.id;
-      await expect(generalPanel.locator(`audio[src="${audio}"]`)).toBeVisible();
-      const range=await fetch(origin+audio,{headers:{cookie:other.cookie,Range:'bytes=0-100'}});
-      assert.equal(range.status,206);
-      assert.equal(range.headers.get('content-type'),'audio/mp4');
-    }
     await page.getByRole('button',{name:'Browse Study Rooms'}).click();
     await expect(page.getByRole('button',{name:'Create room',exact:true})).toBeVisible();
     await page.reload();
@@ -330,7 +300,7 @@ export async function testCommunity({admin,owner,other,student,subject,chapter,d
 
     assert.ifError((await db.from('hub_restrictions').upsert({student_id:other.id,blocked:true})).error);
     await json(api,other,null,403,get);
-    console.log('PASS: Community API, realtime and private-topic denial, room capacity and invites, protected checksum and retention, moderation, and desktop/mobile navigation' + (portable ? ', including real image/PDF previews and browser-recorded voice playback' : ', including real image/PDF previews'));
+    console.log('PASS: Community API, realtime and private-topic denial, room capacity and invites, protected checksum and retention, moderation, and desktop/mobile navigation' + ', including legacy image/PDF previews and disabled uploads');
   } finally {
     for(const [client,channel] of sockets) await client.removeChannel(channel);
   }

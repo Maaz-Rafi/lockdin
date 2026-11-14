@@ -1,5 +1,5 @@
-import { notFound } from 'next/navigation';
+import { RescueAdmin } from '@/components/rescue/RescueAdmin';
 
-export default function UnavailableAdminPage() {
-  notFound();
+export default function AdminRescuePage(){
+  return <RescueAdmin/>;
 }

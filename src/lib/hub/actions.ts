@@ -1,8 +1,8 @@
 import 'server-only';
-import { LearningError, allowedResource, rateLimit } from '@/lib/learning/server';
-import { communityPdfUnavailable, reasons } from './shared';
+import { LearningError, rateLimit } from '@/lib/learning/server';
+import { reasons } from './shared';
 import { discussionSpace, inviteToken, integer, oneOf, plain, required, sha256, uuid, value, verifyAccess, type HubContext } from './server';
-import { manageUpload } from './media';
+import { removeDraftUpload } from './media';
 import { sentMessage } from './read';
 
 export async function change(context: HubContext, input: Record<string, unknown>) {
@@ -53,8 +53,10 @@ export async function change(context: HubContext, input: Record<string, unknown>
     value(await db.rpc('hub_room_change',{p_student:student_id,p_space:space,p_action:operation,p_values:settings}));
     return token ? { invite:`/community?room=${space}&invite=${token}` } : {};
   }
-  if (action === 'upload' || action === 'uploadComplete' || action === 'mediaRemove')
-    return manageUpload(context,space,input);
+  if (action === 'upload' || action === 'uploadComplete')
+    throw new LearningError(400,'New attachments and Vault links are unavailable in Community chat.');
+  if (action === 'mediaRemove')
+    return removeDraftUpload(context,space,input.media);
   const target = await discussionSpace(context,space);
   if (action === 'presence') {
     const pref = value(await db.from('hub_preferences').select('presence').eq('student_id',student_id).maybeSingle());
@@ -78,25 +80,17 @@ export async function change(context: HubContext, input: Record<string, unknown>
     const config = required(await db.from('hub_settings').select('posts_per_minute').single());
     await rateLimit(db,`hub-send:${student_id}`,config.posts_per_minute,60);
     const body = plain(input.body,4000,'message');
-    const attachments = input.media == null ? [] : input.media;
-    if (!Array.isArray(attachments) || attachments.length>3) throw new LearningError(400,'Add up to three attachments.');
-    const media = [...new Set(attachments.map(id=>uuid(id,'attachment')))];
-    if (media.length) {
-      const pdf = value(await db.from('hub_media').select('id').in('id',media).eq('student_id',student_id)
-        .eq('space_id',space).eq('kind','pdf').is('message_id',null).limit(1).maybeSingle());
-      if (pdf) throw new LearningError(400,communityPdfUnavailable);
-    }
+    if ((input.media!=null&&(!Array.isArray(input.media)||input.media.length)) || input.resource)
+      throw new LearningError(400,'New attachments and Vault links are unavailable in Community chat.');
     const poll = input.poll == null ? null : input.poll;
     if (poll !== null && (!Array.isArray(poll) || poll.length<2 || poll.length>6))
       throw new LearningError(400,'Add two to six poll options.');
     const options = poll?.map(text=>plain(text,100,'poll option',true)) ?? null;
     if (options && (!body || new Set(options.map(option=>option.toLowerCase())).size!==options.length))
       throw new LearningError(400,'Write a poll question and use distinct options.');
-    const resource = plain(input.resource,100,'Vault resource');
-    if (resource) await allowedResource(context,resource);
-    if (!body && !media.length && !resource) throw new LearningError(400,'Write a message or attach a file.');
+    if (!body) throw new LearningError(400,'Write a message.');
     const id = required(await db.rpc('hub_send',{p_student:student_id,p_space:space,p_request:request,p_body:body,
-      p_parent:input.parent ? uuid(input.parent,'reply') : null,p_poll:options,p_resource:resource || null,p_media:media}));
+      p_parent:input.parent ? uuid(input.parent,'reply') : null,p_poll:options,p_resource:null,p_media:[]}));
     return { id, message:await sentMessage(context,space,id) };
   }
   if (action === 'report') {

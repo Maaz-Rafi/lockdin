@@ -1,9 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import type { Media, Settings } from '@/lib/hub/shared';
-import { button, hubFetch } from './ui';
+import type { Media } from '@/lib/hub/shared';
+import { button } from './ui';
 
-const types:Record<string,string> = {jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp'};
 export function CommunityMedia({media,url}:{media:Pick<Media,'filename'|'kind'|'page_count'>;url:string}) {
   const [page,setPage] = useState(1);
   const [open,setOpen] = useState(false);
@@ -60,124 +59,4 @@ export function uploadBytes(url:string,file:File,mime:string,onProgress:(progres
     xhr.onloadend=()=>signal.removeEventListener('abort',abort);
     xhr.send(file);
   });
-}
-
-export async function attachFile(space:string,file:File,settings:Settings,onProgress:(value:number)=>void,signal:AbortSignal) {
-  const mime=file.type.split(';')[0] || types[file.name.split('.').at(-1)?.toLowerCase() ?? ''] || '';
-  const limit=mime.startsWith('image/')?settings.image_mb:mime.startsWith('audio/')?settings.voice_mb:settings.pdf_mb;
-  if (file.size>limit*1048576) throw new Error(`This file exceeds the ${limit} MB limit.`);
-  const endpoint='/api/student/community';
-  const ticket=await hubFetch<{id:string;uploadUrl:string}>(endpoint,{action:'upload',space,filename:file.name,mime,bytes:file.size,rights:true},signal);
-  try {
-    await uploadBytes(ticket.uploadUrl,file,mime,onProgress,signal);
-    const result=await hubFetch<{media:Media}>(endpoint,{action:'uploadComplete',space,media:ticket.id},signal);
-    return result.media;
-  } catch(error) {
-    void hubFetch(endpoint,{action:'mediaRemove',space,media:ticket.id,draftOnly:true}).catch(()=>{});
-    throw error;
-  }
-}
-
-export function VoiceRecorder({limit,onAttach,disabled}:{limit:number;onAttach:(file:File)=>void;disabled:boolean}) {
-  const session=useRef<{recorder:MediaRecorder;stream:MediaStream;discard:boolean;timer:number;interval:number}|null>(null);
-  const alive=useRef(true);
-  const [recording,setRecording]=useState(false);
-  const [requesting,setRequesting]=useState(false);
-  const [seconds,setSeconds]=useState(0);
-  const [draft,setDraft]=useState<{file:File;url:string}|null>(null);
-  const [error,setError]=useState('');
-  const [needsReload,setNeedsReload]=useState(false);
-  useEffect(()=>{
-    alive.current=true;
-    return ()=>{
-      alive.current=false;
-      const current=session.current;
-      if (!current) return;
-      current.discard=true;
-      clearTimeout(current.timer);clearInterval(current.interval);
-      if (current.recorder.state!=='inactive') current.recorder.stop();
-      current.stream.getTracks().forEach(track=>track.stop());
-    };
-  },[]);
-  useEffect(()=>()=>{if(draft) URL.revokeObjectURL(draft.url);},[draft]);
-  async function start() {
-    setError('');
-    setNeedsReload(false);
-    const page=document as Document & {
-      permissionsPolicy?:{allowsFeature:(name:string)=>boolean};
-      featurePolicy?:{allowsFeature:(name:string)=>boolean};
-    };
-    if ((page.permissionsPolicy??page.featurePolicy)?.allowsFeature('microphone')===false) {
-      setError('Reload Community to enable the browser’s microphone prompt.');
-      setNeedsReload(true);
-      return;
-    }
-    const mime=typeof MediaRecorder==='undefined' ? undefined :
-      ['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(type=>MediaRecorder.isTypeSupported(type));
-    if (!mime || !navigator.mediaDevices?.getUserMedia) {setError('Voice recording is unavailable in this browser.');return;}
-    setRequesting(true);
-    let stream:MediaStream|undefined;
-    try {
-      stream=await navigator.mediaDevices.getUserMedia({audio:true});
-      if (!alive.current) {stream.getTracks().forEach(track=>track.stop());return;}
-      const recorder=new MediaRecorder(stream,{mimeType:mime,audioBitsPerSecond:64000});
-      const chunks:Blob[]=[];
-      recorder.ondataavailable=event=>{if(event.data.size)chunks.push(event.data);};
-      const begin=Date.now();
-      const current={recorder,stream,discard:false,timer:0,interval:0};
-      session.current=current;
-      recorder.onstop=()=>{
-        clearTimeout(current.timer);clearInterval(current.interval);
-        current.stream.getTracks().forEach(track=>track.stop());
-        session.current=null;
-        if (!alive.current) return;
-        setRecording(false);
-        if (current.discard || !chunks.length) return;
-        const extension=mime.includes('mp4')?'m4a':mime.includes('ogg')?'ogg':'webm';
-        const file=new File(chunks,`Voice note.${extension}`,{type:mime});
-        setDraft({file,url:URL.createObjectURL(file)});
-      };
-      recorder.onerror=()=>{current.discard=true;current.stream.getTracks().forEach(track=>track.stop());if(alive.current)setError('Recording could not finish.');};
-      recorder.start(200);
-      setSeconds(0);setRecording(true);
-      current.timer=window.setTimeout(()=>{if(recorder.state!=='inactive')recorder.stop();},limit*1000);
-      current.interval=window.setInterval(()=>setSeconds(Math.min(limit,Math.floor((Date.now()-begin)/1000))),250);
-    } catch (failure) {
-      stream?.getTracks().forEach(track=>track.stop());
-      session.current=null;
-      if (!alive.current) return;
-      const name=failure instanceof DOMException?failure.name:'';
-      if (name==='NotAllowedError'||name==='PermissionDeniedError') {
-        setError('Allow microphone access in your browser’s site settings, then try again.');
-      } else if (name==='NotFoundError'||name==='DevicesNotFoundError') {
-        setError('No microphone was found. Connect or enable a microphone, then try again.');
-      } else if (name==='NotReadableError'||name==='AbortError') {
-        setError('The microphone could not start. Close other apps using it and check your device’s microphone permissions.');
-      } else {
-        setError('Voice recording could not start. Try again or use another browser.');
-      }
-    }
-    finally {if(alive.current)setRequesting(false);}
-  }
-  function stop(cancel=false) {
-    const current=session.current;
-    if (!current) return;
-    current.discard=cancel;
-    if (current.recorder.state!=='inactive') current.recorder.stop();
-  }
-  return <div className="flex flex-wrap items-center gap-2">
-    {recording ? <>
-      <span role="status" className="text-xs text-[#FFB2A5]">Recording {seconds}s / {limit}s</span>
-      <button type="button" className={button} onClick={()=>stop()}>Stop</button>
-      <button type="button" className={button} onClick={()=>stop(true)}>Cancel recording</button>
-    </> : draft ? <>
-      <audio aria-label="Preview recording" controls src={draft.url} className="max-w-full" />
-      <button type="button" className={button} disabled={disabled} onClick={()=>{onAttach(draft.file);setDraft(null);}}>Attach voice note</button>
-      <button type="button" className={button} onClick={()=>setDraft(null)}>Discard recording</button>
-    </> : <button type="button" className={button} disabled={disabled||requesting} onClick={()=>void start()}>
-      {requesting?'Waiting for microphone…':'Record voice note'}
-    </button>}
-    {error && <p role="alert" className="text-xs text-[#FFB2A5]">{error}</p>}
-    {needsReload && <button type="button" className={button} onClick={()=>window.location.reload()}>Reload Community</button>}
-  </div>;
 }

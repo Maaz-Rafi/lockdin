@@ -1,5 +1,6 @@
 'use client';
 
+import { studentDisplayName } from '@/lib/auth/display-name';
 import React from 'react';
 import Link from 'next/link';
 import { Settings, ShieldCheck, Zap } from 'lucide-react';
@@ -16,12 +17,12 @@ export default function ProfilePage() {
         <div className="p-6 sm:p-8 rounded-2xl bg-gradient-to-r from-[#1D1F26] via-[#1D1F26] to-[#252832] border border-[#2A2C35] flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <div className="flex items-center gap-4">
             <div className="w-16 h-16 rounded-2xl bg-[#B6F36A]/20 border border-[#B6F36A]/40 flex items-center justify-center font-black text-2xl text-[#B6F36A]">
-              {profile.nickname ? profile.nickname[0] : 'S'}
+              {studentDisplayName(profile)[0]}
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-xl sm:text-2xl font-extrabold text-[#F1F2F4]">
-                  {profile.full_name || profile.email}
+                  {studentDisplayName(profile)}
                 </h1>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#4ADE80]/15 text-[#4ADE80] border border-[#4ADE80]/30 flex items-center gap-1">
                   <ShieldCheck className="w-3 h-3" />

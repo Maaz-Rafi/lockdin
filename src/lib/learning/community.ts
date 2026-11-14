@@ -1,3 +1,4 @@
+import { studentDisplayName } from '@/lib/auth/display-name';
 import 'server-only';
 import { body, failure, json, LearningError, mutationOrigin, rateLimit, studentContext } from './server';
 import { studyUuid } from './study-sources';
@@ -62,7 +63,7 @@ export async function community(request: Request, kind: Kind) {
     }
 
     const input = await body(request, 14000);
-    const name = (profile.nickname || profile.full_name || 'Student').slice(0, 100);
+    const name = studentDisplayName(profile);
     const editing = input.action === 'edit' && kind === 'doubt';
     if (input.action === 'create' || editing) {
       const subjectId = uuid(input.subjectId);

@@ -1,3 +1,4 @@
+import { studentDisplayName } from '@/lib/auth/display-name';
 import 'server-only';
 import { createHash, randomBytes } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -80,7 +81,7 @@ export async function people(db: SupabaseClient, ids: (string | null)[]): Promis
   const keys = [...new Set(ids.filter((id): id is string => Boolean(id)))];
   if (!keys.length) return new Map();
   const [profiles, preferences] = await Promise.all([
-    db.from('profiles').select('id,nickname,avatar_url').in('id', keys),
+    db.from('profiles').select('id,full_name,nickname,email,avatar_url').in('id', keys),
     db.from('hub_preferences').select('student_id,handle').in('student_id', keys),
   ]);
   const handles = new Map((value(preferences) ?? []).map(p => [p.student_id,p.handle]));
@@ -92,6 +93,6 @@ export async function people(db: SupabaseClient, ids: (string | null)[]): Promis
       if (url.protocol === 'https:' && (url.hostname === 'googleusercontent.com' || url.hostname.endsWith('.googleusercontent.com')))
         avatar = url.href;
     } catch {}
-    return [p.id, { id:p.id, name:p.nickname?.trim() || handle || 'Student', handle, avatar }];
+    return [p.id, { id:p.id, name:studentDisplayName(p), handle, avatar }];
   }));
 }

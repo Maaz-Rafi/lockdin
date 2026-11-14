@@ -8,10 +8,13 @@ if (process.env.VERCEL_ENV === 'preview') {
       headers: { apikey: key }, redirect: 'error', signal: AbortSignal.timeout(10000),
     });
     const path = '/rest/v1/hub_settings?select=id&limit=1';
-    const [auth, privileged, anonymous] = await Promise.all([
+    const rescue = '/rest/v1/rescue_settings?select=id&limit=1';
+    const [auth, privileged, anonymous, rescuePrivileged, rescueAnonymous] = await Promise.all([
       read('/auth/v1/settings', publicKey), read(path, serverKey), read(path, publicKey),
+      read(rescue, serverKey), read(rescue, publicKey),
     ]);
-    if (!auth.ok || !privileged.ok || ![401, 403].includes(anonymous.status)) throw new Error();
+    if (!auth.ok || !privileged.ok || !rescuePrivileged.ok ||
+      ![anonymous,rescueAnonymous].every(response=>[401,403].includes(response.status))) throw new Error();
     console.log('Verified the staging database and Preview key scopes.');
   } catch {
     console.error('Preview build blocked. Verify the staging URL, database schema, and Preview credentials.');

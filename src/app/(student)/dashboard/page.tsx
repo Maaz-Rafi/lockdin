@@ -1,5 +1,6 @@
 'use client';
 
+import { studentDisplayName } from '@/lib/auth/display-name';
 import React from 'react';
 import { Announcements } from '@/components/updates/Announcements';
 import { Tasks } from '@/components/updates/Tasks';
@@ -17,9 +18,6 @@ import {
 } from 'lucide-react';
 import { useStudent } from '@/components/auth/StudentProvider';
 import { PageShell } from '@/components/layout/PageShell';
-import {
-  DEMO_RESCUE_KIT,
-} from '@/lib/demo-data';
 
 export default function DashboardPage() {
   const { profile, xp } = useStudent();
@@ -39,7 +37,7 @@ export default function DashboardPage() {
                 <span>BBA • Semester {profile.semester}</span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-extrabold text-[#F1F2F4] tracking-tight">
-                Hey {profile.nickname || profile.full_name}, time to lock in.
+                Hey {studentDisplayName(profile)}, time to lock in.
               </h1>
               <p className="text-xs sm:text-sm text-[#9B9CAA] mt-1 max-w-xl">
                 Browse your subjects, review course material, and plan your study tasks.
@@ -216,24 +214,8 @@ export default function DashboardPage() {
                 </span>
                 <span className="text-[10px] text-[#9B9CAA]">Sem 1</span>
               </div>
-              <h3 className="font-bold text-sm text-[#F1F2F4]">{DEMO_RESCUE_KIT.title}</h3>
-              <p className="text-[11px] text-[#9B9CAA] leading-relaxed">
-                {DEMO_RESCUE_KIT.description}
-              </p>
-
-              <div className="space-y-1.5 pt-2">
-                {DEMO_RESCUE_KIT.items?.slice(0, 2).map((item) => (
-                  <div
-                    key={item.id}
-                    className="p-2.5 rounded-lg bg-[#111218] border border-[#2A2C35] text-[11px] flex items-center justify-between"
-                  >
-                    <span className="text-[#F1F2F4] truncate">{item.title}</span>
-                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#2A2C35] text-[#9B9CAA] uppercase font-bold shrink-0">
-                      {item.item_type}
-                    </span>
-                  </div>
-                ))}
-              </div>
+              <h3 className="font-bold text-sm text-[#F1F2F4]">Last-Night Rescue Kit</h3>
+              <p className="text-xs text-[#9B9CAA]">Subject revision and written mock exams during scheduled exam windows.</p>
 
               <Link
                 href="/rescue-kit"

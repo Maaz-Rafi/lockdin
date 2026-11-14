@@ -21,7 +21,7 @@ The Community worker reads `WORKER_APP_URL` and `WORKER_TOKEN` from the existing
 
 Use Ctrl+C to stop the process. Run this loop alongside the existing curriculum/document worker. Text chat continues while media is queued. An attachment that has not been posted yet reappears in its discussion composer after a reload. Voice jobs wait for a worker with FFmpeg and FFprobe. Failed image and voice attachments can be removed and uploaded again.
 
-The limits are 5 MB per image and 4 MB or 90 seconds per voice note. PDFs previously sent in chat remain viewable until they expire. Unsent PDFs can be removed from the composer. To share a document, use a Vault link, which uses the Vault’s existing access checks. Private quarantine accepts signed uploads. The worker checks actual file content and compares file checksums with protected Vault originals.
+Community supports text, replies, polls and emoji. Previously sent files, recordings and Vault references retain their existing access and retention rules. Students can remove unsent attachments from the composer. The worker continues to handle legacy queue cleanup and convert view-only Rescue Kit quiz PDFs.
 
 Community storage has a 50 MB per-account allowance and a 250 MB overall allowance. A signed upload temporarily reserves up to 10 MB until quarantine cleanup.
 

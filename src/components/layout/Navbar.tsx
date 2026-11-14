@@ -1,4 +1,5 @@
 'use client';
+import { studentDisplayName } from '@/lib/auth/display-name';
 import { NotificationBell } from '@/components/updates/Inbox';
 import { GlobalSearch } from './GlobalSearch';
 import { BrandMark } from './BrandMark';
@@ -86,11 +87,11 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
             aria-expanded={isDropdownOpen}
           >
             <div className="w-8 h-8 rounded-full bg-[#A78BFA]/20 border border-[#A78BFA]/40 flex items-center justify-center font-bold text-xs text-[#A78BFA]">
-              {profile.nickname ? profile.nickname[0] : 'S'}
+              {studentDisplayName(profile)[0]}
             </div>
             <div className="hidden lg:block text-left">
               <div className="text-xs font-semibold text-[#F1F2F4] leading-none">
-                {profile.nickname || profile.full_name || profile.email}
+                {studentDisplayName(profile)}
               </div>
               <div className="text-[10px] text-[#9B9CAA] leading-tight">Sem 1 • BBA</div>
             </div>
@@ -100,7 +101,7 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
           {isDropdownOpen && (
             <div className="absolute right-0 mt-2 w-52 bg-[#1D1F26] border border-[#2A2C35] rounded-xl shadow-2xl py-2 z-50 text-xs text-[#F1F2F4]">
               <div className="px-3 py-2 border-b border-[#2A2C35]">
-                <div className="font-bold text-[#F1F2F4]">{profile.full_name}</div>
+                <div className="font-bold text-[#F1F2F4]">{studentDisplayName(profile)}</div>
                 <div className="text-[11px] text-[#9B9CAA] truncate">{profile.email}</div>
                 <div className="mt-1 inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-[#4ADE80]/15 text-[#4ADE80] border border-[#4ADE80]/30 font-semibold">
                   <ShieldCheck className="w-3 h-3" />

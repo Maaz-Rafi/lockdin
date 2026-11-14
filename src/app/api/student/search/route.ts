@@ -1,4 +1,3 @@
-import { DEMO_RESCUE_KIT } from '@/lib/demo-data';
 import { studyPrompts } from '@/lib/learning/search-content';
 import { catalog, failure, json, studentContext } from '@/lib/learning/server';
 
@@ -32,10 +31,8 @@ export async function GET(request: Request) {
           href:file.file_kind === 'link' ? `/vault?item=${encodeURIComponent(file.id)}` : `/vault?resource=${encodeURIComponent(file.id)}` })),
       ...(context.paid ? studyPrompts.filter(item => matches(item.title,item.prompt)).map(item =>
         ({ group:'Study prompts', title:item.title, detail:'Study Companion', href:`/study-companion?prompt=${item.id}` })) : []),
-      ...(matches(DEMO_RESCUE_KIT.title,DEMO_RESCUE_KIT.description)
-        ? [{ group:'Rescue Kit', title:DEMO_RESCUE_KIT.title, detail:undefined, href:'/rescue-kit' }] : []),
-      ...(DEMO_RESCUE_KIT.items ?? []).filter(item => matches(item.title,item.content,item.item_type)).slice(0,5)
-        .map(item => ({ group:'Rescue Kit', title:item.title, detail:item.item_type, href:`/rescue-kit#${item.id}` })),
+      ...(context.paid && matches('Last-Night Rescue Kit', 'revision mock exams')
+        ? [{ group:'Rescue Kit', title:'Last-Night Rescue Kit', detail:undefined, href:'/rescue-kit' }] : []),
       ...discussions.data.map(post => ({ group:post.kind === 'topper' ? 'Topper’s Corner' : 'Doubt Drop',
         title:post.title, detail:undefined, href:`/${post.kind === 'topper' ? 'toppers' : 'doubts'}?id=${post.id}` })),
     ];

@@ -15,6 +15,12 @@ globalThis.fetch = async (input, init) => {
     return original(input, init);
   const body = JSON.parse(init?.body || '{}');
   const prompt = body.contents?.[0]?.parts?.[0]?.text || '';
+  if (prompt.startsWith('Grade these written practice answers')) {
+    const input=JSON.parse(prompt.slice(prompt.indexOf('\n')+1));
+    const text=JSON.stringify({questions:input.questions.map(q=>({id:q.id,marks:q.marks,feedback:'Clear explanation.',
+      deductions:'No deductions.',improved:'Add an illustrative example.',revision:'Practise applying this idea.'}))});
+    return new Response('data: '+JSON.stringify({candidates:[{content:{parts:[{text}]},finishReason:'STOP'}]})+'\n\n');
+  }
   if (prompt.startsWith('Create exactly ') && prompt.includes('Required distribution:')) {
     if (prompt.includes('Battle Fixture Quota')) return Response.json({}, {status:429});
     if (prompt.includes('Battle Fixture Outage')) return Response.json({}, {status:503});

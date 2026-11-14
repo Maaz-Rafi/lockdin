@@ -80,6 +80,7 @@ type ChatTurn = {
   mode: string;
   selectedResourceIds: string[];
   chapterId?: string;
+  rescueAttempt?: string;
 };
 type StudioResult = Pick<StudioArtifact, 'id' | 'tool_type' | 'title' | 'content'> & { citations: StudyCitation[] };
 
@@ -91,6 +92,7 @@ function StudyCompanionContent() {
   const searchParams = useSearchParams();
   const subjectParam = searchParams.get('subject');
   const chapterParam = searchParams.get('chapter');
+  const rescueAttempt = searchParams.get('rescueAttempt') ?? undefined;
   const { data: learning, error: sourceError } = useLearningCatalog();
   const [chapterFilter, setChapterFilter] = useState(chapterParam || 'all');
   const [actionError, setActionError] = useState('');
@@ -343,7 +345,7 @@ function StudyCompanionContent() {
 
   const runChat = async (turn: ChatTurn) => {
     if (historyBusy || chatRequest.current || !availableSelection(turn.selectedResourceIds)) return;
-    const makePack = studyActivity(turn.question) === 'answer' && wantsStudyPack(turn.question);
+    const makePack = !turn.rescueAttempt && studyActivity(turn.question) === 'answer' && wantsStudyPack(turn.question);
     if (makePack || studyPack.revise(turn.question, turn.requestId)) {
       setMessages(previous => previous.some(message => message.id === turn.requestId) ? previous
         : [...previous, { id: turn.requestId, role: 'user', content: turn.question, timestamp: 'Just now' }]);
@@ -393,7 +395,7 @@ function StudyCompanionContent() {
     const question = (queryText ?? inputQuestion).trim();
     if (!question || historyBusy || chatRequest.current || studyPack.busy) return;
     setInputQuestion('');
-    void runChat({ question, mode, conversationId, selectedResourceIds,
+    void runChat({ question, mode, conversationId, selectedResourceIds, rescueAttempt,
       chapterId: chapterFilter === 'all' ? undefined : chapterFilter, requestId: crypto.randomUUID() });
   };
 

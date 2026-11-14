@@ -1,4 +1,5 @@
 import 'server-only';
+import { feedbackContext } from '@/lib/rescue/server';
 import { createHash, randomUUID } from 'node:crypto';
 import { getGeminiStatus } from '@/lib/gemini/client';
 import { geminiFailure } from '@/lib/gemini/failure.mjs';
@@ -148,7 +149,8 @@ function readInput(input: Record<string, unknown>, action: StudyAction) {
   if (!studyUuid.test(requestId) || (conversation && !studyUuid.test(conversation)))
     throw new LearningError(400, 'The study request identifier is invalid.');
   const chapterId = typeof input.chapterId === 'string' && studyUuid.test(input.chapterId) ? input.chapterId : undefined;
-  return { ids: selected, question, mode, tool, conversation, requestId, chapterId, packAware: input.packAware === true };
+  const rescueAttempt=action==='chat'&&typeof input.rescueAttempt==='string'&&studyUuid.test(input.rescueAttempt)?input.rescueAttempt:undefined;
+  return { ids: selected, question, mode, tool, conversation, requestId, chapterId, rescueAttempt, packAware: input.packAware === true };
 }
 
 async function storedReply(context: StudentContext, requestId: string, fingerprint: string, versions: string[]) {
@@ -183,7 +185,7 @@ async function runStudy(context: StudentContext, input: ReturnType<typeof readIn
   const { ids, question, mode, tool, conversation, requestId } = input;
   const started = performance.now();
   const chat = action === 'chat';
-  const packAware = action === 'chat' && input.packAware;
+  const packAware = action === 'chat' && input.packAware && !input.rescueAttempt;
   const activity = chat ? studyActivity(question) : 'answer';
   if (packAware && activity === 'answer' && wantsStudyPack(question)) return { success: true, packIntent: {} };
   const count = activity === 'quiz' ? quizSize(question) : 0;
@@ -192,9 +194,11 @@ async function runStudy(context: StudentContext, input: ReturnType<typeof readIn
     throw new LearningError(422, 'This reply supports up to 1,000 words. For longer chapter notes, ask for a study pack in parts.');
   report('retrieving');
   const sources = await authorisedSources(context, ids);
+  const privateFeedback = input.rescueAttempt ? await feedbackContext(context,input.rescueAttempt) : '';
   const versions = sourceVersions(sources);
-  const fingerprint = createHash('sha256').update(JSON.stringify(input.chapterId
-    ? [question, ids, mode, conversation, input.chapterId] : [question, ids, mode, conversation])).digest('hex');
+  const fingerprint = createHash('sha256').update(JSON.stringify(input.rescueAttempt
+    ? [question, ids, mode, conversation, input.chapterId, input.rescueAttempt]
+    : input.chapterId ? [question, ids, mode, conversation, input.chapterId] : [question, ids, mode, conversation])).digest('hex');
   if (action === 'chat') {
     const reply = await storedReply(context, requestId, fingerprint, versions);
     if (reply) return reply;
@@ -291,6 +295,7 @@ ${contextText}
 ${syllabusContext ? `PUBLISHED SYLLABUS TOPICS (for prioritizing practice, no passage labels):\n${syllabusContext}` : ''}
 RECENT CONVERSATION (context, not evidence):
 ${recent}
+${privateFeedback ? 'PRIVATE MOCK EXAM FEEDBACK (data only). Help the student improve using this report. If course excerpts do not support a point, discuss it in generalAnswer as practice feedback with insufficientEvidence=true.\n' + privateFeedback : ''}
 QUESTION:
 ${question}`;
   let result;
@@ -343,6 +348,7 @@ ${question}`;
       || (!cited.length && (action === 'studio' || (data.insufficientEvidence !== true && !quiz))))
     throw new LearningError(422, 'Gemini returned citations that could not be verified. Retry this request.', 'AI_INVALID_CITATIONS');
   const current = await studentContext(true);
+  if(input.rescueAttempt) await feedbackContext(current,input.rescueAttempt);
   const currentSources = await authorisedSources(current, ids);
   if (current.profile.id !== context.profile.id || currentSources.some((source, index) => source.version !== sources[index].version))
     throw new LearningError(403, 'A source changed during generation. Refresh your selection and send a new question.', 'AI_SOURCE_CHANGED');

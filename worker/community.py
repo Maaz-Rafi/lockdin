@@ -21,9 +21,9 @@ def command(name):
     return config().get('WORKER_' + name.upper() + '_PATH') or shutil.which(name)
 
 
-def api(action, **payload):
+def api(action, endpoint='community-media', **payload):
     values = config()
-    response = requests.post(values['WORKER_APP_URL'].rstrip('/') + '/api/internal/community-media',
+    response = requests.post(values['WORKER_APP_URL'].rstrip('/') + '/api/internal/' + endpoint,
                              json={'action': action, **payload},
                              headers=worker_headers(values),
                              timeout=(8, 45), allow_redirects=False)
@@ -144,6 +144,55 @@ def process(job):
         api('complete', **key, pages=len(files))
 
 
+def rescue_job():
+    endpoint = 'rescue-media'
+    try:
+        job = api('claim', endpoint=endpoint).get('job')
+    except requests.HTTPError as error:
+        if error.response is not None and error.response.status_code == 404:
+            return False
+        raise
+    if not job:
+        return False
+    key = {'id': job['id'], 'lease': job['lease']}
+    try:
+        with tempfile.TemporaryDirectory(prefix='lockdin-rescue-') as directory:
+            target = Path(directory)
+            original = target / 'original'
+            check_storage_url(job['download'])
+            with requests.get(job['download'], stream=True, timeout=(8, 30), allow_redirects=False) as response:
+                response.raise_for_status()
+                size = 0
+                with original.open('wb') as output:
+                    for chunk in response.iter_content(65536):
+                        size += len(chunk)
+                        if size > job['bytes']:
+                            raise ValueError('File size mismatch.')
+                        output.write(chunk)
+            if size != job['bytes']:
+                raise ValueError('File size mismatch.')
+            (target / 'render.json').write_text(json.dumps({'kind': 'pdf'}), encoding='utf-8')
+            subprocess.run([sys.executable, str(Path(__file__).resolve()), '--render', directory],
+                           timeout=90, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            pages = sorted(target.glob('page-*.jpg'), key=lambda path: int(path.stem.split('-')[1]))
+            if not pages or sum(page.stat().st_size for page in pages) > 10 * 1048576:
+                raise ValueError('Rendered files are incomplete or too large.')
+            tickets = api('tickets', endpoint=endpoint, **key, pages=len(pages))['tickets']
+            for page, url in zip(pages, tickets, strict=True):
+                check_storage_url(url)
+                with page.open('rb') as stream:
+                    requests.put(url, data=stream, headers={'Content-Type': 'image/jpeg'},
+                                 timeout=(8, 25), allow_redirects=False).raise_for_status()
+            api('complete', endpoint=endpoint, **key, pages=len(pages))
+    except Exception:
+        try:
+            api('fail', endpoint=endpoint, **key)
+        except requests.RequestException:
+            pass
+        raise
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--doctor', action='store_true')
@@ -173,6 +222,8 @@ def main():
             if job:
                 process(job)
                 print('Community attachment processed.', flush=True)
+            elif rescue_job():
+                print('Rescue Kit quiz preview processed.', flush=True)
             elif args.once:
                 print('No Community media job was available.', flush=True)
         except (ValueError, KeyError, OSError, subprocess.SubprocessError, requests.RequestException, pdfium.PdfiumError, ProcessingError) as error:

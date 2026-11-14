@@ -89,12 +89,12 @@ export function BattleLobby(){
   </div>;
 }
 
-export function CreateBattle(){
+export function CreateBattle({initialSubject='',initialCount='5'}:{initialSubject?:string;initialCount?:string}){
   const {data,error}=useLobby();
   const {data:course,error:courseError}=useLearningCatalog();
   const {profile}=useStudent();
   const router=useRouter();
-  const [subject,setSubject]=useState('');
+  const [subject,setSubject]=useState(initialSubject);
   const [chapter,setChapter]=useState('');
   const [busy,setBusy]=useState(false);
   const [problem,setProblem]=useState('');
@@ -137,7 +137,7 @@ export function CreateBattle(){
             <option key={item.id} value={item.id}>{item.display_label?.trim()||item.unit_number} · {item.name}</option>)}</select></Label>
         <Label text="Difficulty"><select className={field} name="difficulty" defaultValue="medium">
           <option value="easy">Easy · Fundamentals</option><option value="medium">Medium · Application</option><option value="hard">Hard · Multi-step reasoning</option></select></Label>
-        <Label text="Question count"><select className={field} name="count" defaultValue="5"><option>5</option><option>10</option><option>15</option></select></Label>
+        <Label text="Question count"><select className={field} name="count" defaultValue={initialCount}><option>5</option><option>10</option><option>15</option></select></Label>
         <Label text="Seconds per question"><select className={field} name="timer" defaultValue="30"><option>30</option><option>45</option><option>60</option></select></Label>
         <Label text="Room visibility"><select className={field} name="visibility" defaultValue="public">
           <option value="public">Public lobby</option><option value="private">Invitation only</option></select></Label>
