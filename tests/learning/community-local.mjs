@@ -226,7 +226,7 @@ export async function testCommunity({admin,owner,other,student,subject,chapter,d
     ]);
     await expect(page.getByRole('heading',{name:'Community',exact:true})).toBeVisible();
     const generalPanel=page.getByRole('region',{name:'General discussion'});
-    await expect(generalPanel.getByText('Unsent attachment')).toBeVisible();
+    await expect(generalPanel.getByRole('button',{name:'Remove old-queued.pdf'})).toBeVisible();
     await expect(generalPanel.getByRole('button',{name:'Record voice note'})).toHaveCount(0);
     await expect(generalPanel.getByText('Share image or Vault link')).toHaveCount(0);
     await json(api,owner,{action:'send',space:general,requestId:randomUUID(),body:'Attempted link',resource:'fixture'},400);
