@@ -1,8 +1,9 @@
 import 'server-only';
 import { LearningError, allowedResource, rateLimit } from '@/lib/learning/server';
-import { reactions, reasons } from './shared';
-import { discussionSpace, inviteToken, integer, oneOf, plain, posting, required, sha256, uuid, value, verifyAccess, type HubContext } from './server';
+import { reasons } from './shared';
+import { discussionSpace, inviteToken, integer, oneOf, plain, required, sha256, uuid, value, verifyAccess, type HubContext } from './server';
 import { manageUpload } from './media';
+import { sentMessage } from './read';
 
 export async function change(context: HubContext, input: Record<string, unknown>) {
   const { db, profile } = context;
@@ -73,7 +74,7 @@ export async function change(context: HubContext, input: Record<string, unknown>
     const request = uuid(input.requestId,'request');
     const previous = value(await db.from('hub_messages').select('id').eq('space_id',space)
       .eq('author_id',student_id).eq('request_id',request).maybeSingle());
-    if (previous) return {id:previous.id};
+    if (previous) return {id:previous.id,message:await sentMessage(context,space,previous.id)};
     const config = required(await db.from('hub_settings').select('posts_per_minute').single());
     await rateLimit(db,`hub-send:${student_id}`,config.posts_per_minute,60);
     const body = plain(input.body,4000,'message');
@@ -89,8 +90,9 @@ export async function change(context: HubContext, input: Record<string, unknown>
     const resource = plain(input.resource,100,'Vault resource');
     if (resource) await allowedResource(context,resource);
     if (!body && !media.length && !resource) throw new LearningError(400,'Write a message or attach a file.');
-    return { id:value(await db.rpc('hub_send',{p_student:student_id,p_space:space,p_request:request,p_body:body,
-      p_parent:input.parent ? uuid(input.parent,'reply') : null,p_poll:options,p_resource:resource || null,p_media:media})) };
+    const id = required(await db.rpc('hub_send',{p_student:student_id,p_space:space,p_request:request,p_body:body,
+      p_parent:input.parent ? uuid(input.parent,'reply') : null,p_poll:options,p_resource:resource || null,p_media:media}));
+    return { id, message:await sentMessage(context,space,id) };
   }
   if (action === 'report') {
     await rateLimit(db,`hub-report:${student_id}`,8,3600);
@@ -110,17 +112,16 @@ export async function change(context: HubContext, input: Record<string, unknown>
       reason,details:plain(input.details,1000,'report details'),snapshot:{message:reported,media}}));
     return {};
   }
+  if (action === 'edit') throw new LearningError(400,'Community messages can no longer be edited.');
   const id = uuid(input.message,'message');
   const message = value(await db.from('hub_messages').select('author_id,poll_options').eq('space_id',space)
     .eq('id',id).is('deleted_at',null).maybeSingle());
   if (!message) throw new LearningError(404,'Message not available.');
-  if (action === 'delete' || action === 'edit') {
+  if (action === 'delete') {
     if (message.author_id!==student_id) throw new LearningError(403,'Only the author can change this message.');
-    if (action==='edit') await posting(context,space);
-    const fields = action==='edit' ? {body:plain(input.body,4000,'message',true),edited_at:new Date().toISOString()}
-      : {body:'',deleted_at:new Date().toISOString(),pinned:false};
+    const fields = {body:'',deleted_at:new Date().toISOString(),pinned:false};
     value(await db.from('hub_messages').update(fields).eq('space_id',space).eq('id',id).eq('author_id',student_id).is('deleted_at',null));
-    if (action==='delete') value(await db.from('hub_media').update({state:'removed'}).eq('message_id',id).neq('state','purged'));
+    value(await db.from('hub_media').update({state:'removed'}).eq('message_id',id).neq('state','purged'));
     return {};
   }
   if (action === 'pin') {
@@ -134,7 +135,10 @@ export async function change(context: HubContext, input: Record<string, unknown>
     if (restriction && Date.parse(restriction.muted_until)>Date.now()) throw new LearningError(403,'Your Community account is temporarily muted.');
     await rateLimit(db,`hub-interact:${student_id}`,40,60);
     if (action==='react') {
-      const emoji = oneOf(input.emoji,reactions,'reaction');
+      const emoji = plain(input.emoji, 48, 'reaction', true);
+      if ([...emoji].length > 12 || !/^(?:(?:\p{Extended_Pictographic}|\p{Emoji_Component}|\p{Regional_Indicator}|\u200d|\ufe0f|\u20e3))+$/u.test(emoji) ||
+          !(/\p{Extended_Pictographic}/u.test(emoji) || /^\p{Regional_Indicator}{2}$/u.test(emoji) || /^[#*0-9]\ufe0f?\u20e3$/u.test(emoji)) ||
+          [...new Intl.Segmenter().segment(emoji)].length !== 1) throw new LearningError(400,'Choose a single emoji reaction.');
       const table = db.from('hub_reactions');
       if (input.add===true) value(await table.upsert({message_id:id,student_id,emoji},{ignoreDuplicates:true}));
       else value(await table.delete().eq('message_id',id).eq('student_id',student_id).eq('emoji',emoji));

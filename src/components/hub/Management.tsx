@@ -13,6 +13,7 @@ type Info={
   subjects?:{id:string;name:string}[];
   audit?:{id:number;actor:string;action:string;target:string;created_at:string}[];
   usage?:{channels:number;rooms:number;messages:number;bytes:number;pending:number;failed:number;open_reports:number};
+  mediaQueue?:{oldest:string|null;worker:{last_seen_at:string;supported_mimes:string[]}|null};
   moderators?:{student_id:string}[];
   students?:{id:string;nickname:string|null;full_name:string|null;email:string;role:string}[];
   restrictions?:{student_id:string;blocked:boolean;muted_until:string|null;reason:string}[];
@@ -58,6 +59,12 @@ export function Management({admin}:{admin:boolean}) {
           'Media stored':(info.usage.bytes/1048576).toFixed(1)+' MB','Pending jobs':info.usage.pending,'Failed jobs':info.usage.failed,'Open reports':info.usage.open_reports}).map(([label,value])=>
           <div className={card+' p-3'} key={label}><dt className="text-xs text-[#BFC0CC]">{label}</dt><dd className="mt-1 text-lg font-semibold">{value}</dd></div>)}
       </dl>}
+      {info.mediaQueue&&<section className={card+' grid gap-1 text-sm'} aria-label="Media processing">
+        <h2 className="font-semibold">Media processing</h2>
+        <p>Oldest waiting upload: {info.mediaQueue.oldest?new Date(info.mediaQueue.oldest).toLocaleString('en-IN'):'None'}</p>
+        <p>{info.mediaQueue.worker?`Worker last checked in ${new Date(info.mediaQueue.worker.last_seen_at).toLocaleString('en-IN')} · Voice ${info.mediaQueue.worker.supported_mimes.includes('audio/mp4')?'supported':'unavailable'}`:'No Community worker check-in yet.'}</p>
+        <p className="text-xs text-[#BFC0CC]">Run the LOCKD.IN Document Processor in GitHub Actions to process the staging queue, then refresh this page.</p>
+      </section>}
       {admin&&<nav className="flex flex-wrap gap-1" aria-label="Community management sections">{tabs.map(item=>
         <button className={button+' '+(tab===item?'border-[#B6F36A] text-[#B6F36A]':'')} key={item} aria-pressed={tab===item} onClick={()=>setTab(item)}>{item}</button>)}</nav>}
       {tab==='Reports'&&<section className="grid items-start gap-3 lg:grid-cols-[minmax(12rem,22rem)_1fr]">
@@ -163,10 +170,16 @@ function Configuration({settings:s,busy,save}:{settings:Settings;busy:boolean;sa
 
 function Channels({info,api,busy,save}:{info:Info;api:string;busy:boolean;save:Save}) {
   const [selected,setSelected]=useState('');
+  const [showArchived,setShowArchived]=useState(false);
   const channel=info.spaces.find(item=>item.id===selected&&item.kind==='channel');
   return <section className="grid gap-3">
+    <label className="flex items-center gap-2 text-sm">
+      <input type="checkbox" checked={showArchived} onChange={event=>{setSelected('');setShowArchived(event.target.checked);}}/>
+      Show archived channels
+    </label>
     <Label text="Channel"><select className={field} value={selected} onChange={event=>setSelected(event.target.value)}><option value="">Create a channel</option>
-      {info.spaces.filter(item=>item.kind==='channel').map(item=><option key={item.id} value={item.id}>{item.name}{item.archived_at?' (archived)':''}</option>)}</select></Label>
+      {info.spaces.filter(item=>item.kind==='channel'&&(showArchived||!item.archived_at)).map(item=><option key={item.id} value={item.id}>{item.name}{item.archived_at?' (archived)':''}</option>)}</select></Label>
+    {channel?.archived_at ? <ArchivedChannel key={channel.id} id={channel.id} api={api}/> : (
     <form key={selected} className={card+' grid gap-3'} onSubmit={async event=>{
       event.preventDefault();const f=new FormData(event.currentTarget);
       const form=event.currentTarget;
@@ -187,13 +200,33 @@ function Channels({info,api,busy,save}:{info:Info;api:string;busy:boolean;save:S
         {info.subjects?.map(item=><option value={item.id} key={item.id}>{item.name}</option>)}</select></Label>
       <Label text="Description"><textarea className={field} name="description" maxLength={1200} defaultValue={channel?.description}/></Label>
       <div className="flex flex-wrap gap-2"><button className={primary} disabled={busy}>{channel?'Save channel':'Create channel'}</button>
-        {channel&&!channel.archived_at&&<Action disabled={busy} run={()=>{if(window.confirm('Archive this channel and keep its history?'))void save({action:'archive',space:channel.id});}}>Archive channel</Action>}
+        {channel&&<Action disabled={busy} run={async()=>{if(window.confirm('Archive this channel and keep its history?')&&await save({action:'archive',space:channel.id}))setSelected('');}}>Archive channel</Action>}
         {channel&&<Action disabled={busy} run={async()=>{
           if(window.confirm('Permanently delete this empty channel?')&&await save({action:'deleteChannel',space:channel.id}))setSelected('');
         }}>Delete empty channel</Action>}
       </div>
     </form>
+    )}
     {channel&&!channel.archived_at&&<OfficialChannel key={channel.id} channel={channel} api={api} save={save} busy={busy}/>}
+  </section>;
+}
+
+function ArchivedChannel({id,api}:{id:string;api:string}) {
+  const [messages,setMessages]=useState<{id:string;body:string}[]|null>(null);
+  const [error,setError]=useState('');
+  useEffect(()=>{
+    const controller=new AbortController();
+    void hubFetch<{messages:{id:string;body:string}[]}>(`${api}?channel=1&space=${id}`,undefined,controller.signal)
+      .then(result=>setMessages(result.messages))
+      .catch(problem=>{if(!controller.signal.aborted)setError(problem.message);});
+    return()=>controller.abort();
+  },[api,id]);
+  return <section className={card+' grid gap-2'}>
+    <h2 className="font-semibold">Recent archived messages</h2>
+    {error&&<p role="alert">{error}</p>}
+    {!messages&&!error&&<p role="status">Loading history…</p>}
+    {messages?.length===0&&<p>No messages in this channel.</p>}
+    {messages?.map(message=><p key={message.id} className="whitespace-pre-wrap break-words text-sm">{message.body||'Attachment or Vault reference'}</p>)}
   </section>;
 }
 

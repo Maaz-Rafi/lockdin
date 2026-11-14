@@ -45,7 +45,7 @@ export async function manageHub(request:Request, admin:boolean) {
       const base = { reports:queue, spaces:admin ? allSpaces : allSpaces.filter(item=>reportedSpaces.has(item.id))
         .map(({id,name,kind,visibility,archived_at,capacity})=>({id,name,kind,visibility,archived_at,capacity})) };
       if (!admin) return json(base);
-      const [settings, auditLog, usage, moderators, students, restrictions, subjects] = await Promise.all([
+      const [settings, auditLog, usage, moderators, students, restrictions, subjects, oldest, worker] = await Promise.all([
         db.from('hub_settings').select('*').single(),
         db.from('hub_audit').select('id,actor,action,target,created_at').order('id',{ascending:false}).limit(70),
         db.rpc('hub_admin_usage'),
@@ -53,9 +53,13 @@ export async function manageHub(request:Request, admin:boolean) {
         db.from('profiles').select('id,nickname,full_name,email,role').eq('status','approved').order('nickname').limit(300),
         db.from('hub_restrictions').select('*').limit(300),
         db.from('subjects').select('id,name').eq('status','published').order('sort_order'),
+        db.from('hub_media').select('created_at').eq('state','queued').gt('expires_at',new Date().toISOString())
+          .order('created_at').limit(1).maybeSingle(),
+        db.from('worker_heartbeats').select('last_seen_at,supported_mimes').eq('id','community-media').maybeSingle(),
       ]);
       return json({...base,settings:value(settings),audit:value(auditLog),usage:value(usage),
-        moderators:value(moderators),students:value(students),restrictions:value(restrictions),subjects:value(subjects)});
+        moderators:value(moderators),students:value(students),restrictions:value(restrictions),subjects:value(subjects),
+        mediaQueue:{oldest:value(oldest)?.created_at??null,worker:value(worker)}});
     }
     const input = await body(request,12000);
     const action = input.action;

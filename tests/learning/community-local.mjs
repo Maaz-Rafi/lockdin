@@ -58,6 +58,8 @@ export async function testCommunity({admin,owner,other,student,subject,chapter,d
     });
     const [first,retried]=await Promise.all([1,2].map(()=>request(owner,general,message,{requestId:sameId})));
     assert.equal(first.id,retried.id);
+    assert.equal(first.message.id,first.id);
+    assert.equal(retried.message.request_id,sameId);
     const notice=await Promise.race([delivered,new Promise((_,reject)=>setTimeout(()=>reject(new Error('Realtime change did not arrive')),10000))]);
     assert.ok(Object.keys(notice).every(key=>key==='id') && notice.id!==first.id);
     assert.deepEqual((await history(other,general,'&q='+encodeURIComponent(message))).messages.map(item=>item.id),[first.id]);
@@ -66,7 +68,9 @@ export async function testCommunity({admin,owner,other,student,subject,chapter,d
     const notifications=(await json(api,owner,null,200,get)).notifications;
     assert.ok(notifications.some(item=>item.message_id===reply.id));
     assert.equal((await history(other,general,'&thread='+first.id)).messages.length,2);
-    await json(api,other,{action:'react',space:general,message:first.id,emoji:'👍',add:true});
+    assert.ok((await history(other,general,'&around='+reply.id)).messages.some(item=>item.id===first.id));
+    await json(api,other,{action:'react',space:general,message:first.id,emoji:'👍🏽',add:true});
+    await json(api,other,{action:'react',space:general,message:first.id,emoji:'hello',add:true},400);
     const poll=await request(owner,general,'Which topic should we review?',{poll:['Fieldwork','Social change']});
     await json(api,other,{action:'vote',space:general,message:poll.id,choice:1});
     let discussion=await history(other,general);
@@ -74,8 +78,8 @@ export async function testCommunity({admin,owner,other,student,subject,chapter,d
     assert.deepEqual(discussion.messages.find(item=>item.id===poll.id).poll.votes,[0,1]);
     await json(api,owner,{action:'presence',space:general,typing:true});
     assert.ok((await history(other,general)).people.some(person=>person.id===owner.id&&person.typing));
-    await json(api,other,{action:'edit',space:general,message:first.id,body:'Other edit'},403);
-    await json(api,owner,{action:'edit',space:general,message:first.id,body:'Updated '+message});
+    await json(api,other,{action:'edit',space:general,message:first.id,body:'Other edit'},400);
+    await json(api,owner,{action:'edit',space:general,message:first.id,body:'Updated '+message},400);
     await json(api,other,{action:'hide',student:owner.id,hidden:true});
     assert.ok(!(await history(other,general,'&q='+encodeURIComponent(message))).messages.length);
     await json(api,other,{action:'hide',student:owner.id,hidden:false});
@@ -146,7 +150,9 @@ export async function testCommunity({admin,owner,other,student,subject,chapter,d
       assert.equal(media.state,expected?'failed':'ready');
       return media;
     };
-    const png=await readFile('test-results/learning-fixtures/scan.png');
+    const {default:sharp}=await import('sharp');
+    const png=await sharp(await readFile('test-results/learning-fixtures/scan.png'))
+      .withMetadata({exif:{IFD0:{ImageDescription:run}}}).png().toBuffer();
     const failed=await upload('invalid.png','image/png',Buffer.from('invalid bytes'),1);
     assert.ifError((await db.from('hub_media').update({created_at:new Date(Date.now()-3*3600000).toISOString(),lease_until:null}).eq('id',failed.id)).error);
     const image=await upload('scan.png','image/png',png);
@@ -187,7 +193,12 @@ export async function testCommunity({admin,owner,other,student,subject,chapter,d
     await page.goto(origin+'/community');
     await expect(page.getByRole('heading',{name:'Community',exact:true})).toBeVisible();
     const generalPanel=page.getByRole('region',{name:'General discussion'});
-    await expect(generalPanel.locator('p').getByText('Updated '+message,{exact:true})).toBeVisible();
+    await expect(generalPanel.locator('p').getByText(message,{exact:true})).toBeVisible();
+    await expect(generalPanel.getByRole('button',{name:'Thread',exact:true})).toHaveCount(0);
+    await expect(generalPanel.getByRole('button',{name:'Edit',exact:true})).toHaveCount(0);
+    await generalPanel.getByRole('button',{name:'Emoji',exact:true}).click();
+    await expect(page.getByRole('dialog',{name:'Choose an emoji'}).locator('em-emoji-picker')).toBeVisible();
+    await page.keyboard.press('Escape');
     await generalPanel.getByRole('button',{name:'Record voice note'}).click();
     await expect(generalPanel.getByRole('button',{name:'Cancel recording'})).toBeVisible();
     await generalPanel.getByRole('button',{name:'Cancel recording'}).click();
@@ -200,11 +211,11 @@ export async function testCommunity({admin,owner,other,student,subject,chapter,d
       await stop.click();
       await expect(generalPanel.getByLabel('Preview recording')).toBeVisible();
       await generalPanel.getByRole('button',{name:'Attach voice note'}).click();
-      await expect(generalPanel.getByText('Queued for worker',{exact:true})).toBeVisible();
+      await expect(generalPanel.getByText('Waiting for processing',{exact:true})).toBeVisible();
       await page.reload();
-      await expect(generalPanel.getByText('Queued for worker',{exact:true})).toBeVisible();
+      await expect(generalPanel.getByText('Waiting for processing',{exact:true})).toBeVisible();
       await runWorker(0);
-      await expect(generalPanel.getByText('ready',{exact:true})).toBeVisible();
+      await expect(generalPanel.getByText('Ready to send',{exact:true})).toBeVisible();
       await generalPanel.getByRole('button',{name:'Send',exact:true}).click();
       await expect(generalPanel.locator('audio[src^="/api/student/community/media/"]')).toBeVisible();
       const audio=await generalPanel.locator('audio[src^="/api/student/community/media/"]').getAttribute('src');
@@ -215,7 +226,7 @@ export async function testCommunity({admin,owner,other,student,subject,chapter,d
     await page.getByRole('button',{name:'Browse Study Rooms'}).click();
     await expect(page.getByRole('button',{name:'Create room',exact:true})).toBeVisible();
     await page.reload();
-    await expect(generalPanel.locator('p').getByText('Updated '+message,{exact:true})).toBeVisible();
+    await expect(generalPanel.locator('p').getByText(message,{exact:true})).toBeVisible();
     await page.screenshot({path:'test-results/community-desktop.png'});
     await desktop.close();
 

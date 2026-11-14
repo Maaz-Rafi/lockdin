@@ -13,6 +13,7 @@ export type Settings = {
 };
 export type Media = { id: string; filename: string; kind: 'image' | 'pdf' | 'voice'; state: string; page_count: number; bytes: number; expires_at: string };
 export type Message = {
+  request_id?: string;
   id: string; body: string; parent_id: string | null; created_at: string; edited_at: string | null;
   deleted_at: string | null; pinned: boolean; official: boolean; own: boolean; author: Person | null;
   vault_resource_id: string | null; media: Media[]; reactions: { emoji: string; count: number; mine: boolean }[];

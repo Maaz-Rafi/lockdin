@@ -7,7 +7,7 @@ import type { Person } from './shared';
 
 export const spaces = 'id,kind,slug,name,description,category,subject_id,chapter_id,owner_id,visibility,posting,capacity,sort_order,archived_at,topic';
 export const mediaFields = 'id,filename,kind,state,page_count,bytes,expires_at';
-export const messageFields = 'id,space_id,author_id,body,parent_id,created_at,edited_at,deleted_at,pinned,official,poll_options,vault_resource_id';
+export const messageFields = 'id,space_id,author_id,request_id,body,parent_id,created_at,edited_at,deleted_at,pinned,official,poll_options,vault_resource_id';
 export const sha256 = (input: string) => createHash('sha256').update(input).digest('hex');
 export const inviteToken = () => randomBytes(32).toString('base64url');
 

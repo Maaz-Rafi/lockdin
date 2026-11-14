@@ -34,6 +34,10 @@ export async function POST(request:Request) {
     const input = await body(request,8000);
     if (input.action==='purge') { await purge(db); return json({}); }
     if (input.action==='claim') {
+      value(await db.from('worker_heartbeats').upsert({
+        id:'community-media',last_seen_at:new Date().toISOString(),
+        supported_mimes:input.voice===true?['audio/mp4']:[],
+      }));
       const jobs = value(await db.rpc('hub_media_claim',{p_voice:input.voice===true})) ?? [];
       const job = jobs[0];
       if (!job) return json({ job:null });

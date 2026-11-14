@@ -47,7 +47,7 @@ def main():
     for index in range(int(passes)):
         print(f'Staging batch pass {index + 1} of {passes}.', flush=True)
         env['WORKER_PRIVATE_FIRST'] = str(index % 2)
-        for script in ('run.py', 'community.py'):
+        for script in ('community.py', 'run.py'):
             try:
                 result = subprocess.run([sys.executable, str(worker_dir / script), '--once'], env=env, timeout=300)
                 failed |= result.returncode != 0

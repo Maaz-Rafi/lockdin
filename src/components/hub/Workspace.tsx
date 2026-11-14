@@ -58,11 +58,15 @@ export function Workspace() {
   const open=useCallback((id:string)=>{
     setSpaceId(id);setMobile('chat');setActivity('details');setRoomRequest(null);setError('');
   },[]);
+  const markRead=useCallback((space:string)=>{
+    setOverview(current=>current&&{...current,spaces:current.spaces.map(item=>item.id===space?{...item,unread:0}:item)});
+    window.dispatchEvent(new Event('inbox-refresh'));
+  },[]);
   const change:Change=useCallback(async<T,>(input:Record<string,unknown>)=>{
     try {
       const result=await hubFetch<T>(api,input);
       setError('');
-      await refresh();
+      if(!['delete','vote','react','pin','mediaRemove','report'].includes(String(input.action)))await refresh();
       if(['mute','hide','preferences'].includes(String(input.action)))window.dispatchEvent(new Event('inbox-refresh'));
       return result;
     }catch(problem){
@@ -131,7 +135,7 @@ export function Workspace() {
             </div>}
           </div>
         </aside>
-        {space?<DiscussionPanel key={space.id} space={space} overview={overview} change={change} refresh={refresh} activity={activity}
+        {space?<DiscussionPanel key={space.id} space={space} overview={overview} change={change} refresh={refresh} markRead={markRead} activity={activity}
           mobile={mobile} right={right} setRight={setRight} open={open} showActivity={showActivity}
           target={target?.space===space.id?target.id:null} setTarget={setTarget}/>:<>
           <section className={(mobile==='chat'?'block':'hidden')+' min-w-0 flex-1 self-start '+card+' xl:block'}>
@@ -151,36 +155,39 @@ export function Workspace() {
   </div>;
 }
 
-function DiscussionPanel({space,overview,change,refresh,activity,mobile,right,setRight,open,showActivity,target,setTarget}:{
+function DiscussionPanel({space,overview,change,refresh,markRead,activity,mobile,right,setRight,open,showActivity,target,setTarget}:{
   space:Space;overview:Overview;change:Change;refresh:(signal?:AbortSignal)=>Promise<void>;activity:Activity;mobile:View;right:boolean;setRight:(value:boolean)=>void;
   open:(id:string)=>void;showActivity:(view:Activity)=>void;target:string|null;setTarget:(item:{space:string;id:string}|null)=>void;
+  markRead:(space:string)=>void;
 }) {
   const [discussion,setDiscussion]=useState<Discussion|null>(null);
   const [older,setOlder]=useState<Message[]>([]);
   const [olderCursor,setOlderCursor]=useState<string|null>(null);
   const [loadingMore,setLoadingMore]=useState(false);
   const [reply,setReply]=useState<Message|null>(null);
-  const [thread,setThread]=useState<string|null>(null);
   const [search,setSearch]=useState('');
   const [query,setQuery]=useState('');
-  const [pending,setPending]=useState('');
+  const [outbox,setOutbox]=useState<Parameters<React.ComponentProps<typeof Composer>['onSend']>[0][]>([]);
+  const [acknowledged,setAcknowledged]=useState<Message[]>([]);
+  const [mediaSignal,setMediaSignal]=useState(0);
   const [error,setError]=useState('');
   const [accessLost,setAccessLost]=useState(false);
   const lastRead=useRef<string|null>(null);
   const lastWindow=useRef<{url:string;newest:string}|null>(null);
   const lastTyping=useRef(0);
   const request=useRef(0);
+  const jumpPending=useRef<string|null>(null);
   const list=useRef<HTMLUListElement>(null);
   const first=useRef(true);
-  const resolvedThread=target??thread;
+  const anchor=target;
   const chatVisible=mobile==='chat';
   const historyUrl=useCallback((cursor?:string)=>{
     const params=new URLSearchParams({space:space.id});
     if(query)params.set('q',query);
-    if(resolvedThread)params.set('thread',resolvedThread);
+    if(anchor)params.set('around',anchor);
     if(cursor)params.set('before',cursor);
     return api+'?'+params;
-  },[space.id,query,resolvedThread]);
+  },[space.id,query,anchor]);
 
   const load=useCallback(async(signal?:AbortSignal)=>{
     const version=++request.current;
@@ -195,19 +202,30 @@ function DiscussionPanel({space,overview,change,refresh,activity,mobile,right,se
       }
       lastWindow.current=newest?{url:historyUrl(),newest}:null;
       setDiscussion(data);setError('');setAccessLost(false);
-      if(stick){first.current=false;requestAnimationFrame(()=>{if(list.current)list.current.scrollTop=list.current.scrollHeight;});}
-      if(!query&&!resolvedThread&&newest&&newest!==lastRead.current&&!document.hidden&&(chatVisible||window.matchMedia('(min-width: 1280px)').matches)){
+      const confirmed=new Set(data.messages.map(message=>message.id));
+      const confirmedRequests=new Set(data.messages.map(message=>message.request_id).filter(Boolean));
+      setAcknowledged(items=>items.filter(message=>!confirmed.has(message.id)));
+      setOutbox(items=>items.filter(item=>!confirmedRequests.has(item.id)));
+      if(anchor&&jumpPending.current!==anchor){
+        jumpPending.current=anchor;
+        requestAnimationFrame(()=>{
+          const node=document.getElementById(`hub-msg-${anchor}`);
+          node?.scrollIntoView({block:'center'});node?.focus({preventScroll:true});
+        });
+      }
+      else if(stick){first.current=false;requestAnimationFrame(()=>{if(list.current)list.current.scrollTop=list.current.scrollHeight;});}
+      if(!query&&!anchor&&newest&&newest!==lastRead.current&&!document.hidden&&(chatVisible||window.matchMedia('(min-width: 1280px)').matches)){
         lastRead.current=newest;
-        void hubFetch(api,{action:'read',space:space.id}).then(()=>{window.dispatchEvent(new Event('inbox-refresh'));return refresh();}).catch(()=>{lastRead.current=null;});
+        void hubFetch(api,{action:'read',space:space.id}).then(()=>markRead(space.id)).catch(()=>{lastRead.current=null;});
       }
     }catch(problem){
       if(signal?.aborted||version!==request.current)return;
       setError(problem instanceof Error?problem.message:'Discussion failed to load.');
       if(problem instanceof HubError&&[401,403,404].includes(problem.status)){
-        setDiscussion(null);setOlder([]);setOlderCursor(null);setReply(null);setAccessLost(true);void refresh();
+        setDiscussion(null);setOlder([]);setOlderCursor(null);setReply(null);setAcknowledged([]);setOutbox([]);setAccessLost(true);void refresh();
       }
     }
-  },[historyUrl,query,resolvedThread,space.id,refresh,chatVisible]);
+  },[historyUrl,query,anchor,space.id,refresh,chatVisible,markRead]);
   useEffect(()=>{
     const controller=new AbortController();
     queueMicrotask(()=>{if(!controller.signal.aborted)void load(controller.signal);});
@@ -231,13 +249,13 @@ function DiscussionPanel({space,overview,change,refresh,activity,mobile,right,se
       if(controller.signal.aborted)return;
       channel.on('broadcast',{event:'changed'},()=>{
         window.clearTimeout(timer);
-        timer=window.setTimeout(()=>{void load(controller.signal);void refresh(controller.signal);},250);
+        timer=window.setTimeout(()=>{setMediaSignal(value=>value+1);void load(controller.signal);},80);
       }).subscribe(status=>{
         if(status==='SUBSCRIBED'||status==='CHANNEL_ERROR'||status==='TIMED_OUT')void load(controller.signal);
       });
     }).catch(()=>{});
     return()=>{controller.abort();window.clearTimeout(timer);void client.removeChannel(channel);};
-  },[topic,load,refresh]);
+  },[topic,load]);
 
   const presence=overview.preference.presence;
   const heartbeat=useCallback((typing=false)=>{
@@ -267,15 +285,31 @@ function DiscussionPanel({space,overview,change,refresh,activity,mobile,right,se
     }catch(problem){setError(problem instanceof Error?problem.message:'Earlier messages are unavailable.');}
     finally{setLoadingMore(false);}
   };
-  const messages=[...new Map([...older,...(discussion?.messages??[])].map(item=>[item.id,item])).values()];
+  const messages=[...new Map([...older,...(!query&&!anchor?acknowledged:[]),...(discussion?.messages??[])].map(item=>[item.id,item])).values()]
+    .sort((left,right)=>left.created_at.localeCompare(right.created_at)||left.id.localeCompare(right.id));
   const reset=()=>{setOlder([]);setOlderCursor(null);first.current=true;};
-  const openThread=(id:string)=>{reset();setQuery('');setSearch('');setThread(id);setTarget(null);};
-  const clearThread=()=>{reset();setThread(null);setTarget(null);};
+  const jumpTo=(id:string)=>{
+    const node=document.getElementById(`hub-msg-${id}`);
+    if(node&&!query&&!anchor){node.scrollIntoView({block:'center'});node.focus({preventScroll:true});return;}
+    reset();setQuery('');setSearch('');setTarget({space:space.id,id});
+  };
+  const clearTarget=()=>{reset();jumpPending.current=null;setTarget(null);};
+  function updateOutbox(entry:Parameters<React.ComponentProps<typeof Composer>['onSend']>[0]){
+    if(entry.state==='saved'){
+      setOutbox(items=>items.filter(item=>item.id!==entry.id));
+      const message=entry.message;
+      if(message)setAcknowledged(items=>[...items.filter(item=>item.id!==message.id),message]);
+      else void load();
+    }else{
+      setOutbox(items=>[...items.filter(item=>item.id!==entry.id),entry]);
+    }
+    if(!query&&!anchor)requestAnimationFrame(()=>{if(list.current)list.current.scrollTop=list.current.scrollHeight;});
+  }
   const changeMessage=async(input:Record<string,unknown>)=>{
     const result=await change(input);
     if(result){
       const id=input.message;
-      if(input.action==='delete'||input.action==='edit'||input.action==='hide'||input.action==='vote'||input.action==='react'){
+      if(input.action==='delete'||input.action==='hide'||input.action==='vote'||input.action==='react'){
         if(input.action==='hide')reset();
         else setOlder(items=>items.filter(item=>item.id!==id));
       }
@@ -288,31 +322,35 @@ function DiscussionPanel({space,overview,change,refresh,activity,mobile,right,se
       <header className="grid gap-2 border-b border-[#333643] p-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="min-w-0 break-words font-semibold">{space.kind==='channel'?'# ':''}{space.name}</h2>
           <button className={button} onClick={()=>void change({action:'mute',space:space.id,muted:!space.muted})}>{space.muted?'Unmute':'Mute notifications'}</button></div>
-        <form className="flex gap-1" role="search" onSubmit={event=>{event.preventDefault();clearThread();setQuery(search.trim());}}>
+        <form className="flex gap-1" role="search" onSubmit={event=>{event.preventDefault();clearTarget();setQuery(search.trim());}}>
           <input className={field} aria-label="Search this discussion" placeholder="Search this discussion" value={search} onChange={event=>setSearch(event.target.value)} maxLength={100}/>
           <button className={button} aria-label="Search messages"><Search size={16}/></button>
           {query&&<button type="button" className={button} onClick={()=>{setSearch('');setQuery('');reset();}}>Clear</button>}
         </form>
-        {resolvedThread&&<button className={button+' justify-self-start'} onClick={clearThread}>Back to discussion</button>}
+        {anchor&&<button className={button+' justify-self-start'} onClick={clearTarget}>Back to latest messages</button>}
       </header>
       {error&&<p className="px-3 pt-2 text-sm text-[#FF9B88]" role="alert">{error}</p>}
-      <ul ref={list} className="min-h-[14rem] flex-1 space-y-1 overflow-y-auto p-3 max-xl:max-h-[58dvh]" aria-label={resolvedThread?'Thread messages':'Messages'}>
+      <ul ref={list} className="min-h-[14rem] flex-1 space-y-1 overflow-y-auto p-3 max-xl:max-h-[58dvh]" aria-label="Messages">
         {(olderCursor??discussion?.cursor)&&<li><button className={button} disabled={loadingMore} onClick={()=>void more()}>{loadingMore?'Loading…':'Load earlier messages'}</button></li>}
         {!discussion&&!error&&<li className="text-sm text-[#BFC0CC]">Loading messages…</li>}
-        {discussion&&messages.length===0&&<li className="text-sm text-[#BFC0CC]">{query?'No messages match your search.':resolvedThread?'This message or thread is unavailable.':'No messages here yet.'}</li>}
+        {discussion&&messages.length===0&&<li className="text-sm text-[#BFC0CC]">{query?'No messages match your search.':anchor?'This message is unavailable.':'No messages here yet.'}</li>}
         {messages.map(message=><ChatMessage key={message.id} space={space} message={message}
-          reply={messages.find(item=>item.id===message.parent_id)} highlight={message.id===resolvedThread} onReply={()=>setReply(message)}
-          onThread={()=>openThread(message.id)} onParent={()=>openThread(message.parent_id??message.id)} change={changeMessage}/>)}
-        {pending&&<li className="rounded-md bg-[#242631] p-2 text-sm text-[#BFC0CC]" role="status">Sending {pending}…</li>}
+          reply={messages.find(item=>item.id===message.parent_id)} highlight={message.id===anchor} onReply={()=>setReply(message)}
+          onParent={()=>jumpTo(message.parent_id??message.id)} change={changeMessage}/>)}
+        {outbox.filter(entry=>!messages.some(message=>message.request_id===entry.id)).map(entry=><li key={entry.id} className="ml-auto max-w-[85%] rounded-md bg-[#242631] p-2 text-sm">
+          <p className="whitespace-pre-wrap break-words">{entry.body}</p>
+          <span role="status" className="text-xs text-[#BFC0CC]">{entry.state==='sending'?'Sending…':'Could not send'}</span>
+          {entry.retry&&<button type="button" className={button+' ml-2'} onClick={entry.retry}>Retry</button>}
+        </li>)}
       </ul>
       {!accessLost&&discussion&&<>
         {discussion.people.some(person=>person.typing)&&<p className="px-3 pb-2 text-xs text-[#BFC0CC]">{discussion.people.filter(person=>person.typing).map(person=>person.name).join(', ')} typing…</p>}
         <Composer space={space} settings={overview.settings} reply={reply} clearReply={()=>setReply(null)} onTyping={()=>heartbeat(true)}
-          onSend={(body,busy)=>{setPending(busy?body:'');if(!busy){first.current=true;void load();void refresh();}}}/>
+          onSend={updateOutbox} mediaSignal={mediaSignal}/>
       </>}
     </section>
     <ActivityPanel mobile={mobile} right={right} setRight={setRight} activity={activity} showActivity={showActivity} overview={overview}
-      space={accessLost?undefined:space} discussion={discussion??undefined} open={open} change={change} setTarget={setTarget} openThread={openThread}/>
+      space={accessLost?undefined:space} discussion={discussion??undefined} open={open} change={change} setTarget={setTarget} openThread={jumpTo}/>
   </>;
 }
 

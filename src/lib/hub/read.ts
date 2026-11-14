@@ -1,7 +1,24 @@
 import 'server-only';
 import { LearningError } from '@/lib/learning/server';
-import { discussionSpace, messageFields, people, plain, uuid, value, verifyAccess, type HubContext } from './server';
+import { discussionSpace, mediaFields, messageFields, people, plain, uuid, value, verifyAccess, type HubContext } from './server';
 import type { Message, Overview } from './shared';
+
+export async function sentMessage({ db, profile }: HubContext, space: string, id: string): Promise<Message | null> {
+  const [message, attachments, authors] = await Promise.all([
+    db.from('hub_messages').select(messageFields).eq('id', id).eq('space_id', space).eq('author_id', profile.id).maybeSingle(),
+    db.from('hub_media').select(mediaFields).eq('message_id', id).eq('space_id', space).eq('state','ready').gt('expires_at', new Date().toISOString()),
+    people(db, [profile.id]),
+  ]);
+  const row = value(message);
+  await verifyAccess(db,profile.id,space);
+  if (!row) return null;
+  const removed = Boolean(row.deleted_at);
+  return { id:row.id, request_id:row.request_id, body:removed?'':row.body, parent_id:row.parent_id, created_at:row.created_at,
+    edited_at:row.edited_at,deleted_at:row.deleted_at,pinned:!removed&&row.pinned,official:row.official,
+    own:true,author:authors.get(profile.id)??null,vault_resource_id:removed?null:row.vault_resource_id,
+    media:removed?[]:value(attachments)??[],reactions:[],
+    poll:!removed&&row.poll_options?{options:row.poll_options,votes:row.poll_options.map(()=>0),mine:null}:null };
+}
 
 export async function overview({ db, profile, paid }: HubContext): Promise<Overview> {
   const result = value(await db.rpc('hub_overview', { p_student: profile.id }));
@@ -33,19 +50,24 @@ export async function history(context: HubContext, spaceId: string, query: URLSe
   const search = plain(query.get('q'), 100, 'search');
   const thread = query.get('thread');
   if (thread) uuid(thread,'thread');
+  const around = query.get('around');
+  const anchor = around ? value(await db.from('hub_messages').select('id,created_at,author_id')
+    .eq('space_id',spaceId).eq('id',uuid(around,'message')).maybeSingle()) : null;
   const hidden = new Set((value(await db.from('hub_hidden').select('hidden_id').eq('student_id',profile.id)) ?? []).map(row=>row.hidden_id));
   const list = db.from('hub_messages').select(messageFields).eq('space_id',spaceId);
   if (thread) list.or(`id.eq.${thread},parent_id.eq.${thread}`);
   if (search) list.textSearch('search_vector',search,{config:'simple',type:'websearch'}).is('deleted_at',null);
   if (hidden.size) list.or(`author_id.is.null,author_id.not.in.(${[...hidden].join(',')})`);
   if (cursor) list.or(`created_at.lt.${cursor.at},and(created_at.eq.${cursor.at},id.lt.${cursor.id})`);
+  else if (anchor) list.or(`created_at.lt.${anchor.created_at},and(created_at.eq.${anchor.created_at},id.lte.${anchor.id})`);
   const [data, pins, active, membership] = await Promise.all([
     list.order('created_at',{ascending:false}).order('id',{ascending:false}).limit(41),
     db.from('hub_messages').select('id,body,author_id').eq('space_id',spaceId).eq('pinned',true).is('deleted_at',null).limit(30),
     db.from('hub_presence').select('student_id,typing_until').eq('space_id',spaceId).gt('expires_at',new Date().toISOString()).limit(100),
     space.kind==='room' ? db.from('hub_members').select('student_id,goal,goal_completed').eq('space_id',spaceId).is('removed_at',null) : null,
   ]);
-  const rows = value(data) ?? [];
+  const recent = value(data) ?? [];
+  const rows = around && !cursor && (!anchor || hidden.has(anchor.author_id)) ? [] : recent;
   const visible = rows.slice(0,40);
   const ids = visible.filter(row=>!row.deleted_at).map(row=>row.id);
   const members = membership ? value(membership) ?? [] : [];
@@ -65,7 +87,8 @@ export async function history(context: HubContext, spaceId: string, query: URLSe
   const messages: Message[] = visible.reverse().map(row=>{
     const removed = Boolean(row.deleted_at);
     const choices = voteRows.filter(vote=>vote.message_id===row.id);
-    return { id:row.id, body:removed ? '' : row.body, parent_id:row.parent_id, created_at:row.created_at,
+    return { id:row.id, request_id:row.author_id===profile.id ? row.request_id : undefined,
+      body:removed ? '' : row.body, parent_id:row.parent_id, created_at:row.created_at,
       edited_at:row.edited_at, deleted_at:row.deleted_at, pinned:!removed && row.pinned, official:row.official,
       own:row.author_id===profile.id, author:row.author_id ? profiles.get(row.author_id) ?? null : null,
       vault_resource_id:removed ? null : row.vault_resource_id,

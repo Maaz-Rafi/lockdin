@@ -20,11 +20,13 @@
     "worker:start": "node scripts/run-learning-worker.mjs"
   },
   "dependencies": {
+    "@emoji-mart/data": "1.2.1",
     "@google/generative-ai": "^0.24.1",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.0",
     "canvas-confetti": "^1.9.4",
     "clsx": "^2.1.1",
+    "emoji-mart": "5.6.0",
     "framer-motion": "^14.10.1",
     "lucide-react": "^1.70.0",
     "next": "16.4.5",
