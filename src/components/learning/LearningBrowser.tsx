@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   FileText,
   LockKeyhole,
-  Share2,
   Sparkles,
   Swords,
 } from 'lucide-react';
@@ -180,24 +179,6 @@ export function LearningBrowser({
                       }
                     />
                   </button>
-                  <button
-                    aria-label={`Share ${r.title}`}
-                    title="Copy protected link"
-                    className={link}
-                    onClick={() => {
-                      void navigator.clipboard
-                        .writeText(
-                          `${window.location.origin}/vault?subject=${data?.subjects.find((s) => s.id === r.subject_id)?.slug || ''}&resource=${encodeURIComponent(r.id)}`,
-                        )
-                        .catch(() =>
-                          setSaveError(
-                            'The protected link could not be copied.',
-                          ),
-                        );
-                    }}
-                  >
-                    <Share2 size={13} />
-                  </button>
                 </div>
               )}
               {r.accessible ? (
@@ -236,18 +217,22 @@ export function LearningBrowser({
         ))
       ) : (
         <p className="text-xs text-[#9B9CAA]">
-          No materials have been published in this section yet.
+          {savedOnly
+            ? 'No saved notes yet. Use the bookmark button on a note to save it here.'
+            : 'No materials have been published in this section yet.'}
         </p>
       )}
     </div>
   );
-  const filteredResources = (data?.resources || []).filter(
+  const savedIds = new Set(saved);
+  const vaultResources = (data?.resources || []).filter(
     (r) =>
-      subjectIds.has(r.subject_id) &&
-      (kind === 'all' || materialGroup(r.category) === kind) &&
-      (effectiveChapter === 'all' || r.unit_id === effectiveChapter) &&
-      (!savedOnly || saved.includes(r.id)) &&
-      (!search || r.title.toLowerCase().includes(search.toLowerCase())),
+      savedOnly
+        ? savedIds.has(r.id)
+        : subjectIds.has(r.subject_id) &&
+          (kind === 'all' || materialGroup(r.category) === kind) &&
+          (effectiveChapter === 'all' || r.unit_id === effectiveChapter) &&
+          (!search || r.title.toLowerCase().includes(search.toLowerCase())),
   );
   return (
     <PageShell>
@@ -285,14 +270,26 @@ export function LearningBrowser({
                   : 'Your subjects, chapters, official syllabus, and personal progress.'}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="ml-auto flex flex-wrap justify-end gap-2">
             <Link href="/subjects/syllabus" className={link}>
               Syllabus
             </Link>
-            <Link href="/vault" className={link}>
-              <Archive size={13} />
-              Vault
-            </Link>
+            {mode === 'vault' ? (
+              <button
+                type="button"
+                aria-pressed={savedOnly}
+                className={`${link} ${savedOnly ? 'text-[#B6F36A]' : ''}`}
+                onClick={() => setSavedOnly(value => !value)}
+              >
+                <Bookmark size={14} aria-hidden="true" className={savedOnly ? 'fill-current' : ''} />
+                Saved Notes
+              </button>
+            ) : (
+              <Link href="/vault" className={link}>
+                <Archive size={13} />
+                Vault
+              </Link>
+            )}
             {subject && (
               <>
                 <Link
@@ -334,7 +331,7 @@ export function LearningBrowser({
             {saveError}
           </p>
         )}
-        {data && ['subjects', 'vault', 'syllabus'].includes(mode) && (
+        {data && !savedOnly && ['subjects', 'vault', 'syllabus'].includes(mode) && (
           <div className="flex flex-wrap gap-3">
             <select
               aria-label="Semester"
@@ -403,7 +400,7 @@ export function LearningBrowser({
             )}
           </div>
         )}
-        {data && mode === 'vault' && (
+        {data && mode === 'vault' && !savedOnly && (
           <div className="flex flex-wrap items-center gap-3 text-xs">
             <select
               aria-label="Resource type"
@@ -421,15 +418,6 @@ export function LearningBrowser({
                 Chapter {c.display_label?.trim() || c.unit_number} · {c.name}
               </option>)}
             </select>
-            <label className="flex items-center gap-2 text-[#9B9CAA]">
-              <input
-                type="checkbox"
-                checked={savedOnly}
-                onChange={(e) => setSavedOnly(e.target.checked)}
-                className="accent-[#B6F36A]"
-              />
-              Saved in this browser
-            </label>
           </div>
         )}
         {data && mode === 'subjects' && (
@@ -519,7 +507,12 @@ export function LearningBrowser({
           ) : (
             <p>Chapter not found or not published.</p>
           ))}
-        {data && mode === 'vault' && resources(filteredResources)}
+        {data && mode === 'vault' && (
+          <section aria-label={savedOnly ? 'Saved notes' : 'Vault notes'}>
+            {savedOnly && <h2 className="mb-3 text-lg font-semibold">Saved in this browser</h2>}
+            {resources(vaultResources)}
+          </section>
+        )}
         {data && mode === 'syllabus' && (
           <>
             {data.syllabi
@@ -544,6 +537,18 @@ export function LearningBrowser({
                       )}
                     </p>
                   </header>
+                  {syllabus.document && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <a className={link} href={`/api/student/syllabus/${syllabus.id}/download`} download>
+                        <FileText size={14} aria-hidden="true" /> Download teacher’s syllabus
+                      </a>
+                      <span className="max-w-full break-words text-xs text-[#9B9CAA]">
+                        {syllabus.document.file_name} · {syllabus.document.file_size >= 1024 * 1024
+                          ? `${(syllabus.document.file_size / (1024 * 1024)).toFixed(1)} MB`
+                          : `${Math.max(1, Math.ceil(syllabus.document.file_size / 1024))} KB`}
+                      </span>
+                    </div>
+                  )}
                   {syllabus.instructions && (
                     <p className="whitespace-pre-wrap text-xs leading-relaxed text-[#9B9CAA]">
                       {syllabus.instructions}

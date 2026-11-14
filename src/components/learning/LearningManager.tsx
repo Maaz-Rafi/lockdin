@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Archive, Edit2, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { learningRequest } from './use-learning';
+import { SyllabusDocumentEditor } from './SyllabusDocumentEditor';
 type Value = string | number | boolean | null;
 type Row = Record<string, Value>;
 type Data = Record<string, Row[]>;
@@ -265,13 +266,17 @@ export function LearningManager({
     event.preventDefault();
     if (!form) return;
     const payload = { ...form };
-    const ok = await operation(() =>
-      mutate(
+    const ok = await operation(async () => {
+      const result = await mutate(
         entity,
         { ...payload, ...(editing ? { id: editing } : {}) },
         editing ? 'PATCH' : 'POST',
-      ),
-    );
+      );
+      if (entity === 'syllabi' && !editing && result.record?.id) {
+        setSelectedSyllabus(result.record.id);
+        setPreviewSyllabus(false);
+      }
+    });
     if (ok) {
       setForm(null);
       setEditing(null);
@@ -291,6 +296,12 @@ export function LearningManager({
   const items = (data.syllabus_items || [])
     .filter((i) => i.syllabus_id === selectedSyllabus)
     .sort((a, b) => Number(a.sort_order) - Number(b.sort_order));
+  function coverageLabel(topic?: Row) {
+    if (!topic) return 'Coverage entry';
+    const chapter = data.units?.find(c => c.id === topic.unit_id);
+    if (!chapter) return String(topic.name);
+    return topic.chapter_coverage ? String(chapter.name) : `${chapter.name} · ${topic.name}`;
+  }
   const records = (data[spec.table] || [])
     .filter((row) =>
       `${row.name || row.title || ''} ${row.code || ''}`
@@ -558,7 +569,7 @@ export function LearningManager({
                     className={button}
                     disabled={
                       busy ||
-                      (entity === 'syllabi' && row.status === 'published')
+                      (entity === 'syllabi' && row.status !== 'draft')
                     }
                     onClick={() => begin(row)}
                   >
@@ -624,7 +635,7 @@ export function LearningManager({
                           setPreviewSyllabus(false);
                         }}
                       >
-                        Topics & coverage
+                        Chapter coverage
                       </button>
                       <button
                         className={button}
@@ -695,7 +706,7 @@ export function LearningManager({
           <header className="flex flex-wrap justify-between gap-2">
             <div>
               <h2 className="font-medium">
-                {String(revision.title)} — topic coverage
+                {String(revision.title)} — Chapter coverage
               </h2>
               <p className="mt-1 text-xs text-[#9B9CAA]">
                 Choose whole chapters or individual topics. Unlisted entries are
@@ -707,9 +718,19 @@ export function LearningManager({
               className={button}
               onClick={() => setPreviewSyllabus(!previewSyllabus)}
             >
-              {previewSyllabus ? 'Edit coverage' : 'Preview syllabus'}
+              {previewSyllabus ? 'Back to Chapter coverage' : 'Preview syllabus'}
             </button>
           </header>
+          <SyllabusDocumentEditor
+            key={String(revision.id)}
+            id={String(revision.id)}
+            draft={revision.status === 'draft' && !previewSyllabus}
+            documentId={typeof revision.document_id === 'string' ? revision.document_id : undefined}
+            document={typeof revision.document_name === 'string' && typeof revision.document_size === 'number'
+              ? { file_name: revision.document_name, file_size: revision.document_size } : undefined}
+            disabled={busy}
+            reload={reload}
+          />
           {previewSyllabus ? (
             <div className="space-y-3">
               <p className="whitespace-pre-wrap text-sm">
@@ -718,17 +739,11 @@ export function LearningManager({
               {items.map((i) => (
                 <p key={String(i.id)} className="text-sm">
                   {i.included ? 'Included' : 'Excluded'} ·{' '}
-                  {String(
-                    data.topics?.find((t) => t.id === i.topic_id)
-                      ?.chapter_coverage
-                      ? 'Whole chapter'
-                      : data.topics?.find((t) => t.id === i.topic_id)?.name ||
-                          '',
-                  )}{' '}
+                  {coverageLabel(data.topics?.find((t) => t.id === i.topic_id))}{' '}
                   {i.note ? `— ${i.note}` : ''}
                 </p>
               ))}
-              {!items.length && <p>No topics selected.</p>}
+              {!items.length && <p>No chapter coverage selected.</p>}
             </div>
           ) : (
             <div className="space-y-3">
@@ -750,13 +765,7 @@ export function LearningManager({
                         }
                       />
                       <span>
-                        {String(
-                          data.units?.find((c) => c.id === topic.unit_id)?.name,
-                        )}{' '}
-                        ·{' '}
-                        {topic.chapter_coverage
-                          ? 'Whole chapter'
-                          : String(topic.name)}{' '}
+                        {coverageLabel(topic)}{' '}
                         {topic.status !== 'published'
                           ? '(draft topic — publish first)'
                           : ''}
@@ -786,7 +795,7 @@ export function LearningManager({
                           name="note"
                           aria-label={`Instructions for ${topic.name}`}
                           defaultValue={String(item.note || '')}
-                          placeholder="Topic instructions"
+                          placeholder="Coverage instructions"
                           className={`${input} flex-1 min-w-40`}
                           disabled={revision.status !== 'draft'}
                         />
@@ -802,7 +811,7 @@ export function LearningManager({
                           className={button}
                           disabled={busy || revision.status !== 'draft'}
                         >
-                          Save topic
+                          Save coverage
                         </button>
                       </form>
                     )}
@@ -811,7 +820,7 @@ export function LearningManager({
               })}
               {!syllabusTopics.length && (
                 <p className="text-sm text-[#9B9CAA]">
-                  Publish a chapter in this subject first.
+                  Publish a chapter in this subject to add chapter coverage.
                 </p>
               )}
             </div>

@@ -240,7 +240,7 @@ export async function adminCollection(request: Request, entity: string) {
       if (error)
         throw new LearningError(
           400,
-          'Include published topics belonging to this subject before publishing.',
+          'Publish a draft with a verified document or included chapter coverage. All coverage entries must belong to published chapters and topics in this subject.',
         );
       await audit(db, actor, 'publish', entity, id);
       return json({ success: true });
@@ -262,6 +262,7 @@ export async function adminCollection(request: Request, entity: string) {
           title: `${source.title} (revision)`,
           instructions: source.instructions,
           sort_order: source.sort_order,
+          document_id: source.document_id,
         });
       if (error) throw new Error();
       const { data: items, error: ie } = await db
@@ -287,8 +288,9 @@ export async function adminCollection(request: Request, entity: string) {
       : { data: null };
     if (
       entity === 'syllabi' &&
-      existing?.status === 'published' &&
-      input.status !== 'archived'
+      existing && existing.status !== 'draft' &&
+      !(existing.status === 'published' && input.status === 'archived' &&
+        Object.keys(input).every(key => key === 'id' || key === 'status'))
     )
       throw new LearningError(
         409,
@@ -337,7 +339,9 @@ export async function adminCollection(request: Request, entity: string) {
             'This resource has files. Archive it to preserve them.',
           );
       }
-      const { error } = await db.from(spec.table).delete().eq(primary, id);
+      const deletion = db.from(spec.table).delete().eq(primary, id);
+      if (entity === 'syllabi') deletion.eq('status', 'draft');
+      const { error } = await (entity === 'syllabi' ? deletion.select(primary).single() : deletion);
       if (error)
         throw new LearningError(
           409,
@@ -396,14 +400,20 @@ export async function adminCollection(request: Request, entity: string) {
     if (entity === 'syllabi' && payload.status === 'published')
       throw new LearningError(
         400,
-        'Use Publish after reviewing syllabus topics.',
+        'Use Publish after reviewing the syllabus document and chapter coverage.',
       );
+    if (entity === 'syllabi' && existing?.document_id &&
+      ((payload.subject_id && payload.subject_id !== existing.subject_id) ||
+       (payload.exam_type && payload.exam_type !== existing.exam_type))) {
+      throw new LearningError(409, 'Remove the syllabus document before changing the subject or exam type.');
+    }
     const query =
       entity === 'entitlements'
         ? db.from(spec.table).upsert(payload, { onConflict: 'student_id' })
         : request.method === 'POST'
           ? db.from(spec.table).insert(payload)
           : db.from(spec.table).update(payload).eq(primary, id);
+    if (entity === 'syllabi' && request.method === 'PATCH' && existing) query.eq('status', existing.status);
     const { data, error } = await query.select('*').single();
     if (error)
       throw new LearningError(

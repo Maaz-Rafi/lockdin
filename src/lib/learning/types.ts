@@ -84,6 +84,7 @@ export interface SyllabusRevision {
   status: Publication;
   sort_order: number;
   updated_at: string;
+  document?: { file_name: string; file_size: number } | null;
 }
 export interface SyllabusItem {
   id: string;

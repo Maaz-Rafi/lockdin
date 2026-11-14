@@ -18,11 +18,17 @@ export async function GET(request: Request) {
       'exam_events',
     ] as const;
     const results = await Promise.all(
-      tables.map((t) => db.from(t).select('*').limit(5000)),
+      tables.map((t) => t === 'syllabus_revisions'
+        ? db.from(t).select('*,document:syllabus_documents(file_name,file_size)').limit(5000)
+        : db.from(t).select('*').limit(5000)),
     );
     if (results.some((r) => r.error)) throw new Error();
+    const collections = Object.fromEntries(tables.map((t, i) => [t, results[i].data]));
     return json({
-      ...Object.fromEntries(tables.map((t, i) => [t, results[i].data])),
+      ...collections,
+      syllabus_revisions: collections.syllabus_revisions?.map(({ document, ...revision }) => ({
+        ...revision, document_name: document?.file_name ?? null, document_size: document?.file_size ?? null,
+      })),
       ai_config: [getGeminiStatus()],
       processing_limits: [documentLimits()],
     });

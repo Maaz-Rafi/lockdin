@@ -179,7 +179,9 @@ export async function catalog(context: StudentContext): Promise<Catalog> {
     'syllabus_items',
   ] as const;
   const results = await Promise.all(
-    tables.map((table) => context.db.from(table).select('*').limit(5000)),
+    tables.map((table) => table === 'syllabus_revisions'
+      ? context.db.from(table).select('id,subject_id,exam_type,title,instructions,status,sort_order,updated_at,document:syllabus_documents(file_name,file_size)').limit(5000)
+      : context.db.from(table).select('*').limit(5000)),
   );
   if (results.some((result) => result.error))
     throw new LearningError(503, 'Learning content could not be loaded.');
