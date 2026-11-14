@@ -231,8 +231,7 @@ export async function testCommunity({admin,owner,other,student,subject,chapter,d
     await generalPanel.getByText('Share image or Vault link').click();
     await expect(generalPanel.getByLabel('Upload image')).toHaveAttribute('accept','image/jpeg,image/png,image/webp');
     const pdfDrop=await page.evaluateHandle(()=>{const data=new DataTransfer();data.items.add(new File(['%PDF-'],'new.pdf',{type:'application/pdf'}));return data;});
-    await generalPanel.locator('form').filter({has:generalPanel.getByRole('textbox',{name:'Write a message'})})
-      .dispatchEvent('drop',{dataTransfer:pdfDrop});
+    await generalPanel.getByRole('textbox',{name:'Write a message'}).dispatchEvent('drop',{dataTransfer:pdfDrop});
     await expect(generalPanel.getByRole('alert')).toHaveText(pdfUnavailable);
     await expect(generalPanel.locator('p').getByText(message,{exact:true})).toBeVisible();
     await expect(generalPanel.getByRole('button',{name:'Thread',exact:true})).toHaveCount(0);
