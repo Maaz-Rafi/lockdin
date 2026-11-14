@@ -4,16 +4,17 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { setTimeout as delay } from 'node:timers/promises';
-import { chromium, expect } from '@playwright/test';
+import { chromium, expect as baseExpect } from '@playwright/test';
 import { ADMIN_COOKIE, hashPassword, issuePasswordSession } from '../../src/lib/auth/password.mjs';
 import { startSupabaseFixture } from './supabase-fixture.mjs';
 
+const expect = baseExpect.configure({ timeout: 30_000 });
 const origin = 'http://localhost:3187';
 const fixture = await startSupabaseFixture();
 const password = randomBytes(24).toString('hex');
 const config = { email: 'fixture@example.test', passwordHash: await hashPassword(password), secret: randomBytes(32).toString('hex') };
 const require = createRequire(import.meta.url);
-const app = spawn(process.execPath, [require.resolve('next/dist/bin/next'), 'start', '--port', '3187'], {
+const app = spawn(process.execPath, [require.resolve('next/dist/bin/next'), 'dev', '--webpack', '--port', '3187'], {
   env: { ...process.env, ADMIN_EMAIL: config.email, ADMIN_PASSWORD_HASH: config.passwordHash,
     ADMIN_SESSION_SECRET: config.secret, NEXT_PUBLIC_SUPABASE_URL: fixture.url,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: 'fixture-anon-key', SUPABASE_SERVICE_ROLE_KEY: 'fixture-service-key' },
@@ -50,7 +51,7 @@ try {
     await context.route('**/api/student/membership/state', route => route.fulfill({ json: { trial } }));
     await context.route('**/api/student/membership', async route => {
       if (route.request().method() === 'GET') return route.fulfill({
-        json: { offers: plans, purchases: [], membership, testCheckout: false },
+        json: { offers: plans, purchases: [], membership, testCheckout: false, asOf: Date.now() },
       });
       const input = route.request().postDataJSON();
       assert.equal(input.action, 'quote');
@@ -83,7 +84,7 @@ try {
     plans: plans.map(item => ({ id: item.id, published: item, draft: null, revision: 1 })),
     campaign: { title: trial.title, description: trial.description, enabled: false, starts_at: null, expires_at: null },
     students: [], grants: [], audit: [], purchases: [], promotions: [],
-    report: { byPlan: {}, redemptions: {} },
+    report: { byPlan: {}, redemptions: {} }, asOf: Date.now(),
   } }));
   const page = await context.newPage();
   await page.goto(origin + '/admin/memberships');
