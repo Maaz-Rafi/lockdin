@@ -213,18 +213,18 @@ export async function testCommunity({admin,owner,other,student,subject,chapter,d
     assert.equal((await call(api+'/media/'+pdf.id,other,null,get)).status,404);
     assert.ifError((await db.from('hub_media').update({expires_at:new Date(Date.now()-1000).toISOString()}).eq('id',image.id)).error);
     assert.equal((await call(mediaPath,other,null,get)).status,404);
-    await oldPdf('old-queued.pdf');
+    const queuedPdf=await oldPdf('old-queued.pdf');
 
     const desktop=await browser.newContext({viewport:{width:1480,height:950},permissions:['microphone']});
     await desktop.addCookies(owner.cookies);
     const page=await desktop.newPage();
     const dashboard=await page.goto(origin+'/dashboard');
     assert.match(dashboard.headers()['permissions-policy'],/microphone=\(\)/);
-    const [communityResponse]=await Promise.all([
-      page.waitForResponse(response=>response.request().isNavigationRequest() && response.url()===origin+'/community'),
+    await Promise.all([
+      page.waitForURL(url=>url.pathname==='/community'),
       page.getByRole('link',{name:'Community',exact:true}).click(),
     ]);
-    assert.match(communityResponse.headers()['permissions-policy'],/microphone=\(self\)/);
+    assert.equal(await page.evaluate(()=>document.featurePolicy.allowsFeature('microphone')),true);
     await expect(page.getByRole('heading',{name:'Community',exact:true})).toBeVisible();
     const generalPanel=page.getByRole('region',{name:'General discussion'});
     await expect(generalPanel.getByText('PDF sharing unavailable')).toBeVisible();
@@ -266,6 +266,10 @@ export async function testCommunity({admin,owner,other,student,subject,chapter,d
       .filter(item=>item.body===outgoing).length).toBe(1);
     await generalPanel.getByRole('button',{name:'Remove old-queued.pdf'}).click();
     await expect(generalPanel.getByText('old-queued.pdf')).toHaveCount(0);
+    // Expire the fixtures' upload tickets, then release their quota via the real cleanup path.
+    assert.ifError((await db.from('hub_media').update({created_at:new Date(Date.now()-3*3600000).toISOString(),lease_until:null})
+      .in('id',[queuedPdf,image.id,pdf.id])).error);
+    await runWorker(0);
     await generalPanel.getByRole('button',{name:'Record voice note'}).click();
     await expect(generalPanel.getByRole('button',{name:'Cancel recording'})).toBeVisible();
     await generalPanel.getByRole('button',{name:'Cancel recording'}).click();
