@@ -3,13 +3,9 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import {
-  Settings,
-  User,
-  ShieldCheck,
   CheckCircle2,
   Save,
   ArrowLeft,
-  Bell,
   Eye,
 } from 'lucide-react';
 import { PageShell } from '@/components/layout/PageShell';
@@ -108,17 +104,21 @@ export default function SettingsPage() {
               <div className="space-y-0.5 max-w-sm">
                 <div className="text-xs font-bold text-[#F1F2F4] flex items-center gap-1.5">
                   <Eye className="w-3.5 h-3.5 text-[#B6F36A]" />
-                  <span>Public Leaderboard Participation</span>
+                  <span id="leaderboard-participation">Public Leaderboard Participation</span>
                 </div>
-                <div className="text-[11px] text-[#9B9CAA]">
+                <div id="leaderboard-participation-description" className="text-[11px] text-[#9B9CAA]">
                   If disabled, you can still play battles and quizzes, but your rank will remain private.
                 </div>
               </div>
 
               <button
                 type="button"
-                onClick={() => setIsPublic(!isPublic)}
-                className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors ${
+                role="switch"
+                aria-checked={isPublic}
+                aria-labelledby="leaderboard-participation"
+                aria-describedby="leaderboard-participation-description"
+                onClick={() => setIsPublic(value => !value)}
+                className={`w-11 h-6 flex shrink-0 items-center rounded-full p-1 transition-colors ${
                   isPublic ? 'bg-[#B6F36A]' : 'bg-[#2A2C35]'
                 }`}
               >

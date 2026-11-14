@@ -2,11 +2,12 @@ import 'server-only';
 import { LearningError } from '@/lib/learning/server';
 import { integer, plain, posting, uuid, required, value, verifyAccess, type HubContext } from './server';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { communityPdfUnavailable } from './shared';
 
 export const quarantine = 'hub-quarantine';
 export const previews = 'hub-previews';
 const formats: Record<string,string> = {
-  'image/jpeg':'image','image/png':'image','image/webp':'image','application/pdf':'pdf',
+  'image/jpeg':'image','image/png':'image','image/webp':'image',
   'audio/webm':'voice','audio/ogg':'voice','audio/mp4':'voice',
 };
 export const previewPath = (id:string, lease:string, kind:string, page = 1) =>
@@ -33,6 +34,8 @@ export async function manageUpload(context:HubContext, space:string, input:Recor
   if (input.action==='upload') {
     const filename = plain(input.filename,200,'filename',true);
     const mime = plain(input.mime,50,'file type').toLowerCase().split(';')[0];
+    if (mime==='application/pdf' || /\.pdf$/i.test(filename.trim()))
+      throw new LearningError(400,communityPdfUnavailable);
     const kind = formats[mime];
     if (!kind || input.rights!==true || /[\u0000-\u001f\\/]/.test(filename))
       throw new LearningError(400,'Choose a supported file and confirm you have permission to share it.');
@@ -43,7 +46,7 @@ export async function manageUpload(context:HubContext, space:string, input:Recor
     return { id, uploadUrl:ticket.signedUrl };
   }
   const id = uuid(input.media,'attachment');
-  const row = value(await db.from('hub_media').select('state,bytes,original_path,created_at,expires_at')
+  const row = value(await db.from('hub_media').select('kind,state,bytes,original_path,created_at,expires_at')
     .eq('id',id).eq('space_id',space).eq('student_id',profile.id).maybeSingle());
   if (!row || Date.parse(row.expires_at)<=Date.now()) throw new LearningError(404,'Attachment not available.');
   if (input.action==='mediaRemove') {
@@ -52,6 +55,7 @@ export async function manageUpload(context:HubContext, space:string, input:Recor
     value(await removal);
     return {};
   }
+  if (row.kind==='pdf') throw new LearningError(400,communityPdfUnavailable);
   if (row.state!=='uploading') return uploadStatus(context,space,id);
   if (Date.now()-Date.parse(row.created_at)>10*60_000) throw new LearningError(410,'This upload ticket has expired.');
   const info = required(await db.storage.from(quarantine).info(row.original_path));

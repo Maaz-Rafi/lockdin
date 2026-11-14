@@ -103,8 +103,8 @@ export async function manageHub(request:Request, admin:boolean) {
         room_creation:oneOf(input.roomCreation,['students','subscribers','disabled'],'room creation'),
         eligible_roles:[...new Set(input.roles.map(role=>oneOf(role,['student','moderator','admin'],'role')))],
         posts_per_minute:integer(input.rate,1,60,'posting limit'),
-        file_kinds:[...new Set(input.kinds.map(kind=>oneOf(kind,['image','pdf','voice'],'file type')))],
-        image_mb:integer(input.imageMb,1,5,'image limit'),pdf_mb:integer(input.pdfMb,1,10,'PDF limit'),
+        file_kinds:[...new Set(input.kinds.filter(kind=>kind!=='pdf').map(kind=>oneOf(kind,['image','voice'],'file type')))],
+        image_mb:integer(input.imageMb,1,5,'image limit'),
         voice_mb:integer(input.voiceMb,1,4,'voice limit'),voice_seconds:integer(input.voiceSeconds,5,90,'voice duration'),
         retention_days:integer(input.retention,1,90,'media retention'),
       }).eq('id',true));

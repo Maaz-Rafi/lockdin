@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { BrandMark } from './BrandMark';
 import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard,
@@ -16,7 +17,6 @@ import {
   Settings,
   ScrollText,
   ArrowLeft,
-  ShieldAlert,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -52,9 +52,7 @@ export function AdminSidebar() {
           <span>Back to Student App</span>
         </Link>
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-[#A78BFA] flex items-center justify-center font-bold text-black text-xs">
-            <ShieldAlert className="w-4 h-4" />
-          </div>
+          <BrandMark size={36} />
           <div>
             <div className="font-extrabold text-sm text-[#F1F2F4] leading-tight">Admin Console</div>
             <div className="text-[10px] text-[#A78BFA] font-semibold">Authoritative Mode</div>

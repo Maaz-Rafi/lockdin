@@ -51,7 +51,6 @@ export default function DashboardPage() {
         </div>
 
         <Announcements/>
-        <Tasks subjects={subjects}/>
 
         {/* Quick Launchpad Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -139,6 +138,8 @@ export default function DashboardPage() {
             </div>
           </Link>
         </div>
+
+        <Tasks subjects={subjects}/>
 
         {/* Main Content 2-Column Bento */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

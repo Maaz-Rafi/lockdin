@@ -19,9 +19,6 @@ export const metadata: Metadata = {
   applicationName: "LOCKD.IN",
   authors: [{ name: "LOCKD.IN Team" }],
   keywords: ["TAPMI", "BBA", "Study Platform", "Quiz Arena", "Accounting", "Exam Revision"],
-  icons: {
-    icon: "/favicon.ico",
-  },
 };
 
 export const viewport: Viewport = {

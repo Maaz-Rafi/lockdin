@@ -1,6 +1,7 @@
 'use client';
 import { NotificationBell } from '@/components/updates/Inbox';
 import { GlobalSearch } from './GlobalSearch';
+import { BrandMark } from './BrandMark';
 
 import React, { useState } from 'react';
 import Link from 'next/link';
@@ -50,9 +51,7 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
           </div>
         </button>
         <Link href="/dashboard" className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded bg-[#B6F36A] flex items-center justify-center font-black text-black text-xs">
-            L
-          </div>
+          <BrandMark size={32} />
           <span className="font-extrabold text-sm tracking-tight text-[#F1F2F4]">LOCKD.IN</span>
         </Link>
       </div>

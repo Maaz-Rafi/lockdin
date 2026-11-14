@@ -14,6 +14,7 @@ import type {
   LearningResource,
   LearningSubject,
   MaterialCategory,
+  Publication,
 } from '@/lib/learning/types';
 import { DocumentViewer } from './DocumentViewer';
 import { learningRequest } from './use-learning';
@@ -77,6 +78,11 @@ const button =
   'inline-flex items-center gap-1.5 rounded-lg border border-[#353743] px-3 py-1.5 text-xs hover:border-[#B6F36A] disabled:cursor-not-allowed disabled:opacity-50';
 const primary = `${button} border-[#B6F36A] bg-[#B6F36A] font-semibold text-[#111218]`;
 const muted = 'text-xs text-[#A9AAB8]';
+const publicationLabels: Record<Publication, string> = {
+  published: 'Published',
+  draft: 'Draft',
+  archived: 'Archived',
+};
 const blankRights: Permission = {
   approved: false,
   download: false,
@@ -391,6 +397,7 @@ export function MaterialManager() {
   );
   const [viewer, setViewer] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [publication, setPublication] = useState<Publication | 'all'>('all');
 
   const reload = useCallback(async () => {
     setData(await learningRequest('/api/admin/learning'));
@@ -603,6 +610,24 @@ export function MaterialManager() {
   const ai = data?.ai_config[0];
   const versionById = new Map(
     data?.resource_versions.map((version) => [version.id, version]),
+  );
+  const subjectById = new Map(data?.subjects.map(item => [item.id, item]));
+  const chapterById = new Map(data?.units.map(item => [item.id, item]));
+  const searchTerm = search.trim().toLowerCase();
+  const materialsBySubject = new Map<string, LearningResource[]>();
+  for (const resource of data?.resources ?? []) {
+    if (publication !== 'all' && resource.status !== publication) continue;
+    const subject = subjectById.get(resource.subject_id);
+    const chapter = chapterById.get(resource.unit_id ?? '');
+    if (![resource.title, chapter?.name, subject?.name, subject?.code]
+      .some(value => value?.toLowerCase().includes(searchTerm))) continue;
+    const groupId = subject?.id ?? 'unassigned';
+    const group = materialsBySubject.get(groupId) ?? [];
+    group.push(resource);
+    materialsBySubject.set(groupId, group);
+  }
+  const materialGroups = [...materialsBySubject.entries()].sort(([left], [right]) =>
+    (subjectById.get(left)?.sort_order ?? Infinity) - (subjectById.get(right)?.sort_order ?? Infinity),
   );
   return (
     <div className="space-y-4">
@@ -865,275 +890,312 @@ export function MaterialManager() {
         </section>
       )}
       {data && (
-        <section className="space-y-2" aria-label="Saved materials">
-          <input
-            className={`${field} sm:max-w-xs`}
-            aria-label="Find a saved material"
-            placeholder="Find a saved material"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-          {data.resources
-            .filter((resource) =>
-              resource.title.toLowerCase().includes(search.toLowerCase()),
-            )
-            .map((resource) => {
-              const active = versionById.get(resource.active_version_id || '');
-              const pending = versionById.get(
-                resource.pending_version_id || '',
-              );
-              const job = data.resource_jobs.find(
-                (item) => item.version_id === pending?.id,
-              );
-              const waitingForWorker =
-                pending?.status === 'queued' &&
-                !workers.some((worker) =>
-                  worker.supported_mimes?.includes(pending.mime_type),
-                );
-              const retryable =
-                job?.status === 'failed' ||
-                (job?.status === 'processing' &&
-                  Date.parse(job.lease_expires_at || '') < now);
-              const ready = active?.status === 'ready';
-              const action = (name: string, value = {}) =>
-                learningRequest(`/api/admin/resources/${resource.id}/${name}`, {
-                  method: 'POST',
-                  body: JSON.stringify(value),
-                });
-              return (
-                <article key={resource.id} className={panel}>
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <h3 className="break-words text-sm font-medium">
-                        {resource.title}
-                      </h3>
-                      <p className={muted}>
-                        {data.units.find((item) => item.id === resource.unit_id)
-                          ?.name || 'No chapter'}{' '}
-                        ·{' '}
-                        {isMaterialCategory(resource.category)
-                          ? materialLabels[
-                              resource.category as MaterialCategory
-                            ]
-                          : 'Existing material'}{' '}
-                        · {resource.status}
-                      </p>
-                      {pending && (
-                        <p className={`mt-1 ${muted}`}>
-                          {waitingForWorker
-                            ? 'Waiting for a compatible worker'
-                            : pending.status === 'queued' &&
-                                pending.publish_requested
-                              ? 'Queued for publication'
-                              : `File ${pending.status}`}
-                          {ready && ' · Previous file remains available'}
-                        </p>
-                      )}
-                      {job?.error && (
-                        <p className="mt-1 text-xs text-[#FF826C]">
-                          {job.error}
-                        </p>
-                      )}
-                      {active?.warnings && (
-                        <p className={`mt-1 ${muted}`}>
-                          {active.warnings.replaceAll('_', ' ')}
-                        </p>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        className={button}
-                        disabled={busy}
-                        onClick={() =>
-                          setEdit({ id: resource.id, publish: false })
-                        }
-                      >
-                        Edit
-                      </button>
-                      {resource.status !== 'archived' &&
-                        isMaterialCategory(resource.category) && (
-                          <button
-                            className={button}
-                            disabled={busy}
-                            onClick={() => {
-                              begin(resource);
-                              window.scrollTo({ top: 0, behavior: 'smooth' });
-                            }}
-                          >
-                            {active || pending ? 'Replace file' : 'Upload file'}
-                          </button>
-                        )}
-                      {ready && (
-                        <button
-                          className={button}
-                          onClick={() => setViewer(resource.id)}
-                        >
-                          Preview
-                        </button>
-                      )}
-                      {(active || pending) && (
-                        <a
-                          className={button}
-                          href={`/api/admin/resources/${resource.id}/original`}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          Original
-                        </a>
-                      )}
-                      {ready && !pending && resource.status !== 'archived' && (
-                        <button
-                          className={button}
-                          disabled={busy}
-                          onClick={() =>
-                            void operation(() => action('reprocess'))
-                          }
-                        >
-                          Reprocess
-                        </button>
-                      )}
-                      {resource.status !== 'archived' && retryable && (
-                        <button
-                          className={button}
-                          disabled={busy}
-                          onClick={() =>
-                            void operation(() =>
-                              action('retry', { versionId: pending?.id }),
-                            )
-                          }
-                        >
-                          Retry processing
-                        </button>
-                      )}
-                      {resource.status === 'draft' &&
-                        pending?.publish_requested && (
-                          <button
-                            className={button}
-                            disabled={busy}
-                            onClick={() =>
-                              void operation(() =>
-                                request('PATCH', {
-                                  resourceId: resource.id,
-                                  status: 'draft',
-                                }),
-                              )
-                            }
-                          >
-                            Keep as draft
-                          </button>
-                        )}
-                      {resource.status === 'published' ? (
-                        <button
-                          className={button}
-                          disabled={busy}
-                          onClick={() =>
-                            void operation(() =>
-                              request('PATCH', {
-                                resourceId: resource.id,
-                                status: 'draft',
-                              }),
-                            )
-                          }
-                        >
-                          Unpublish
-                        </button>
-                      ) : (
-                        (ready || resource.file_kind === 'link') && (
-                          <button
-                            className={button}
-                            disabled={busy}
-                            onClick={() =>
-                              setEdit({ id: resource.id, publish: true })
-                            }
-                          >
-                            Publish
-                          </button>
-                        )
-                      )}
-                      {resource.status === 'archived' ? (
-                        <button
-                          className={button}
-                          disabled={busy}
-                          onClick={() =>
-                            void operation(() =>
-                              request('PATCH', {
-                                resourceId: resource.id,
-                                status: 'draft',
-                              }),
-                            )
-                          }
-                        >
-                          Restore draft
-                        </button>
-                      ) : (
-                        <button
-                          className={button}
-                          disabled={busy}
-                          onClick={() =>
-                            void operation(() =>
-                              request('PATCH', {
-                                resourceId: resource.id,
-                                status: 'archived',
-                              }),
-                            )
-                          }
-                        >
-                          Archive
-                        </button>
-                      )}
-                      {resource.status === 'draft' &&
-                        !data.resource_versions.some(
-                          (version) => version.resource_id === resource.id,
-                        ) && (
-                          <button
-                            className={button}
-                            disabled={busy}
-                            onClick={() => {
-                              if (
-                                window.confirm('Permanently delete this draft?')
-                              )
-                                void operation(() =>
-                                  learningRequest(
-                                    '/api/admin/learning/resources',
-                                    {
-                                      method: 'DELETE',
-                                      body: JSON.stringify({
-                                        id: resource.id,
-                                        confirmed: true,
-                                      }),
-                                    },
-                                  ),
-                                );
-                            }}
-                          >
-                            Delete draft
-                          </button>
-                        )}
-                    </div>
+        <section className="space-y-4" aria-labelledby="saved-materials-title">
+          <h2 id="saved-materials-title" className="text-lg font-semibold">Saved materials</h2>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input
+              type="search"
+              className={`${field} sm:max-w-xs`}
+              aria-label="Find a saved material"
+              placeholder="Search files, chapters or subjects…"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+            <select
+              aria-label="Publication status"
+              className={`${field} sm:w-auto`}
+              value={publication}
+              onChange={(event) => setPublication(event.target.value as Publication | 'all')}
+            >
+              <option value="all">All statuses</option>
+              {Object.entries(publicationLabels).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+          </div>
+          {materialGroups.map(([subjectId, materials]) => {
+            const subject = subjectById.get(subjectId);
+            const headingId = `saved-materials-${subjectId}`;
+            return (
+              <section key={subjectId} aria-labelledby={headingId} className="space-y-3 rounded-xl border border-[#2A2C35] bg-[#111218] p-3 sm:p-4">
+                <header className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h3 id={headingId} className="break-words font-semibold">{subject?.name ?? 'Subject unavailable'}</h3>
+                    {subject && <p className={muted}>{subject.code} · Semester {subject.semester}</p>}
                   </div>
-                  {edit?.id === resource.id && (
-                    <EditMaterial
-                      key={`${resource.id}:${edit.publish}`}
-                      resource={resource}
-                      version={active}
-                      data={data}
-                      publish={edit.publish}
-                      busy={busy}
-                      cancel={() => setEdit(null)}
-                      save={(value) =>
-                        void operation(() => request('PATCH', value)).then(
-                          (ok) => {
-                            if (ok) setEdit(null);
-                          },
-                        )
-                      }
-                    />
-                  )}
-                </article>
-              );
-            })}
-          {!data.resources.length && (
-            <p className={muted}>No resources saved yet.</p>
+                  <span className="rounded-full bg-[#A78BFA]/10 px-2.5 py-1 text-xs text-[#C4B5FD]">
+                    {materials.length} {materials.length === 1 ? 'file' : 'files'}
+                  </span>
+                </header>
+                {materials.map((resource) => {
+                  const chapter = chapterById.get(resource.unit_id ?? '');
+                  const hiddenByParent = resource.status === 'published' &&
+                    (subject?.status !== 'published' || (resource.unit_id && chapter?.status !== 'published'));
+                  const active = versionById.get(resource.active_version_id || '');
+                  const pending = versionById.get(
+                    resource.pending_version_id || '',
+                  );
+                  const job = data.resource_jobs.find(
+                    (item) => item.version_id === pending?.id,
+                  );
+                  const waitingForWorker =
+                    pending?.status === 'queued' &&
+                    !workers.some((worker) =>
+                      worker.supported_mimes?.includes(pending.mime_type),
+                    );
+                  const retryable =
+                    job?.status === 'failed' ||
+                    (job?.status === 'processing' &&
+                      Date.parse(job.lease_expires_at || '') < now);
+                  const ready = active?.status === 'ready';
+                  const action = (name: string, value = {}) =>
+                    learningRequest(`/api/admin/resources/${resource.id}/${name}`, {
+                      method: 'POST',
+                      body: JSON.stringify(value),
+                    });
+                  return (
+                    <article key={resource.id} className={panel}>
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h4 className="min-w-0 break-words text-sm font-medium">{resource.title}</h4>
+                            <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${resource.status === 'published' ? 'bg-[#B6F36A]/10 text-[#B6F36A]' : 'bg-[#353743] text-[#E0E0E8]'}`}>
+                              {publicationLabels[resource.status]}
+                            </span>
+                          </div>
+                          <p className={muted}>
+                            {chapter?.name || (resource.unit_id ? 'Chapter unavailable' : 'No chapter')}{' '}
+                            ·{' '}
+                            {isMaterialCategory(resource.category)
+                              ? materialLabels[
+                                  resource.category as MaterialCategory
+                                ]
+                              : 'Existing material'}
+                          </p>
+                          {hiddenByParent && (
+                            <p className="mt-1 text-xs text-[#FBBF24]">
+                              Hidden from students · {subject?.status !== 'published' ? 'Subject is unpublished' : 'Chapter is unpublished'}
+                            </p>
+                          )}
+                          {pending && (
+                            <p className={`mt-1 ${muted}`}>
+                              {pending.status === 'queued' && pending.publish_requested
+                                  ? 'Queued for publication'
+                                  : `File ${pending.status}`}
+                              {waitingForWorker && ' · Waiting for a compatible worker'}
+                              {ready && ' · Previous file remains available'}
+                            </p>
+                          )}
+                          {job?.error && (
+                            <p className="mt-1 text-xs text-[#FF826C]">
+                              {job.error}
+                            </p>
+                          )}
+                          {active?.warnings && (
+                            <p className={`mt-1 ${muted}`}>
+                              {active.warnings.replaceAll('_', ' ')}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            className={button}
+                            disabled={busy}
+                            onClick={() =>
+                              setEdit({ id: resource.id, publish: false })
+                            }
+                          >
+                            Edit
+                          </button>
+                          {resource.status !== 'archived' &&
+                            isMaterialCategory(resource.category) && (
+                              <button
+                                className={button}
+                                disabled={busy}
+                                onClick={() => {
+                                  begin(resource);
+                                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                                }}
+                              >
+                                {active || pending ? 'Replace file' : 'Upload file'}
+                              </button>
+                            )}
+                          {ready && (
+                            <button
+                              className={button}
+                              onClick={() => setViewer(resource.id)}
+                            >
+                              Preview
+                            </button>
+                          )}
+                          {(active || pending) && (
+                            <a
+                              className={button}
+                              href={`/api/admin/resources/${resource.id}/original`}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              Original
+                            </a>
+                          )}
+                          {ready && !pending && resource.status !== 'archived' && (
+                            <button
+                              className={button}
+                              disabled={busy}
+                              onClick={() =>
+                                void operation(() => action('reprocess'))
+                              }
+                            >
+                              Reprocess
+                            </button>
+                          )}
+                          {resource.status !== 'archived' && retryable && (
+                            <button
+                              className={button}
+                              disabled={busy}
+                              onClick={() =>
+                                void operation(() =>
+                                  action('retry', { versionId: pending?.id }),
+                                )
+                              }
+                            >
+                              Retry processing
+                            </button>
+                          )}
+                          {resource.status === 'draft' &&
+                            pending?.publish_requested && (
+                              <button
+                                className={button}
+                                disabled={busy}
+                                onClick={() =>
+                                  void operation(() =>
+                                    request('PATCH', {
+                                      resourceId: resource.id,
+                                      status: 'draft',
+                                    }),
+                                  )
+                                }
+                              >
+                                Keep as draft
+                              </button>
+                            )}
+                          {resource.status === 'published' ? (
+                            <button
+                              className={button}
+                              disabled={busy}
+                              onClick={() =>
+                                void operation(() =>
+                                  request('PATCH', {
+                                    resourceId: resource.id,
+                                    status: 'draft',
+                                  }),
+                                )
+                              }
+                            >
+                              Unpublish
+                            </button>
+                          ) : (
+                            (ready || resource.file_kind === 'link') && (
+                              <button
+                                className={button}
+                                disabled={busy}
+                                onClick={() =>
+                                  setEdit({ id: resource.id, publish: true })
+                                }
+                              >
+                                Publish
+                              </button>
+                            )
+                          )}
+                          {resource.status === 'archived' ? (
+                            <button
+                              className={button}
+                              disabled={busy}
+                              onClick={() =>
+                                void operation(() =>
+                                  request('PATCH', {
+                                    resourceId: resource.id,
+                                    status: 'draft',
+                                  }),
+                                )
+                              }
+                            >
+                              Restore draft
+                            </button>
+                          ) : (
+                            <button
+                              className={button}
+                              disabled={busy}
+                              onClick={() =>
+                                void operation(() =>
+                                  request('PATCH', {
+                                    resourceId: resource.id,
+                                    status: 'archived',
+                                  }),
+                                )
+                              }
+                            >
+                              Archive
+                            </button>
+                          )}
+                          {resource.status === 'draft' &&
+                            !data.resource_versions.some(
+                              (version) => version.resource_id === resource.id,
+                            ) && (
+                              <button
+                                className={button}
+                                disabled={busy}
+                                onClick={() => {
+                                  if (
+                                    window.confirm('Permanently delete this draft?')
+                                  )
+                                    void operation(() =>
+                                      learningRequest(
+                                        '/api/admin/learning/resources',
+                                        {
+                                          method: 'DELETE',
+                                          body: JSON.stringify({
+                                            id: resource.id,
+                                            confirmed: true,
+                                          }),
+                                        },
+                                      ),
+                                    );
+                                }}
+                              >
+                                Delete draft
+                              </button>
+                            )}
+                        </div>
+                      </div>
+                      {edit?.id === resource.id && (
+                        <EditMaterial
+                          key={`${resource.id}:${edit.publish}`}
+                          resource={resource}
+                          version={active}
+                          data={data}
+                          publish={edit.publish}
+                          busy={busy}
+                          cancel={() => setEdit(null)}
+                          save={(value) =>
+                            void operation(() => request('PATCH', value)).then(
+                              (ok) => {
+                                if (ok) setEdit(null);
+                              },
+                            )
+                          }
+                        />
+                      )}
+                    </article>
+                  );
+                })}
+              </section>
+            );
+          })}
+          {!materialGroups.length && (
+            <p role="status" className={muted}>
+              {data.resources.length ? 'No materials match your search and status filters.' : 'No resources saved yet.'}
+            </p>
           )}
         </section>
       )}

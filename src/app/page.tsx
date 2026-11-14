@@ -1,5 +1,6 @@
 import { Announcements } from '@/components/updates/Announcements';
 import { ExamCountdown } from '@/components/learning/ExamCountdown';
+import { BrandMark } from '@/components/layout/BrandMark';
 import React from 'react';
 import Link from 'next/link';
 import {
@@ -9,9 +10,7 @@ import {
   LifeBuoy,
   Trophy,
   ArrowRight,
-  ShieldCheck,
   CheckCircle2,
-  Brain,
   Zap,
 } from 'lucide-react';
 import { APP_NAME, APP_TAGLINE } from '@/lib/constants';
@@ -23,9 +22,7 @@ export default function LandingPage() {
       <header className="border-b border-[#2A2C35] bg-[#111218]/80 backdrop-blur-md sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-[#B6F36A] flex items-center justify-center font-black text-black text-sm tracking-wider">
-              L
-            </div>
+            <BrandMark />
             <div>
               <span className="font-extrabold text-base tracking-tight text-[#F1F2F4]">
                 {APP_NAME}
@@ -253,6 +250,7 @@ export default function LandingPage() {
       <footer className="border-t border-[#2A2C35] bg-[#111218] py-8 px-4 text-center text-xs text-[#9B9CAA]">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2">
+            <BrandMark size={28} />
             <span className="font-bold text-[#F1F2F4]">{APP_NAME}</span>
             <span>—</span>
             <span>{APP_TAGLINE}</span>

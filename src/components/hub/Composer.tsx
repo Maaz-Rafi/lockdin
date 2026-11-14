@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { Media, Message, Settings, Space } from '@/lib/hub/shared';
+import { communityPdfUnavailable } from '@/lib/hub/shared';
 import { EmojiMenu } from './EmojiMenu';
 import { attachFile, VoiceRecorder } from './Media';
 import { button, field, hubFetch, primary } from './ui';
@@ -11,6 +12,7 @@ const mediaLabels:Record<string,string>={
   uploading:'Uploading',queued:'Waiting for processing',processing:'Processing',
   ready:'Ready to send',failed:'Failed',
 };
+const canSendAttachment = (file:Media) => file.kind!=='pdf' && file.state==='ready';
 export function Composer({space,settings,reply,clearReply,onSend,onTyping,mediaSignal}:{space:Space;settings:Settings;reply:Message|null;
   clearReply:()=>void;onSend:(entry:{id:string;body:string;state:'sending'|'failed'|'saved';message?:Message|null;retry?:()=>void})=>void;
   onTyping:()=>void;mediaSignal:number}) {
@@ -36,7 +38,8 @@ export function Composer({space,settings,reply,clearReply,onSend,onTyping,mediaS
     }).catch(()=>{});
     return()=>controller.abort();
   },[space.id]);
-  const processing=files.some(file=>['queued','processing','uploading'].includes(file.state));
+  const processing=files.some(file=>file.kind!=='pdf'&&['queued','processing','uploading'].includes(file.state));
+  const attachmentCount=files.filter(file=>file.kind!=='pdf').length;
   useEffect(()=>()=>upload.current?.abort(),[]);
   useEffect(()=>{
     if(!processing)return;
@@ -60,7 +63,10 @@ export function Composer({space,settings,reply,clearReply,onSend,onTyping,mediaS
   if(space.posting==='staff') return <p className="border-t border-[#333643] p-3 text-sm text-[#BFC0CC]">Only staff can post announcements here.</p>;
 
   async function add(file:File, recording=false, replacing=false) {
-    if(upload.current || (!replacing&&files.length>=3))return;
+    if(file.type.split(';')[0].toLowerCase()==='application/pdf'||/\.pdf$/i.test(file.name.trim())){
+      setError(communityPdfUnavailable);return;
+    }
+    if(upload.current || (!replacing&&attachmentCount>=3))return;
     if(!rights && !recording && !replacing){setError('Confirm your sharing rights before adding a file.');return;}
     const controller=new AbortController();
     upload.current=controller;
@@ -100,7 +106,7 @@ export function Composer({space,settings,reply,clearReply,onSend,onTyping,mediaS
         if(!resourceId)throw new Error();
       }catch{setError('Paste a LOCKD.IN Vault preview link.');return;}
     }
-    const media=textOnly?[]:files.filter(file=>file.state==='ready').slice(0,3).map(file=>file.id);
+    const media=textOnly?[]:files.filter(canSendAttachment).slice(0,3).map(file=>file.id);
     const payload={action:'send',space:space.id,body:message,parent:reply?.id,media,
       poll:poll?options.split('\n').map(value=>value.trim()).filter(Boolean):null,resource:resourceId};
     const signature=JSON.stringify(payload);
@@ -129,14 +135,14 @@ export function Composer({space,settings,reply,clearReply,onSend,onTyping,mediaS
     await deliver();
   }
   return <form className="grid gap-2 border-t border-[#333643] p-3" onSubmit={event=>{event.preventDefault();void send();}}
-    onDragOver={event=>{if(rights)event.preventDefault();}} onDrop={event=>{event.preventDefault();const file=event.dataTransfer.files[0];if(file)void add(file);}}>
+    onDragOver={event=>{if(event.dataTransfer.types.includes('Files'))event.preventDefault();}} onDrop={event=>{event.preventDefault();const file=event.dataTransfer.files[0];if(file)void add(file);}}>
     {reply&&<div className="flex items-center gap-2 text-xs text-[#C6AFFF]">
       <span className="min-w-0 truncate">Replying to {reply.author?.name||'a message'} · {reply.body}</span>
       <button type="button" className={button} onClick={clearReply}>Cancel reply</button>
     </div>}
     {error&&<p role="alert" className="text-xs text-[#FFB2A5]">{error}</p>}
     {failedUpload&&<div className="flex gap-2">
-      <button type="button" className={button} onClick={()=>void add(failedUpload.file,failedUpload.recording,failedUpload.confirmed && files.length<3)}>Retry upload</button>
+      <button type="button" className={button} onClick={()=>void add(failedUpload.file,failedUpload.recording,failedUpload.confirmed && attachmentCount<3)}>Retry upload</button>
       <button type="button" className={button} onClick={()=>setFailedUpload(null)}>Dismiss failed upload</button>
     </div>}
     {progress!==null&&<div className="flex items-center gap-3 text-xs">
@@ -146,22 +152,22 @@ export function Composer({space,settings,reply,clearReply,onSend,onTyping,mediaS
     {files.length>0&&<ul className="flex flex-wrap gap-2 text-xs">
       {files.map(file=><li key={file.id} className="flex min-w-0 max-w-full flex-wrap items-center gap-2 rounded-lg bg-[#252832] px-2 py-1">
         <span className="max-w-40 truncate">{file.filename}</span>
-        <span role="status">{mediaLabels[file.state]??file.state}</span>
-        {file.state==='failed'&&originals[file.id]&&<button type="button" className={button} disabled={busy||progress!==null} onClick={async()=>{
+        <span role="status">{file.kind==='pdf'?'PDF sharing unavailable':mediaLabels[file.state]??file.state}</span>
+        {file.kind!=='pdf'&&file.state==='failed'&&originals[file.id]&&<button type="button" className={button} disabled={busy||progress!==null} onClick={async()=>{
           const original=originals[file.id];
           if(original&&await remove(file))void add(original,file.kind==='voice',true);
         }}>Retry file</button>}
-        {file.state==='failed'&&!originals[file.id]&&<span>Select the file again to retry.</span>}
+        {file.kind!=='pdf'&&file.state==='failed'&&!originals[file.id]&&<span>Select the file again to retry.</span>}
         <button type="button" className={button} disabled={busy} aria-label={`Remove ${file.filename}`} onClick={()=>void remove(file)}>Remove</button>
       </li>)}
     </ul>}
-    {files.some(file=>file.state==='queued')&&<p className="text-xs text-[#BFC0CC]">Files become ready after the next processing run. You can send your text now.</p>}
+    {files.some(file=>file.kind!=='pdf'&&file.state==='queued')&&<p className="text-xs text-[#BFC0CC]">Files become ready after the next processing run. You can send your text now.</p>}
     <div className="flex items-end gap-2">
       <textarea ref={textInput} disabled={busy} aria-label={poll?'Poll question':'Write a message'} placeholder={poll?'Poll question':`Message ${space.name}`}
         className={field} rows={2} maxLength={4000} value={message}
         onChange={event=>{setMessage(event.target.value);onTyping();}}
         onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing&&!processing){event.preventDefault();void send();}}} />
-      <button type="submit" className={primary} disabled={busy||processing||progress!==null||(!message.trim()&&!files.some(file=>file.state==='ready')&&!resource.trim())}>
+      <button type="submit" className={primary} disabled={busy||processing||progress!==null||(!message.trim()&&!files.some(canSendAttachment)&&!resource.trim())}>
         {busy?'Sending…':'Send'}
       </button>
       {(processing||progress!==null)&&<button type="button" className={button} disabled={busy||!message.trim()} onClick={()=>void send(true)}>Send text only</button>}
@@ -178,17 +184,18 @@ export function Composer({space,settings,reply,clearReply,onSend,onTyping,mediaS
         requestAnimationFrame(()=>{textInput.current?.focus();textInput.current?.setSelectionRange(start+emoji.length,start+emoji.length);});
       }}/>
       <button type="button" className={button} disabled={busy} aria-pressed={poll} onClick={()=>setPoll(value=>!value)}>{poll?'Remove poll':'Add poll'}</button>
-      {settings.file_kinds.includes('voice')&&<VoiceRecorder limit={settings.voice_seconds} disabled={progress!==null||files.length>=3} onAttach={file=>void add(file,true)} />}
+      {settings.file_kinds.includes('voice')&&<VoiceRecorder limit={settings.voice_seconds} disabled={progress!==null||attachmentCount>=3} onAttach={file=>void add(file,true)} />}
       <details className="min-w-0">
-        <summary className={button+' cursor-pointer list-none'}>Share file or Vault link</summary>
+        <summary className={button+' cursor-pointer list-none'}>{settings.file_kinds.includes('image')?'Share image or Vault link':'Share Vault link'}</summary>
         <div className="mt-2 grid gap-2 text-xs">
           <input className={field} disabled={busy} aria-label="Vault preview link" value={resource} placeholder="Paste a Vault preview link"
             onChange={event=>setResource(event.target.value)} />
-          <label className="flex items-center gap-2"><input type="checkbox" checked={rights} onChange={event=>setRights(event.target.checked)} />I have permission to share this file.</label>
-          <input type="file" aria-label="Upload image or PDF"
-            accept={[settings.file_kinds.includes('image')?'image/jpeg,image/png,image/webp':'',settings.file_kinds.includes('pdf')?'application/pdf':''].filter(Boolean).join(',')}
-            disabled={!rights||progress!==null||files.length>=3||(!settings.file_kinds.includes('image')&&!settings.file_kinds.includes('pdf'))}
-            onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void add(file);}} />
+          {settings.file_kinds.includes('image')&&<>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={rights} onChange={event=>setRights(event.target.checked)} />I have permission to share this image.</label>
+            <input type="file" aria-label="Upload image" accept="image/jpeg,image/png,image/webp"
+              disabled={!rights||progress!==null||attachmentCount>=3}
+              onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void add(file);}} />
+          </>}
         </div>
       </details>
     </div>

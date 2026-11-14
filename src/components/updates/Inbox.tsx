@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import {DocumentLink} from '@/components/layout/DocumentLink';
 import {Bell,BookOpen,CalendarDays,MessageCircle,Swords,X} from 'lucide-react';
 import {createContext,useCallback,useContext,useEffect,useRef,useState,type ReactNode} from 'react';
 import {button,card,hubFetch} from '@/components/hub/ui';
@@ -95,7 +96,7 @@ export function InboxProvider({children,owner}:{children:ReactNode;owner:string}
       <div className="flex justify-between gap-3"><span className="flex items-center gap-2 font-semibold text-[#F1F2F4]"><Icon kind={toast.kind}/>{toast.title}</span>
         <button type="button" aria-label="Close notification popup" onClick={()=>setToast(null)}><X size={17}/></button></div>
       <p className="mt-2 line-clamp-2 break-words text-sm text-[#BFC0CC]">{toast.description}</p>
-      {toast.href&&<Link href={toast.href} className="mt-2 inline-block text-xs text-[#B6F36A]" onClick={()=>{setToast(null);void mark('read',toast.key);}}>Open notification</Link>}
+      {toast.href&&<DocumentLink href={toast.href} className="mt-2 inline-block text-xs text-[#B6F36A]" onClick={()=>{setToast(null);void mark('read',toast.key);}}>Open notification</DocumentLink>}
     </div>}
   </InboxContext.Provider>;
 }
@@ -119,7 +120,7 @@ function Items({items}:{items:InboxItem[]}){
   return <ul className="space-y-2">{items.map(item=><li key={item.key}
     className={'rounded-lg border p-2 '+(item.read_at?'border-[#333643]':'border-[#67518C] bg-[#2B263A]')}>
     <div className="flex items-start gap-2"><Icon kind={item.kind}/><div className="min-w-0 flex-1">
-      {item.href?<Link href={item.href} className="break-words text-sm font-semibold hover:text-[#B6F36A]" onClick={()=>void mark('read',item.key)}>{item.title}</Link>:
+      {item.href?<DocumentLink href={item.href} className="break-words text-sm font-semibold hover:text-[#B6F36A]" onClick={()=>void mark('read',item.key)}>{item.title}</DocumentLink>:
         <p className="break-words text-sm font-semibold">{item.title}</p>}
       <p className="mt-1 whitespace-pre-wrap break-words text-xs text-[#BFC0CC]">{item.description}</p>
       <time className="text-xs text-[#A9AABB]" dateTime={item.created_at}>{relative(item.created_at)}</time>

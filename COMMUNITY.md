@@ -19,9 +19,9 @@ The Community worker reads `WORKER_APP_URL` and `WORKER_TOKEN` from the existing
 .\.venv-worker\Scripts\python.exe worker/community.py
 ```
 
-Use Ctrl+C to stop the process. Run this loop alongside the existing curriculum/document worker. Text chat continues while media is queued. An attachment that has not been posted yet reappears in its discussion composer after a reload. A worker without FFmpeg and FFprobe can process images and PDFs while voice jobs wait for a capable worker. Failed attachments can be removed and uploaded again.
+Use Ctrl+C to stop the process. Run this loop alongside the existing curriculum/document worker. Text chat continues while media is queued. An attachment that has not been posted yet reappears in its discussion composer after a reload. Voice jobs wait for a worker with FFmpeg and FFprobe. Failed image and voice attachments can be removed and uploaded again.
 
-The launch limits are 5 MB per image, 10 MB and 40 pages per PDF, and 4 MB or 90 seconds per voice note. Private quarantine accepts signed uploads. The worker checks actual file content and compares file checksums with protected Vault originals. Published chat attachments are stripped image previews, raster PDF pages, or transcoded voice notes. A Vault link still uses the Vault’s existing access checks.
+The limits are 5 MB per image and 4 MB or 90 seconds per voice note. PDFs previously sent in chat remain viewable until they expire. Unsent PDFs can be removed from the composer. To share a document, use a Vault link, which uses the Vault’s existing access checks. Private quarantine accepts signed uploads. The worker checks actual file content and compares file checksums with protected Vault originals.
 
 Community storage has a 50 MB per-account allowance and a 250 MB overall allowance. A signed upload temporarily reserves up to 10 MB until quarantine cleanup.
 

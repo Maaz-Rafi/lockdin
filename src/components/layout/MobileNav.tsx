@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { DocumentLink } from './DocumentLink';
 import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard,
@@ -16,7 +17,6 @@ import {
   Trophy,
   MessageCircleQuestion,
   Medal,
-  Download,
   ShieldAlert,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -66,7 +66,7 @@ export function MobileNav({ drawerOpen, setDrawerOpen }: { drawerOpen: boolean; 
               {drawerLinks.map((link) => {
                 const Icon = link.icon;
                 return (
-                  <Link
+                  <DocumentLink
                     key={link.href}
                     href={link.href}
                     onClick={() => setDrawerOpen(false)}
@@ -74,7 +74,7 @@ export function MobileNav({ drawerOpen, setDrawerOpen }: { drawerOpen: boolean; 
                   >
                     <Icon className="w-5 h-5" style={{ color: link.color || '#B6F36A' }} />
                     <span className="text-xs font-semibold text-[#F1F2F4]">{link.title}</span>
-                  </Link>
+                  </DocumentLink>
                 );
               })}
             </div>

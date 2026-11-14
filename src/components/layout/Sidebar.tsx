@@ -5,6 +5,8 @@ import React from 'react';
 import { useLayoutPreference } from './use-layout-preference';
 import styles from './Sidebar.module.css';
 import Link from 'next/link';
+import { DocumentLink } from './DocumentLink';
+import { BrandMark } from './BrandMark';
 import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard,
@@ -58,9 +60,7 @@ export function Sidebar() {
       {/* Brand Header */}
       <div className={`${styles.brand} border-b border-[#2A2C35]`}>
         <Link href="/dashboard" aria-label="LOCKD.IN dashboard" className="flex items-center gap-2.5 group">
-          <div className="w-8 h-8 rounded-lg bg-[#B6F36A] flex items-center justify-center font-black text-black text-sm tracking-wider group-hover:shadow-[0_0_15px_rgba(182,243,106,0.4)] transition-all">
-            L
-          </div>
+          <BrandMark />
           {!collapsed && <div>
             <span className="font-extrabold text-base tracking-tight text-[#F1F2F4] group-hover:text-[#B6F36A] transition-colors">
               {APP_NAME}
@@ -86,7 +86,7 @@ export function Sidebar() {
           const isActive = pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(item.href));
 
           return (
-            <Link
+            <DocumentLink
               key={item.href}
               href={item.href}
               aria-label={item.title}
@@ -118,7 +118,7 @@ export function Sidebar() {
               {!collapsed && item.highlight && !item.badge && (
                 <Flame className="w-3.5 h-3.5 text-[#FF826C] opacity-70 group-hover:opacity-100 transition-opacity" />
               )}
-            </Link>
+            </DocumentLink>
           );
         })}
 

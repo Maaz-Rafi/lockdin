@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import {DocumentLink} from '@/components/layout/DocumentLink';
 import {useEffect,useState} from 'react';
 import {Megaphone,ChevronLeft,ChevronRight} from 'lucide-react';
 import {button,card,hubFetch} from '@/components/hub/ui';
@@ -35,6 +35,6 @@ export function Announcements({publicHome=false}:{publicHome?:boolean}){
     <article className="min-w-0 text-sm"><h3 className="break-words font-semibold">{item.title}</h3>
       <p className="mt-1 whitespace-pre-wrap break-words text-[#BFC0CC]">{item.body}</p>
       <time dateTime={item.sent_at} className="mr-3 text-xs text-[#A9AABB]">{new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeZone:'Asia/Kolkata'}).format(new Date(item.sent_at))}</time>
-      {item.destination&&<Link className="text-xs text-[#B6F36A]" href={item.destination}>Open announcement link</Link>}</article>
+      {item.destination&&<DocumentLink className="text-xs text-[#B6F36A]" href={item.destination}>Open announcement link</DocumentLink>}</article>
   </section>;
 }

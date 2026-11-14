@@ -5,6 +5,7 @@ import { button } from './ui';
 export function EmojiMenu({label,onSelect,disabled=false}:{label:string;onSelect:(emoji:string)=>void;disabled?:boolean}) {
   const [open,setOpen]=useState(false);
   const [error,setError]=useState(false);
+  const [loading,setLoading]=useState(true);
   const dialog=useRef<HTMLDialogElement>(null);
   const mount=useRef<HTMLDivElement>(null);
   const select=useRef(onSelect);
@@ -23,11 +24,15 @@ export function EmojiMenu({label,onSelect,disabled=false}:{label:string;onSelect
     const container=mount.current;
     void Promise.all([import('emoji-mart'),import('@emoji-mart/data')]).then(([{Picker},data])=>{
       if(cancelled||!container)return;
-      container.appendChild(new Picker({
-        data:data.default, theme:'dark', set:'native', dynamicWidth:true, autoFocus:true,
+      const picker = new Picker({
+        data:data.default, theme:'dark', set:'native', perLine:7, emojiButtonSize:34,
+        previewPosition:'none', skinTonePosition:'search', autoFocus:true,
         onEmojiSelect:({native}:{native:string})=>{select.current(native);setOpen(false);},
-      }) as unknown as HTMLElement);
-    }).catch(()=>{if(!cancelled)setError(true);});
+      }) as unknown as HTMLElement;
+      picker.className='!h-full !min-h-0 !w-full [--rgb-accent:182,243,106] [--rgb-background:29,31,38]';
+      container.appendChild(picker);
+      setLoading(false);
+    }).catch(()=>{if(!cancelled){setError(true);setLoading(false);}});
     return()=>{
       cancelled=true;
       window.removeEventListener('keydown',closeOnEscape,true);
@@ -36,12 +41,19 @@ export function EmojiMenu({label,onSelect,disabled=false}:{label:string;onSelect
     };
   },[open]);
   return <>
-    <button type="button" className={button} disabled={disabled} aria-haspopup="dialog" onClick={()=>{setError(false);setOpen(true);}}>{label}</button>
+    <button type="button" className={button} disabled={disabled} aria-haspopup="dialog" aria-expanded={open}
+      onClick={()=>{setError(false);setLoading(true);setOpen(true);}}>{label}</button>
     {open&&<dialog ref={dialog} aria-label="Choose an emoji" onCancel={event=>{event.preventDefault();setOpen(false);}}
-      className="m-auto w-[min(94vw,25rem)] rounded-xl border border-[#414354] bg-[#1D1F26] p-3 text-[#F1F2F4] backdrop:bg-black/65">
-      <button type="button" className={button+' mb-2'} onClick={()=>setOpen(false)}>Close emoji picker</button>
-      {error&&<p role="alert">The emoji picker could not load. Close it and try again.</p>}
-      <div ref={mount} />
+      className="m-auto w-[min(calc(100vw-1rem),22rem)] overflow-hidden rounded-xl border border-[#414354] bg-[#1D1F26] text-[#F1F2F4] backdrop:bg-black/65">
+      <div className="flex items-center justify-between gap-2 border-b border-[#333643] px-3 py-2">
+        <span className="text-sm font-semibold">Choose an emoji</span>
+        <button type="button" className={button} aria-label="Close emoji picker" onClick={()=>setOpen(false)}>Close</button>
+      </div>
+      <div className="relative h-[min(23rem,calc(100dvh-5rem))]">
+        {error&&<p role="alert" className="p-3 text-sm">The emoji picker could not load. Close it and try again.</p>}
+        {loading&&<p role="status" className="absolute p-3 text-sm text-[#BFC0CC]">Loading emojis…</p>}
+        <div ref={mount} className="h-full" />
+      </div>
     </dialog>}
   </>;
 }

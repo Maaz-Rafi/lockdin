@@ -1,6 +1,6 @@
 import 'server-only';
 import { LearningError, allowedResource, rateLimit } from '@/lib/learning/server';
-import { reasons } from './shared';
+import { communityPdfUnavailable, reasons } from './shared';
 import { discussionSpace, inviteToken, integer, oneOf, plain, required, sha256, uuid, value, verifyAccess, type HubContext } from './server';
 import { manageUpload } from './media';
 import { sentMessage } from './read';
@@ -81,6 +81,11 @@ export async function change(context: HubContext, input: Record<string, unknown>
     const attachments = input.media == null ? [] : input.media;
     if (!Array.isArray(attachments) || attachments.length>3) throw new LearningError(400,'Add up to three attachments.');
     const media = [...new Set(attachments.map(id=>uuid(id,'attachment')))];
+    if (media.length) {
+      const pdf = value(await db.from('hub_media').select('id').in('id',media).eq('student_id',student_id)
+        .eq('space_id',space).eq('kind','pdf').is('message_id',null).limit(1).maybeSingle());
+      if (pdf) throw new LearningError(400,communityPdfUnavailable);
+    }
     const poll = input.poll == null ? null : input.poll;
     if (poll !== null && (!Array.isArray(poll) || poll.length<2 || poll.length>6))
       throw new LearningError(400,'Add two to six poll options.');

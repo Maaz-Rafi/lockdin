@@ -22,12 +22,12 @@ export async function testCommunity({admin,owner,other,student,subject,chapter,d
   await json(modApi,other,null,403,get);
   const overview=await json(api,owner,null,200,get);
   assert.equal(overview.preference.presence,'hidden');
-  assert.equal(overview.spaces.filter(item=>item.kind==='channel').length,9);
+  assert.equal(overview.spaces.filter(item=>item.kind==='channel').length,5);
   const {id:general}=overview.spaces.find(item=>item.slug==='general');
   const {id:announcements}=overview.spaces.find(item=>item.slug==='announcements');
   await json(adminApi,other,null,403,get);
   const management=await json(adminApi,admin,null,200,get);
-  assert.equal(management.usage.channels,9);
+  assert.equal(management.usage.channels,5);
   await json(adminApi,admin,{action:'announce',space:announcements,body:'Test announcement '+run,pinned:true});
   await json(api,owner,{action:'send',space:announcements,requestId:randomUUID(),body:'Blocked announcement'},403);
   const originViolation=await call(api,owner,{action:'preferences'},{from:'https://example.invalid'});
@@ -85,6 +85,13 @@ export async function testCommunity({admin,owner,other,student,subject,chapter,d
     await json(api,other,{action:'hide',student:owner.id,hidden:false});
     const privateRoom=(await json(api,owner,{action:'createRoom',name:'Private '+run,description:'Review fieldwork together.',
       capacity:2,visibility:'private',subject:subject.id,chapter:chapter.id})).id;
+    const pdfUnavailable='PDF uploads are unavailable in Community chat. You can share a Vault link instead.';
+    for(const space of [general,privateRoom]){
+      for(const mime of ['application/pdf','image/jpeg']){
+        const rejected=await json(api,owner,{action:'upload',space,filename:'test.PDF',mime,bytes:100,rights:true},400);
+        assert.equal(rejected.error,pdfUnavailable);
+      }
+    }
     await json(api+'?space='+privateRoom,other,null,404,get);
     assert.ok(!(await json(api,other,null,200,get)).spaces.some(item=>item.id===privateRoom));
     const invite=async()=>new URL((await json(api,owner,{action:'room',space:privateRoom,operation:'invite'})).invite,origin).searchParams.get('invite');
@@ -165,9 +172,29 @@ export async function testCommunity({admin,owner,other,student,subject,chapter,d
     assert.ifError((await db.from('resource_versions').insert({resource_id:protectedResource,original_path:protectedResource+'/scan.png',
       file_name:'scan.png',mime_type:'image/png',file_size:png.length,status:'ready',checksum:createHash('sha256').update(png).digest('hex')})).error);
     await upload('protected.png','image/png',png,1);
-    const pdf=await upload('accounting.pdf','application/pdf',await readFile('test-results/learning-fixtures/accounting.pdf'));
+    // Recreate a pre-release upload with the local service client to exercise legacy previews.
+    const oldPdf=async(filename)=>{
+      const bytes=await readFile('test-results/learning-fixtures/accounting.pdf');
+      const {data:id,error}=await db.rpc('hub_media_reserve',{p_student:owner.id,p_space:general,
+        p_values:{filename,mime:'application/pdf',kind:'pdf',bytes:bytes.length}});
+      assert.ifError(error);
+      assert.ifError((await db.storage.from('hub-quarantine').upload(owner.id+'/'+id,bytes,{contentType:'application/pdf'})).error);
+      assert.ifError((await db.from('hub_media').update({state:'queued'}).eq('id',id)).error);
+      return id;
+    };
+    const pdfId=await oldPdf('accounting.pdf');
+    await runWorker(0);
+    const {media:pdf}=await json(api+'?space='+general+'&upload='+pdfId,owner,null,200,get);
     assert.ok(pdf.page_count>0);
-    const attachments=await request(owner,general,'Course review screenshots',{media:[image.id,pdf.id]});
+    const rejectedSend=await json(api,owner,{action:'send',space:general,requestId:randomUUID(),body:'Unsent PDF',media:[pdf.id]},400);
+    assert.equal(rejectedSend.error,pdfUnavailable);
+    const {data:legacyMessage,error:legacyError}=await db.rpc('hub_send',{p_student:owner.id,p_space:general,p_request:randomUUID(),
+      p_body:'Course review screenshots',p_parent:null,p_poll:null,p_resource:null,p_media:[image.id,pdf.id]});
+    assert.ifError(legacyError);
+    const legacyPdfPreview=await call(api+'/media/'+pdf.id,other,null,get);
+    assert.equal(legacyPdfPreview.status,200);
+    assert.match(legacyPdfPreview.headers.get('cache-control'),/private, no-store/);
+    assert.equal((await call(api+'/media/'+pdf.id,free,null,get)).status,403);
     const mediaPath=api+'/media/'+image.id;
     const preview=await call(mediaPath,other,null,get);
     assert.equal(preview.status,200);
@@ -178,7 +205,7 @@ export async function testCommunity({admin,owner,other,student,subject,chapter,d
     assert.ok((await userDb.from('hub_messages').select('body')).error);
     const storage=await userDb.storage.from('hub-quarantine').download(owner.id+'/'+image.id);
     assert.ok(storage.error);
-    await json(api,other,{action:'report',space:general,message:attachments.id,media:pdf.id,reason:'copyright'});
+    await json(api,other,{action:'report',space:general,message:legacyMessage,media:pdf.id,reason:'copyright'});
     const attachmentReport=(await json(modApi,moderator,null,200,get)).reports.find(row=>row.media_id===pdf.id);
     const reportPreview=await call(modApi+'?report='+attachmentReport.id+'&media=1',moderator,null,get);
     assert.equal(reportPreview.status,200);
@@ -186,13 +213,26 @@ export async function testCommunity({admin,owner,other,student,subject,chapter,d
     assert.equal((await call(api+'/media/'+pdf.id,other,null,get)).status,404);
     assert.ifError((await db.from('hub_media').update({expires_at:new Date(Date.now()-1000).toISOString()}).eq('id',image.id)).error);
     assert.equal((await call(mediaPath,other,null,get)).status,404);
+    await oldPdf('old-queued.pdf');
 
     const desktop=await browser.newContext({viewport:{width:1480,height:950},permissions:['microphone']});
     await desktop.addCookies(owner.cookies);
     const page=await desktop.newPage();
-    await page.goto(origin+'/community');
+    const dashboard=await page.goto(origin+'/dashboard');
+    assert.match(dashboard.headers()['permissions-policy'],/microphone=\(\)/);
+    const [communityResponse]=await Promise.all([
+      page.waitForResponse(response=>response.request().isNavigationRequest() && response.url()===origin+'/community'),
+      page.getByRole('link',{name:'Community',exact:true}).click(),
+    ]);
+    assert.match(communityResponse.headers()['permissions-policy'],/microphone=\(self\)/);
     await expect(page.getByRole('heading',{name:'Community',exact:true})).toBeVisible();
     const generalPanel=page.getByRole('region',{name:'General discussion'});
+    await expect(generalPanel.getByText('PDF sharing unavailable')).toBeVisible();
+    await generalPanel.getByText('Share image or Vault link').click();
+    await expect(generalPanel.getByLabel('Upload image')).toHaveAttribute('accept','image/jpeg,image/png,image/webp');
+    const pdfDrop=await page.evaluateHandle(()=>{const data=new DataTransfer();data.items.add(new File(['%PDF-'],'new.pdf',{type:'application/pdf'}));return data;});
+    await generalPanel.locator('form').dispatchEvent('drop',{dataTransfer:pdfDrop});
+    await expect(generalPanel.getByRole('alert')).toHaveText(pdfUnavailable);
     await expect(generalPanel.locator('p').getByText(message,{exact:true})).toBeVisible();
     await expect(generalPanel.getByRole('button',{name:'Thread',exact:true})).toHaveCount(0);
     await expect(generalPanel.getByRole('button',{name:'Edit',exact:true})).toHaveCount(0);
@@ -224,6 +264,8 @@ export async function testCommunity({admin,owner,other,student,subject,chapter,d
     assert.equal(sentRequests[0],sentRequests[1]);
     await expect.poll(async()=>(await history(owner,general,'&q='+encodeURIComponent(outgoing))).messages
       .filter(item=>item.body===outgoing).length).toBe(1);
+    await generalPanel.getByRole('button',{name:'Remove old-queued.pdf'}).click();
+    await expect(generalPanel.getByText('old-queued.pdf')).toHaveCount(0);
     await generalPanel.getByRole('button',{name:'Record voice note'}).click();
     await expect(generalPanel.getByRole('button',{name:'Cancel recording'})).toBeVisible();
     await generalPanel.getByRole('button',{name:'Cancel recording'}).click();
@@ -262,6 +304,14 @@ export async function testCommunity({admin,owner,other,student,subject,chapter,d
     await mobile.addCookies(other.cookies);
     const small=await mobile.newPage();
     await small.goto(origin+'/community');
+    const mobileGeneral=small.getByRole('region',{name:'General discussion'});
+    await mobileGeneral.getByRole('button',{name:'Emoji',exact:true}).click();
+    const mobilePicker=small.getByRole('dialog',{name:'Choose an emoji'});
+    await expect(mobilePicker.locator('em-emoji-picker')).toBeVisible();
+    const mobileSearch=mobilePicker.locator('input[type="search"]');
+    if(await mobileSearch.count()) await mobileSearch.fill('heart');
+    assert.ok((await mobilePicker.boundingBox()).width<=390);
+    await mobilePicker.getByRole('button',{name:'Close emoji picker'}).click();
     await expect(small.getByRole('navigation',{name:'Community panels'})).toBeVisible();
     await small.getByRole('button',{name:'Channels',exact:true}).click();
     await small.getByLabel('Find a channel').fill('Announcements');

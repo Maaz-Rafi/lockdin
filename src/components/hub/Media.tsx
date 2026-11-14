@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Media, Settings } from '@/lib/hub/shared';
 import { button, hubFetch } from './ui';
 
-const types:Record<string,string> = {jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',pdf:'application/pdf'};
+const types:Record<string,string> = {jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp'};
 export function CommunityMedia({media,url}:{media:Pick<Media,'filename'|'kind'|'page_count'>;url:string}) {
   const [page,setPage] = useState(1);
   const [open,setOpen] = useState(false);
@@ -86,6 +86,7 @@ export function VoiceRecorder({limit,onAttach,disabled}:{limit:number;onAttach:(
   const [seconds,setSeconds]=useState(0);
   const [draft,setDraft]=useState<{file:File;url:string}|null>(null);
   const [error,setError]=useState('');
+  const [needsReload,setNeedsReload]=useState(false);
   useEffect(()=>{
     alive.current=true;
     return ()=>{
@@ -101,6 +102,16 @@ export function VoiceRecorder({limit,onAttach,disabled}:{limit:number;onAttach:(
   useEffect(()=>()=>{if(draft) URL.revokeObjectURL(draft.url);},[draft]);
   async function start() {
     setError('');
+    setNeedsReload(false);
+    const page=document as Document & {
+      permissionsPolicy?:{allowsFeature:(name:string)=>boolean};
+      featurePolicy?:{allowsFeature:(name:string)=>boolean};
+    };
+    if ((page.permissionsPolicy??page.featurePolicy)?.allowsFeature('microphone')===false) {
+      setError('Reload Community to enable the browser’s microphone prompt.');
+      setNeedsReload(true);
+      return;
+    }
     const mime=typeof MediaRecorder==='undefined' ? undefined :
       ['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(type=>MediaRecorder.isTypeSupported(type));
     if (!mime || !navigator.mediaDevices?.getUserMedia) {setError('Voice recording is unavailable in this browser.');return;}
@@ -131,7 +142,21 @@ export function VoiceRecorder({limit,onAttach,disabled}:{limit:number;onAttach:(
       setSeconds(0);setRecording(true);
       current.timer=window.setTimeout(()=>{if(recorder.state!=='inactive')recorder.stop();},limit*1000);
       current.interval=window.setInterval(()=>setSeconds(Math.min(limit,Math.floor((Date.now()-begin)/1000))),250);
-    } catch {stream?.getTracks().forEach(track=>track.stop());if(alive.current)setError('Microphone access was unavailable or declined.');}
+    } catch (failure) {
+      stream?.getTracks().forEach(track=>track.stop());
+      session.current=null;
+      if (!alive.current) return;
+      const name=failure instanceof DOMException?failure.name:'';
+      if (name==='NotAllowedError'||name==='PermissionDeniedError') {
+        setError('Allow microphone access in your browser’s site settings, then try again.');
+      } else if (name==='NotFoundError'||name==='DevicesNotFoundError') {
+        setError('No microphone was found. Connect or enable a microphone, then try again.');
+      } else if (name==='NotReadableError'||name==='AbortError') {
+        setError('The microphone could not start. Close other apps using it and check your device’s microphone permissions.');
+      } else {
+        setError('Voice recording could not start. Try again or use another browser.');
+      }
+    }
     finally {if(alive.current)setRequesting(false);}
   }
   function stop(cancel=false) {
@@ -153,5 +178,6 @@ export function VoiceRecorder({limit,onAttach,disabled}:{limit:number;onAttach:(
       {requesting?'Waiting for microphone…':'Record voice note'}
     </button>}
     {error && <p role="alert" className="text-xs text-[#FFB2A5]">{error}</p>}
+    {needsReload && <button type="button" className={button} onClick={()=>window.location.reload()}>Reload Community</button>}
   </div>;
 }

@@ -302,13 +302,24 @@ export function LearningManager({
     if (!chapter) return String(topic.name);
     return topic.chapter_coverage ? String(chapter.name) : `${chapter.name} · ${topic.name}`;
   }
+  const search = filter.trim().toLowerCase();
+  const showChapters = entity === 'chapters';
   const records = (data[spec.table] || [])
-    .filter((row) =>
-      `${row.name || row.title || ''} ${row.code || ''}`
-        .toLowerCase()
-        .includes(filter.toLowerCase()),
-    )
+    .filter(row => showChapters || `${row.name || row.title || ''} ${row.code || ''}`.toLowerCase().includes(search))
     .sort((a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0));
+  const chapterGroups = showChapters
+    ? [...(data.subjects || [])]
+        .sort((a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0))
+        .map(subject => {
+          const chapters = records.filter(chapter => chapter.subject_id === subject.id);
+          const subjectMatches = `${subject.name} ${subject.code}`.toLowerCase().includes(search);
+          const visibleChapters = subjectMatches ? chapters : chapters.filter(chapter =>
+            `${chapter.name} ${chapter.display_label || ''} ${chapter.unit_number}`.toLowerCase().includes(search),
+          );
+          return { subject, total: chapters.length, chapters: visibleChapters };
+        })
+        .filter(group => group.chapters.length > 0)
+    : [];
   async function syllabusTopic(topic: Row, included: boolean) {
     const existing = items.find((i) => i.topic_id === topic.id);
     await operation(() =>
@@ -326,6 +337,173 @@ export function LearningManager({
       ),
     );
   }
+  const RecordHeading = showChapters ? 'h3' : 'h2';
+  const renderRecord = (row: Row) => (
+    <article
+      key={String(row.id)}
+      className="rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-4"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <RecordHeading className="break-words text-sm font-medium">
+            {String(row.name || row.title)}
+          </RecordHeading>
+          <p className="mt-1 text-[11px] text-[#9B9CAA]">
+            {String(row.status || '')} {row.code ? `· ${row.code}` : ''}{' '}
+            {row.semester ? `· Semester ${row.semester}` : ''}
+            {!showChapters && row.subject_id
+              ? ` · ${data.subjects?.find((s) => s.id === row.subject_id)?.name || ''}`
+              : ''}
+            {row.unit_id
+              ? ` · ${data.units?.find((c) => c.id === row.unit_id)?.name || ''}`
+              : ''}
+          </p>
+          {entity === 'chapters' && (
+            <p className="mt-1 text-xs text-[#9B9CAA]">
+              Chapter {String(row.display_label || '').trim() || row.unit_number} · Order {row.sort_order}
+            </p>
+          )}
+          {entity === 'exam-events' && (
+            <p className="mt-2 text-xs text-[#9B9CAA]">
+              {row.start_date}
+              {row.start_time
+                ? ` at ${row.start_time} IST`
+                : ' · Date only'}
+              {row.featured ? ' · Featured countdown' : ''}
+              {!row.active ? ' · Inactive' : ''}
+            </p>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            className={button}
+            disabled={
+              busy ||
+              (entity === 'syllabi' && row.status !== 'draft')
+            }
+            onClick={() => begin(row)}
+          >
+            <Edit2 size={13} />
+            Edit
+          </button>
+          {entity === 'chapters' && row.status !== 'published' && (
+            <button
+              className={button}
+              disabled={busy}
+              onClick={() =>
+                void operation(() =>
+                  mutate(entity, { id: row.id, status: 'published' }),
+                )
+              }
+            >
+              {row.status === 'archived' ? 'Republish' : 'Publish'}
+            </button>
+          )}
+          {row.status !== 'archived' && (
+            <button
+              className={button}
+              disabled={busy}
+              onClick={() =>
+                void operation(() =>
+                  mutate(entity, { id: row.id, status: 'archived' }),
+                )
+              }
+            >
+              <Archive size={13} />
+              Archive
+            </button>
+          )}
+          {row.status === 'draft' && (
+            <button
+              className={button}
+              disabled={busy}
+              onClick={() => {
+                if (
+                  confirm(
+                    'Permanently remove this unreferenced draft? Files and referenced content cannot be deleted here.',
+                  )
+                )
+                  void operation(() =>
+                    mutate(
+                      entity,
+                      { id: row.id, confirmed: true },
+                      'DELETE',
+                    ),
+                  );
+              }}
+            >
+              <Trash2 size={13} />
+              Remove draft
+            </button>
+          )}
+          {entity === 'syllabi' && (
+            <>
+              <button
+                className={button}
+                onClick={() => {
+                  setSelectedSyllabus(String(row.id));
+                  setPreviewSyllabus(false);
+                }}
+              >
+                Chapter coverage
+              </button>
+              <button
+                className={button}
+                disabled={busy}
+                onClick={() =>
+                  void operation(() =>
+                    mutate(
+                      'syllabi',
+                      { id: row.id, action: 'clone' },
+                      'POST',
+                    ),
+                  )
+                }
+              >
+                Create draft revision
+              </button>
+              {row.status === 'draft' && (
+                <button
+                  className={`${button} text-[#B6F36A]`}
+                  disabled={busy}
+                  onClick={() =>
+                    void operation(() =>
+                      mutate(
+                        'syllabi',
+                        { id: row.id, action: 'publish' },
+                        'POST',
+                      ),
+                    )
+                  }
+                >
+                  Publish reviewed syllabus
+                </button>
+              )}
+            </>
+          )}
+          {entity === 'exam-events' &&
+            row.status === 'published' &&
+            row.active && (
+              <button
+                className={`${button} text-[#B6F36A]`}
+                disabled={busy}
+                onClick={() =>
+                  void operation(() =>
+                    mutate(
+                      'exam-events',
+                      { id: row.id, action: 'feature' },
+                      'POST',
+                    ),
+                  )
+                }
+              >
+                {row.featured ? 'Featured' : 'Use as countdown'}
+              </button>
+            )}
+        </div>
+      </div>
+    </article>
+  );
   return (
     <div className="space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
@@ -520,184 +698,34 @@ export function LearningManager({
         </form>
       )}
       <input
-        aria-label="Search admin records"
-        placeholder="Find a record…"
+        aria-label={showChapters ? 'Search chapters' : 'Search admin records'}
+        placeholder={showChapters ? 'Search chapters or subjects…' : 'Find a record…'}
         className={`${input} max-w-md`}
         value={filter}
         onChange={(e) => setFilter(e.target.value)}
       />
       <div className="space-y-3">
-        {records.map((row) => {
-          return (
-            <article
-              key={String(row.id)}
-              className="rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-4"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <h2 className="break-words text-sm font-medium">
-                    {String(row.name || row.title)}
-                  </h2>
-                  <p className="mt-1 text-[11px] text-[#9B9CAA]">
-                    {String(row.status || '')} {row.code ? `· ${row.code}` : ''}{' '}
-                    {row.semester ? `· Semester ${row.semester}` : ''}
-                    {row.subject_id
-                      ? ` · ${data.subjects?.find((s) => s.id === row.subject_id)?.name || ''}`
-                      : ''}
-                    {row.unit_id
-                      ? ` · ${data.units?.find((c) => c.id === row.unit_id)?.name || ''}`
-                      : ''}
-                  </p>
-                  {entity === 'chapters' && (
-                    <p className="mt-1 text-xs text-[#9B9CAA]">
-                      Chapter {String(row.display_label || '').trim() || row.unit_number} · Order {row.sort_order}
-                    </p>
-                  )}
-                  {entity === 'exam-events' && (
-                    <p className="mt-2 text-xs text-[#9B9CAA]">
-                      {row.start_date}
-                      {row.start_time
-                        ? ` at ${row.start_time} IST`
-                        : ' · Date only'}
-                      {row.featured ? ' · Featured countdown' : ''}
-                      {!row.active ? ' · Inactive' : ''}
-                    </p>
-                  )}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    className={button}
-                    disabled={
-                      busy ||
-                      (entity === 'syllabi' && row.status !== 'draft')
-                    }
-                    onClick={() => begin(row)}
-                  >
-                    <Edit2 size={13} />
-                    Edit
-                  </button>
-                  {entity === 'chapters' && row.status !== 'published' && (
-                    <button
-                      className={button}
-                      disabled={busy}
-                      onClick={() =>
-                        void operation(() =>
-                          mutate(entity, { id: row.id, status: 'published' }),
-                        )
-                      }
-                    >
-                      {row.status === 'archived' ? 'Republish' : 'Publish'}
-                    </button>
-                  )}
-                  {row.status !== 'archived' && (
-                    <button
-                      className={button}
-                      disabled={busy}
-                      onClick={() =>
-                        void operation(() =>
-                          mutate(entity, { id: row.id, status: 'archived' }),
-                        )
-                      }
-                    >
-                      <Archive size={13} />
-                      Archive
-                    </button>
-                  )}
-                  {row.status === 'draft' && (
-                    <button
-                      className={button}
-                      disabled={busy}
-                      onClick={() => {
-                        if (
-                          confirm(
-                            'Permanently remove this unreferenced draft? Files and referenced content cannot be deleted here.',
-                          )
-                        )
-                          void operation(() =>
-                            mutate(
-                              entity,
-                              { id: row.id, confirmed: true },
-                              'DELETE',
-                            ),
-                          );
-                      }}
-                    >
-                      <Trash2 size={13} />
-                      Remove draft
-                    </button>
-                  )}
-                  {entity === 'syllabi' && (
-                    <>
-                      <button
-                        className={button}
-                        onClick={() => {
-                          setSelectedSyllabus(String(row.id));
-                          setPreviewSyllabus(false);
-                        }}
-                      >
-                        Chapter coverage
-                      </button>
-                      <button
-                        className={button}
-                        disabled={busy}
-                        onClick={() =>
-                          void operation(() =>
-                            mutate(
-                              'syllabi',
-                              { id: row.id, action: 'clone' },
-                              'POST',
-                            ),
-                          )
-                        }
-                      >
-                        Create draft revision
-                      </button>
-                      {row.status === 'draft' && (
-                        <button
-                          className={`${button} text-[#B6F36A]`}
-                          disabled={busy}
-                          onClick={() =>
-                            void operation(() =>
-                              mutate(
-                                'syllabi',
-                                { id: row.id, action: 'publish' },
-                                'POST',
-                              ),
-                            )
-                          }
-                        >
-                          Publish reviewed syllabus
-                        </button>
-                      )}
-                    </>
-                  )}
-                  {entity === 'exam-events' &&
-                    row.status === 'published' &&
-                    row.active && (
-                      <button
-                        className={`${button} text-[#B6F36A]`}
-                        disabled={busy}
-                        onClick={() =>
-                          void operation(() =>
-                            mutate(
-                              'exam-events',
-                              { id: row.id, action: 'feature' },
-                              'POST',
-                            ),
-                          )
-                        }
-                      >
-                        {row.featured ? 'Featured' : 'Use as countdown'}
-                      </button>
-                    )}
-                </div>
-              </div>
-            </article>
-          );
-        })}
-        {!loading && !records.length && (
-          <p className="text-sm text-[#9B9CAA]">
-            No records yet. Add one above.
+        {showChapters
+          ? chapterGroups.map(({ subject, total, chapters }) => (
+              <section key={String(subject.id)} aria-labelledby={`chapters-${subject.id}`} className="space-y-3 rounded-xl border border-[#2A2C35] bg-[#111218] p-3 sm:p-4">
+                <header className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h2 id={`chapters-${subject.id}`} className="break-words font-semibold">{subject.name}</h2>
+                    <p className="text-xs text-[#9B9CAA]">{subject.code} · Semester {subject.semester}</p>
+                  </div>
+                  <span className="rounded-full bg-[#A78BFA]/10 px-2.5 py-1 text-xs text-[#C4B5FD]">
+                    {search && chapters.length !== total ? `${chapters.length} of ` : ''}{total} {total === 1 ? 'chapter' : 'chapters'}
+                  </span>
+                </header>
+                {chapters.map(renderRecord)}
+              </section>
+            ))
+          : records.map(renderRecord)}
+        {!loading && !(showChapters ? chapterGroups.length : records.length) && (
+          <p role="status" className="text-sm text-[#9B9CAA]">
+            {showChapters
+              ? search ? 'No chapters match your search.' : 'No chapters yet. Add one above.'
+              : 'No records yet. Add one above.'}
           </p>
         )}
       </div>
