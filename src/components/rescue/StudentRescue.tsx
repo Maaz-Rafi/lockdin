@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, LifeBuoy } from 'lucide-react';
 import { button, card, field, hubFetch, primary } from '@/components/hub/ui';
+import { DocumentViewer } from '@/components/learning/DocumentViewer';
 import type { Chapter,LearningResource } from '@/lib/learning/types';
 import { emptyAnswer,ist,type Answers,type Content,type Paper } from '@/lib/rescue/types';
 
@@ -13,50 +14,87 @@ type Exam=Omit<Paper,'sections'>&{id:string;sections:Paper['sections']};
 type Report={total:number;maximum:number;percent:number;questions:{id:string;marks:number;maximum:number;feedback:string;deductions:string;improved:string;revision:string}[]};
 type Attempt={id:string;paper_id:string;attempt_no:number;state:string;remaining:number;deadline:string|null;
  revision:number;answers:Answers;serverNow:string;updated_at:string;submission_reason?:string;evaluation?:Report;score?:number;};
-type ResponseData={status:{state:string;opensAt?:string};subjects:Subject[];content?:Content;chapters?:Chapter[];
- notes?:LearningResource[];checks?:string[];history?:Attempt[];papers?:Exam[]};
+type ResponseData={status:{state:string;opensAt?:string};subjects:Subject[];content?:Content|null;chapters?:Pick<Chapter,'id'|'name'|'display_label'|'unit_number'>[];
+ notes?:Pick<LearningResource,'id'|'title'|'unit_id'>[];checks?:string[];history?:Attempt[];papers?:Exam[]};
 const message=(error:unknown)=>error instanceof Error?error.message:'Please retry.';
 const paperUrl=(attempt:string)=>api+'?attempt='+attempt;
 function clock(seconds:number){return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');}
 
-export function RescueKit(){
+export function RescueKit({preview=false}:{preview?:boolean}){
   const router=useRouter();
   const [data,setData]=useState<ResponseData>();
+  const [loadedQuery,setLoadedQuery]=useState('');
   const [subject,setSubject]=useState('');
+  const [version,setVersion]=useState('draft');
+  const [retry,setRetry]=useState(0);
+  const [loadError,setLoadError]=useState('');
   const [error,setError]=useState('');
   const [exam,setExam]=useState<Exam>();
   const [busy,setBusy]=useState(false);
   const [audio,setAudio]=useState(false);
+  const [previewNote,setPreviewNote]=useState('');
   const [now,setNow]=useState(0);
   const [checkBusy,setCheckBusy]=useState(false);
   const request=useRef<{paper:string;id:string}|null>(null);
   const player=useRef<HTMLAudioElement>(null);
+  const endpoint=preview?'/api/admin/rescue/preview':api;
+  const params=new URLSearchParams(preview?{version}:{});
+  if(subject)params.set('subject',subject);
+  const query=endpoint+'?'+params;
   useEffect(()=>{
     const controller=new AbortController();
-    const load=()=>void hubFetch<ResponseData>(api+(subject?'?subject='+subject:''),undefined,controller.signal).then(value=>{
+    let inFlight=false;
+    let openingTimer:ReturnType<typeof setTimeout>|undefined;
+    async function load(){
+      if(inFlight||controller.signal.aborted)return;
+      inFlight=true;
+      try {
+      const value=await hubFetch<ResponseData>(query,undefined,AbortSignal.any([controller.signal,AbortSignal.timeout(12000)]));
       if(controller.signal.aborted)return;
       setNow(Date.now());
-      setError('');
+      setLoadError('');
       if(!subject&&value.subjects.length) {
-        const saved=new URLSearchParams(location.search).get('subject');
+        const saved=preview?null:new URLSearchParams(location.search).get('subject');
         setSubject(value.subjects.find(s=>s.id===saved)?.id??value.subjects[0].id);
+      } else if(subject&&!value.subjects.some(item=>item.id===subject)) {
+        setSubject(value.subjects[0]?.id??'');
+        setAudio(false);setExam(undefined);setError('');
+        if(!preview&&value.status.state==='open'){
+          const url=new URL(location.href);
+          if(value.subjects.length)url.searchParams.set('subject',value.subjects[0].id);
+          else url.searchParams.delete('subject');
+          history.replaceState(null,'',url);
+        }
       }
       setData(value);
-    }).catch(error=>{if(!controller.signal.aborted){setData(undefined);setError(message(error));}});
-    load();
-    const timer=setInterval(load,20000);
-    window.addEventListener('focus',load);
-    return ()=>{controller.abort();clearInterval(timer);window.removeEventListener('focus',load);};
-  },[subject]);
+      setLoadedQuery(query);
+      clearTimeout(openingTimer);
+      if(!preview&&value.status.state==='scheduled'&&value.status.opensAt){
+        const delay=Date.parse(value.status.opensAt)-Date.now();
+        if(delay>0&&delay<=20000)openingTimer=setTimeout(refresh,delay+25);
+      }
+      } catch {
+        if(!controller.signal.aborted){setData(undefined);setLoadError('Rescue Kit could not load. Please try again.');}
+      } finally {inFlight=false;}
+    }
+    const refresh=()=>void load();
+    refresh();
+    const timer=preview?undefined:setInterval(refresh,20000);
+    window.addEventListener('focus',refresh);
+    return ()=>{controller.abort();clearInterval(timer);clearTimeout(openingTimer);window.removeEventListener('focus',refresh);};
+  },[query,subject,preview,retry]);
   const choice=data?.subjects.find(s=>s.id===subject);
   const content=data?.content;
   const state=data?.status.state;
+  const loading=!loadError&&(!data||loadedQuery!==query||Boolean(data.subjects.length&&(!subject||!choice)));
+  const available=Boolean(content?.pack||content?.audio||data?.notes?.length||content?.quizzes.length||content?.checks.length||data?.papers?.length);
+  const showMaterials=!loading&&Boolean(choice)&&(preview||state==='open'&&available);
   useEffect(()=>{
-    if(state!=='scheduled')return;
+    if(preview||state!=='scheduled')return;
     const ticker=setInterval(()=>setNow(Date.now()),1000);
     return ()=>clearInterval(ticker);
-  },[state]);
-  const file=(id:string)=>api+'?subject='+subject+'&file='+id;
+  },[state,preview]);
+  const file=(id:string)=>query+'&file='+encodeURIComponent(id);
   async function start(){
     if(!exam||busy)return;
     setBusy(true);setError('');
@@ -83,24 +121,38 @@ export function RescueKit(){
           {content?.subtitle&&<p className="mt-2 text-sm text-[#BFC0CC]">{content.subtitle}</p>}
           {content?.examDate&&<p className="mt-2 text-sm">Exam date · {new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeZone:'Asia/Kolkata'}).format(new Date(content.examDate+'T00:00:00+05:30'))}</p>}
         </div>
-        {state==='open'&&choice&&<div className="flex flex-col gap-2 sm:flex-row">
+        {showMaterials&&<div className="flex flex-col gap-2 sm:flex-row">
           {content?.pack?<a className={primary} href={file(content.pack)}>Download Revision Pack</a>:<span className={button}>Revision pack unavailable</span>}
           {content?.audio?<button className={button} type="button" aria-expanded={audio} onClick={()=>setAudio(!audio)}>Listen to Audio Summary</button>:null}
         </div>}
       </div>
     </header>
     {error&&<p role="alert" className="text-[#FF9B88]">{error}</p>}
+    {preview&&<section className={card+' flex flex-wrap items-center justify-between gap-3'}>
+      <div><h2 className="font-semibold">Admin Preview</h2><p className="text-sm text-[#BFC0CC]">{version==='draft'?'Saved draft':'Published'} · Read-only</p>
+        {!loading&&state&&state!=='unknown'&&<p className="text-sm text-[#BFC0CC]">Student availability · {state==='open'?'Window open':state==='scheduled'&&data?.status.opensAt?'Opens '+ist(data.status.opensAt)+' IST':state==='hidden'||state==='disabled'?'Unavailable':'Closed'}</p>}</div>
+      <label className="grid gap-1 text-sm">Content version<select className={field} value={version} onChange={event=>{setVersion(event.target.value);setData(undefined);setLoadError('');setAudio(false);setExam(undefined);}}>
+        <option value="draft">Saved draft</option><option value="published">Published</option>
+      </select></label>
+    </section>}
+    {loadError&&<section className={card+' space-y-3'}><p role="alert">{loadError}</p><button className={button} onClick={()=>{setLoadError('');setRetry(value=>value+1);}}>Try again</button></section>}
     {data?.subjects.length?<nav aria-label="Rescue Kit subjects" className="flex gap-2 overflow-x-auto pb-1">
       {data.subjects.map(s=><button key={s.id} type="button" aria-pressed={s.id===subject} className={(s.id===subject?primary:button)+' shrink-0'}
-        onClick={()=>{if(s.id===subject)return;setSubject(s.id);setData({...data,content:undefined,chapters:undefined,notes:undefined,papers:undefined,history:undefined});setAudio(false);setExam(undefined);setError('');
-          history.replaceState(null,'','?subject='+s.id);}}>{s.name} ({s.code})</button>)}
+        onClick={()=>{if(s.id===subject)return;setSubject(s.id);setData({...data,content:undefined,chapters:undefined,notes:undefined,papers:undefined,checks:undefined,history:undefined});setAudio(false);setExam(undefined);setError('');
+          if(!preview)history.replaceState(null,'','?subject='+s.id);}}>{s.name} ({s.code})</button>)}
     </nav>:null}
-    {state&&state!=='open'&&<section className={card}>
-      {state==='scheduled'?<>Rescue Kit opens {data?.status.opensAt?ist(data.status.opensAt):'soon'} IST.
-        {data?.status.opensAt&&now>0&&<p className="mt-2 text-sm">{clock(Math.max(0,Math.ceil((Date.parse(data.status.opensAt)-now)/1000)))} remaining</p>}</>:
-       state==='closed'?'The revision window has closed.':'Rescue Kit is currently unavailable.'}
+    {loading&&<section className={card} role="status">Loading Rescue Kit…</section>}
+    {!preview&&!loading&&state&&state!=='open'&&<section className={card+' space-y-2'}>
+      <h2 className="font-semibold">{state==='scheduled'?'Rescue Mode Activates Soon':state==='closed'?'The revision window has closed':'Rescue Kit is currently unavailable'}</h2>
+      <p className="text-sm text-[#BFC0CC]">Rescue Kit brings revision materials and practice exams together during exam windows.</p>
+      {state==='scheduled'&&data?.status.opensAt&&<><p>Opens {ist(data.status.opensAt)} IST</p>
+        {now>0&&<p className="text-sm tabular-nums">{clock(Math.max(0,Math.ceil((Date.parse(data.status.opensAt)-now)/1000)))} remaining</p>}</>}
     </section>}
-    {state==='open'&&choice&&<>
+    {!loading&&!loadError&&!available&&(preview||state==='open')&&<section className={card+' space-y-2'}>
+      <h2 className="font-semibold">{preview?'No materials in this version':'Revision materials are being prepared'}</h2>
+      <p className="text-sm text-[#BFC0CC]">{preview?'Choose another subject or add materials in Subject Content and Mock Papers.':'Check back for revision packs, chapter notes, and practice exams.'}</p>
+    </section>}
+    {showMaterials&&choice&&<>
       {audio&&content?.audio&&<section className={card+' space-y-3'}>
         <h2 className="font-semibold">{choice.name} audio summary</h2>
         <audio ref={player} controls preload="metadata" className="w-full" src={file(content.audio)} />
@@ -116,7 +168,7 @@ export function RescueKit(){
         {data?.chapters?.length?data.chapters.map(chapter=><details key={chapter.id} className="rounded-lg border border-[#383a46] p-3">
           <summary className="cursor-pointer">{chapter.display_label||chapter.unit_number}. {chapter.name}</summary>
           {data.notes?.filter(note=>note.unit_id===chapter.id).length?data.notes.filter(note=>note.unit_id===chapter.id).map(note=>
-            <Link key={note.id} className="mt-2 block text-sm text-[#B6F36A]" href={'/vault?resource='+note.id}>{note.title}</Link>):
+            preview?<button key={note.id} type="button" className="mt-2 block text-sm text-[#B6F36A]" onClick={()=>setPreviewNote(note.id)}>{note.title}</button>:<Link key={note.id} className="mt-2 block text-sm text-[#B6F36A]" href={'/vault?resource='+note.id}>{note.title}</Link>):
             <p className="mt-2 text-sm text-[#BFC0CC]">No featured notes for this chapter.</p>}
         </details>):<p className="text-sm text-[#BFC0CC]">No chapters are available.</p>}
       </section>
@@ -124,37 +176,40 @@ export function RescueKit(){
         <h2 className="font-semibold">Written mock exams</h2>
         {data?.papers?.length?data.papers.map(p=><div key={p.id} className="flex flex-wrap items-center justify-between gap-2">
           <div><h3>{p.title}</h3><p className="text-sm text-[#BFC0CC]">{p.marks} marks · {p.duration} minutes · Written practice</p></div>
-          <button className={primary} onClick={()=>setExam(p)}>Attempt Mock Exam</button>
+          <button className={primary} onClick={()=>setExam(p)}>{preview?'Preview mock exam':'Attempt Mock Exam'}</button>
         </div>):<p className="text-sm text-[#BFC0CC]">No mock exams are available.</p>}
         {exam&&<div className="space-y-3 rounded-lg border border-[#414354] p-4">
           <h3 className="font-bold">{exam.title}</h3><p>{exam.description}</p><p className="whitespace-pre-wrap">{exam.instructions}</p>
           <p>{exam.sections.length} sections · {exam.attemptLimit??'Unlimited'} attempts</p>
           <ul>{exam.sections.map((s,i)=><li key={i}>{s.title} · {s.choose===null?'All questions required':'Choose '+s.choose+' of '+s.questions.length}</li>)}</ul>
-          <p className="text-sm">Answers autosave. Use Save &amp; Exit to pause your timer. Time expiry submits your saved answers.</p>
-          <button className={primary} disabled={busy} onClick={()=>void start()}>{busy?'Starting…':'Begin exam'}</button>{' '}
+          {preview?<ol className="list-decimal space-y-1 pl-5">{exam.sections.flatMap(section=>section.questions).map(question=><li key={question.id}>{question.text} · {question.marks} marks</li>)}</ol>:<>
+            <p className="text-sm">Answers autosave. Use Save &amp; Exit to pause your timer. Time expiry submits your saved answers.</p>
+            <button className={primary} disabled={busy} onClick={()=>void start()}>{busy?'Starting…':'Begin exam'}</button>{' '}
+          </>}
           <button className={button} disabled={busy} onClick={()=>setExam(undefined)}>Cancel</button>
         </div>}
       </section>
-      {content?.quizzes.length?<section className={card+' space-y-3'}><h2 className="font-semibold">Quick Quiz Practice</h2>
-        {content.quizzes.map(q=><details key={q.id} className="rounded-lg border border-[#414354] p-3"><summary>{q.title}</summary>
+      <section className={card+' space-y-3'}><h2 className="font-semibold">Quick Quiz Practice</h2>
+        {content?.quizzes.length?content.quizzes.map(q=><details key={q.id} className="rounded-lg border border-[#414354] p-3"><summary>{q.title}</summary>
           <p className="my-2 text-sm">{q.description} {q.date}</p>
           {q.download&&<a className={button} href={file(q.file)}>Download PDF</a>}
+          {preview&&!q.pageCount&&<p className="text-sm">Preview status · {q.renderState??'Unavailable'}</p>}
           {Array.from({length:q.pageCount??0},(_,i)=>(
             // eslint-disable-next-line @next/next/no-img-element
             <img className="my-3 max-w-full" key={i} loading="lazy" src={file(q.file)+'&page='+(i+1)} alt={'Practice paper page '+(i+1)} />
           ))}
-        </details>)}
-      </section>:null}
+        </details>):<p className="text-sm text-[#BFC0CC]">No quiz PDFs are available.</p>}
+      </section>
       <section className={card+' space-y-3'}><h2 className="font-semibold">Last-Night Checklist</h2>
         {content?.checks.length?content.checks.map(item=><label className="flex items-center gap-2 text-sm" key={item.id}>
-          <input type="checkbox" disabled={checkBusy} checked={data?.checks?.includes(item.id)??false} onChange={e=>void check(item.id,e.target.checked)}/>
+          <input type="checkbox" disabled={preview||checkBusy} checked={data?.checks?.includes(item.id)??false} onChange={e=>void check(item.id,e.target.checked)}/>
           {item.text}{item.priority&&<span className="text-[#FF9B88]">Priority</span>}
         </label>):<p className="text-sm text-[#BFC0CC]">No checklist is published.</p>}
       </section>
       <section className={card+' space-y-3 border-[#B6F36A]/30'}>
         <div className="flex justify-between"><span className="text-xs font-bold text-[#B6F36A]">Pre-Exam Warmup</span><span className="text-xs text-[#BFC0CC]">10 Questions</span></div>
         <h2 className="text-sm font-bold">Speed-Test Your Knowledge</h2><p className="text-xs text-[#BFC0CC]">Run a rapid duel in {choice.name} to verify your retention.</p>
-        <Link className={primary+' flex w-fit items-center gap-2'} href={'/arena/create?subject='+choice.id+'&count=10'}>Launch Duel <ArrowRight size={14}/></Link>
+        {preview?<button className={button} disabled>Launch Duel</button>:<Link className={primary+' flex w-fit items-center gap-2'} href={'/arena/create?subject='+choice.id+'&count=10'}>Launch Duel <ArrowRight size={14}/></Link>}
       </section>
     </>}
     {data?.history?.length?<section className={card+' space-y-3'}><h2 className="font-semibold">Attempt history</h2>
@@ -163,6 +218,7 @@ export function RescueKit(){
         <Link className={button} href={'/rescue-kit/attempt/'+a.id+'?subject='+subject}>{a.state==='submitted'?'Review attempt':'Open attempt'}</Link>
       </div>)}
     </section>:null}
+    {preview&&showMaterials&&data?.notes?.some(note=>note.id===previewNote)&&<DocumentViewer resourceId={previewNote} admin onClose={()=>setPreviewNote('')}/>}
   </div>;
 }
 

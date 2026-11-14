@@ -3,10 +3,11 @@
 import { useCallback,useEffect,useState,type ReactNode } from 'react';
 import { button,card,field,hubFetch,primary } from '@/components/hub/ui';
 import { uploadBytes } from '@/components/hub/Media';
+import { RescueKit } from '@/components/rescue/StudentRescue';
 import { emptyContent,emptyPaper,ist,toLocal,toUtc,type Content,type Paper,type Question } from '@/lib/rescue/types';
 
 const api='/api/admin/rescue';
-const tabs=['Overview','Scheduling','Subject Content','Mock Papers','Attempts & Evaluations'];
+const tabs=['Overview','Scheduling','Subject Content','Mock Papers','Attempts & Evaluations','Admin Preview'];
 type Settings={enabled:boolean;opens_at:string|null;closes_at:string|null;override:string;show_history:boolean;show_countdown:boolean;grace_minutes:number};
 type Subject={id:string;name:string;code:string};
 type FileInfo={id:string;subject_id:string;name:string;purpose:string;size:number;verified:boolean;render_state:string};
@@ -259,7 +260,7 @@ export function RescueAdmin(){
     <h1 className="text-2xl font-bold">Last-Night Rescue Kit</h1>
     <nav className="flex flex-wrap gap-2" aria-label="Rescue Kit management">{tabs.map(name=><button key={name} className={tab===name?primary:button} onClick={()=>setTab(name)}>{name}</button>)}</nav>
     {status&&<p role="status">{status}</p>}
-    {!info?<p>Loading Rescue Kit settings…</p>:<>
+    {tab==='Admin Preview'?<RescueKit preview/>:!info?<p>Loading Rescue Kit settings…</p>:<>
       {tab==='Overview'&&<section className={card+' space-y-2'}>
         <h2 className="font-bold">Portal · {portal}</h2>
         {setting?.opens_at&&<p>Opens {ist(setting.opens_at)} IST</p>}{setting?.closes_at&&<p>Closes {ist(setting.closes_at)} IST</p>}

@@ -8,7 +8,7 @@ export type Paper = Window & {
 export type Content = {
   heading: string; subtitle: string; examDate: string; pack: string; audio: string;
   transcript: string; notes: string[]; hiddenChapters: string[];
-  quizzes: (Window & { id: string; title: string; description: string; date: string; file: string; download: boolean; pageCount?: number })[];
+  quizzes: (Window & { id: string; title: string; description: string; date: string; file: string; download: boolean; pageCount?: number; renderState?: string })[];
   checks: { id: string; text: string; priority: boolean }[];
 };
 export type Answer = { text: string; visited: boolean; review: boolean; selected: boolean };

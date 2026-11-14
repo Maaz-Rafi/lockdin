@@ -1,6 +1,6 @@
 import { body, catalog, failure, json, LearningError, mutationOrigin, studentContext, type StudentContext } from '@/lib/learning/server';
 import { checked, deliverFile, gate, requireOpen, rescueFile, versionFor } from '@/lib/rescue/server';
-import { answersOf, id, int, studentPaper } from '@/lib/rescue/validation';
+import { answersOf, id, int, studentPaper, uuidPattern } from '@/lib/rescue/validation';
 import { evaluate } from '@/lib/rescue/evaluation';
 import type { Content } from '@/lib/rescue/types';
 
@@ -52,15 +52,21 @@ export async function GET(request:Request){
         ...(row.state==='submitted'&&paper.reveal&&paper.keyFile?{keyFile:paper.keyFile}:{})});
     }
     const status=await gate(context,null);
+    if(params.has('file')) requireOpen(status);
     if(!status.history&&status.state!=='open') return json({status,subjects:[]});
     const subjects=checked(await db.from('rescue_subjects').select('subject_id,subject:subjects!inner(id,name,code,slug,sort_order)')
       .eq('enabled',true).eq('subject.status','published'))??[];
     const order=subjects.map(entry=>entry.subject as unknown as {id:string;name:string;code:string;slug:string;sort_order:number})
       .filter(Boolean).sort((a,b)=>a.sort_order-b.sort_order||a.name.localeCompare(b.name));
     if(!params.has('subject')) return json({status,subjects:order});
-    const subject=id(params.get('subject'));
-    if(!order.some(item=>item.id===subject)) throw new LearningError(404,'Subject unavailable.');
+    const selected=params.get('subject')??'';
+    if(!uuidPattern.test(selected)||!order.some(item=>item.id===selected)){
+      if(params.has('file'))throw new LearningError(404,'Subject unavailable.');
+      return json({status,subjects:order});
+    }
+    const subject=selected;
     const subjectStatus=await gate(context,subject);
+    if(params.has('file')) requireOpen(subjectStatus);
     if(!subjectStatus.history&&subjectStatus.state!=='open')return json({status:subjectStatus,subjects:order});
     const history=checked(await db.from('rescue_attempts').select('id,version_id,paper_id,attempt_no,state,deadline,remaining,revision,updated_at,submitted_at,submission_reason,score:evaluation->total,paper:rescue_papers!inner(subject_id)')
       .eq('student_id',profile.id).eq('paper.subject_id',subject).order('updated_at',{ascending:false}).limit(50))??[];
@@ -89,7 +95,7 @@ export async function GET(request:Request){
     }))).filter(Boolean);
     const course=content ? await catalog(context) : null;
     const chapters=course?.chapters.filter(chapter=>chapter.subject_id===subject&&!content?.hiddenChapters?.includes(chapter.id))??[];
-    const notes=course?.resources.filter(item=>item.subject_id===subject&&content?.notes.includes(item.id)&&item.accessible)??[];
+    const notes=course?.resources.filter(item=>content?.notes.includes(item.id)&&item.accessible&&chapters.some(chapter=>chapter.id===item.unit_id))??[];
     const checks=checked(await db.from('rescue_checks').select('item_id').eq('student_id',profile.id).eq('subject_id',subject));
     const quizzes=(await Promise.all((content?.quizzes??[]).map(async q=>{
       if((await gate(context,subject,q)).state!=='open')return null;
