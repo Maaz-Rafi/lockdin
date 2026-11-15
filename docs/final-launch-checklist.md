@@ -4,7 +4,7 @@
 
 Application commit `b57e6bfc6b05704e0511013e7a8993a91e1bc44a` is deployed at [protected Preview](https://lockdin-eehbvtnum-hukum-sarkars-projects.vercel.app) as `dpl_9xtFSDfGa16W2FNfMHZiJv5CemGj`. The build verified the staging database target, privileged access and anonymous denials on four core tables, and the public exam query. The deployed exam endpoint returned one active, published event. The prior Preview remains a recovery point.
 
-The Production endpoint returned HTTP 503. The Preview gate returned a redirect and the app separately redirected an unauthenticated dashboard request even when the Vercel gate was bypassed. Local auth and learning suites passed, including OpenAI transport mocks. Local integration verified account isolation, Study Companion citations and Studio tools, and Rescue Kit grading, paper privacy and subscription revocation using mocked generation. Membership, reconciliation and AI ledger SQL fixtures passed. Four hosted staging cron jobs reported successful runs in the checked day.
+The Production endpoint returned HTTP 503. The Preview gate returned a redirect and the app separately redirected an unauthenticated dashboard request even when the Vercel gate was bypassed. Local auth and learning suites passed, including OpenAI transport mocks. Local integration verified account isolation, Study Companion citations and Studio tools, Quiz Arena entitlements and retry, and Rescue Kit grading, paper privacy and subscription revocation using mocked generation. The Battle Arena checks reached scoring and XP. The combined mobile integration later timed out waiting for a live notification toast. Membership, reconciliation and AI ledger SQL fixtures passed. Four hosted staging cron jobs reported successful runs in the checked day, and the most recent hosted staging document workflow completed its processing step. That workflow still targets its existing staging deployment.
 
 The local migration rehearsal applied the 11-file Production baseline and 16 subsequent files with synthetic Supabase platform fixtures and a stub cron scheduler. It preserved the synthetic profile and academic resource, produced eight private bucket definitions and left RLS enabled on all public tables. Separate local rehearsals restored a PostgreSQL manifest and a private PDF with matching SHA-256 and anonymous access denied. An approved restore with actual Production data and object inventory is still a release gate.
 
@@ -29,14 +29,14 @@ The local migration rehearsal applied the 11-file Production baseline and 16 sub
 
 Recommendation for approval after the canary is 20 ordinary AI operations, one Rescue Kit subjective evaluation and an internal ₹6 monthly cost ceiling per paid student. Reserve capacity for the included evaluation. Any extra low-cost requests should be best-effort, subject to the remaining student and platform spend ceilings, and excluded from the advertised allowance. This policy has not been enabled.
 
-The ₹79 yearly monthly-equivalent scenario uses a 10% discount, 2% refund loss, illustrative 18% tax included in revenue, 2.36% fees measured from Razorpay Test Mode receipts, ₹90/USD, and ₹4,050 in monthly base hosting. It excludes additional staging compute, storage or bandwidth overages, launch-trial subsidy, and other costs. Real settlements, tax treatment, hosting invoices and measured AI use are outstanding.
+The ₹79 yearly monthly-equivalent scenario uses a 10% discount, 2% refund loss, illustrative 18% tax included in revenue, 2.36% fees measured from Razorpay Test Mode receipts, ₹90/USD, and ₹4,950 in monthly base hosting. That base covers Vercel Pro at $20, Supabase Pro at $25, and a second active Micro project at $10 because staging and Production are in the same Supabase organization. It excludes storage or bandwidth overages, launch-trial subsidy, and other costs. Real settlements, tax treatment, hosting invoices and measured AI use are outstanding.
 
 | Paying students | Discounted gross per month | Estimated AI at the ₹6 ceiling | Contribution after modeled costs |
 |---:|---:|---:|---:|
-| 50 | ₹3,555 | ₹300 | −50.2% |
-| 150 | ₹10,665 | ₹900 | 41.3% |
-| 300 | ₹21,330 | ₹1,800 | 64.1% |
+| 50 | ₹3,555 | ₹300 | −80.7% |
+| 150 | ₹10,665 | ₹900 | 31.1% |
+| 300 | ₹21,330 | ₹1,800 | 59.1% |
 
-At 300 paying students, adding the one-time ₹750 trial provision would bring that month to 59.9%. The proposed mix costs ₹4.37 per student using list prices and estimated tokens. The uncapped 60-operation, four-evaluation heavy mix costs ₹13.94, above the existing ₹10 safeguard. Verify the smaller allowance against real usage before advertising it.
+At 300 paying students, adding the one-time ₹750 trial provision would bring that month to 54.8%. The proposed mix costs ₹4.37 per student using list prices and estimated tokens. The uncapped 60-operation, four-evaluation heavy mix costs ₹13.94, above the existing ₹10 safeguard. Verify the smaller allowance against real usage before advertising it.
 
 [Vercel pricing](https://vercel.com/pricing) · [Vercel Hobby terms](https://vercel.com/docs/plans/hobby) · [Supabase pricing](https://supabase.com/pricing) · [Supabase backup coverage](https://supabase.com/docs/guides/platform/backups) · [OpenAI token pricing](https://developers.openai.com/api/docs/pricing) · [OpenAI under-18 API guidance](https://developers.openai.com/api/docs/guides/safety-checks/under-18-api-guidance) · [India DPDP Rules](https://www.meity.gov.in/documents/act-and-policies/digital-personal-data-protection-rules-2025-gDOxUjMtQWa)
