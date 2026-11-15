@@ -1,26 +1,43 @@
-const staging = 'https://hlhjukqalaprooxxqqje.supabase.co';
+const projects = {
+  preview: 'https://hlhjukqalaprooxxqqje.supabase.co',
+  production: 'https://cbspfkhtjigovxjhfrst.supabase.co',
+};
 
-if (process.env.VERCEL_ENV === 'preview') {
+export async function verifyHostedDatabase(env, fetcher = fetch) {
+  const target = env.VERCEL_ENV;
+  if (target !== 'preview' && target !== 'production') return;
+  const { NEXT_PUBLIC_SUPABASE_URL: url, NEXT_PUBLIC_SUPABASE_ANON_KEY: publicKey, SUPABASE_SERVICE_ROLE_KEY: serverKey } = env;
+  if (url !== projects[target] || !publicKey || !serverKey || publicKey === serverKey)
+    throw new Error('Invalid hosted database configuration.');
+
+  const read = (path, key) => fetcher(url + path, {
+    headers: { apikey: key }, redirect: 'error', signal: AbortSignal.timeout(10000),
+  });
+  const privatePaths = [
+    '/rest/v1/hub_settings?select=id&limit=1',
+    '/rest/v1/rescue_settings?select=id&limit=1',
+    '/rest/v1/membership_plans?select=id&limit=1',
+    '/rest/v1/ai_gateway_config?select=singleton&limit=1',
+  ];
+  const [auth, exam, ...checks] = await Promise.all([
+    read('/auth/v1/settings', publicKey),
+    read('/rest/v1/exam_events?select=id&active=eq.true&featured=eq.true&status=eq.published&limit=2', publicKey),
+    ...privatePaths.flatMap(path => [read(path, serverKey), read(path, publicKey)]),
+  ]);
+  if (!auth.ok || !exam.ok || !checks.every((response, index) => index % 2 === 0 ? response.ok : [401, 403].includes(response.status)))
+    throw new Error('Hosted database schema or access is incompatible.');
+  const featured = await exam.json();
+  if (!Array.isArray(featured) || featured.length > 1) throw new Error('Invalid featured exam response.');
+}
+
+if (process.env.VERCEL_ENV === 'preview' || process.env.VERCEL_ENV === 'production') {
   try {
-    const { NEXT_PUBLIC_SUPABASE_URL: url, NEXT_PUBLIC_SUPABASE_ANON_KEY: publicKey, SUPABASE_SERVICE_ROLE_KEY: serverKey } = process.env;
-    if (url !== staging || !publicKey || !serverKey || publicKey === serverKey) throw new Error();
-    const read = (path, key) => fetch(staging + path, {
-      headers: { apikey: key }, redirect: 'error', signal: AbortSignal.timeout(10000),
-    });
-    const path = '/rest/v1/hub_settings?select=id&limit=1';
-    const rescue = '/rest/v1/rescue_settings?select=id&limit=1';
-    const billing = '/rest/v1/membership_plans?select=id&limit=1';
-    const ai = '/rest/v1/ai_gateway_config?select=singleton&limit=1';
-    const [auth, privileged, anonymous, rescuePrivileged, rescueAnonymous, billingPrivileged, billingAnonymous, aiPrivileged, aiAnonymous] = await Promise.all([
-      read('/auth/v1/settings', publicKey), read(path, serverKey), read(path, publicKey),
-      read(rescue, serverKey), read(rescue, publicKey),
-      read(billing, serverKey), read(billing, publicKey), read(ai, serverKey), read(ai, publicKey),
-    ]);
-    if (!auth.ok || !privileged.ok || !rescuePrivileged.ok || !billingPrivileged.ok || !aiPrivileged.ok ||
-      ![anonymous,rescueAnonymous,billingAnonymous,aiAnonymous].every(response=>[401,403].includes(response.status))) throw new Error();
-    console.log('Verified the staging database and Preview key scopes.');
+    await verifyHostedDatabase(process.env);
+    console.log(process.env.VERCEL_ENV === 'preview'
+      ? 'Verified the staging database and Preview key scopes.'
+      : 'Verified the Production database and key scopes.');
   } catch {
-    console.error('Preview build blocked. Verify the staging URL, database schema, and Preview credentials.');
+    console.error('Hosted build blocked. Verify the target database URL, key scopes, schema and featured exam access.');
     process.exitCode = 1;
   }
 }
