@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { requireSyntheticAI } from '@/lib/billing/ai';
 import { getGeminiStatus } from '@/lib/gemini/client';
 import { aiOperation } from '@/lib/ai/gateway';
-import { geminiFailure } from '@/lib/gemini/failure.mjs';
+import { providerFailure } from '@/lib/ai/provider';
 import { LearningError, rateLimit, type StudentContext } from '@/lib/learning/server';
 import { checked } from './server';
 import type { Answers, Paper } from './types';
@@ -16,7 +16,7 @@ export async function evaluate(context:StudentContext, attempt:{id:string;answer
   requireSyntheticAI(context.profile.id);
   const {db,profile}=context, token=randomUUID(), now=new Date().toISOString();
   const config=getGeminiStatus();
-  if(!config.isConfigured) throw new LearningError(503,'Gemini must be configured to grade this exam.');
+  if(!config.isConfigured) throw new LearningError(503,'AI grading is currently unavailable. Your exam submission is saved.');
   const claim=checked(await db.from('rescue_attempts').update({evaluation_token:token,evaluation_until:new Date(Date.now()+110000).toISOString(),evaluation_failed:false})
     .eq('id',attempt.id).eq('student_id',profile.id).eq('state','submitted').is('evaluation',null)
     .or('evaluation_until.is.null,evaluation_until.lt.'+now).select('id').maybeSingle());
@@ -65,7 +65,7 @@ export async function evaluate(context:StudentContext, attempt:{id:string;answer
     await db.from('rescue_attempts').update({evaluation_failed:true,evaluation_token:null,evaluation_until:null})
       .eq('id',attempt.id).eq('student_id',profile.id).eq('evaluation_token',token);
     if(error instanceof LearningError) throw error;
-    const issue=geminiFailure(error);
+    const issue=providerFailure(error);
     throw new LearningError(issue.httpStatus,'Feedback could not be completed. '+issue.message,issue.code);
   }
 }

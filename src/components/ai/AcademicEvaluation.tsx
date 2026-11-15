@@ -3,37 +3,74 @@
 import { useEffect,useState } from 'react';
 
 type Fixture = {id:string; task:string; expected:string};
-type Output = {model:string;available:boolean;formatValid?:boolean;firstMs?:number;response?:string;error?:string};
+type Diagnostics = {
+  status:string; http:number|null; latency:number; headersMs?:number; firstEventMs?:number;
+  finishReason?:string; timeoutPhase?:string; networkCode?:string; usage:{input:number;visible:number;thinking:number|null;total:number}|null;
+};
+type Output = {model:string;available:boolean;formatValid?:boolean;firstMs?:number;response?:string;error?:string;diagnostics?:Diagnostics;transport?:'stream'|'unary';probe?:{http:number|null;elapsedMs:number};suite?:boolean;score?:{passed:number;total:number;checks:Record<string,boolean>;missingSections:string[]}|null};
+type Catalog = {http:number|null;listed:string[];complete:boolean};
+
+const timeoutLabels:Record<string,string> = {
+  'before-headers':'Timed out before HTTP response headers',
+  'before-visible-text':'Timed out before the first visible answer text',
+  'before-completion':'Timed out before the response completed',
+};
 export function AcademicEvaluation() {
   const [fixtures,setFixtures]=useState<Fixture[]>([]);
   const [selection,setSelection]=useState('');
   const [results,setResults]=useState<Output[]>([]);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
+  const [baseline,setBaseline]=useState('');
+  const [catalog,setCatalog]=useState<Catalog|null>(null);
+  const [openAI,setOpenAI]=useState<{configured:boolean;liveApproved:boolean}|null>(null);
+  const [access,setAccess]=useState<{model:string;available:boolean;http:number|null}[]>([]);
+  const [expected,setExpected]=useState('');
   useEffect(()=>{
     const controller = new AbortController();
     void fetch('/api/admin/ai-management/evaluate',{cache:'no-store',signal:controller.signal})
       .then(response=>response.ok?response.json():null)
-      .then(data=>{if(data?.fixtures?.length){setFixtures(data.fixtures);setSelection(data.fixtures[0].id);}})
+      .then(data=>{
+        if(data?.provider==='openai')setOpenAI({configured:data.configured,liveApproved:data.liveApproved});
+        else if(data?.fixtures?.length){setFixtures(data.fixtures);setSelection(data.fixtures[0].id);setBaseline(data.baseline);}
+      })
       .catch(()=>{});
     return ()=>controller.abort();
   },[]);
-  if(!fixtures.length)return null;
+  if(!fixtures.length&&!openAI)return null;
   const fixture=fixtures.find(item=>item.id===selection);
-  async function run(){
-    setBusy(true);setError('');setResults([]);
+  async function run(mode?:'flash-transport'|'model-catalog'|'candidate'|'academic-suite'|'openai-models'|'openai-benchmark',model?:string){
+    setBusy(true);setError('');setResults([]);setExpected('');
+    if(mode==='model-catalog')setCatalog(null);
     try {
       const response=await fetch('/api/admin/ai-management/evaluate',{
-        method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({fixture:selection}),
+        method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({fixture:selection,mode,model}),
       });
       const result=await response.json();
       if(!response.ok)throw new Error(result.error||'Academic comparison failed.');
-      setResults(result.outputs);
+      if(mode==='model-catalog')setCatalog(result.catalog);
+      else if(mode==='openai-models')setAccess(result.models);
+      else {setResults(result.outputs);setExpected(result.expected??'');}
     }catch(problem){setError(problem instanceof Error?problem.message:'Academic comparison failed.');}
     finally{setBusy(false);}
   }
   return <details className="rounded-lg border border-[#343640] p-3 text-sm">
     <summary className="cursor-pointer font-semibold">Synthetic academic comparisons</summary>
+    {openAI?<div className="space-y-2">
+      <p>{openAI.configured?'Staging key configured.':'Staging OpenAI key required.'} {openAI.liveApproved?'Live benchmark enabled.':'Live generation disabled.'}</p>
+      <button disabled={busy||!openAI.configured} className="rounded-lg border border-[#343640] px-3 py-2 disabled:opacity-50" onClick={()=>void run('openai-models')}>
+        Verify model access
+      </button>
+      {access.map(item=><p key={item.model}>{item.model} · HTTP {item.http??'unavailable'}</p>)}
+      {openAI.liveApproved&&<div className="flex flex-wrap gap-2">
+        <select value={selection} onChange={event=>setSelection(event.target.value)} aria-label="Benchmark fixture">
+          <option value="">Academic suite</option><option value="held-out">Held-out check</option>
+        </select>
+        {['gpt-6-luna','gpt-6.1-terra'].map(model=><button key={model} disabled={busy||!openAI.configured}
+          className="rounded-lg border border-[#343640] px-3 py-2 disabled:opacity-50" onClick={()=>void run('openai-benchmark',model)}>{model}</button>)}
+      </div>}
+    </div>:<>
+    {baseline&&<p className="mt-2">Configured default model {baseline}</p>}
     <label className="mt-3 flex flex-wrap items-center gap-2">Fixture
       <select disabled={busy} value={selection} className="rounded-lg bg-[#111218] p-2" onChange={event=>{setSelection(event.target.value);setResults([]);setError('');}}>
         {fixtures.map(item=><option key={item.id} value={item.id}>{item.id.replaceAll('-',' ')}</option>)}
@@ -43,11 +80,55 @@ export function AcademicEvaluation() {
     <button disabled={busy} className="rounded-lg border border-[#B6F36A] px-3 py-2 disabled:opacity-50" onClick={()=>void run()}>
       {busy?'Comparing models…':'Compare both models'}
     </button>
+    <button disabled={busy} className="ml-2 rounded-lg border border-[#343640] px-3 py-2 disabled:opacity-50" onClick={()=>void run('flash-transport')}>
+      Compare Flash streaming and non-streaming
+    </button>
+    <div className="mt-2 flex flex-wrap gap-2">
+      <button disabled={busy} className="rounded-lg border border-[#343640] px-3 py-2 disabled:opacity-50" onClick={()=>void run('model-catalog')}>
+        Check Gemini connection and model list
+      </button>
+      <button disabled={busy} className="rounded-lg border border-[#343640] px-3 py-2 disabled:opacity-50" onClick={()=>void run('candidate')}>
+        Test Gemini 3.6 Flash once
+      </button>
+      <button disabled={busy} className="rounded-lg border border-[#343640] px-3 py-2 disabled:opacity-50" onClick={()=>void run('academic-suite','gemini-3.6-flash')}>
+        Academic suite · 3.6 Flash
+      </button>
+      <button disabled={busy} className="rounded-lg border border-[#343640] px-3 py-2 disabled:opacity-50" onClick={()=>void run('academic-suite','gemini-3.5-flash-lite')}>
+        Academic suite · 3.5 Flash-Lite
+      </button>
+    </div>
+    {catalog&&<p className="mt-2" role="status">
+      Model catalog HTTP {catalog.http??'unavailable'}
+      {catalog.listed.length>0 ? ' · '+catalog.listed.join(', ') : ''}
+      {catalog.http===200&&!catalog.complete ? ' · partial list' : ''}
+    </p>}
+    </>}
+    {expected&&<p className="mt-2">Expected result: {expected}</p>}
+    {results.some(item=>item.transport&&!item.suite)&&<p className="mt-2">Fixed accounting check. Expected ending cash ₹740 and zero change in total assets.</p>}
     {error&&<p role="alert" className="mt-2 text-red-300">{error}</p>}
     <div aria-live="polite" className="mt-3 grid gap-2 lg:grid-cols-2">
-      {results.map(item=><div className="min-w-0 rounded-lg bg-[#111218] p-3" key={item.model}>
-        <h3 className="font-semibold">{item.model}</h3>
-        <p>{!item.available?'Model unavailable to the configured key.':item.error??(item.formatValid?'Valid JSON':'Invalid JSON')}{item.firstMs!=null?' · '+item.firstMs+'ms to first response':''}</p>
+      {results.map(item=><div className="min-w-0 rounded-lg bg-[#111218] p-3" key={item.model+(item.transport??'')}>
+        <h3 className="font-semibold">{item.model}{item.transport==='stream'?' · Streaming':item.transport==='unary'?' · Non-streaming':''}</h3>
+        {item.probe&&<p>Model lookup HTTP {item.probe.http??'unavailable'} · {item.probe.elapsedMs} ms</p>}
+        <p>{!item.available?'Model unavailable to the configured key.':item.diagnostics?.timeoutPhase
+          ? timeoutLabels[item.diagnostics.timeoutPhase] ?? item.error
+          : item.error??(item.formatValid?'Valid JSON. Check against the answer key.':'Invalid JSON')}{item.firstMs!=null?' · '+item.firstMs+'ms to first text':''}</p>
+        {item.diagnostics&&<div className="mt-1 text-[#B0B1BE]">
+          <p>{item.diagnostics.latency} ms total · HTTP {item.diagnostics.http??'unavailable'}
+            {item.diagnostics.headersMs!=null?' · headers at '+item.diagnostics.headersMs+' ms':''}
+            {item.diagnostics.firstEventMs!=null?' · first '+(item.transport==='unary'?'JSON response':'stream event')+' at '+item.diagnostics.firstEventMs+' ms':''}
+            {item.diagnostics.networkCode?' · '+item.diagnostics.networkCode:''}
+            {item.diagnostics.finishReason?' · '+item.diagnostics.finishReason:''}</p>
+          <p>{item.diagnostics.usage
+            ? item.diagnostics.usage.total+' confirmed tokens · '+item.diagnostics.usage.input+' input · '+item.diagnostics.usage.visible+' visible · '+(item.diagnostics.usage.thinking??0)+' thinking'
+            : 'Actual provider token usage unavailable'}</p>
+        </div>}
+        {item.score?.missingSections.length ? <p className="mt-1">
+          Unexpected response structure. Missing required sections: {item.score.missingSections.join(', ')}. Review the answer content separately.
+        </p> : item.score&&<p className="mt-1">
+          {item.score.passed}/{item.score.total} automated checks passed. Review explanations and evidence separately.
+          {item.score.passed<item.score.total?' Failed checks: '+Object.keys(item.score.checks).filter(key=>!item.score?.checks[key]).join(', '):''}
+        </p>}
         {item.response&&<pre className="mt-2 whitespace-pre-wrap break-words">{item.response}</pre>}
       </div>)}
     </div>

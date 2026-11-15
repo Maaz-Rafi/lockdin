@@ -6,10 +6,9 @@ import 'server-only';
 // ============================================
 
 import { aiOperation } from '@/lib/ai/gateway';
+import { provider, providerStatus } from '@/lib/ai/provider';
 import { Difficulty } from '@/types';
 
-const API_KEY = process.env.GEMINI_API_KEY || '';
-const MODEL_NAME = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 
 export interface GenerationRequest {
   subjectName: string;
@@ -34,11 +33,7 @@ export interface GeminiServiceStatus {
 
 /** Check if Gemini API is available */
 export function getGeminiStatus(): GeminiServiceStatus {
-  const isConfigured = Boolean(API_KEY && API_KEY !== 'your-gemini-api-key-here');
-  return {
-    isConfigured,
-    model: MODEL_NAME,
-  };
+  return providerStatus();
 }
 
 /**
@@ -86,8 +81,16 @@ Respond with a JSON array strictly following this schema:
   }
 ]`;
 
-    const result = await operation.generate('admin-questions', { prompt, maxOutputTokens: 6500, fallback: false }, { signal });
-    const parsed = JSON.parse(result.text);
+    const openai=provider()==='openai';
+    const result = await operation.generate('admin-questions', {
+      prompt:openai?prompt+'\nWrap the array in a JSON object under the key "questions".':prompt,
+      maxOutputTokens: 6500, fallback: false,
+      ...(openai?{responseSchema:{type:'object',properties:{questions:{type:'array',items:{type:'object',
+        properties:{question_text:{type:'string'},options:{type:'array',items:{type:'string'}},
+          correct_answer:{type:'integer'},explanation:{type:'string'}}}}}}}:{}),
+    }, { signal });
+    const decoded=JSON.parse(result.text);
+    const parsed=openai?decoded.questions:decoded;
 
     if (!Array.isArray(parsed)) {
       throw new Error('Invalid AI response format: expected JSON array');
@@ -119,12 +122,11 @@ Respond with a JSON array strictly following this schema:
       success: true,
       questions: validatedQuestions,
     };
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Unknown Gemini error';
+  } catch {
     return {
       success: false,
       questions: [],
-      error: `Gemini generation failed: ${message}`,
+      error: 'AI questions could not be prepared.',
     };
   }
 }

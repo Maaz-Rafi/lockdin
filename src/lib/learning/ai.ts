@@ -3,8 +3,10 @@ import { feedbackContext } from '@/lib/rescue/server';
 import { createHash, randomUUID } from 'node:crypto';
 import { publicAIPermission, requireSyntheticAI, sourceOnlyAI } from '@/lib/billing/ai';
 import { getGeminiStatus } from '@/lib/gemini/client';
-import { geminiFailure } from '@/lib/gemini/failure.mjs';
 import { aiOperation } from '@/lib/ai/gateway';
+import { provider, providerFailure } from '@/lib/ai/provider';
+import { schemaFromExample } from '@/lib/ai/openai-responses.mjs';
+import { numericalResult } from '@/lib/ai/numerical.mjs';
 import { studyEvents, type ReportStudyPhase } from './study-events';
 import { authorisedSources, sourceVersions, studyUuid, type Passage } from './study-sources';
 import { choosePassages, citedPassages, isOverview, notePassages, studyModes } from './grounding.mjs';
@@ -263,7 +265,7 @@ async function runStudy(context: StudentContext, input: ReturnType<typeof readIn
     throw new LearningError(409, 'The selected sources have no readable indexed text. Select another source or ask the administrator to check processing and OCR.', 'AI_NO_INDEX');
   const configured = getGeminiStatus();
   if (!configured.isConfigured)
-    throw new LearningError(503, 'Gemini is not configured. Ask the administrator to check the Vercel API key.', 'AI_NOT_CONFIGURED');
+    throw new LearningError(503, 'AI generation is currently unavailable. Your saved work is still available.', 'AI_NOT_CONFIGURED');
   const sourceById = new Map(sources.map(source => [source.id, source]));
   const contextText = passages.map(passage =>
     `[${passage.label}] ${publicOnly ? 'Course source' : sourceById.get(passage.resource_id)!.title} (${passage.paragraph ? `paragraph ${passage.paragraph}` : `page ${passage.page_number}`})\n${passage.content}`,
@@ -273,6 +275,14 @@ async function runStudy(context: StudentContext, input: ReturnType<typeof readIn
     + (chat ? ',"generalAnswer":"Uncited general explanation, or empty"' : '')
     + (activity === 'quiz' ? ',"quiz":[{"question":"...","options":["...","...","...","..."],"correctIndex":0,"explanation":"...","citation":"[S1]","general":false}]'
       : activity === 'practice' ? ',"practice":[{"topic":"...","reason":"...","question":"...","answer":"...","citation":"[S1]"}]' : '') + '}';
+  const openAI=provider()==='openai';
+  const directNumber=openAI&&chat&&activity==='answer'?numericalResult(question):null;
+  const responseSchema=openAI?schemaFromExample(JSON.parse(format)):undefined;
+  if(responseSchema&&packAware&&activity==='answer'){
+    Object.assign(responseSchema.properties,{action:{type:'string',enum:['answer','prepare_pack','clarify']},
+      first:{type:'string'},last:{type:'string'},words:{type:['integer','null']},total:{type:'boolean'},question:{type:'string'}});
+  }
+  if(responseSchema&&directNumber!==null)responseSchema.properties.verifiedResult={type:'number'};
   const instruction = action === 'guide'
     ? 'Describe key ideas in the indexed passages and suggest focused questions. State that this is a guide to the indexed excerpts.'
     : action === 'studio' ? 'Create a short useful study artifact and cite claims in the relevant text fields.'
@@ -295,6 +305,8 @@ Place citations like [S1] immediately after supported claims. Use only the provi
 When none of the supplied excerpts answer a chat question, set insufficientEvidence to true. Do not invent facts or citations.
 Paraphrase in your own words. Never reproduce more than 30 consecutive source words or reconstruct a protected document across replies.
 Return valid JSON matching this shape: ${format}${routing}
+${openAI&&packAware&&activity==='answer'?'Set action=answer for an ordinary answer. For inactive fields use empty strings, false, null for words, and empty arrays.':''}
+${directNumber!==null?'The independently calculated result is '+directNumber+'. Include it in verifiedResult and explain this consistent result.':''}
 AUTHORISED EXCERPTS:
 ${contextText}
 ${syllabusContext ? `PUBLISHED SYLLABUS TOPICS (for prioritizing practice, no passage labels):\n${syllabusContext}` : ''}
@@ -308,15 +320,19 @@ ${question}`;
   report('generating');
   if (!publicOnly) requireSyntheticAI(context.profile.id);
   const operation = aiOperation(context.db, context.profile.id, 'study', requestId);
+  const advanced=openAI
+    ? activity==='answer'&&directNumber===null&&(focused.length>1||!!input.rescueAttempt||
+        /\b(derive|multi.step|work through|step by step|trial balance)\b/i.test(question))
+    : activity!=='answer'||focused.length>1||!!input.rescueAttempt;
   const task = action === 'guide' ? 'source-guide' : action === 'studio' ? tool === 'flashcards' ? 'flashcards' : tool === 'problem_solver' ? 'study-advanced' : 'studio'
-    : activity !== 'answer' || focused.length > 1 || input.rescueAttempt ? 'study-advanced' : 'study-basic';
+    : advanced ? 'study-advanced' : 'study-basic';
   try {
-    result = await operation.generate(task, { prompt,
+    result = await operation.generate(task, { prompt,responseSchema,
       ...(target || activity !== 'answer' ? { maxOutputTokens: outputBudget(target?.words ?? Math.max(500, count * 80)) } : {}) }, { signal, progress: report });
   } catch (error) {
     signal.throwIfAborted();
     if (error instanceof LearningError) throw error;
-    const issue = geminiFailure(error);
+    const issue = providerFailure(error);
     console.warn('study-ai provider failure', { requestId, action, code: issue.code, providerStatus: issue.providerStatus, elapsedMs: Math.round(performance.now() - started) });
     throw new LearningError(issue.httpStatus, issue.message, issue.code);
   }
@@ -325,6 +341,14 @@ ${question}`;
   try { data = JSON.parse(result.text); }
   catch { throw new LearningError(503, 'Gemini returned an incomplete study response. Retry this request.', 'AI_INVALID_OUTPUT'); }
   if (!record(data)) throw new LearningError(503, 'The study response was incomplete. Retry this request.', 'AI_INVALID_OUTPUT');
+  if(directNumber!==null&&data.verifiedResult!==directNumber)
+    throw new LearningError(422,'The generated calculation did not match independent verification. Retry with a narrower question.','AI_INVALID_OUTPUT');
+  if(directNumber!==null){
+    data.action='answer';
+    data.answer='';
+    data.insufficientEvidence=true;
+    data.generalAnswer=`Independently calculated result: ${Number(directNumber.toPrecision(12))}.`;
+  }
   if (packAware && activity === 'answer' && data.action === 'prepare_pack') {
     return { success: true, packIntent: {
       first: typeof data.first === 'string' ? data.first.slice(0, 180) : undefined,

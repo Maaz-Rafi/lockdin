@@ -2,7 +2,8 @@
 
 import { AcademicEvaluation } from '@/components/ai/AcademicEvaluation';
 import { useEffect, useState, type ReactNode } from 'react';
-import { features, models, tasks, tiers, type GatewayConfig, type Model, type Rule, type Task, type TaskSetting } from '@/lib/ai/config';
+import { features, geminiModels, models, openAIModels, tasks, tiers, type GatewayConfig, type Model, type Rule, type Task, type TaskSetting } from '@/lib/ai/config';
+import { contribution } from '@/lib/ai/contribution.mjs';
 
 type Row = Record<string, string|number|boolean|null>;
 type Report = {
@@ -10,8 +11,17 @@ type Report = {
   totals: Record<string, unknown> & { groups:Row[]; studentUsage:Row[]; recent:Row[] };
   pricing:Row[]; audit:Row[]; studentUsage: { tier:string; resetAt:string; usage:Record<string,number>; targets:Record<string,number> }|null;
   enforcementApproved:boolean;
+  provider:'openai'|'gemini';
+  finance:{plans:Row[];isTestMode:boolean;subsidyInr:number;inrToday:number;inrMonth:number;timeouts:number}|null;
 };
-const sections = ['Overview','Model routing','Budget policies','Student usage','Activity and cost','Pricing','Safety'] as const;
+const sections = ['Overview','Model routing','Budget policies','Student usage','Activity and cost','Contribution','Pricing','Safety'] as const;
+const moneyFields = {
+  premiumOrdinary:'Premium ordinary interactions per service month',premiumGrades:'Premium evaluations per service month',
+  premiumInr:'Premium inference budget per service month (INR)',trialOrdinary:'Trial ordinary interactions',
+  trialGrades:'Trial evaluations',trialInr:'Trial budget per student (INR)',dailyInr:'Global daily cap (INR)',
+  monthlyInr:'Global monthly cap (INR)',trialGlobalInr:'Trial subsidy cap (INR)',grantMonthlyInr:'Monthly grant subsidy cap (INR)',
+  dailyAttempts:'Per-student daily attempts',lunaRpm:'Luna requests per minute',terraRpm:'Terra requests per minute',
+} as const;
 const box = 'min-w-0 space-y-3 rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-4';
 const input = 'w-full min-w-0 rounded-lg border border-[#343640] bg-[#111218] p-2 text-sm';
 const button = 'rounded-lg border border-[#343640] px-3 py-2 text-sm hover:border-[#B6F36A] disabled:opacity-50';
@@ -48,6 +58,8 @@ export default function AIManagement() {
   const [message,setMessage]=useState('');
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
+  const [tax,setTax]=useState('');
+  const [operationsCost,setOperationsCost]=useState('');
 
   async function load(id='') {
     const report=await fetchReport(id);
@@ -95,11 +107,19 @@ export default function AIManagement() {
           'Confirmed billed cost':usd(data.totals.confirmedUsd),'Standard-rate INR':data.totals.standardInr==null?'Set exchange rate':'₹'+number(data.totals.standardInr).toFixed(2),
           'Average standard-rate cost per active student':number(data.totals.students)?usd(number(data.totals.standardUsd)/number(data.totals.students)):'—',
           'Failed calls':data.totals.failed,'Fallback calls':data.totals.fallbacks,'Over target in shadow analysis':data.totals.shadowExceeded,
+          ...(data.finance&&draft.paidControls?{'OpenAI estimated INR today':data.finance.inrToday,
+            'OpenAI estimated INR this month':data.finance.inrMonth,'OpenAI timeouts this month':data.finance.timeouts,
+            'Staging daily budget remaining (INR)':Math.max(0,Math.min(5,draft.paidControls.dailyInr)-data.finance.inrToday).toFixed(2),
+            'Monthly budget remaining (INR)':Math.max(0,draft.paidControls.monthlyInr-data.finance.inrMonth).toFixed(2),
+          }:{}),
         }).map(([label,value])=><div key={label} className="rounded-lg bg-[#111218] p-3"><p className="text-xs text-[#B0B1BE]">{label}</p><p>{String(value??'—')}</p></div>)}</div>
         {data.config.rules.filter(item=>!item.scope&&!item.feature&&!item.model&&item.window==='month'&&item.usd).map(item=>{
           const percent=Math.round(100*number(data.totals.standardUsd)/item.usd!);
           return <p key="monthly" role="status">Monthly global standard-rate target used {percent}%{data.config.thresholds.some(t=>t<=percent)?' · Warning threshold reached':''}.</p>;
         })}
+        {data.finance&&draft.paidControls&&draft.paidControls.monthlyInr>0&&
+          draft.thresholds.some(t=>data.finance!.inrMonth>=draft.paidControls!.monthlyInr*t/100)&&
+          <p role="status">OpenAI has reached a configured monthly spending warning threshold.</p>}
       </section>}
       {tab==='Model routing'&&<section className={box}>
         <AcademicEvaluation />
@@ -108,22 +128,29 @@ export default function AIManagement() {
           <h2 className="text-sm font-semibold">{name.replaceAll('-',' ')}</h2>
           <div className="grid gap-2 sm:grid-cols-3">
             <Field label="Primary model"><select className={input} value={value.model||''} onChange={e=>task(name,{model:(e.target.value||undefined) as Model|undefined})}>
-              <option value="">Baseline</option>{models.map(model=><option key={model}>{model}</option>)}
+              <option value="">Baseline</option>{(data.provider==='openai'?openAIModels:geminiModels).map(model=><option key={model}>{model}</option>)}
             </select></Field>
-            <Field label="Fallback model"><select className={input} value={value.fallback===false?'off':value.fallback||''}
+            {data.provider!=='openai'&&<Field label="Fallback model"><select className={input} value={value.fallback===false?'off':value.fallback||''}
               onChange={e=>task(name,{fallback:e.target.value==='off'?false:(e.target.value||undefined) as Model|undefined})}>
               <option value="">Baseline</option><option value="off">Off</option>{models.map(model=><option key={model}>{model}</option>)}
-            </select></Field>
-            <Field label="Thinking level (Flash)"><select className={input} value={value.thinking||''} onChange={e=>task(name,{thinking:(e.target.value||undefined) as TaskSetting['thinking']})}>
+            </select></Field>}
+            <Field label="Reasoning effort"><select className={input} value={value.thinking||''} onChange={e=>task(name,{thinking:(e.target.value||undefined) as TaskSetting['thinking']})}>
               <option value="">Baseline</option><option>LOW</option><option>MEDIUM</option><option>HIGH</option></select></Field>
             <Field label="Output token cap"><input className={input} type="number" min={64} max={32000} value={value.maxOutput??''} onChange={e=>task(name,{maxOutput:e.target.value?Number(e.target.value):undefined})}/></Field>
             <Field label="Timeout in milliseconds"><input className={input} type="number" min={1000} max={90000} value={value.timeoutMs??''} onChange={e=>task(name,{timeoutMs:e.target.value?Number(e.target.value):undefined})}/></Field>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={value.enabled!==false} onChange={e=>task(name,{enabled:e.target.checked})}/>Task enabled</label>
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={value.allowHigherCostFallback===true} onChange={e=>task(name,{allowHigherCostFallback:e.target.checked})}/>Allow higher-cost fallback</label>
+            {data.provider!=='openai'&&<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={value.allowHigherCostFallback===true} onChange={e=>task(name,{allowHigherCostFallback:e.target.checked})}/>Allow higher-cost fallback</label>}
           </div>
         </article>;})}
       </section>}
       {tab==='Budget policies'&&<section className={box}>
+        {draft.paidControls&&<div className="grid gap-2 sm:grid-cols-3">
+          <p className="sm:col-span-3 text-sm text-[#B0B1BE]">OpenAI staging also has a ₹10 total and ₹5 daily safety cap. The settings below can reduce those limits.</p>
+          {(Object.keys(moneyFields) as (keyof typeof moneyFields)[]).map(key=><Field key={key} label={moneyFields[key]}>
+            <input className={input} type="number" min={0} step={key.endsWith('Inr')?'0.01':'1'} value={draft.paidControls![key]}
+              onChange={event=>setDraft({...draft,paidControls:{...draft.paidControls!,[key]:Number(event.target.value)}})}/>
+          </Field>)}
+        </div>}
         <p className="text-sm text-[#B0B1BE]">Blank scope means global. Cost targets use estimated standard rates.</p>
         {draft.rules.map((item,index)=><article className="grid gap-2 border-t border-[#343640] pt-3 sm:grid-cols-3" key={index}>
           <Field label="Scope"><select className={input} value={item.scope||''} onChange={e=>rule(index,{scope:(e.target.value||undefined) as Rule['scope']})}><option value="">Global</option>{tiers.map(t=><option key={t}>{t}</option>)}</select></Field>
@@ -149,6 +176,27 @@ export default function AIManagement() {
         <section className={box}><h2 className="font-semibold">Daily estimates by model and feature</h2><Table rows={data.totals.groups} columns={['usage_day','model','feature','calls','usd','inr']}/></section>
         <section className={box}><h2 className="font-semibold">Recent provider attempts</h2><Table rows={data.totals.recent} columns={['created_at','task','model','kind','status','http_status','input_tokens','visible_tokens','thinking_tokens','cached_tokens','exact_usage','standard_usd']}/></section>
       </>}
+      {tab==='Contribution'&&<section className={box}>
+        <h2 className="font-semibold">Estimated monthly contribution by plan</h2>
+        <p className="text-sm text-[#B0B1BE]">Staging receipts are Test Mode data. Margin estimates require a tax rate, allocated operating costs, and recorded fees for the plan.</p>
+        {data.finance&&<>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Field label="Applicable indirect tax (%)"><input className={input} type="number" min={0} max={100} step="0.01" value={tax} onChange={e=>setTax(e.target.value)}/></Field>
+            <Field label="Monthly allocated operating costs (INR)"><input className={input} type="number" min={0} step="0.01" value={operationsCost} onChange={e=>setOperationsCost(e.target.value)}/></Field>
+          </div>
+          <Table rows={data.finance.plans.map(row=>{
+            const gross=number(row.revenue_before_tax_inr);
+            const all=data.finance!.plans.reduce((sum,item)=>sum+number(item.revenue_before_tax_inr),0);
+            const share=all>0?gross/all:0;
+            const estimate=tax!==''&&operationsCost!==''&&Number(tax)<=100&&number(row.missing_fees)===0
+              ? contribution({gross,taxRate:Number(tax)/100,fees:number(row.recorded_fees_inr),ai:number(row.inference_inr),
+                other:Number(operationsCost)*share,subsidy:data.finance!.subsidyInr*share}):null;
+            return {...row,estimated_contribution_inr:estimate?.contribution.toFixed(2)??null,
+              estimated_margin:estimate?.margin==null?null:(estimate.margin*100).toFixed(1)+'%'};
+          })} columns={['plan','gross_allocated_inr','revenue_before_tax_inr','recorded_fees_inr','missing_fees','inference_inr','estimated_contribution_inr','estimated_margin']}/>
+          <p className="text-sm">Trial and grant subsidy ₹{data.finance.subsidyInr.toFixed(2)}</p>
+        </>}
+      </section>}
       {tab==='Pricing'&&<section className={box}>
         <Table rows={data.pricing} columns={['model','effective_at','input_rate','output_rate','cached_rate','verified_on','source']}/>
         <form className="grid gap-2 sm:grid-cols-3" onSubmit={e=>{

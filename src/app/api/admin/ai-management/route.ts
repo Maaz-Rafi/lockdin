@@ -1,5 +1,6 @@
 import { features, members, models, tasks, tiers } from '@/lib/ai/config';
 import { quotaEnforcementEnabled, readGatewayConfig } from '@/lib/ai/gateway';
+import { provider } from '@/lib/ai/provider';
 import { adminContext, body, failure, json, LearningError } from '@/lib/learning/server';
 
 const invalid = () => new LearningError(400, 'Check the AI settings and try again.');
@@ -46,11 +47,19 @@ function validate(input: unknown) {
   });
   if (enforce && !quotaEnforcementEnabled())
     throw new LearningError(403, 'Quota enforcement requires separate deployment approval.');
+  const paid=input.paidControls;
+  const paidControls=paid===undefined?undefined:(()=>{
+    if(!record(paid))throw invalid();
+    const counts=['premiumOrdinary','premiumGrades','trialOrdinary','trialGrades','dailyAttempts','lunaRpm','terraRpm'];
+    const money=['premiumInr','trialInr','dailyInr','monthlyInr','trialGlobalInr','grantMonthlyInr'];
+    return Object.fromEntries([...counts.map(key=>[key,number(paid[key],0,10000)]),
+      ...money.map(key=>[key,number(paid[key],0,1000000,false)])]);
+  })();
   return { enforce, pause, fallback, disabledModels, tier,
     fx:fx === null ? null : number(fx, 1, 10000, false), fxAt:fx === null ? null : fxAt,
     maxConcurrent:number(maxConcurrent, 1, 100), maxInput:number(maxInput, 1024, 1000000),
     maxOutput:number(maxOutput, 64, 32000), thresholds:[...new Set(thresholds.map(value => number(value, 1, 100)))].sort((a,b) => a-b),
-    tasks:assignments, rules:limits };
+    tasks:assignments, rules:limits, ...(paidControls?{paidControls}:{}) };
 }
 
 export async function GET(request: Request) {
@@ -58,14 +67,17 @@ export async function GET(request: Request) {
     const { db } = await adminContext(request);
     const student = new URL(request.url).searchParams.get('student');
     if (student && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(student)) throw invalid();
-    const [config, totals, pricing, audit, studentUsage] = await Promise.all([
+    const openAI=provider()==='openai';
+    const [config, totals, pricing, audit, studentUsage,finance] = await Promise.all([
       readGatewayConfig(db), db.rpc('ai_gateway_overview', { p_student:student }),
       db.from('ai_gateway_pricing').select('*').order('effective_at', { ascending:false }).limit(40),
       db.from('ai_gateway_audit').select('created_at,actor,action').order('created_at', { ascending:false }).limit(20),
-      student ? db.rpc('ai_gateway_student_usage',{p_student:student}) : Promise.resolve({data:null,error:null}),
+      student ? db.rpc(openAI?'ai_openai_student_usage':'ai_gateway_student_usage',{p_student:student}) : Promise.resolve({data:null,error:null}),
+      openAI?db.rpc('ai_openai_finance'):Promise.resolve({data:null,error:null}),
     ]);
-    if (totals.error || pricing.error || audit.error || studentUsage.error) throw new Error('AI reports unavailable');
-    return json({ config, totals:totals.data, pricing:pricing.data, audit:audit.data, studentUsage:studentUsage.data, enforcementApproved:quotaEnforcementEnabled() });
+    if (totals.error || pricing.error || audit.error || studentUsage.error || finance.error) throw new Error('AI reports unavailable');
+    return json({ config, totals:totals.data, pricing:pricing.data, audit:audit.data, studentUsage:studentUsage.data,
+      finance:finance.data,provider:openAI?'openai':'gemini',enforcementApproved:quotaEnforcementEnabled() });
   } catch (error) { return failure(error); }
 }
 
@@ -75,13 +87,15 @@ export async function POST(request: Request) {
     const input = await body(request, 32_000);
     if (input.confirm !== true) throw new LearningError(400, 'Confirm the change before saving.');
     if (input.action === 'settings') {
-      const result = await db.rpc('ai_gateway_save', { p_actor:actor, p_settings: validate(input.settings) });
+      const settings=validate(input.settings);
+      if(!settings.paidControls && (await readGatewayConfig(db)).paidControls)throw invalid();
+      const result = await db.rpc('ai_gateway_save', { p_actor:actor, p_settings:settings });
       if (result.error) throw new LearningError(503,'AI settings could not be saved.');
     } else if (input.action === 'pricing') {
       const { model, effectiveAt, source } = input;
       if (!members(models, model) || typeof effectiveAt !== 'string' || !Number.isFinite(Date.parse(effectiveAt)) ||
           Date.parse(effectiveAt) <= Date.now() || typeof source !== 'string' ||
-          !/^https:\/\/(?:ai\.google\.dev|aistudio\.google\.com)\//.test(source) || source.length > 300) throw invalid();
+          !/^https:\/\/(?:ai\.google\.dev|aistudio\.google\.com|developers\.openai\.com)\//.test(source) || source.length > 300) throw invalid();
       const result = await db.rpc('ai_gateway_add_price', {
         p_actor:actor,p_model:model,p_effective:effectiveAt,p_source:source,
         p_input:number(input.input,0,1000,false),p_output:number(input.output,0,1000,false),p_cached:number(input.cached,0,1000,false),

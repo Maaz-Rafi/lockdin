@@ -1,13 +1,50 @@
 import { academicFixtures } from '@/lib/ai/academic-fixtures';
-import { models } from '@/lib/ai/config';
-import { aiOperation, stableAIId } from '@/lib/ai/gateway';
+import { academicSuite, scoreAcademicSuite } from '@/lib/ai/academic-suite.mjs';
+import OpenAI from 'openai';
+import { geminiModels as models, members, openAIModels } from '@/lib/ai/config';
+import { aiOperation, readGatewayConfig, stableAIId } from '@/lib/ai/gateway';
+import { normalizeUsage } from '@/lib/ai/usage.mjs';
+import { aiReservation } from '@/lib/billing/ai';
+import { geminiFailure } from '@/lib/gemini/failure.mjs';
+import { streamStudyContent } from '@/lib/gemini/stream-study.mjs';
 import { adminContext, body, failure, json, LearningError, rateLimit } from '@/lib/learning/server';
+import { openAIStagingProject, provider } from '@/lib/ai/provider';
+import { schemaFromExample } from '@/lib/ai/openai-responses.mjs';
 
 export const maxDuration = 120;
+const candidate = 'gemini-3.6-flash';
+const openAIAcademicSchema=schemaFromExample({
+  accounting:{journals:[['']],endingCash:0,assetChange:0,trialDebit:0,trialCredit:0,error:'',reasoning:''},
+  math:{discountedPrice:0,x:0,breakEvenUnits:0,matrixProduct:[0],determinant:0,derivativeAt2:0,breakEvenSteps:'',differentiationSteps:''},
+  anthropology:{explanation:'',citations:[''],gap:''},
+  quiz:{question:'',options:[''],correctIndex:0,explanation:'',citation:''},
+  grading:[{id:'',marks:0,feedback:''}],
+});
+openAIAcademicSchema.properties.accounting.properties.journals.items.items.type=['string','number'];
+const generationLimits = {first:18000,primary:30000,combined:30000};
+type Observation = Parameters<NonNullable<Parameters<typeof streamStudyContent>[1]['observe']>>[0];
+type Diagnostics = Omit<Observation,'usage'> & { usage:ReturnType<typeof normalizeUsage>|null };
+
+function safeDiagnostics({usage,...timing}:Observation):Diagnostics {
+  const normalized=normalizeUsage(usage);
+  return {...timing,usage:normalized.exact?normalized:null};
+}
+
+async function lookup(key:string,path:string,signal:AbortSignal) {
+  return fetch('https://generativelanguage.googleapis.com/v1beta/models'+path,{
+    headers:{'x-goog-api-key':key},redirect:'error',cache:'no-store',
+    signal:AbortSignal.any([signal,AbortSignal.timeout(8000)]),
+  }).catch(()=>null);
+}
+
+function parseFormat(response:string) {
+  try { const parsed=JSON.parse(response); return !!parsed && typeof parsed==='object'; }
+  catch { return false; }
+}
 
 function testSettings() {
   const apiKey=process.env.GEMINI_API_KEY;
-  if (process.env.VERCEL_ENV!=='preview' || process.env.LOCKDIN_AI_FREE_TEST_CONFIRMED!=='true' ||
+  if (provider()!=='gemini' || process.env.VERCEL_ENV!=='preview' || process.env.LOCKDIN_AI_FREE_TEST_CONFIRMED!=='true' ||
       process.env.NEXT_PUBLIC_SUPABASE_URL!=='https://hlhjukqalaprooxxqqje.supabase.co' || !apiKey)
     throw new LearningError(403,'Academic comparisons require the verified Free Tier staging configuration.');
   return apiKey;
@@ -16,39 +53,149 @@ function testSettings() {
 export async function GET(request:Request) {
   try {
     await adminContext(request);
+    if(provider()==='openai'&&openAIStagingProject())
+      return json({provider:'openai',configured:!!process.env.OPENAI_API_KEY,
+        liveApproved:process.env.LOCKDIN_OPENAI_LIVE_APPROVED==='true',fixtures:[]});
     testSettings();
-    return json({fixtures:academicFixtures.map(({id,task,expected})=>({id,task,expected}))});
+    const configured=process.env.GEMINI_MODEL?.trim() || models[0];
+    return json({
+      fixtures:academicFixtures.map(({id,task,expected})=>({id,task,expected})),
+      baseline:models.find(model=>model===configured) ?? 'unknown',
+    });
   } catch(error) {return failure(error);}
 }
 
 export async function POST(request:Request) {
   try {
     const {db}=await adminContext(request);
-    const key=testSettings();
     const input=await body(request,4096);
-    const fixture=academicFixtures.find(item=>item.id===input.fixture);
+    if(provider()==='openai'){
+      const key=process.env.OPENAI_API_KEY;
+      if(!openAIStagingProject()||!key) throw new LearningError(503,'Configure the restricted staging OpenAI key first.');
+      if(input.mode==='openai-models'){
+        await rateLimit(db,'ai-openai-models',3,60);
+        const client=new OpenAI({apiKey:key,baseURL:'https://api.openai.com/v1',maxRetries:0,timeout:8000,logLevel:'off'});
+        const models=await Promise.all(openAIModels.map(async model=>{
+          try {await client.models.retrieve(model,{signal:request.signal});return {model,available:true,http:200};}
+          catch(error){return {model,available:false,http:error instanceof OpenAI.APIError?error.status??null:null};}
+        }));
+        return json({models});
+      }
+      if(input.mode!=='openai-benchmark'||!members(openAIModels,input.model))
+        throw new LearningError(400,'Choose a supported OpenAI benchmark.');
+      const model=input.model;
+      const heldOut=input.fixture==='held-out';
+      const fixture=heldOut
+        ? {prompt:'Use only [S1] Fieldwork uses observation and interviews. [S2] Reflexivity studies researcher influence. Answer in JSON with determinant, trialBalance, grade, explanation, citation. Compute determinant of [[3,2],[1,5]]. A trial balance has Cash 850 debit, Equipment 150 debit, Capital 1000 credit; give either total. Grade "Debit Equipment and credit Cash" out of 4, two marks per correct account direction. Briefly distinguish reflexivity from fieldwork, and give the main source ID supporting reflexivity.',
+          expected:'Determinant 13, trial balance 1000, grade 4/4, distinguish the two concepts and cite S2.'}
+        : academicSuite;
+      if(process.env.LOCKDIN_OPENAI_LIVE_APPROVED!=='true')
+        throw new LearningError(403,'Live OpenAI testing has not been approved.');
+      await rateLimit(db,'openai-benchmark:'+model+':'+(heldOut?'held-out':'breadth'),1,86400);
+      const id=stableAIId('openai:'+model+':'+(heldOut?'held-out':'breadth'));
+      const operation=aiOperation(db,null,'evaluation',id,'openai-academic');
+      const schema=heldOut?{type:'object',properties:{determinant:{type:'number'},trialBalance:{type:'number'},
+        grade:{type:'number'},explanation:{type:'string'},citation:{type:'string'}}}:openAIAcademicSchema;
+      try {
+        const result=await operation.generate(model===openAIModels[1]?'rescue-grading':'study-pack',
+          {prompt:fixture.prompt,evaluationModel:model,responseSchema:schema,maxOutputTokens:2000},{signal:request.signal});
+        await operation.complete();
+        const saved=await db.from('ai_gateway_operations').select('ai_gateway_attempts(http_status,latency_ms,input_tokens,visible_tokens,thinking_tokens,total_tokens,exact_usage)')
+          .eq('owner','admin:openai-academic').eq('feature','evaluation').eq('request_id',id).maybeSingle();
+        const attempt=saved.data?.ai_gateway_attempts?.[0];
+        const answer=result.text.replaceAll(key.trim(),'[redacted]');
+        return json({outputs:[{model,available:true,suite:!heldOut,formatValid:parseFormat(answer),firstMs:result.firstMs,
+          response:answer, ...(attempt?{diagnostics:{http:attempt.http_status,latency:attempt.latency_ms,finishReason:'completed',
+            usage:attempt.exact_usage?{input:attempt.input_tokens,visible:attempt.visible_tokens,thinking:attempt.thinking_tokens,total:attempt.total_tokens}:null}}:{}),
+          ...(heldOut?{}:{score:scoreAcademicSuite(answer)})}],expected:fixture.expected});
+      } catch(error) {
+        if(error instanceof LearningError) throw error;
+        return json({outputs:[{model,available:true,error:geminiFailure(error).code}],expected:fixture.expected});
+      }
+    }
+    const key=testSettings();
+    if(input.mode==='model-catalog'){
+      await rateLimit(db,'ai-model-catalog',3,60);
+      const response=await lookup(key,'?pageSize=1000',request.signal);
+      const payload=response?.ok?await response.json().catch(()=>null):null;
+      const listed=(Array.isArray(payload?.models)?payload.models:[]).flatMap((model: {name?:unknown;supportedGenerationMethods?:unknown})=>
+        model && typeof model.name==='string' && /^models\/gemini-[a-z0-9.-]{1,90}$/.test(model.name)
+        && Array.isArray(model.supportedGenerationMethods) && model.supportedGenerationMethods.includes('generateContent')
+          ? [model.name.slice(7)] : []);
+      return json({catalog:{http:response?.status??null,listed,complete:!!payload&&!payload.nextPageToken}});
+    }
+    const compareTransports=input.mode==='flash-transport';
+    const compareCandidate=input.mode==='candidate';
+    const suite=input.mode==='academic-suite';
+    const fixture=academicFixtures.find(item=>item.id===(compareTransports||compareCandidate||suite?'accounting-reasoning':input.fixture));
     if(!fixture) throw new LearningError(400,'Choose a synthetic academic fixture.');
-    await rateLimit(db,'ai-academic-evaluation',3,60);
+    if(compareCandidate||suite){
+      const model=suite&&input.model===models[1]?models[1]:candidate;
+      const config=await readGatewayConfig(db);
+      if(config.tier!=='free'||config.pause||config.disabledModels.some(disabled=>disabled===model)||config.tasks[fixture.task]?.enabled===false)
+        throw new LearningError(403,'This Free Tier diagnostic is unavailable.');
+      const started=performance.now();
+      const response=await lookup(key,'/'+model,request.signal);
+      const probe={http:response?.status??null,elapsedMs:Math.round(performance.now()-started)};
+      const metadata=response?.ok?await response.json().catch(()=>null):null;
+      const available=metadata?.supportedGenerationMethods?.includes('generateContent')===true;
+      const mode={model,transport:'unary',probe,available,suite};
+      if(!available) return json({outputs:[mode]});
+      await rateLimit(db,suite?'ai-academic-suite-v1:'+model:'ai-free-tier-candidate',1,86400);
+      let diagnostics:Diagnostics|undefined;
+      try {
+        const result=await streamStudyContent({
+          apiKey:key,model,prompt:suite?academicSuite.prompt:fixture.prompt,maxOutputTokens:suite?3200:2000,thinkingLevel:'LOW',
+          fallback:false,beforeAttempt:aiReservation(db,null),
+        },{
+          signal:request.signal,limits:generationLimits,transport:'unary',
+          observe:observation=>{diagnostics=safeDiagnostics(observation);},
+        });
+        const answer=result.text.replaceAll(key.trim(),'[redacted]');
+        return json({outputs:[{...mode,formatValid:parseFormat(answer),firstMs:result.firstMs,response:answer,diagnostics,
+          ...(suite?{score:scoreAcademicSuite(answer)}:{})}]});
+      }catch(error){
+        return json({outputs:[{...mode,error:error instanceof LearningError?error.code:geminiFailure(error).code,diagnostics}]});
+      }
+    }
+    await rateLimit(db,compareTransports?'ai-flash-transport':'ai-academic-evaluation',compareTransports?1:3,compareTransports?3600:60);
+    const planned: {model:typeof models[number];transport:'stream'|'unary'}[]=compareTransports
+      ? [{model:models[0],transport:'stream'},{model:models[0],transport:'unary'}]
+      : models.map(model=>({model,transport:'stream'}));
+    const probes=new Map<string,{http:number|null;elapsedMs:number}>();
     const outputs=[];
-    for(const model of models){
-      const probe=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model), {
-        headers:{'x-goog-api-key':key},redirect:'error',cache:'no-store',signal:AbortSignal.any([request.signal,AbortSignal.timeout(8000)]),
-      }).catch(()=>null);
-      if(!probe?.ok){outputs.push({model,available:false,status:probe?.status??null});continue;}
-      await probe.body?.cancel().catch(()=>{});
-      const id=stableAIId('academic-fixture-v1:'+model+':'+fixture.id);
+    for(const {model,transport} of planned){
+      if(request.signal.aborted) break;
+      let probe=probes.get(model);
+      if(!probe){
+        const started=performance.now();
+        const response=await lookup(key,'/'+encodeURIComponent(model),request.signal);
+        probe={http:response?.status??null,elapsedMs:Math.round(performance.now()-started)};
+        probes.set(model,probe);
+        void response?.body?.cancel().catch(()=>{});
+      }
+      const mode=compareTransports?{transport,probe}:{};
+      if(probe.http!==200){outputs.push({model,available:false,status:probe.http,...mode});continue;}
+      const id=stableAIId(compareTransports?'flash-transport-v1:'+transport:'academic-fixture-v1:'+model+':'+fixture.id);
       const operation=aiOperation(db,null,'evaluation',id,'academic-fixtures');
+      let diagnostics:Diagnostics|undefined;
       try {
         const result=await operation.generate(fixture.task,{
           prompt:fixture.prompt,evaluationModel:model,maxOutputTokens:2000,fallback:false,
-        },{signal:request.signal,limits:{first:18000,primary:30000,combined:30000}});
-        let formatValid=false;
-        try {const parsed=JSON.parse(result.text);formatValid=!!parsed&&typeof parsed==='object';} catch {}
+        },{
+          signal:request.signal,
+          limits:generationLimits,
+          transport,
+          observe:observation=>{diagnostics=safeDiagnostics(observation);},
+        });
         // A malformed result is evidence too and should not be automatically regenerated.
         await operation.complete();
-        outputs.push({model,available:true,formatValid,firstMs:result.firstMs,response:result.text});
+        const answer=result.text.replaceAll(key.trim(),'[redacted]');
+        outputs.push({model,available:true,formatValid:parseFormat(answer),firstMs:result.firstMs,response:answer,diagnostics,...mode});
       } catch(error) {
-        outputs.push({model,available:true,error:error instanceof LearningError?error.code:'AI_PROVIDER_ERROR'});
+        const code=error instanceof LearningError?error.code:geminiFailure(error).code;
+        outputs.push({model,available:true,error:code,diagnostics,...mode});
+        if(compareTransports && code==='AI_QUOTA_EXCEEDED') break;
       }
     }
     return json({fixture:fixture.id,expected:fixture.expected,outputs});

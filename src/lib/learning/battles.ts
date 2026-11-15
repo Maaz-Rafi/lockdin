@@ -3,7 +3,9 @@ import {createHmac,randomInt,randomUUID} from 'node:crypto';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {oneOf,plain,sha256,uuid,value} from '@/lib/hub/server';
 import { aiOperation } from '@/lib/ai/gateway';
-import {evidence,generate} from './question-generation';
+import {approvedQuiz,evidence,generate} from './question-generation';
+import {provider} from '@/lib/ai/provider';
+import {numericalResult,verifyNumericalQuestion} from '@/lib/ai/numerical.mjs';
 import {canPreview} from './policy.mjs';
 import {LearningError,rateLimit,type StudentContext} from './server';
 import type {Catalog,LearningResource} from './types';
@@ -155,8 +157,19 @@ async function prepareBattle(context: StudentContext, roomId: string, signal: Ab
     const operation = aiOperation(db, room.host, 'battle', roomId);
     const prepare = (repair = false) => generate(room.host, operation, generationSignal, courseSubject.name,
       selected.map(entry => entry.item), selected.map(entry => entry.passages), difficulty, count, [], true, repair);
-    const result = await prepare().catch(error => {
-      if (!generationSignal.aborted && error instanceof LearningError &&
+    const openAi=provider()==='openai';
+    const reviewed=openAi?await approvedQuiz(db,room.host,config.subject,selected.map(entry=>entry.item),
+      selected.map(entry=>entry.passages),difficulty,count,true):null;
+    if(openAi&&!reviewed){
+      const pending=await db.from('battle_bank').select('id',{count:'exact',head:true})
+        .eq('subject_id',config.subject).eq('difficulty',difficulty).eq('status','draft')
+        .in('chapter_id',selected.map(entry=>entry.item.id));
+      if(pending.error)throw pending.error;
+      if((pending.count??0)>=count)
+        throw new LearningError(422,'Questions for this selection are awaiting review. Keep the lobby open or choose a chapter with reviewed questions.');
+    }
+    const result = reviewed??await prepare().catch(error => {
+      if (!openAi && !generationSignal.aborted && error instanceof LearningError &&
           ['QUESTION_SET_INVALID', 'AI_RESPONSE_INVALID', 'AI_EMPTY_RESPONSE'].includes(error.code ?? '')) {
         return prepare(true);
       }
@@ -164,7 +177,7 @@ async function prepareBattle(context: StudentContext, roomId: string, signal: Ab
     }).catch(error => {
       if (error instanceof LearningError) {
         if (['AI_QUOTA_EXCEEDED', 'AI_OUTPUT_LIMIT'].includes(error.code ?? '')) {
-          throw new LearningError(error.status, 'We couldn’t prepare the quiz because Gemini’s token or usage limit was reached. Please try again later.', error.code);
+          throw new LearningError(error.status, 'The question preparation allowance or shared capacity was reached. Please try again later.', error.code);
         }
         if (error.status >= 500 || error.code === 'QUESTION_SET_INVALID') {
           console.warn('Battle question generation failed', {code: error.code ?? 'UNAVAILABLE'});
@@ -174,16 +187,28 @@ async function prepareBattle(context: StudentContext, roomId: string, signal: Ab
       throw error;
     });
     generationSignal.throwIfAborted();
+    if(openAi&&!reviewed&&result.questions.some(question=>verifyNumericalQuestion(question)!==true)){
+      const drafts=result.questions.map((question,index)=>{
+        const source=result.sources[question.citation];
+        return {subject_id:config.subject,chapter_id:source.chapter,topic_id:null,difficulty,
+          question:question.question,options:question.options,correct:question.correctIndex,explanation:question.explanation,
+          source,evidence_excerpt:result.evidenceQuotes?.[index]??'',
+          fingerprint:sha256(question.question.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim())};
+      });
+      value(await db.from('battle_bank').upsert(drafts,{onConflict:'subject_id,difficulty,fingerprint',ignoreDuplicates:true}));
+      throw new LearningError(422,'The new questions are awaiting review. Keep this lobby open or choose a chapter with reviewed questions.');
+    }
 
     const questions = result.questions.map(question => {
       const source = result.sources[question.citation];
       return {question: question.question, options: question.options, correct: question.correctIndex,
-        explanation: question.explanation, chapter: source.chapter, source};
+        explanation:openAi&&!reviewed?`The independently calculated result is ${Number(numericalResult(question.question)?.toPrecision(12))}.`:question.explanation,
+        chapter: source.chapter, source};
     });
     value(await db.rpc('battle_finish_preparation',{
       p_room:roomId,p_lease:lease,p_questions:questions,
     }));
-    await operation.complete();
+    if(!reviewed)await operation.complete();
   } catch (error) {
     const message = error instanceof LearningError && error.status < 500
       ? error.message : 'We couldn’t prepare your questions right now. Please try again shortly.';

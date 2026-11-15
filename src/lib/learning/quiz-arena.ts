@@ -1,6 +1,7 @@
 import 'server-only';
 import { aiOperation } from '@/lib/ai/gateway';
 import { approvedQuiz, evidence, generate, type Result } from './question-generation';
+import { provider } from '@/lib/ai/provider';
 import { catalog, LearningError, rateLimit, studentContext } from './server';
 import { studyUuid } from './study-sources';
 
@@ -117,6 +118,8 @@ export async function quizArena(context: Context, raw: Record<string, unknown>, 
       `There is too little readable course material for ${missing.map(chapter => chapter.name).join(', ')}. Choose a different chapter or ask your administrator to publish eligible material.`);
     const operation = aiOperation(context.db, context.profile.id, 'quiz', requestId);
     const reusable = await approvedQuiz(context.db,context.profile.id,subjectId,chapters,sources,difficulty,count);
+    if(provider()==='openai'&&reservation.free&&!reusable)
+      throw new LearningError(422,'Reviewed questions are unavailable for this selection. Your free quiz is still available. Try another chapter.');
     const result = reusable ?? await generate(context.profile.id, operation, AbortSignal.any([signal, AbortSignal.timeout(150000)]), subject.name, chapters, sources, difficulty, count);
     const current = await studentContext(!reservation.free);
     if (current.profile.id !== context.profile.id || !visible(result, await catalog({ ...current, paid: current.paid && !reservation.free })))

@@ -37,3 +37,81 @@ test('an explicit fallback pause makes one attempt, and quota errors never fall 
     assert.equal(calls,1);
   }
 });
+
+test('benchmark diagnostics distinguish pre-headers, thought-only and post-text timeouts', async () => {
+  for (const [phase, parts] of [
+    ['before-headers', null],
+    ['before-visible-text', [{ thought: true, text: 'Hidden reasoning' }]],
+    ['before-completion', [{ text: '{"answer":' }]],
+  ]) {
+    const observations = [];
+    const fetcher = async (_url, { signal }) => {
+      if (!parts) return new Promise((_, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      });
+      return new Response(new ReadableStream({
+        start(controller) {
+          const event = packet({ candidates: [{ content: { parts } }] });
+          controller.enqueue(new TextEncoder().encode(event));
+        },
+      }));
+    };
+    await assert.rejects(streamStudyContent({ ...args, fallback: false }, {
+      ...controls, fetcher, limits: { first: 25, primary: 55, combined: 55 },
+      observe: outcome => observations.push(outcome),
+    }), { kind: 'TIMEOUT' });
+    assert.equal(observations.length, 1);
+    const [observation] = observations;
+    assert.equal(observation.timeoutPhase, phase);
+    assert.equal(observation.http, parts ? 200 : null);
+    assert.equal(observation.firstEventMs !== undefined, !!parts);
+    assert.equal(observation.firstMs !== undefined, phase === 'before-completion');
+  }
+});
+
+test('Flash transport comparison sends identical settings and records only safe diagnostics', async () => {
+  const payload = { candidates: [{ finishReason: 'STOP', content: { parts: [
+    { thought: true, text: 'Excluded thinking' }, { text: '{"cash":740,"assetsChange":0}' },
+  ] } }], usageMetadata: { promptTokenCount: 44, candidatesTokenCount: 12, thoughtsTokenCount: 3, totalTokenCount: 59 } };
+  const requests = [];
+  const observations = [];
+  for (const transport of ['stream', 'unary']) {
+    const result = await streamStudyContent({ ...args, fallback: false, maxOutputTokens: 2000 }, {
+      ...controls, transport, observe: item => observations.push(item),
+      fetcher: async (url, init) => {
+        requests.push({ url, body: init.body });
+        assert.equal(init.headers['x-goog-api-key'], 'synthetic-key');
+        return new Response(transport === 'stream' ? packet(payload) : JSON.stringify(payload));
+      },
+    });
+    assert.deepEqual(JSON.parse(result.text), { cash: 740, assetsChange: 0 });
+  }
+  assert.match(requests[0].url, /:streamGenerateContent\?alt=sse$/);
+  assert.match(requests[1].url, /:generateContent$/);
+  assert.equal(requests[0].body, requests[1].body);
+  assert.equal(JSON.parse(requests[0].body).generationConfig.thinkingConfig.thinkingLevel, 'LOW');
+  for (const item of observations) {
+    assert.equal(item.http, 200);
+    assert.equal(normalizeUsage(item.usage).total, 59);
+    assert.ok(item.headersMs <= item.firstEventMs && item.firstEventMs <= item.latency);
+    assert.doesNotMatch(JSON.stringify(item), /synthetic-key|Excluded thinking|cash/);
+  }
+});
+
+test('unavailable or quota-limited models fail gracefully without a retry on permanent errors', async () => {
+  for (const [status, transport] of [[404, 'stream'], [429, 'stream'], [503, 'unary']]) {
+    let calls = 0;
+    const observations = [];
+    await assert.rejects(streamStudyContent(args, {
+      ...controls, transport, observe: item => observations.push(item),
+      fetcher: async () => {
+        calls++;
+        return new Response('synthetic-key details must stay private', { status });
+      },
+    }), { kind: 'HTTP', status });
+    assert.equal(calls, 1);
+    assert.equal(observations[0].http, status);
+    assert.equal(observations[0].usage, undefined);
+    assert.doesNotMatch(JSON.stringify(observations), /synthetic-key/);
+  }
+});

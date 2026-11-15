@@ -2,19 +2,24 @@ import 'server-only';
 
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { aiReservation } from '@/lib/billing/ai';
+import OpenAI from 'openai';
+import { aiReservation, requireSyntheticAI } from '@/lib/billing/ai';
 import { LearningError } from '@/lib/learning/server';
 import { streamStudyContent } from '@/lib/gemini/stream-study.mjs';
-import { members, models, type Feature, type GatewayConfig, type Task } from './config';
+import { members, geminiModels as models, openAIModels, type Feature, type GatewayConfig, type Model, type Task } from './config';
 import { normalizeUsage } from './usage.mjs';
+import { generateOpenAI, openAIRequest, openAITaskLimits } from './openai-responses.mjs';
+import { provider, providerStatus } from './provider';
 
 type Options = {
   prompt: string; fallbackPrompt?: string; maxOutputTokens?: number;
-  responseSchema?: object; fallback?: string | false; repair?: boolean; evaluationModel?: typeof models[number];
+  responseSchema?: object; fallback?: string | false; repair?: boolean; evaluationModel?: Model;
 };
 type Controls = {
   signal: AbortSignal; progress?: (phase: 'answering'|'fallback') => void;
   limits?: { first: number; primary: number; combined: number };
+  observe?: NonNullable<Parameters<typeof streamStudyContent>[1]>['observe'];
+  transport?: 'stream'|'unary';
 };
 export const quotaEnforcementEnabled = () => process.env.LOCKDIN_AI_ENFORCE_APPROVED === 'true';
 
@@ -32,7 +37,7 @@ export function stableAIId(value: string) {
 export function aiOperation(db: SupabaseClient, student: string | null, feature: Feature | 'evaluation', id: string, actor?: string) {
   const owner = student ?? 'admin:' + (actor || 'shared');
   async function finish(attempt: string, outcome: { usage?: unknown; status: string; http: number|null; latency: number }) {
-    const { error } = await db.rpc('ai_gateway_finish', {
+    const { error } = await db.rpc(provider()==='openai'?'ai_openai_finish':'ai_gateway_finish', {
       p_attempt: attempt, p_status: outcome.status, p_http: outcome.http,
       p_latency: outcome.latency, p_usage: normalizeUsage(outcome.usage),
     });
@@ -43,6 +48,51 @@ export function aiOperation(db: SupabaseClient, student: string | null, feature:
     const cfg = await readGatewayConfig(db);
     const route = cfg.tasks[task];
     if (cfg.pause || route?.enabled === false) throw new LearningError(503, 'This AI tool is temporarily paused.', 'AI_DISABLED');
+    if(provider()==='openai'){
+      if(!providerStatus().isConfigured)
+        throw new LearningError(503,'Live AI generation is not enabled for this Preview.','AI_DISABLED');
+      requireSyntheticAI(student ?? undefined);
+      const model=(feature==='evaluation'&&student===null?options.evaluationModel:undefined) ??
+        (members(openAIModels,route?.model)?route.model:task==='study-advanced'||task==='rescue-grading'?openAIModels[1]:openAIModels[0]);
+      if(!members(openAIModels,model)||cfg.disabledModels.includes(model))
+        throw new LearningError(503,'This AI model is temporarily unavailable.','AI_DISABLED');
+      const [inputCap,outputCap]=openAITaskLimits(task,model);
+      const output=Math.min(outputCap,cfg.maxOutput,route?.maxOutput??Infinity,options.maxOutputTokens??2048);
+      const payload=openAIRequest({model,prompt:options.prompt,schema:options.responseSchema,maxOutput:output,
+        effort:route?.thinking?.toLowerCase()??(model===openAIModels[1]?'low':'none')});
+      const input=Buffer.byteLength(JSON.stringify(payload),'utf8')+384;
+      if(input>Math.min(inputCap,cfg.maxInput))
+        throw new LearningError(422,'This request is too large for its AI budget. Choose a smaller section or fewer questions.','AI_INPUT_LIMIT');
+      controls.signal.throwIfAborted();
+      const client=new OpenAI({apiKey:process.env.OPENAI_API_KEY,baseURL:'https://api.openai.com/v1',maxRetries:0,logLevel:'off'});
+      const {data,error}=await db.rpc('ai_openai_reserve',{
+        p_student:student,p_owner:owner,p_request:id,p_feature:feature,p_task:task,p_model:model,
+        p_kind:options.repair?'repair':'primary',p_input:input,p_output:output,
+      });
+      if(error||!data) throw new LearningError(503,'AI usage could not be verified.','AI_DISABLED');
+      if(data.error==='budget')
+        throw new LearningError(429,'The AI allowance or shared capacity is exhausted. Check your usage for the reset date.','AI_QUOTA_EXCEEDED');
+      if(data.error==='duplicate'||data.error==='completed')
+        throw new LearningError(409,'This request is already in progress or saved. Check your recent results.','AI_ALREADY_REQUESTED');
+      if(data.error==='size')
+        throw new LearningError(422,'This request would exceed its AI cost ceiling. Choose a smaller section or fewer questions.','AI_INPUT_LIMIT');
+      if(data.error)
+        throw new LearningError(503,'AI generation is unavailable for this account or request.','AI_DISABLED');
+      const attempt:string=data.attempt;
+      try {
+        controls.signal.throwIfAborted();
+        const dispatch=await db.rpc('ai_openai_dispatch',{p_attempt:attempt});
+        if(dispatch.error||dispatch.data!==true)
+          throw new LearningError(503,'The AI request could not start. Please retry.','AI_DISABLED');
+      }catch(error){
+        await finish(attempt,{status:'cancelled_before_dispatch',http:null,latency:0});
+        throw error;
+      }
+      return generateOpenAI({client,payload,signal:controls.signal,progress:controls.progress,
+        timeout:Math.min(route?.timeoutMs??40000,controls.limits?.primary??40000,controls.limits?.combined??40000),
+        onFinish:(outcome:Parameters<typeof finish>[1])=>finish(attempt,outcome)});
+    }
+    if(provider()!=='gemini') throw new LearningError(503,'AI is paused.','AI_DISABLED');
     const primary = (feature === 'evaluation' && student === null ? options.evaluationModel : undefined) ?? route?.model ?? (process.env.GEMINI_MODEL?.trim() || models[0]);
     const requestedFallback = options.fallback === false ? false : route?.fallback ?? options.fallback ?? (process.env.GEMINI_FALLBACK_MODEL?.trim() || models[1]);
     if (!members(models, primary) || cfg.disabledModels.includes(primary))
@@ -94,7 +144,7 @@ export function aiOperation(db: SupabaseClient, student: string | null, feature:
         }
         return (outcome: Parameters<typeof finish>[1]) => finish(attempt, outcome);
       },
-    }, { ...controls, limits });
+    }, { ...controls, limits, transport: feature === 'evaluation' && student === null ? controls.transport : undefined });
   }
   async function complete() {
     const { error } = await db.rpc('ai_gateway_complete', { p_owner: owner, p_feature: feature, p_request: id });

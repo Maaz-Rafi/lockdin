@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 import { requireSyntheticAI } from '@/lib/billing/ai';
 import { getGeminiStatus } from '@/lib/gemini/client';
-import { geminiFailure } from '@/lib/gemini/failure.mjs';
+import { provider, providerFailure } from '@/lib/ai/provider';
 import { aiOperation, stableAIId } from '@/lib/ai/gateway';
 import { citedPassages } from './grounding.mjs';
 import { extractionRequest, hasLongCopy } from './policy.mjs';
@@ -198,11 +198,11 @@ function chapterEvidence(chapter: PackChapter, rows: Map<string, Evidence>, word
 
 async function generateChapter(context: StudentContext, chapter: PackChapter, part: number, words: number, question: string,
   signal: AbortSignal, report: ReportStudyPhase, operation: ReturnType<typeof aiOperation>): Promise<PackResult> {
-  if (process.env.NODE_ENV === 'production' && process.env.STUDY_FREE_TIER_CONFIRMED !== '1')
+  const openAI=provider()==='openai';
+  if (!openAI && process.env.NODE_ENV === 'production' && process.env.STUDY_FREE_TIER_CONFIRMED !== '1')
     throw new LearningError(503, 'Study pack generation is waiting for free-tier configuration.', 'AI_FREE_TIER_REQUIRED');
   const configured = getGeminiStatus();
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!configured.isConfigured || !apiKey) throw new LearningError(503, 'Gemini is unavailable for study packs.', 'AI_NOT_CONFIGURED');
+  if (!configured.isConfigured) throw new LearningError(503, 'AI is unavailable for study packs.', 'AI_NOT_CONFIGURED');
   report('retrieving');
   const sampleLimit = Math.max(2, Math.min(40, Math.floor(100 / chapter.files.length)));
   const rows = await evidence(context, chapter.files.map(file => file.version), part, chapter.parts.length, sampleLimit);
@@ -227,7 +227,7 @@ ${contextText}`;
     report('generating');
     const remaining = Math.max(1, Math.floor(finishBy - performance.now()));
     const primary = Math.min(remaining, words > 600 ? 52000 : 40000);
-    const prompt = makePrompt(recovery ? compactExcerpts : excerpts);
+    const prompt = makePrompt(recovery || openAI ? compactExcerpts : excerpts);
     let output;
     try {
       requireSyntheticAI(context.profile.id);
@@ -236,16 +236,17 @@ ${contextText}`;
         prompt: recovery === 'repair' ? `${prompt}\nThe first response could not be used. Return one complete JSON object and cite only the exact bracketed labels shown in AUTHORISED EXCERPTS.` : prompt,
         fallbackPrompt: makePrompt(compactExcerpts),
         maxOutputTokens: outputBudget(words),
+        ...(openAI?{responseSchema:{type:'object',properties:{notes:{type:'string'},gap:{type:'string'}}}}:{}),
       }, { signal, progress: report, limits: { first: Math.min(20000, remaining), primary, combined: remaining } });
     } catch (error) {
       signal.throwIfAborted();
       if (error instanceof LearningError) throw error;
-      const issue = geminiFailure(error);
+      const issue = providerFailure(error);
       console.warn('study-pack provider failure', { code: issue.code, providerStatus: issue.providerStatus, recovery });
       if (issue.code === 'AI_QUOTA_EXCEEDED') {
         const delay = (error as { retryAfter?: number }).retryAfter;
-        const retry = delay ? `Resume in about ${Math.max(1, Math.ceil(delay / 60))} minute(s).` : 'Resume once the Gemini quota resets.';
-        throw new LearningError(429, `Gemini’s free quota is currently limited. Completed chapters are saved. ${retry}`, issue.code);
+        const retry = delay ? `Resume in about ${Math.max(1, Math.ceil(delay / 60))} minute(s).` : 'Resume once AI capacity is available.';
+        throw new LearningError(429, `AI capacity is currently limited. Completed chapters are saved. ${retry}`, issue.code);
       }
       throw new LearningError(issue.httpStatus, issue.message, issue.code);
     }
@@ -263,6 +264,7 @@ ${contextText}`;
       compact: Boolean(recovery) || output.kind === 'fallback' };
   }
   const { notes, gap, cited, model: usedModel, compact } = await attempt().catch(async error => {
+    if(openAI)throw error;
     if (!(error instanceof LearningError) || finishBy - performance.now() < 12000 || signal.aborted) throw error;
     if (['AI_INVALID_OUTPUT', 'AI_INVALID_CITATIONS'].includes(error.code)) return attempt('repair');
     if (!['AI_PROVIDER_UNAVAILABLE', 'AI_NETWORK_ERROR', 'AI_TIMEOUT'].includes(error.code)) throw error;
