@@ -577,10 +577,11 @@ process(job)
   const page = await context.newPage();
   await page.goto(origin + '/study-companion', { timeout: 240000 });
   const source = page.getByRole('checkbox', { name: 'Select Private study source' });
-  await expect(source).toBeVisible();
   const course = page.getByRole('checkbox', { name: `Select ${title}` });
   await expect(course).toBeVisible();
   await page.getByRole('button', { name: 'Clear', exact: true }).click();
+  await page.getByRole('button', { name: 'My Sources', exact: true }).click();
+  await expect(source).toBeVisible();
   await source.click();
   const question = page.getByRole('textbox', { name: 'Ask about your sources' });
   const text = 'What is ethnography? STUDY_FIXTURE_STALL';
@@ -660,6 +661,7 @@ process(job)
   assert.match(priority.answer, /worth reviewing/);
   assert.equal(priority.citations[0].resourceId, resourceId);
   await page.getByRole('tab', { name: /^Sources/ }).click();
+  await page.getByRole('button', { name: 'Shared Library', exact: true }).click();
   await page.getByRole('button', { name: 'Clear', exact: true }).click();
   await page.getByRole('checkbox', { name: `Select ${title}` }).click();
   await page.getByRole('tab', { name: 'Chat' }).click();

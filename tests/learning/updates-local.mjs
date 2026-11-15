@@ -184,7 +184,7 @@ export async function testUpdates({admin,owner,other,student,subject,chapter,db,
     const generated=await json(battle,owner,{action:'prepare',room:match});
     assert.equal(generated.status,marker==='Repair'?'active':'waiting');
     assert.equal((await rounds(match)).length,marker==='Repair'?5:0);
-    if(marker==='Quota')assert.match(generated.preparation_error,/Gemini’s token or usage limit was reached/);
+    if(marker==='Quota')assert.match(generated.preparation_error,/question preparation allowance or shared capacity was reached/);
     if(marker==='No evidence')assert.match(generated.preparation_error,/published course material/);
     if(marker==='Outage')assert.ok(generated.preparation_error);
   }
