@@ -28,7 +28,15 @@ export function notePassages(note, question, overview) {
 
 export function choosePassages(ids, candidates, overview) {
   const groups = ids.map(id => {
-    const group = candidates.filter(p => p.resource_id === id && p.content.trim());
+    const seen = new Set();
+    const group = candidates.filter(p => {
+      if (p.resource_id !== id) return false;
+      const text = p.content.trim().replace(/\s+/g, ' ');
+      const key = JSON.stringify([p.version_id, p.page_number, p.paragraph, text]);
+      if (!text || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
     return overview && group.length > 2
       ? [group[0], group.at(-1), ...group.slice(1, -1)] : group;
   });

@@ -1,8 +1,8 @@
 import 'server-only';
-import { aiReservation, publicAIPermission, requireSyntheticAI, sourceOnlyAI } from '@/lib/billing/ai';
+import { publicAIPermission, requireSyntheticAI, sourceOnlyAI } from '@/lib/billing/ai';
 import { getGeminiStatus } from '@/lib/gemini/client';
 import { geminiFailure } from '@/lib/gemini/failure.mjs';
-import { streamStudyContent } from '@/lib/gemini/stream-study.mjs';
+import { aiOperation } from '@/lib/ai/gateway';
 import { canPreview, hasLongCopy } from './policy.mjs';
 import { catalog, LearningError, studentContext } from './server';
 import { readQuiz } from './study-activities';
@@ -40,7 +40,46 @@ export async function evidence(db: Context['db'], course: Pick<Catalog, 'resourc
   });
 }
 
-export async function generate(db: Context['db'], student: string | null, signal: AbortSignal, subject: string, chapters: Catalog['chapters'], sources: Source[][], difficulty: string, count: number, excluded: string[] = [], includeEvidence = false, repair = false) {
+
+export async function approvedQuiz(db: Context['db'], student: string, subject: string,
+  chapters: Catalog['chapters'], sources: Source[][], difficulty: string, count: number): Promise<Result | null> {
+  const [bank, recent] = await Promise.all([
+    db.from('battle_bank').select('question,options,correct,explanation,source,evidence_excerpt,chapter_id')
+      .eq('subject_id', subject).eq('status','approved').eq('difficulty',difficulty)
+      .in('chapter_id',chapters.map(chapter=>chapter.id)).order('id').limit(300),
+    db.from('quiz_arena_requests').select('result').eq('student_id',student).not('result','is',null)
+      .order('lease_until',{ascending:false}).limit(20),
+  ]);
+  if (bank.error || recent.error || !bank.data?.length) return null;
+  const fingerprint = (text:string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+  const seen = new Set((recent.data??[]).flatMap(row=>(row.result as Result)?.questions??[]).map(q=>fingerprint(q.question)));
+  const normalize = (text:string) => text.toLowerCase().replace(/\s+/g,' ').trim();
+  const rows: Array<{question:string;options:string[];correctIndex:number;explanation:string;citation:string;general:false}> = [];
+  const used: Result['sources'] = {};
+  for (const [index, chapter] of chapters.entries()) {
+    const required = Math.floor(count / chapters.length) + Number(index < count % chapters.length);
+    let selected = 0;
+    for (const item of bank.data) {
+      if (item.chapter_id !== chapter.id || seen.has(fingerprint(item.question)) || typeof item.evidence_excerpt !== 'string'
+        || item.evidence_excerpt.trim().length < 20) continue;
+      const source = sources[index].find(candidate=>candidate.id===item.source?.id &&
+        candidate.version===item.source?.version && candidate.page===item.source?.page &&
+        normalize(candidate.text).includes(normalize(item.evidence_excerpt)));
+      if (!source) continue;
+      const row = {question:item.question,options:item.options,correctIndex:item.correct,explanation:item.explanation,citation:source.label,general:false as const};
+      if (!readQuiz([row],1)) continue;
+      rows.push(row);
+      used[source.label]={id:source.id,title:source.title,chapter:source.chapter,version:source.version,page:source.page};
+      seen.add(fingerprint(item.question));
+      if (++selected === required) break;
+    }
+    if (selected !== required) return null;
+  }
+  const questions=readQuiz(rows,count);
+  return questions?{questions,sources:used,chapterIds:chapters.map(chapter=>chapter.id)}:null;
+}
+
+export async function generate(student: string | null, operation: ReturnType<typeof aiOperation>, signal: AbortSignal, subject: string, chapters: Catalog['chapters'], sources: Source[][], difficulty: string, count: number, excluded: string[] = [], includeEvidence = false, repair = false) {
   if (!sourceOnlyAI() || !student) requireSyntheticAI(student ?? undefined);
   const config = getGeminiStatus();
   if (!config.isConfigured) throw new LearningError(503, 'Quiz generation is unavailable. The administrator must configure Gemini.');
@@ -74,8 +113,9 @@ Evidence:
 ${evidence.map(source => `${source.label} ${source.text}`).join('\n')}`;
     let result;
     try {
-      result = await streamStudyContent({ apiKey: process.env.GEMINI_API_KEY!, model: config.model,
-        fallback: process.env.GEMINI_FALLBACK_MODEL?.trim(), prompt, maxOutputTokens: 6500, studio: true, beforeAttempt: aiReservation(db, student) },
+      const task = !student ? 'admin-questions' : includeEvidence ? difficulty === 'hard' ? 'battle-hard' : 'battle'
+        : difficulty === 'hard' ? 'quiz-hard' : 'quiz';
+      result = await operation.generate(task, { prompt, maxOutputTokens: 6500, repair, fallback: repair ? false : undefined },
       { signal, progress: () => {} });
     } catch (error) {
       if (error instanceof LearningError) throw error;

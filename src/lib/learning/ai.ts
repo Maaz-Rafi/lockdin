@@ -1,10 +1,10 @@
 import 'server-only';
 import { feedbackContext } from '@/lib/rescue/server';
 import { createHash, randomUUID } from 'node:crypto';
-import { aiReservation, publicAIPermission, requireSyntheticAI, sourceOnlyAI } from '@/lib/billing/ai';
+import { publicAIPermission, requireSyntheticAI, sourceOnlyAI } from '@/lib/billing/ai';
 import { getGeminiStatus } from '@/lib/gemini/client';
 import { geminiFailure } from '@/lib/gemini/failure.mjs';
-import { streamStudyContent } from '@/lib/gemini/stream-study.mjs';
+import { aiOperation } from '@/lib/ai/gateway';
 import { studyEvents, type ReportStudyPhase } from './study-events';
 import { authorisedSources, sourceVersions, studyUuid, type Passage } from './study-sources';
 import { choosePassages, citedPassages, isOverview, notePassages, studyModes } from './grounding.mjs';
@@ -268,7 +268,7 @@ async function runStudy(context: StudentContext, input: ReturnType<typeof readIn
   const contextText = passages.map(passage =>
     `[${passage.label}] ${publicOnly ? 'Course source' : sourceById.get(passage.resource_id)!.title} (${passage.paragraph ? `paragraph ${passage.paragraph}` : `page ${passage.page_number}`})\n${passage.content}`,
   ).join('\n---\n');
-  const recent = history.map(message => `${message.role}: ${message.content.slice(0, 650)}`).join('\n');
+  const recent = [...new Set(history.map(message => `${message.role}: ${message.content.slice(0, 650)}`))].join('\n');
   const format = action === 'studio' ? schemas[tool] : '{"answer":"Course-supported Markdown with [S1] citations, or empty","insufficientEvidence":false,"suggestedQuestions":["..."]'
     + (chat ? ',"generalAnswer":"Uncited general explanation, or empty"' : '')
     + (activity === 'quiz' ? ',"quiz":[{"question":"...","options":["...","...","...","..."],"correctIndex":0,"explanation":"...","citation":"[S1]","general":false}]'
@@ -307,9 +307,11 @@ ${question}`;
   signal.throwIfAborted();
   report('generating');
   if (!publicOnly) requireSyntheticAI(context.profile.id);
+  const operation = aiOperation(context.db, context.profile.id, 'study', requestId);
+  const task = action === 'guide' ? 'source-guide' : action === 'studio' ? tool === 'flashcards' ? 'flashcards' : tool === 'problem_solver' ? 'study-advanced' : 'studio'
+    : activity !== 'answer' || focused.length > 1 || input.rescueAttempt ? 'study-advanced' : 'study-basic';
   try {
-    result = await streamStudyContent({ apiKey: process.env.GEMINI_API_KEY!, model: configured.model,
-      fallback: process.env.GEMINI_FALLBACK_MODEL?.trim(), prompt, beforeAttempt: aiReservation(context.db, context.profile.id),
+    result = await operation.generate(task, { prompt,
       ...(target || activity !== 'answer' ? { maxOutputTokens: outputBudget(target?.words ?? Math.max(500, count * 80)) } : {}) }, { signal, progress: report });
   } catch (error) {
     signal.throwIfAborted();
@@ -367,6 +369,7 @@ ${question}`;
   }));
   console.info('study-ai generation validated', { requestId, action, model: result.model, firstMs: result.firstMs, elapsedMs: Math.round(performance.now() - started) });
   if (action === 'studio') {
+    await operation.complete();
     return { success: true, sourceGaps: gaps, artifact: { id: randomUUID(), tool_type: tool, title: data.title, content: data, selected_resource_ids: ids, view_only: true, citations } };
   }
   const answer = citedPassages(answerText, passages)?.length ? answerText : quiz || practice || generalAnswer ? ''
@@ -376,7 +379,7 @@ ${question}`;
   const reply = { success: true, answer, citations, suggestedQuestions, sourceGaps: gaps,
     ...(quiz ? { quiz } : {}), ...(practice ? { practice } : {}), ...(generalAnswer ? { generalAnswer } : {}),
     isGrounded: citations.length > 0, requestId, conversationId: conversation || requestId };
-  if (action === 'guide') return reply;
+  if (action === 'guide') { await operation.complete(); return reply; }
   if (!conversation) {
     const upsert = await context.db.from('study_chat_sessions').upsert({ id: reply.conversationId, user_id: context.profile.id }, { onConflict: 'id', ignoreDuplicates: true });
     const owner = await context.db.from('study_chat_sessions').select('id').eq('id', reply.conversationId).eq('user_id', context.profile.id).maybeSingle();
@@ -393,6 +396,7 @@ ${question}`;
     if (existing) return existing;
   }
   if (error) throw new LearningError(503, 'The reply could not be saved. Retry this request.');
+  await operation.complete();
   console.info('study-ai reply ready', { requestId, model: result.model, firstMs: result.firstMs,
     elapsedMs: Math.round(performance.now() - started), citationCount: citations.length });
   return reply;

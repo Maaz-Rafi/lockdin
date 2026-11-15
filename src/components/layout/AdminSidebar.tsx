@@ -27,6 +27,7 @@ const ADMIN_ITEMS = [
   { title: 'Exam Calendar', href: '/admin/exams', icon: ScrollText },
   { title: 'Rescue Kit', href: '/admin/rescue-kit', icon: FileText },
   { title: 'Notes & Materials', href: '/admin/resources', icon: Archive },
+  { title: 'AI Management', href: '/admin/ai-management', icon: Sparkles },
   { title: 'AI Study Companion', href: '/admin/study-companion', icon: Sparkles },
   { title: "Topper's Advice", href: '/admin/toppers', icon: Trophy },
   { title: 'Community Management', href: '/admin/community', icon: Users },

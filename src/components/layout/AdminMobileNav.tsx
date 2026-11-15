@@ -7,6 +7,7 @@ const links = [
   ['Notes & Materials', '/admin/resources'],
   ['Exam Syllabus', '/admin/syllabus'],
   ['Exam Calendar', '/admin/exams'],
+  ['AI Management', '/admin/ai-management'],
   ['AI Study Companion', '/admin/study-companion'],
   ['Memberships & Billing', '/admin/memberships'],
   ['Student Access', '/admin/users'],

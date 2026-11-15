@@ -1,0 +1,26 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+
+type Usage = { tier:string; mode:'shadow'|'enforced'; resetAt:string; usage:Record<string,number>; targets:Record<string,number> };
+const titles = { study:'Study Companion',rescue:'Mock exam evaluations',quiz:'Quiz Arena',battle:'Battle Arena' } as Record<string,string>;
+
+export function AIUsage() {
+  const [data,setData]=useState<Usage|null>(null);
+  useEffect(()=>{
+    const controller=new AbortController();
+    const load=()=>void fetch('/api/student/ai-usage',{cache:'no-store',signal:controller.signal})
+      .then(response=>response.ok?response.json():null).then(setData).catch(()=>{});
+    load();window.addEventListener('focus',load);
+    return ()=>{controller.abort();window.removeEventListener('focus',load);};
+  },[]);
+  if(!data)return null;
+  const values=Object.entries(data.targets);
+  return <details className="rounded-xl border border-[#2A2C35] bg-[#1D1F26] px-4 py-3 text-sm">
+    <summary className="cursor-pointer font-semibold">My AI usage</summary>
+    <p className="mt-2 text-[#B0B1BE]">{data.mode==='shadow'?'Preview allowance targets. Existing limits still apply.':'Completed operations count toward your allowance.'}</p>
+    {!!values.length&&<ul className="mt-2 space-y-1">{values.map(([feature,target])=><li key={feature}>{titles[feature]??feature} · {data.usage[feature]??0} used of {target}</li>)}</ul>}
+    {!values.length&&<p className="mt-2">Your existing feature allowances apply.</p>}
+    {data.resetAt&&!!values.length&&<p className="mt-2">Period ends {new Date(data.resetAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST.</p>}
+  </details>;
+}

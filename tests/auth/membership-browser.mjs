@@ -38,6 +38,14 @@ try {
   const purchaseCookie = id => 'sb-127-auth-token=base64-' + Buffer.from(JSON.stringify(fixture.session(id))).toString('base64url');
   const ownerHeaders = { cookie: purchaseCookie(fixture.studentId) };
   const otherHeaders = { cookie: purchaseCookie(fixture.secondId) };
+  assert.equal((await fetch(origin + '/api/student/ai-usage')).status,401);
+  const myAI=await fetch(origin+'/api/student/ai-usage?student='+fixture.secondId,{headers:ownerHeaders});
+  const otherAI=await fetch(origin+'/api/student/ai-usage?student='+fixture.studentId,{headers:otherHeaders});
+  assert.equal(myAI.status,200);
+  assert.equal(otherAI.status,200);
+  assert.deepEqual((await myAI.json()).usage,{study:7});
+  assert.deepEqual((await otherAI.json()).usage,{quiz:1});
+  assert.equal((await fetch(origin+'/api/admin/ai-management',{headers:otherHeaders})).status,403);
   const ownerHistory = await fetch(origin + '/api/student/membership', { headers: ownerHeaders });
   const otherHistory = await fetch(origin + '/api/student/membership', { headers: otherHeaders });
   assert.equal(ownerHistory.status, 200);
@@ -121,7 +129,7 @@ try {
   await expect(page.getByRole('heading', { name: 'Disabled' })).toBeVisible();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await context.close();
-  console.log('Membership desktop/mobile, coupon quote, campaign controls, cross-account payment privacy, and Premium route boundaries passed.');
+  console.log('Membership desktop/mobile, coupon quote, campaign controls, cross-account payment and AI usage privacy, and Premium route boundaries passed.');
 } finally {
   await browser?.close();
   app.kill();

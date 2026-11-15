@@ -2,6 +2,7 @@ import 'server-only';
 import {createHmac,randomInt,randomUUID} from 'node:crypto';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {oneOf,plain,sha256,uuid,value} from '@/lib/hub/server';
+import { aiOperation } from '@/lib/ai/gateway';
 import {evidence,generate} from './question-generation';
 import {canPreview} from './policy.mjs';
 import {LearningError,rateLimit,type StudentContext} from './server';
@@ -60,7 +61,8 @@ export async function proposeBattleQuestions(db:SupabaseClient,input:Criteria,ac
     if(!usable.length)throw new LearningError(422,'This selection needs more published academic evidence.');
     const count=input.count-available-drafts;
     const distribution=usable.slice(0,count);
-    const result=await generate(db, null, AbortSignal.any([signal,AbortSignal.timeout(140000)]),subject.name+(topic?' — '+topic.name:''),
+    const operation = aiOperation(db, null, 'admin', lease, actor);
+    const result=await generate(null, operation, AbortSignal.any([signal,AbortSignal.timeout(140000)]),subject.name+(topic?' — '+topic.name:''),
       distribution.map(item=>item.chapter),distribution.map(item=>item.passages),input.difficulty,count,bank.map(item=>item.question),true);
     const current=value(await db.from('battle_generation').select('scope').eq('scope',scope).eq('lease',lease)
       .gt('expires_at',new Date().toISOString()).maybeSingle());
@@ -73,6 +75,7 @@ export async function proposeBattleQuestions(db:SupabaseClient,input:Criteria,ac
     });
     const saved=value(await db.from('battle_bank').upsert(candidates,{onConflict:'subject_id,difficulty,fingerprint',ignoreDuplicates:true}).select('id'));
     value(await db.from('battle_generation').update({status:'review',expires_at:new Date().toISOString()}).eq('scope',scope).eq('lease',lease));
+    await operation.complete();
     return {available,pending:drafts+(saved?.length??0)};
   }catch(error){
     await db.from('battle_generation').update({status:'failed',expires_at:new Date().toISOString()}).eq('scope',scope).eq('lease',lease);
@@ -149,7 +152,8 @@ async function prepareBattle(context: StudentContext, roomId: string, signal: Ab
       usable[Math.round(index * (usable.length - 1) / (count - 1))]);
     await rateLimit(db, 'ranked-battle-create:' + room.host, 12, 3600);
     const generationSignal = AbortSignal.any([signal, AbortSignal.timeout(137000)]);
-    const prepare = (repair = false) => generate(db, room.host, generationSignal, courseSubject.name,
+    const operation = aiOperation(db, room.host, 'battle', roomId);
+    const prepare = (repair = false) => generate(room.host, operation, generationSignal, courseSubject.name,
       selected.map(entry => entry.item), selected.map(entry => entry.passages), difficulty, count, [], true, repair);
     const result = await prepare().catch(error => {
       if (!generationSignal.aborted && error instanceof LearningError &&
@@ -179,6 +183,7 @@ async function prepareBattle(context: StudentContext, roomId: string, signal: Ab
     value(await db.rpc('battle_finish_preparation',{
       p_room:roomId,p_lease:lease,p_questions:questions,
     }));
+    await operation.complete();
   } catch (error) {
     const message = error instanceof LearningError && error.status < 500
       ? error.message : 'We couldn’t prepare your questions right now. Please try again shortly.';

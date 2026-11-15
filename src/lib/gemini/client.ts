@@ -5,7 +5,7 @@ import 'server-only';
 // token monitoring, and unconfigured fallback states.
 // ============================================
 
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { aiOperation } from '@/lib/ai/gateway';
 import { Difficulty } from '@/types';
 
 const API_KEY = process.env.GEMINI_API_KEY || '';
@@ -47,7 +47,8 @@ export function getGeminiStatus(): GeminiServiceStatus {
  */
 export async function generateQuestionsWithGemini(
   req: GenerationRequest,
-  reserve: (prompt: string, output: number) => Promise<void>
+  operation: ReturnType<typeof aiOperation>,
+  signal: AbortSignal
 ): Promise<{ success: boolean; questions: GeneratedQuestionResult[]; error?: string }> {
   const status = getGeminiStatus();
   if (!status.isConfigured) {
@@ -59,16 +60,6 @@ export async function generateQuestionsWithGemini(
   }
 
   try {
-    const genAI = new GoogleGenerativeAI(API_KEY);
-    const model = genAI.getGenerativeModel({
-      model: MODEL_NAME,
-      generationConfig: {
-        responseMimeType: 'application/json',
-        maxOutputTokens: 6500,
-        temperature: 0.3, // Lower temperature for factual exam rigor
-      },
-    });
-
     const prompt = `You are a university professor creating rigorous multiple-choice questions for 1st-year Bachelor of Business Administration (BBA) students at TAPMI Bengaluru, India.
 
 Subject: ${req.subjectName}
@@ -95,10 +86,8 @@ Respond with a JSON array strictly following this schema:
   }
 ]`;
 
-    await reserve(prompt, 6500);
-    const result = await model.generateContent(prompt);
-    const responseText = result.response.text();
-    const parsed = JSON.parse(responseText);
+    const result = await operation.generate('admin-questions', { prompt, maxOutputTokens: 6500, fallback: false }, { signal });
+    const parsed = JSON.parse(result.text);
 
     if (!Array.isArray(parsed)) {
       throw new Error('Invalid AI response format: expected JSON array');

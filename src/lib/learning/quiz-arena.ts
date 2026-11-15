@@ -1,5 +1,6 @@
 import 'server-only';
-import { evidence, generate, type Result } from './question-generation';
+import { aiOperation } from '@/lib/ai/gateway';
+import { approvedQuiz, evidence, generate, type Result } from './question-generation';
 import { catalog, LearningError, rateLimit, studentContext } from './server';
 import { studyUuid } from './study-sources';
 
@@ -114,7 +115,9 @@ export async function quizArena(context: Context, raw: Record<string, unknown>, 
     const missing = chapters.filter((_, index) => !sources[index].length);
     if (missing.length) throw new LearningError(422,
       `There is too little readable course material for ${missing.map(chapter => chapter.name).join(', ')}. Choose a different chapter or ask your administrator to publish eligible material.`);
-    const result = await generate(context.db, context.profile.id, AbortSignal.any([signal, AbortSignal.timeout(150000)]), subject.name, chapters, sources, difficulty, count);
+    const operation = aiOperation(context.db, context.profile.id, 'quiz', requestId);
+    const reusable = await approvedQuiz(context.db,context.profile.id,subjectId,chapters,sources,difficulty,count);
+    const result = reusable ?? await generate(context.profile.id, operation, AbortSignal.any([signal, AbortSignal.timeout(150000)]), subject.name, chapters, sources, difficulty, count);
     const current = await studentContext(!reservation.free);
     if (current.profile.id !== context.profile.id || !visible(result, await catalog({ ...current, paid: current.paid && !reservation.free })))
       throw new LearningError(409, 'Course access changed during generation. Retry with an available chapter.');
@@ -122,6 +125,7 @@ export async function quizArena(context: Context, raw: Record<string, unknown>, 
       .eq('student_id', context.profile.id).eq('request_id', requestId).eq('lease_token', reservation.lease_token)
       .gt('lease_until', new Date().toISOString()).select('request_id').maybeSingle();
     if (saved.error || !saved.data) throw new LearningError(503, 'The quiz could not be saved. Retry this request.');
+    if (!reusable) await operation.complete();
     return response(requestId, result, difficulty);
   } catch (error) {
     await context.db.from('quiz_arena_requests').delete()

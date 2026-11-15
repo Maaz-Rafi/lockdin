@@ -1,10 +1,10 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
-import { aiReservation, requireSyntheticAI } from '@/lib/billing/ai';
+import { requireSyntheticAI } from '@/lib/billing/ai';
 import { getGeminiStatus } from '@/lib/gemini/client';
 import { geminiFailure } from '@/lib/gemini/failure.mjs';
-import { streamStudyContent } from '@/lib/gemini/stream-study.mjs';
+import { aiOperation, stableAIId } from '@/lib/ai/gateway';
 import { citedPassages } from './grounding.mjs';
 import { extractionRequest, hasLongCopy } from './policy.mjs';
 import { catalog, LearningError, rateLimit, studentContext, type StudentContext } from './server';
@@ -197,7 +197,7 @@ function chapterEvidence(chapter: PackChapter, rows: Map<string, Evidence>, word
 }
 
 async function generateChapter(context: StudentContext, chapter: PackChapter, part: number, words: number, question: string,
-  signal: AbortSignal, report: ReportStudyPhase): Promise<PackResult> {
+  signal: AbortSignal, report: ReportStudyPhase, operation: ReturnType<typeof aiOperation>): Promise<PackResult> {
   if (process.env.NODE_ENV === 'production' && process.env.STUDY_FREE_TIER_CONFIRMED !== '1')
     throw new LearningError(503, 'Study pack generation is waiting for free-tier configuration.', 'AI_FREE_TIER_REQUIRED');
   const configured = getGeminiStatus();
@@ -219,8 +219,6 @@ Return valid JSON {"notes":"Markdown with citations","gap":"Brief specific evide
 STUDENT REQUEST: ${question}
 AUTHORISED EXCERPTS:
 ${contextText}`;
-  const model = configured.model.trim();
-  const fallback = process.env.GEMINI_FALLBACK_MODEL?.trim() || 'gemini-3.5-flash-lite';
   signal.throwIfAborted();
   const finishBy = performance.now() + (words > 600 ? 74000 : 65000);
   async function attempt(recovery?: 'repair' | 'provider') {
@@ -233,9 +231,8 @@ ${contextText}`;
     let output;
     try {
       requireSyntheticAI(context.profile.id);
-      output = await streamStudyContent({
-        beforeAttempt: aiReservation(context.db, context.profile.id),
-        apiKey, model, fallback: recovery ? model : fallback,
+      output = await operation.generate('study-pack', {
+        fallback: recovery ? false : undefined, repair: !!recovery,
         prompt: recovery === 'repair' ? `${prompt}\nThe first response could not be used. Return one complete JSON object and cite only the exact bracketed labels shown in AUTHORISED EXCERPTS.` : prompt,
         fallbackPrompt: makePrompt(compactExcerpts),
         maxOutputTokens: outputBudget(words),
@@ -263,7 +260,7 @@ ${contextText}`;
     const cited = citedPassages(data.notes, passages) as typeof passages | null;
     if (!cited?.length) throw new LearningError(422, 'The chapter citations could not be verified. Retry this chapter.', 'AI_INVALID_CITATIONS');
     return { notes: data.notes, gap: data.gap.trim(), cited, model: output.model,
-      compact: Boolean(recovery) || output.model !== model };
+      compact: Boolean(recovery) || output.kind === 'fallback' };
   }
   const { notes, gap, cited, model: usedModel, compact } = await attempt().catch(async error => {
     if (!(error instanceof LearningError) || finishBy - performance.now() < 12000 || signal.aborted) throw error;
@@ -339,7 +336,8 @@ export async function stepStudyPack(context: StudentContext, input: Record<strin
     const question = revision
       ? `Original request: ${row.manifest.question}\nPrevious draft (for context only, cite the new excerpt labels): ${existing[key].text.slice(0, 9000)}\nRevision instruction (takes precedence): ${revision}`
       : row.manifest.question;
-    const generated = await generateChapter(context, chapter, part, words, question, signal, report);
+    const operation = aiOperation(context.db, context.profile.id, 'study', stableAIId(id + ':' + (revision ? resultKey : chapter.id)));
+    const generated = await generateChapter(context, chapter, part, words, question, signal, report, operation);
     const result = expanding && generated.words <= existing[key].words ? existing[key] : generated;
     const results = { ...existing, [key]: result };
     if (revision) results[resultKey] = result;
@@ -347,6 +345,7 @@ export async function stepStudyPack(context: StudentContext, input: Record<strin
       .eq('id', id).eq('user_id', context.profile.id).eq('lease_id', lease).select('id').maybeSingle();
     if (saved.error || !saved.data) throw unavailable();
     committed = true;
+    if (revision || chapter.parts.every((_, i) => results[keyFor(chapter, i+1)])) await operation.complete();
     console.info('study-pack chapter saved', { words: result.words, citations: result.citations.length });
     return { success: true, key, result };
   } finally {

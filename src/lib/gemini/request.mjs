@@ -11,7 +11,7 @@ export class GeminiRequestError extends Error {
   }
 }
 
-export function buildStudyRequest({ apiKey, model, prompt, studio = false, responseSchema = undefined, maxOutputTokens = 2048 }, stream = false) {
+export function buildStudyRequest({ apiKey, model, prompt, studio = false, responseSchema = undefined, maxOutputTokens = 2048, thinkingLevel = undefined }, stream = false) {
   const key = typeof apiKey === 'string' ? apiKey.trim() : '';
   if (!key || /[^\x21-\x7e]/.test(key)) throw new GeminiRequestError('KEY_FORMAT');
   const modelId = String(model || '').replace(/^models\//, '');
@@ -22,7 +22,7 @@ export function buildStudyRequest({ apiKey, model, prompt, studio = false, respo
     ...(studio ? { responseMimeType: 'application/json' } : {}),
     ...(responseSchema ? { responseJsonSchema: responseSchema } : {}),
     ...(['gemini-3.8-flash', 'gemini-3.6-flash'].includes(modelId)
-      ? { thinkingConfig: { thinkingLevel: 'LOW' } }
+      ? { thinkingConfig: { thinkingLevel: thinkingLevel ?? 'LOW' } }
       : {}),
   };
   const method = stream ? 'streamGenerateContent?alt=sse' : 'generateContent';

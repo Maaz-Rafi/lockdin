@@ -64,6 +64,13 @@ export async function startSupabaseFixture() {
         const profile = profiles.get(JSON.parse(input).p_student);
         return reply({ approved: profile?.status === 'approved', premium: profile?.id === studentId });
       }
+      if (url.pathname === '/rest/v1/rpc/ai_gateway_student_usage') {
+        if (request.headers.apikey !== 'fixture-service-key') return reply({message:'Permission denied'},403);
+        let input=''; for await (const part of request) input+=part;
+        const student=JSON.parse(input).p_student;
+        return reply({tier:student===studentId?'premium':'free',resetAt:'2027-01-01T00:00:00Z',
+          usage:student===studentId?{study:7}:{quiz:1},targets:student===studentId?{study:60}:{},configuredEnforce:false});
+      }
       if (url.pathname === '/rest/v1/rpc/learning_rate_limit') return reply(true);
       if (url.pathname === '/rest/v1/membership_purchases') {
         if (request.headers.apikey !== 'fixture-service-key') return reply({ message: 'Permission denied' }, 403);

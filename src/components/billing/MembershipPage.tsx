@@ -2,6 +2,7 @@
 'use client';
 
 import Link from 'next/link';
+import { AIUsage } from '@/components/ai/AIUsage';
 import Script from 'next/script';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatDate, formatPrice, type Membership, type Plan, type Purchase, type Quote } from '@/lib/billing/types';
@@ -176,6 +177,7 @@ export function MembershipPage({ account = false }: { account?: boolean }) {
           <p className="mt-2 text-sm">Open My Subscription. If a payment is still pending, check its status there before paying again.</p></details>
       </section>
     </>}
+    {account && <AIUsage />}
     {data && account && <section className={panel + ' space-y-3'}>
       <h2 className="font-semibold">Purchase history</h2>
       {!data.purchases.length && <p className="text-sm text-[#B0B1BE]">No purchases yet.</p>}

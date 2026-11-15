@@ -1,5 +1,7 @@
 
-import { aiReservation, requireSyntheticAI } from '@/lib/billing/ai';
+import { randomUUID } from 'node:crypto';
+import { aiOperation } from '@/lib/ai/gateway';
+import { requireSyntheticAI } from '@/lib/billing/ai';
 import { generateQuestionsWithGemini } from '@/lib/gemini/client';
 import { adminContext, body, failure, json, LearningError, rateLimit } from '@/lib/learning/server';
 
@@ -19,7 +21,9 @@ export async function POST(request: Request) {
       !Number.isSafeInteger(count) || count < 1 || count > 15) {
       throw new LearningError(400, 'Check the subject, topic, difficulty and count.');
     }
-    const result = await generateQuestionsWithGemini({ subjectName, topicName, difficulty, count, sourceText }, aiReservation(db, null));
+    const operation = aiOperation(db, null, 'admin', randomUUID(), actor);
+    const result = await generateQuestionsWithGemini({ subjectName, topicName, difficulty, count, sourceText }, operation, request.signal);
+    if (result.success && result.questions.length) await operation.complete();
     return result.success ? json(result) : json({ success: false, error: 'AI questions could not be prepared.' }, 503);
   } catch (error) {
     return failure(error);

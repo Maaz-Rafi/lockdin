@@ -5,10 +5,11 @@ const defaultLimits = { first: 20000, primary: 40000, combined: 65000 };
 const retryable = error => error?.kind === 'TIMEOUT' || error?.kind === 'NETWORK'
   || error?.status === 408 || (error?.status >= 500 && error.status < 600);
 
-async function attempt(options, model, signal, firstLimit, finishLimit, fetcher, progress) {
-  await options.beforeAttempt?.(options.prompt, options.maxOutputTokens ?? 2048);
+async function attempt(options, model, signal, firstLimit, finishLimit, fetcher, progress, kind) {
   signal.throwIfAborted();
   const request = buildStudyRequest({ ...options, model, studio: true }, true);
+  await options.beforeAttempt?.(options.prompt, options.maxOutputTokens ?? 2048);
+  const ledger = await options.startAttempt?.({ model, kind, body: request.init.body, signal });
   const abort = new AbortController();
   const linked = AbortSignal.any([signal, abort.signal]);
   const first = setTimeout(() => abort.abort(), Math.min(firstLimit, finishLimit));
@@ -18,6 +19,8 @@ async function attempt(options, model, signal, firstLimit, finishLimit, fetcher,
   let answer = '';
   let finishReason;
   let firstMs;
+  let usage;
+  let completion = 'failed';
   try {
     try {
       response = await fetcher(request.url, { ...request.init, signal: linked });
@@ -35,6 +38,7 @@ async function attempt(options, model, signal, firstLimit, finishLimit, fetcher,
       throw await providerError(response);
     }
     for await (const event of readEvents(response.body, linked)) {
+      if (event.usageMetadata) usage = event.usageMetadata;
       if (event.error) throw new GeminiRequestError('HTTP', Number(event.error.code));
       const candidate = event.candidates?.[0];
       finishReason = candidate?.finishReason || finishReason;
@@ -54,8 +58,10 @@ async function attempt(options, model, signal, firstLimit, finishLimit, fetcher,
     }
     if (finishReason !== 'STOP') throw new GeminiRequestError('NETWORK');
     if (!answer.trim()) throw new GeminiRequestError('EMPTY_RESPONSE');
-    return { text: answer, model, firstMs };
+    completion = 'success';
+    return { text: answer, model, firstMs, kind };
   } catch (error) {
+    completion = signal.aborted ? 'cancelled' : abort.signal.aborted ? 'timeout' : 'failed';
     signal.throwIfAborted();
     if (abort.signal.aborted) throw new GeminiRequestError('TIMEOUT');
     if (error instanceof GeminiRequestError) throw error;
@@ -63,6 +69,7 @@ async function attempt(options, model, signal, firstLimit, finishLimit, fetcher,
   } finally {
     clearTimeout(first);
     clearTimeout(finish);
+    await ledger?.({ usage, status: completion, http: response?.status ?? null, latency: Math.round(performance.now() - start) });
     abort.abort();
   }
 }
@@ -73,15 +80,15 @@ export async function streamStudyContent(options, controls) {
     signal, progress = () => {}, fetcher = globalThis.fetch, limits = defaultLimits,
   } = controls;
   const start = performance.now();
-  const fallback = options.fallback || 'gemini-3.5-flash-lite';
+  const fallback = options.fallback === false ? null : options.fallback || 'gemini-3.5-flash-lite';
   try {
-    return await attempt(options, options.model, signal, limits.first, Math.min(limits.primary, limits.combined), fetcher, progress);
+    return await attempt(options, options.model, signal, limits.first, Math.min(limits.primary, limits.combined), fetcher, progress, options.repair ? 'repair' : 'primary');
   } catch (error) {
     const remaining = Math.floor(limits.combined - (performance.now() - start));
-    if (signal.aborted || remaining <= 0 || !retryable(error)
+    if (!fallback || signal.aborted || remaining <= 0 || !retryable(error)
       || options.model.replace(/^models\//, '') === fallback.replace(/^models\//, '')) throw error;
     progress('fallback');
     return attempt({ ...options, prompt: options.fallbackPrompt ?? options.prompt }, fallback,
-      signal, limits.first, remaining, fetcher, progress);
+      signal, limits.first, remaining, fetcher, progress, 'fallback');
   }
 }
