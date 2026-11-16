@@ -8,7 +8,7 @@ type Diagnostics = {
   finishReason?:string; timeoutPhase?:string; networkCode?:string; usage:{input:number;cached?:number;visible:number;thinking:number|null;total:number}|null;
   costInr?:number;
 };
-type Output = {model:string;available:boolean;formatValid?:boolean;firstMs?:number;response?:string;error?:string;diagnostics?:Diagnostics;transport?:'stream'|'unary';probe?:{http:number|null;elapsedMs:number};suite?:boolean;score?:{passed:number;total:number;checks:Record<string,boolean>;missingSections:string[];awardedMarks?:number}|null};
+type Output = {model:string;available:boolean;formatValid?:boolean;firstMs?:number;response?:string;error?:string;providerCode?:string|null;diagnostics?:Diagnostics;transport?:'stream'|'unary';probe?:{http:number|null;elapsedMs:number};suite?:boolean;score?:{passed:number;total:number;checks:Record<string,boolean>;missingSections:string[];awardedMarks?:number}|null};
 type Catalog = {http:number|null;listed:string[];complete:boolean};
 
 const timeoutLabels:Record<string,string> = {
@@ -118,7 +118,7 @@ export function AcademicEvaluation() {
         {item.probe&&<p>Model lookup HTTP {item.probe.http??'unavailable'} · {item.probe.elapsedMs} ms</p>}
         <p>{!item.available?'Model unavailable to the configured key.':item.diagnostics?.timeoutPhase
           ? timeoutLabels[item.diagnostics.timeoutPhase] ?? item.error
-          : item.error??(item.formatValid?'Valid JSON. Check against the answer key.':'Invalid JSON')}{item.firstMs!=null?' · '+item.firstMs+'ms to first text':''}</p>
+          : item.error??(item.formatValid?'Valid JSON. Check against the answer key.':'Invalid JSON')}{item.providerCode?' · '+item.providerCode:''}{item.firstMs!=null?' · '+item.firstMs+' ms to response':''}</p>
         {item.diagnostics&&<div className="mt-1 text-[#B0B1BE]">
           <p>{item.diagnostics.latency} ms total · HTTP {item.diagnostics.http??'unavailable'}
             {item.diagnostics.headersMs!=null?' · headers at '+item.diagnostics.headersMs+' ms':''}

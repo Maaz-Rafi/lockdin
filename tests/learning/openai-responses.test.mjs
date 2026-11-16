@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { generateOpenAI, openAIRequest, schemaFromExample, openAITaskLimits } from '../../src/lib/ai/openai-responses.mjs';
+import { generateOpenAI, openAIErrorCode, openAIRequest, schemaFromExample, openAITaskLimits } from '../../src/lib/ai/openai-responses.mjs';
 import { normalizeUsage } from '../../src/lib/ai/usage.mjs';
 import { numericalResult,verifyNumericalQuestion } from '../../src/lib/ai/numerical.mjs';
 import { contribution,inferenceEstimate } from '../../src/lib/ai/contribution.mjs';
@@ -9,8 +9,12 @@ import { openAIAcademicCase, openAIAcademicFixtures, checkOpenAIAcademicCase } f
 test('approved staging cases have fixed routing, bounded payloads and independently checked outputs',async()=>{
   const answers = {
     'luna-pdf':{answer:'Equity remains after liabilities are deducted.',citation:'P1',page:1},
-    'luna-quiz':{question:'Which account is debited?',options:['Cash','Accounts Receivable','Capital','Service Revenue'],correctIndex:1,explanation:'Receivables increase.',citation:'Q1'},
-    'terra-numerical':{accounting:{journals:[['Equipment','Cash',250],['Cash','Accounts Receivable',80],['Accounts Receivable','Service Revenue',150]],endingCash:830,assetChange:0,trialDebit:1350,trialCredit:1350},math:{discountedPrice:2040,x:4,breakEvenUnits:60,matrixProduct:[7,6],determinant:5,derivativeAt2:20}},
+    'luna-quiz':{questions:[
+      {question:'Which account is debited for services sold on credit?',options:['Cash','Accounts Receivable','Capital','Service Revenue'],correctIndex:1,explanation:'Receivables increase.',citation:'[S1]',general:false},
+      {question:'Which account is debited when a customer pays an invoice?',options:['Cash','Accounts Receivable','Capital','Service Revenue'],correctIndex:0,explanation:'Cash increases.',citation:'[S2]',general:false},
+      {question:'Which account is debited when buying a machine in cash?',options:['Cash','Accounts Receivable','Equipment','Service Revenue'],correctIndex:2,explanation:'Equipment increases.',citation:'[S3]',general:false},
+    ]},
+    'terra-numerical':{accounting:{journals:[{debit:'Equipment',credit:'Cash',amount:250},{debit:'Cash',credit:'Accounts Receivable',amount:80},{debit:'Accounts Receivable',credit:'Service Revenue',amount:150}],endingCash:830,assetChange:0,trialDebit:1350,trialCredit:1350},math:{discountedPrice:2040,x:4,breakEvenUnits:60,matrixProduct:[7,6],determinant:5,derivativeAt2:20}},
     'terra-rubric':{grading:[{id:'A',marks:5,feedback:'Full credit.'},{id:'B',marks:2,feedback:'Only the Equipment debit is shown.'},{id:'C',marks:1,feedback:'Amount only.'}]},
   };
   assert.equal(openAIAcademicFixtures.length,4);
@@ -30,7 +34,13 @@ test('approved staging cases have fixed routing, bounded payloads and independen
   }
   assert.equal(checkOpenAIAcademicCase('terra-rubric',JSON.stringify(answers['terra-rubric'])).awardedMarks,8);
   assert.equal(checkOpenAIAcademicCase('luna-pdf',JSON.stringify({...answers['luna-pdf'],page:2})).checks.citation,false);
-  assert.equal(checkOpenAIAcademicCase('luna-quiz',JSON.stringify({...answers['luna-quiz'],correctIndex:0})).checks.key,false);
+  answers['luna-quiz'].questions[0].correctIndex=0;
+  assert.equal(checkOpenAIAcademicCase('luna-quiz',JSON.stringify(answers['luna-quiz'])).checks['[S1]'],false);
+  answers['terra-numerical'].accounting.trialDebit=1270;
+  assert.ok(checkOpenAIAcademicCase('terra-numerical',JSON.stringify(answers['terra-numerical'])).passed<
+    checkOpenAIAcademicCase('terra-numerical',JSON.stringify(answers['terra-numerical'])).total);
+  assert.equal(openAIErrorCode({code:'credit_balance_exhausted'}),'credit_balance_exhausted');
+  assert.equal(openAIErrorCode({code:'possible secret provider text'}),null);
   assert.equal(checkOpenAIAcademicCase('luna-pdf','malformed'),null);
 });
 

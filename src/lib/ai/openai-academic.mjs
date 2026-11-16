@@ -2,6 +2,11 @@ import { academicSuite, scoreAcademicSuite } from './academic-suite.mjs';
 import { schemaFromExample } from './openai-responses.mjs';
 
 const [, accounting, math, , , rubric] = academicSuite.prompt.split('\n\n');
+export const openAIAcademicRun = 'post-credit-20261117';
+const quizKeys = new Map([
+  ['[S1]', 'accounts receivable'], ['[S2]', 'cash'], ['[S3]', 'equipment'],
+]);
+
 const cases = {
   'luna-pdf': {
     title: 'Luna · cited PDF study answer', model: 'gpt-6-luna', task: 'study-basic', output: 300, ceiling: .08,
@@ -10,15 +15,15 @@ const cases = {
     expected: 'Equity is the owners’ residual interest after liabilities are deducted. Open accounting.pdf at page 1 to verify P1.',
   },
   'luna-quiz': {
-    title: 'Luna · verified quiz', model: 'gpt-6-luna', task: 'quiz', output: 430, ceiling: .30,
-    prompt: 'Source [Q1]: Service earned on credit debits Accounts Receivable and credits Service Revenue. Write a multiple-choice application question about which account is debited when a ₹150 service is earned on credit. The four options should each name a distinct account. Return JSON with question, options, correctIndex (zero based), explanation and citation.',
-    sample: { question:'', options:[''], correctIndex:0, explanation:'', citation:'' },
-    expected: 'Accounts Receivable is the single correct option. Four distinct options, accurate explanation and citation Q1.',
+    title: 'Luna · verified quiz', model: 'gpt-6-luna', task: 'quiz', output: 700, ceiling: .30,
+    prompt: 'Sources: [S1] A service performed on credit debits Accounts Receivable and credits Service Revenue. [S2] Receiving cash against a receivable debits Cash and credits Accounts Receivable. [S3] Buying equipment for cash debits Equipment and credits Cash. Write one distinct scenario-based MCQ per source asking which account to debit. Use four distinct account names as options, with exactly one correct answer. Return a JSON object with a questions array. Each question has question, options, correctIndex (zero-based), explanation (one short sentence), citation (literal bracketed source ID), and general (false).',
+    sample: { questions: [{ question:'', options:[''], correctIndex:0, explanation:'', citation:'', general:false }] },
+    expected: 'Three distinct scenarios. Correct debit accounts: Accounts Receivable [S1], Cash [S2], Equipment [S3].',
   },
   'terra-numerical': {
     title: 'Terra · Accounting and Business Mathematics', model: 'gpt-6.1-terra', task: 'study-advanced', output: 700, ceiling: .80,
-    prompt: `Return JSON with two objects, accounting and math. Give brief reasoning. ${accounting}\n${math}`,
-    sample: { accounting:{journals:[['']],endingCash:0,assetChange:0,trialDebit:0,trialCredit:0,error:'',reasoning:''},
+    prompt: `Return JSON with two objects, accounting and math. Give brief reasoning. ${accounting} Represent each journal row as an object with debit, credit, and amount, in the given order.\n${math}`,
+    sample: { accounting:{journals:[{debit:'',credit:'',amount:0}],endingCash:0,assetChange:0,trialDebit:0,trialCredit:0,error:'',reasoning:''},
       math:{discountedPrice:0,x:0,breakEvenUnits:0,matrixProduct:[0],determinant:0,derivativeAt2:0,breakEvenSteps:'',differentiationSteps:''} },
     expected: 'Cash 830, asset change 0, debit and credit totals 1,350. Math answers 2,040, 4, 60, [7,6], 5 and 20. Review journals and reasoning against the key.',
   },
@@ -35,7 +40,6 @@ export function openAIAcademicCase(id) {
   const fixture = openAIAcademicFixtures.find(value => value.id === id);
   if (!fixture) return null;
   const schema = schemaFromExample(fixture.sample);
-  if (id === 'terra-numerical') schema.properties.accounting.properties.journals.items.items.type=['string','number'];
   return { ...fixture, schema };
 }
 
@@ -43,14 +47,22 @@ export function checkOpenAIAcademicCase(id,text) {
   let answer;
   try { answer=JSON.parse(text); } catch { return null; }
   if (!answer || typeof answer!=='object' || Array.isArray(answer)) return null;
-  const suite = scoreAcademicSuite(text);
+  const rows = answer.accounting?.journals;
+  const suite = id === 'terra-numerical' && Array.isArray(rows)
+    ? scoreAcademicSuite(JSON.stringify({ ...answer, accounting: { ...answer.accounting,
+      journals: rows.map(row => [row?.debit, row?.credit, row?.amount]) } }))
+    : scoreAcademicSuite(text);
   let checks;
   if (id === 'luna-pdf') checks={ citation:answer.citation==='P1'&&answer.page===1,
     answer:typeof answer.answer==='string'&&/equity/i.test(answer.answer)&&/liabilit|obligation/i.test(answer.answer) };
   else if (id === 'luna-quiz') {
-    const option=answer.options?.[answer.correctIndex];
-    checks={ shape:scoreAcademicSuite(JSON.stringify({quiz:answer})).checks.quizShape,
-      key:typeof option==='string'&&option.trim().toLowerCase()==='accounts receivable' };
+    const rows = Array.isArray(answer.questions) ? answer.questions : [];
+    checks = { sourceCoverage: rows.length === 3 && new Set(rows.map(row => row?.citation)).size === 3 };
+    for (const [source, key] of quizKeys) {
+      const row = rows.find(item => item?.citation === source);
+      const correct = row?.options?.[row.correctIndex];
+      checks[source] = typeof correct === 'string' && correct.trim().toLowerCase() === key;
+    }
   }
   else if (id === 'terra-numerical') checks=Object.fromEntries(Object.entries(suite.checks)
     .filter(([key])=>!key.startsWith('rubric')&&key!=='anthropologyCitationIds'&&key!=='quizShape'));

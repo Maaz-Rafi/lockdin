@@ -9,9 +9,14 @@ import { geminiFailure } from '@/lib/gemini/failure.mjs';
 import { streamStudyContent } from '@/lib/gemini/stream-study.mjs';
 import { adminContext, body, failure, json, LearningError, rateLimit } from '@/lib/learning/server';
 import { openAIStagingProject, provider } from '@/lib/ai/provider';
-import { checkOpenAIAcademicCase, openAIAcademicCase, openAIAcademicFixtures } from '@/lib/ai/openai-academic.mjs';
+import { checkOpenAIAcademicCase, openAIAcademicCase, openAIAcademicFixtures, openAIAcademicRun } from '@/lib/ai/openai-academic.mjs';
+
+import { readQuiz } from '@/lib/learning/study-activities';
 
 export const maxDuration = 120;
+const canaryPrefix = 'openai-academic:' + openAIAcademicRun;
+const liveCanaryApproved = () => process.env.LOCKDIN_OPENAI_LIVE_APPROVED === 'true' &&
+  process.env.LOCKDIN_OPENAI_ACADEMIC_RUN === openAIAcademicRun;
 const candidate = 'gemini-3.6-flash';
 const generationLimits = {first:18000,primary:30000,combined:30000};
 type Observation = Parameters<NonNullable<Parameters<typeof streamStudyContent>[1]['observe']>>[0];
@@ -47,7 +52,7 @@ export async function GET(request:Request) {
     await adminContext(request);
     if(provider()==='openai'&&openAIStagingProject())
       return json({provider:'openai',configured:!!process.env.OPENAI_API_KEY,
-        liveApproved:process.env.LOCKDIN_OPENAI_LIVE_APPROVED==='true',
+        liveApproved:liveCanaryApproved(),
         fixtures:openAIAcademicFixtures.map(({id,title,model,ceiling,expected})=>({id,task:title,model,ceiling,expected}))});
     testSettings();
     const configured=process.env.GEMINI_MODEL?.trim() || models[0];
@@ -78,13 +83,20 @@ export async function POST(request:Request) {
       if(input.mode!=='openai-benchmark'||!fixture||input.model!==fixture.model||!members(openAIModels,input.model))
         throw new LearningError(400,'Choose a supported OpenAI benchmark.');
       const model=input.model;
-      if(process.env.LOCKDIN_OPENAI_LIVE_APPROVED!=='true')
+      if(!liveCanaryApproved())
         throw new LearningError(403,'Live OpenAI testing has not been approved.');
       const task=fixture.task;
       if(!members(['study-basic','quiz','study-advanced','rescue-grading'] as const,task))
         throw new LearningError(400,'Invalid benchmark task.');
-      await rateLimit(db,'openai-benchmark:'+fixture.id,1,86400);
-      const id=stableAIId('openai:canary:'+fixture.id);
+      const closed = await db.from('learning_rate_limits').select('key').eq('key',canaryPrefix+':closed').maybeSingle();
+      if(closed.error) throw closed.error;
+      if(closed.data) throw new LearningError(409,'This academic run is closed.');
+      const claim = await db.from('learning_rate_limits').insert({
+        key:canaryPrefix+':'+fixture.id,window_start:'infinity',attempts:1,
+      });
+      if(claim.error?.code==='23505') throw new LearningError(409,'This fixture has already been claimed for this run.');
+      if(claim.error) throw claim.error;
+      const id=stableAIId(canaryPrefix+':'+fixture.id);
       const operation=aiOperation(db,null,'evaluation',id,'openai-academic');
       try {
         const result=await operation.generate(task,
@@ -94,14 +106,30 @@ export async function POST(request:Request) {
           .eq('owner','admin:openai-academic').eq('feature','evaluation').eq('request_id',id).maybeSingle();
         const attempt=saved.data?.ai_gateway_attempts?.[0];
         const answer=result.text.replaceAll(key.trim(),'[redacted]');
-        return json({outputs:[{model,available:true,suite:true,formatValid:parseFormat(answer),firstMs:result.firstMs,
+        const parsed = parseFormat(answer);
+        const quiz = fixture.id === 'luna-quiz' && parsed ? readQuiz(JSON.parse(answer).questions,3) : null;
+        const score = checkOpenAIAcademicCase(fixture.id,answer);
+        if (fixture.id === 'luna-quiz' && score) {
+          score.checks.quizArena = Boolean(quiz?.every(question => !question.general));
+          score.passed += Number(score.checks.quizArena);
+          score.total += 1;
+        }
+        return json({outputs:[{model,available:true,suite:true,formatValid:parsed,firstMs:result.firstMs,
           response:answer, ...(attempt?{diagnostics:{http:attempt.http_status,latency:attempt.latency_ms,finishReason:'completed',
             costInr:attempt.standard_inr,
             usage:attempt.exact_usage?{input:attempt.input_tokens,cached:attempt.cached_tokens,visible:attempt.visible_tokens,thinking:attempt.thinking_tokens,total:attempt.total_tokens}:null}}:{}),
-          score:checkOpenAIAcademicCase(fixture.id,answer)}],expected:fixture.expected});
+          score}],expected:fixture.expected});
       } catch(error) {
         if(error instanceof LearningError) throw error;
-        return json({outputs:[{model,available:true,error:geminiFailure(error).code}],expected:fixture.expected});
+        const providerError = error as { status?: number; providerCode?: string };
+        if ([401,403,429].includes(providerError.status ?? 0)) {
+          const stop = await db.from('learning_rate_limits').upsert({
+            key:canaryPrefix+':closed',window_start:'infinity',attempts:1,
+          },{onConflict:'key',ignoreDuplicates:true});
+          if (stop.error) throw stop.error;
+        }
+        return json({outputs:[{model,available:true,error:geminiFailure(error).code,
+          providerCode:providerError.providerCode ?? null}],expected:fixture.expected});
       }
     }
     const key=testSettings();

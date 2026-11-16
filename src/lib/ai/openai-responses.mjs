@@ -45,6 +45,17 @@ export function openAIUsage(usage) {
   };
 }
 
+const diagnosticCodes = new Set([
+  'credit_balance_exhausted','insufficient_quota','organization_usage_limit_exceeded','organization_spend_limit_exceeded',
+  'project_spend_limit_exceeded','rate_limit_exceeded','model_not_found','invalid_api_key','insufficient_permissions',
+  'invalid_json_schema','invalid_request_error','unsupported_value',
+]);
+
+export function openAIErrorCode(error) {
+  const code = error?.code ?? error?.type;
+  return typeof code === 'string' && diagnosticCodes.has(code) ? code : null;
+}
+
 export async function generateOpenAI({ client, payload, signal, progress, onFinish, timeout }) {
   const started=performance.now();
   const deadline=AbortSignal.timeout(timeout);
@@ -72,7 +83,10 @@ export async function generateOpenAI({ client, payload, signal, progress, onFini
     if (signal.aborted) {status='cancelled';throw signal.reason;}
     if (deadline.aborted || error?.name==='APIConnectionTimeoutError') {status='timeout';throw new ProviderError('TIMEOUT');}
     if (error instanceof ProviderError) throw error;
-    if (Number.isInteger(error?.status)) {http=error.status;throw new ProviderError('HTTP',http);}
+    if (Number.isInteger(error?.status)) {
+      http=error.status;
+      throw Object.assign(new ProviderError('HTTP',http),{ providerCode:openAIErrorCode(error) });
+    }
     throw new ProviderError('NETWORK');
   }finally{
     await onFinish({usage,http,status,latency:Math.round(performance.now()-started)});
