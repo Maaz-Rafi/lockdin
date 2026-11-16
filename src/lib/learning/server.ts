@@ -205,10 +205,16 @@ async function publishedSyllabus(db: SupabaseClient) {
   };
 }
 
-function cachedMetadata<T>(name: string, read: (db: SupabaseClient) => Promise<T>) {
+async function readCatalogRevision(db: SupabaseClient) {
+  const { data, error } = await db.from('learning_catalog_revision').select('revision').eq('singleton', true).single();
+  if (error || typeof data?.revision !== 'string') return null;
+  return data.revision;
+}
+
+function cachedMetadata<T>(name: string, revision: string, read: (db: SupabaseClient) => Promise<T>) {
   return unstable_cache(
     () => read(privilegedClient()),
-    [name, process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''],
+    [name, process.env.NEXT_PUBLIC_SUPABASE_URL ?? '', revision],
     { tags: [publishedCatalogTag], revalidate: 30 },
   )();
 }
@@ -218,7 +224,10 @@ function topicProgress(context: StudentContext) {
 }
 
 export async function dashboardCatalog(context: StudentContext) {
-  const [content, progress] = await Promise.all([cachedMetadata('published-chapters', publishedChapters), topicProgress(context)]);
+  const contentRequest = readCatalogRevision(context.db).then((revision) => revision
+    ? cachedMetadata('published-chapters', revision, publishedChapters)
+    : publishedChapters(context.db));
+  const [content, progress] = await Promise.all([contentRequest, topicProgress(context)]);
   if (progress.error) throw new LearningError(503, 'Progress could not be loaded.');
   const topicIds = new Set(content.topics.map((topic) => topic.id));
   return {
@@ -229,9 +238,10 @@ export async function dashboardCatalog(context: StudentContext) {
 
 export async function catalog(context: StudentContext, view: 'fresh' | 'student-list' = 'fresh'): Promise<Catalog> {
   // Shared metadata is an optional presentation optimization. Gates and AI source checks use fresh reads.
+  const revision = view === 'student-list' ? readCatalogRevision(context.db) : Promise.resolve(null);
   const [content, syllabus, resourceRows, progress, completedChapters] = await Promise.all([
-    view === 'student-list' ? cachedMetadata('published-chapters', publishedChapters) : publishedChapters(context.db),
-    view === 'student-list' ? cachedMetadata('published-syllabus', publishedSyllabus) : publishedSyllabus(context.db),
+    revision.then((value) => value ? cachedMetadata('published-chapters', value, publishedChapters) : publishedChapters(context.db)),
+    revision.then((value) => value ? cachedMetadata('published-syllabus', value, publishedSyllabus) : publishedSyllabus(context.db)),
     context.db.from('resources').select('id,subject_id,unit_id,title,description,category,file_kind,reference_url,source_attribution,distribution_approved,distribution_permission,preview_enabled,requires_subscription,is_ai_enabled,status,active_version_id,pending_version_id').eq('status', 'published').limit(5000),
     topicProgress(context),
     context.db.from('student_chapter_progress').select('chapter_id').eq('student_id', context.profile.id),

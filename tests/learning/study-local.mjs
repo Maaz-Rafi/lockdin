@@ -156,6 +156,16 @@ launchRun: try {
     assert.equal((await read(owner)).chapters.find(item => item.id === draft)?.name, 'Performance cache update');
     await edit({ status: 'archived' });
     assert.ok(!(await read(other)).chapters.some(item => item.id === draft));
+    const revision = async () => ok(await db.from('learning_catalog_revision').select('revision').single()).revision;
+    const beforeImport = await revision();
+    const inserted = ok(await db.from('units').insert({
+      subject_id: subject.id, name: 'Direct import', unit_number: 3, status: 'published',
+    }).select('id').single()).id;
+    assert.notEqual(await revision(), beforeImport);
+    assert.ok((await anon.from('learning_catalog_revision').select('revision')).error);
+    assert.ok((await read(owner)).chapters.some(item => item.id === inserted));
+    ok(await db.from('units').delete().eq('id', inserted));
+    assert.ok(!(await read(other)).chapters.some(item => item.id === inserted));
     await json(`/api/student/chapter-progress/${chapter.id}`, owner, { completed: true }, 200, { method: 'PATCH' });
     assert.ok((await read(owner)).chapterProgress.includes(chapter.id));
     assert.ok(!(await read(other)).chapterProgress.includes(chapter.id));
