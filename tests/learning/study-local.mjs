@@ -191,8 +191,86 @@ launchRun: try {
       progress: full.data.progress,
     });
     assert.ok(dashboard.bytes < full.bytes);
+    const vaultPath = path + '?view=vault';
+    const resourceId = randomUUID();
+    const versionId = randomUUID();
+    const permission = { approved: true, attribution: 'Synthetic professor', statement: 'Synthetic distribution', download: true };
+    await countBytes(vaultPath);
+    ok(await db.from('resources').insert({
+      id: resourceId, subject_id: subject.id, unit_id: chapter.id, title: 'Synthetic Vault audit',
+      category: 'professor', file_kind: 'pdf', requires_subscription: false, distribution_approved: true,
+      distribution_permission: permission.statement, source_attribution: permission.attribution,
+    }));
+    ok(await db.from('resource_versions').insert({
+      id: versionId, resource_id: resourceId, original_path: versionId + '/fixture.pdf',
+      file_name: 'fixture.pdf', mime_type: 'application/pdf', file_size: 100, page_count: 1, status: 'ready',
+      permission: { ...permission, actor: 'synthetic-admin', recorded_at: new Date().toISOString() },
+    }));
+    ok(await db.from('resources').update({ active_version_id: versionId }).eq('id', resourceId));
+    const material = patch => json('/api/admin/resources/materials', admin, { resourceId, ...patch }, 200, { method: 'PATCH' });
+    const readVault = async user => (await json(vaultPath, user, null, 200, { method: 'GET' })).resources.find(row => row.id === resourceId);
+    await material({ status: 'published' });
+    const published = await readVault(other);
+    assert.equal(published.downloadable, true);
+    assert.equal(published.accessible, true);
+    assert.equal('active_version' in published, false);
+    const vault = await countBytes(vaultPath);
+    const fullWithResource = await countBytes(path);
+    assert.deepEqual(vault.data.resources, fullWithResource.data.resources);
+    await material({ title: 'Edited synthetic Vault audit', permission: { ...permission, download: false } });
+    const edited = await readVault(other);
+    assert.equal(edited.title, 'Edited synthetic Vault audit');
+    assert.equal(edited.downloadable, false);
+    await json(`/api/student/resources/${resourceId}/download`, other, null, 403, { method: 'GET' });
+    await material({ status: 'archived' });
+    assert.equal(await readVault(owner), undefined);
+    await json(`/api/student/resources/${resourceId}/manifest`, owner, null, 403, { method: 'GET' });
     console.log(`Dashboard catalog payload: ${dashboard.bytes} bytes, compared with ${full.bytes} bytes for the full catalog.`);
+    console.log(`Vault payload: ${vault.bytes} bytes, compared with ${fullWithResource.bytes} bytes for the full catalog. PASS warm resource publish, rename, permission revocation and archive.`);
     console.log('PASS warm catalog invalidation, per-account progress, immediate membership revocation and signed-out denial.');
+    break launchRun;
+  }
+  if (process.argv.includes('--performance-capacity')) {
+    const students = [owner, other];
+    while (students.length < 30) {
+      const start = students.length;
+      students.push(...await Promise.all(Array.from({ length: Math.min(4, 30 - start) }, (_, i) => student('capacity-' + (start + i)))));
+    }
+    const full = '/api/student/learning';
+    const vault = full + '?view=vault';
+    const dashboard = full + '?view=dashboard';
+    const get = { method: 'GET' };
+    const sample = async (path, user) => {
+      const start = performance.now();
+      const response = await call(path, user, null, get);
+      const bytes = (await response.arrayBuffer()).byteLength;
+      return { status: response.status, bytes, ms: Math.round(performance.now() - start) };
+    };
+    const percentile = (rows, p) => rows.map(row => row.ms).sort((a, b) => a - b)[Math.ceil(rows.length * p) - 1];
+    for (const path of [full, vault, dashboard, '/api/student/focus', '/api/student/xp']) {
+      assert.equal((await sample(path, owner)).status, 200);
+    }
+    for (const size of [5, 15, 30]) {
+      for (const view of [full, vault]) {
+        const elapsed = performance.now();
+        const groups = await Promise.all(students.slice(0, size).map(async (user, i) => {
+          const [catalog, ...background] = await Promise.all([
+            sample(i % 3 === 0 ? dashboard : view, user),
+            sample('/api/student/focus', user),
+            sample('/api/student/xp', user),
+          ]);
+          return { catalog, background };
+        }));
+        const catalog = groups.map(group => group.catalog);
+        const requests = groups.flatMap(group => [group.catalog, ...group.background]);
+        console.log(JSON.stringify({
+          view: view === full ? 'full catalog' : 'projected Vault', students: size, requests: requests.length,
+          errors: requests.filter(row => row.status !== 200).length, batchMs: Math.round(performance.now() - elapsed),
+          catalogP50Ms: percentile(catalog, .5), catalogP95Ms: percentile(catalog, .95), requestP95Ms: percentile(requests, .95),
+        }));
+        assert.ok(requests.every(row => row.status === 200));
+      }
+    }
     break launchRun;
   }
   if (process.argv.includes('--updates')) {

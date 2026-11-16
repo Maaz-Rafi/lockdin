@@ -11,8 +11,8 @@ export async function learningRequest(url: string, options: RequestInit = {}) {
   if (!response.ok) throw new Error(value.error || 'Request failed.');
   return value;
 }
-export function useLearningCatalog() {
-  return useLearningRead<Catalog>('/api/student/learning');
+export function useLearningCatalog(view?: 'vault') {
+  return useLearningRead<Catalog>(view ? '/api/student/learning?view=vault' : '/api/student/learning');
 }
 export function useDashboardCatalog() {
   return useLearningRead<Pick<Catalog, 'subjects' | 'chapters' | 'topics' | 'progress'>>('/api/student/learning?view=dashboard');

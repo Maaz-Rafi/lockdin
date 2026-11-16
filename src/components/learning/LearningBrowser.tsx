@@ -41,7 +41,7 @@ export function LearningBrowser({
   initialResource?: string;
   initialItem?: string;
 }) {
-  const { data, error, loading, refresh } = useLearningCatalog();
+  const { data, error, loading, refresh } = useLearningCatalog(mode === 'vault' ? 'vault' : undefined);
   useEffect(() => {
     if (data && initialItem) document.getElementById(`resource-${initialItem}`)?.scrollIntoView({ block: 'center' });
   }, [data, initialItem]);

@@ -236,6 +236,45 @@ export async function dashboardCatalog(context: StudentContext) {
   };
 }
 
+export async function vaultCatalog(context: StudentContext): Promise<Catalog> {
+  const { db, paid, entitlement } = context;
+  const contentRequest = readCatalogRevision(db).then((revision) => revision
+    ? cachedMetadata('published-chapters', revision, publishedChapters)
+    : publishedChapters(db));
+  const [content, { data, error }] = await Promise.all([
+    contentRequest,
+    db.from('resources')
+      .select('id,subject_id,unit_id,title,description,category,file_kind,reference_url,source_attribution,distribution_approved,distribution_permission,preview_enabled,requires_subscription,is_ai_enabled,status,active_version_id,pending_version_id,active_version:resource_versions!resource_active_version(id,status,permission)')
+      .eq('status', 'published').limit(5000),
+  ]);
+  if (error) throw new LearningError(503, 'Learning content could not be loaded.');
+  const subjectIds = new Set(content.subjects.map((subject) => subject.id));
+  const chapterIds = new Set(content.chapters.map((chapter) => chapter.id));
+  const resources = data
+    .filter((resource) => subjectIds.has(resource.subject_id) && (!resource.unit_id || chapterIds.has(resource.unit_id)))
+    .map(({ active_version, ...resource }) => {
+      // The PostgREST relationship is to-one, but the untyped client may infer an array.
+      const version = Array.isArray(active_version) ? active_version[0] : active_version;
+      return catalogResource(resource, version, paid);
+    });
+  return {
+    subjects: content.subjects, chapters: content.chapters, resources,
+    topics: [], syllabi: [], syllabusItems: [], progress: [], chapterProgress: [],
+    paid, entitlement,
+  };
+}
+
+function catalogResource(resource: LearningResource, version: Parameters<typeof canDownloadProfessor>[1], paid: boolean): LearningResource {
+  return {
+    ...resource,
+    downloadable: Boolean(resource.unit_id && canDownloadProfessor(resource, version)),
+    accessible: resource.file_kind === 'link'
+      ? paid && resource.preview_enabled && resource.distribution_approved
+      : canPreview(resource, paid),
+    reference_url: paid ? resource.reference_url : null,
+  };
+}
+
 export async function catalog(context: StudentContext, view: 'fresh' | 'student-list' = 'fresh'): Promise<Catalog> {
   // Shared metadata is an optional presentation optimization. Gates and AI source checks use fresh reads.
   const revision = view === 'student-list' ? readCatalogRevision(context.db) : Promise.resolve(null);
@@ -276,18 +315,8 @@ export async function catalog(context: StudentContext, view: 'fresh' | 'student-
     for (const version of data || [])
       downloadableVersions.set(version.id, version);
   }
-  const resources = publishedResources.map((r) => ({
-    ...r,
-    downloadable: Boolean(
-      r.unit_id &&
-        canDownloadProfessor(r, downloadableVersions.get(r.active_version_id)),
-    ),
-    accessible:
-      r.file_kind === 'link'
-        ? context.paid && r.preview_enabled && r.distribution_approved
-        : canPreview(r, context.paid),
-    reference_url: context.paid ? r.reference_url : null,
-  }));
+  const resources = publishedResources.map((resource) =>
+    catalogResource(resource, downloadableVersions.get(resource.active_version_id), context.paid));
   return {
     ...content,
     syllabi,
