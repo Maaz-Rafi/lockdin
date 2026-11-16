@@ -4,6 +4,7 @@ import { provider } from '@/lib/ai/provider';
 import { adminContext, body, failure, json, LearningError } from '@/lib/learning/server';
 
 const invalid = () => new LearningError(400, 'Check the AI settings and try again.');
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
 function number(value: unknown, min: number, max: number, int = true) {
@@ -65,19 +66,20 @@ function validate(input: unknown) {
 export async function GET(request: Request) {
   try {
     const { db } = await adminContext(request);
-    const student = new URL(request.url).searchParams.get('student');
-    if (student && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(student)) throw invalid();
+    const student = new URL(request.url).searchParams.get('student')?.toLowerCase() ?? null;
+    if (student && !uuid.test(student)) throw invalid();
     const openAI=provider()==='openai';
-    const [config, totals, pricing, audit, studentUsage,finance] = await Promise.all([
+    const [config, totals, pricing, audit, studentUsage,finance, allowance] = await Promise.all([
       readGatewayConfig(db), db.rpc('ai_gateway_overview', { p_student:student }),
       db.from('ai_gateway_pricing').select('*').order('effective_at', { ascending:false }).limit(40),
       db.from('ai_gateway_audit').select('created_at,actor,action').order('created_at', { ascending:false }).limit(20),
       student ? db.rpc(openAI?'ai_openai_student_usage':'ai_gateway_student_usage',{p_student:student}) : Promise.resolve({data:null,error:null}),
       openAI?db.rpc('ai_openai_finance'):Promise.resolve({data:null,error:null}),
+      openAI&&student ? db.rpc('ai_openai_student_allowance',{p_student:student}) : Promise.resolve({data:null,error:null}),
     ]);
-    if (totals.error || pricing.error || audit.error || studentUsage.error || finance.error) throw new Error('AI reports unavailable');
+    if (totals.error || pricing.error || audit.error || studentUsage.error || finance.error || allowance.error) throw new Error('AI reports unavailable');
     return json({ config, totals:totals.data, pricing:pricing.data, audit:audit.data, studentUsage:studentUsage.data,
-      finance:finance.data,provider:openAI?'openai':'gemini',enforcementApproved:quotaEnforcementEnabled() });
+      finance:finance.data,student,allowance:allowance.data,provider:openAI?'openai':'gemini',enforcementApproved:quotaEnforcementEnabled() });
   } catch (error) { return failure(error); }
 }
 
@@ -91,6 +93,20 @@ export async function POST(request: Request) {
       if(!settings.paidControls && (await readGatewayConfig(db)).paidControls)throw invalid();
       const result = await db.rpc('ai_gateway_save', { p_actor:actor, p_settings:settings });
       if (result.error) throw new LearningError(503,'AI settings could not be saved.');
+    } else if (input.action === 'student-allowance') {
+      if (provider() !== 'openai' || typeof input.student !== 'string' || !uuid.test(input.student)) throw invalid();
+      const update = input.allowance;
+      if (update !== null && !record(update)) throw invalid();
+      const settings = update === null ? null : {
+        ordinary: update.ordinary === null ? null : number(update.ordinary, 0, 10000),
+        grades: update.grades === null ? null : number(update.grades, 0, 10000),
+        spendInr: update.spendInr === null ? null : number(update.spendInr, 0, 10, false),
+        bonusCredits: number(update.bonusCredits, 0, 10000),
+        bonusTokens: number(update.bonusTokens, 0, 1000000),
+      };
+      const {data,error}=await db.rpc('ai_openai_save_allowance',{p_actor:actor,p_student:input.student,p_update:settings});
+      if(error) throw new LearningError(503,'The student allowance could not be saved.');
+      if(!data) throw new LearningError(409,'This student has no active AI allowance period.');
     } else if (input.action === 'pricing') {
       const { model, effectiveAt, source } = input;
       if (!members(models, model) || typeof effectiveAt !== 'string' || !Number.isFinite(Date.parse(effectiveAt)) ||

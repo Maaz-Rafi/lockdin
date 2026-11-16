@@ -44,6 +44,45 @@ BEGIN
  IF (public.ai_openai_student_usage(student)->'usage'->>'study')::integer IS DISTINCT FROM 1
    OR (public.ai_openai_student_usage(trial_student)->'usage'->>'study')::integer IS DISTINCT FROM 0
    THEN RAISE EXCEPTION 'Student usage attribution failed'; END IF;
+ IF has_table_privilege('authenticated','public.ai_openai_student_allowances','SELECT') OR
+    has_function_privilege('authenticated','public.ai_openai_save_allowance(text,uuid,jsonb)','execute') OR
+    has_function_privilege('anon','public.ai_openai_student_allowance(uuid)','execute') THEN
+   RAISE EXCEPTION 'Individual allowance controls exposed';
+ END IF;
+ IF NOT public.ai_openai_save_allowance('fixture',student,'{"ordinary":1,"grades":0,"spendInr":1,"bonusCredits":1,"bonusTokens":1200}') THEN
+   RAISE EXCEPTION 'Expected active-period override';
+ END IF;
+ IF (public.ai_openai_student_usage(student)->'targets'->>'rescue')::integer IS DISTINCT FROM 0 OR
+    public.ai_openai_student_allowance(trial_student)->'override' IS DISTINCT FROM 'null'::jsonb THEN
+   RAISE EXCEPTION 'Override failed or crossed accounts';
+ END IF;
+ req:=gen_random_uuid();
+ result:=public.ai_openai_reserve(student,student::text,req,'study','study-basic','gpt-6-luna','primary',1000,200);
+ attempt:=(result->>'attempt')::uuid;
+ IF attempt IS NULL OR NOT EXISTS(SELECT FROM public.ai_gateway_operations WHERE request_id=req AND allowance_source='credit')
+   THEN RAISE EXCEPTION 'Bonus credit should be used first: %',result; END IF;
+ IF NOT public.ai_openai_dispatch(attempt) THEN RAISE EXCEPTION 'Credit dispatch failed'; END IF;
+ PERFORM public.ai_openai_finish(attempt,'success',200,5,'{"input":500,"cached":0,"visible":100,"thinking":0,"total":600,"exact":true}');
+ PERFORM public.ai_gateway_complete(student::text,'study',req);
+ req:=gen_random_uuid();
+ result:=public.ai_openai_reserve(student,student::text,req,'study','study-basic','gpt-6-luna','primary',1000,200);
+ attempt:=(result->>'attempt')::uuid;
+ IF attempt IS NULL OR (public.ai_openai_student_allowance(student)->>'usedBonusTokens')::int<>1200 OR
+    public.ai_openai_reserve(student,student::text,gen_random_uuid(),'study','study-basic','gpt-6-luna','primary',100,100)->>'error' IS DISTINCT FROM 'budget' THEN
+   RAISE EXCEPTION 'Pending bonus tokens were double-booked: %',result;
+ END IF;
+ IF NOT public.ai_openai_dispatch(attempt) THEN RAISE EXCEPTION 'Token dispatch failed'; END IF;
+ PERFORM public.ai_openai_finish(attempt,'success',200,6,'{"input":500,"cached":0,"visible":100,"thinking":0,"total":600,"exact":true}');
+ PERFORM public.ai_gateway_complete(student::text,'study',req);
+ IF (public.ai_openai_student_allowance(student)->>'usedBonusTokens')::int<>600 THEN RAISE EXCEPTION 'Actual tokens did not settle'; END IF;
+ result:=public.ai_openai_reserve(student,student::text,gen_random_uuid(),'study','study-basic','gpt-6-luna','primary',400,200);
+ attempt:=(result->>'attempt')::uuid;
+ SELECT * INTO period FROM lockdin_private.ai_openai_period(student,now());
+ IF (lockdin_private.ai_openai_override(student,period.ends)).revision IS NOT NULL THEN RAISE EXCEPTION 'Override survived expiry'; END IF;
+ IF attempt IS NULL OR NOT public.ai_openai_save_allowance('fixture',student,NULL) OR public.ai_openai_dispatch(attempt)
+   THEN RAISE EXCEPTION 'Revocation did not invalidate the pending attempt'; END IF;
+ PERFORM public.ai_openai_finish(attempt,'cancelled_before_dispatch',NULL,0,'{}');
+ IF (public.ai_openai_student_allowance(student)->>'usedBonusTokens')::int<>600 THEN RAISE EXCEPTION 'Cancelled token hold was not released'; END IF;
  IF public.ai_openai_reserve(trial_student,trial_student::text,gen_random_uuid(),'rescue','rescue-grading','gpt-6.1-terra','primary',1000,200)->>'error'
      IS DISTINCT FROM 'budget' THEN RAISE EXCEPTION 'Trial spending cap not enforced'; END IF;
  result:=public.ai_openai_reserve(student,student::text,gen_random_uuid(),'rescue','rescue-grading','gpt-6.1-terra','primary',1000,200);

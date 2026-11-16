@@ -1,6 +1,7 @@
 'use client';
 
 import { AcademicEvaluation } from '@/components/ai/AcademicEvaluation';
+import { StudentAllowance, type Allowance } from '@/components/ai/StudentAllowance';
 import { useEffect, useState, type ReactNode } from 'react';
 import { features, geminiModels, models, openAIModels, tasks, tiers, type GatewayConfig, type Model, type Rule, type Task, type TaskSetting } from '@/lib/ai/config';
 import { contribution } from '@/lib/ai/contribution.mjs';
@@ -12,6 +13,8 @@ type Report = {
   pricing:Row[]; audit:Row[]; studentUsage: { tier:string; resetAt:string; usage:Record<string,number>; targets:Record<string,number> }|null;
   enforcementApproved:boolean;
   provider:'openai'|'gemini';
+  student:string|null;
+  allowance:Allowance|null;
   finance:{plans:Row[];isTestMode:boolean;subsidyInr:number;inrToday:number;inrMonth:number;timeouts:number}|null;
 };
 const sections = ['Overview','Model routing','Budget policies','Student usage','Activity and cost','Contribution','Pricing','Safety'] as const;
@@ -71,14 +74,14 @@ export default function AIManagement() {
       .catch(reason=>{if(!controller.signal.aborted)setError(reason.message);});
     return ()=>controller.abort();
   },[]);
-  async function save(payload:object) {
-    if(!confirm('Apply this change to AI Management? It may affect all students.')) return;
+  async function save(payload:object, studentId?:string) {
+    if(!confirm(studentId?'Apply this allowance change for the selected student?':'Apply this change to AI Management? It may affect all students.')) return;
     setBusy(true);setError('');setMessage('');
     try {
       const response=await fetch('/api/admin/ai-management',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...payload,confirm:true})});
       const body=await response.json();
       if(!response.ok) throw new Error(body.error||'Changes could not be saved.');
-      await load();
+      await load(studentId);
       setMessage('Saved and recorded in the audit log.');
     } catch(reason) {setError(reason instanceof Error?reason.message:'Changes could not be saved.');}
     finally {setBusy(false);}
@@ -170,6 +173,10 @@ export default function AIManagement() {
           <button className={button}>Search</button><button className={button} type="button" onClick={()=>{setStudent('');void load().catch(reason=>setError(reason.message));}}>Clear</button>
         </form>
         {data.studentUsage&&<p className="text-sm">{data.studentUsage.tier} · resets {date(data.studentUsage.resetAt)} IST · {Object.entries(data.studentUsage.targets).map(([feature,target])=>feature+' '+(data.studentUsage!.usage[feature]??0)+'/'+target).join(' · ')}</p>}
+        {data.provider==='openai'&&data.student&&data.student===student.trim().toLowerCase()&&(data.allowance
+          ? <StudentAllowance key={data.student+JSON.stringify(data.allowance.override)} allowance={data.allowance} busy={busy}
+              onSave={allowance=>void save({action:'student-allowance',student:data.student,allowance},data.student!)} />
+          : <p className="text-sm">This student has no active AI allowance period.</p>)}
         <Table rows={data.totals.studentUsage} columns={['student_id','calls','input','output','usd','last_used']}/>
       </section>}
       {tab==='Activity and cost'&&<>

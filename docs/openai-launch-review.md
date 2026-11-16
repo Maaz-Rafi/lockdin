@@ -18,6 +18,18 @@ Keep the 60 ordinary and four grading counts provisional because each request an
 
 ## Launch gates
 
+### Four-request academic canary
+
+Both model metadata endpoints returned HTTP 200 on the protected Sydney performance Preview on 16 November 2026. Its UI confirmed the key was loaded and live generation was disabled. Responses write permission and available project billing capacity still need confirmation from the OpenAI project owner.
+
+The admin benchmark selects one fixed fixture at a time, for Luna PDF study, Luna verified quiz, Terra Accounting and Business Mathematics, and Terra partial-credit grading. The PDF excerpt is from page 1 of the existing synthetic `accounting.pdf`. The model receives the extracted excerpt and page reference. Opening a citation through the real student PDF viewer is a separate student smoke test.
+
+The serialized request reservations at the configured staging standard rates total US$0.0112243 before exchange conversion. The largest permitted aggregate across these four requests is ₹2.48 based on the four server-side request ceilings. Enter the verified INR-per-USD exchange rate and date in **AI Management → Safety** before enabling the canary. Obtain explicit approval for exactly these four calls, keep the student allowlist empty for the admin run, and leave quota enforcement in shadow. After the four pass, obtain separate approval for the two-account student run.
+
+### Individual allowances
+
+In **Student usage**, search for an eligible student by UUID. Base overrides, bonus credits and bonus tokens expire at the end of the current service month or trial. The credit balance adds ordinary operations. Bonus tokens fund additional ordinary attempts once the included operations and credits are exhausted. Token settlement uses confirmed usage when available and the conservative reservation otherwise. Revoking the adjustment restores the tier defaults and invalidates pending dispatches created with the old adjustment. Existing global, model, rate, and emergency-pause limits still apply.
+
 - Verify approved OpenAI access and the relevant paper, study and quiz schemas using fixed and held-out synthetic checks. Record real model cost, usage, and latency. The existing Gemini evidence does not transfer to OpenAI.
 - Use dedicated staging accounts to test cited PDF chat, flashcards and guides, Quiz Arena scoring, ranked Battle continuity, Rescue Kit grading, student-specific usage, and clear quota errors. Confirm review-required questions cannot score in ranked play. Test second-account privacy and provider failures. Mock validation is distinct from these live checks.
 - The read-only Production inventory found Profiles, Resources, and the exam calendar. AI ledger, Membership purchases, Community, ranked battles, Rescue Kit, task, and Cron prerequisites were missing. Existing public-schema tables had RLS and the four existing learning/student Storage buckets were private. Vercel lacked Production-scoped Supabase credentials in the environment inventory. Check exact OAuth callbacks, backup and private object restore, worker scope, subscription configuration, notifications and Cron after a staging-equivalent migration rehearsal. Require a verified restore and distinct Production credentials before rollout.

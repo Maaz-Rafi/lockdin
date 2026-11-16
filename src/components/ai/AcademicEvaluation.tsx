@@ -2,12 +2,13 @@
 
 import { useEffect,useState } from 'react';
 
-type Fixture = {id:string; task:string; expected:string};
+type Fixture = {id:string; task:string; expected:string; model?:string; ceiling?:number};
 type Diagnostics = {
   status:string; http:number|null; latency:number; headersMs?:number; firstEventMs?:number;
-  finishReason?:string; timeoutPhase?:string; networkCode?:string; usage:{input:number;visible:number;thinking:number|null;total:number}|null;
+  finishReason?:string; timeoutPhase?:string; networkCode?:string; usage:{input:number;cached?:number;visible:number;thinking:number|null;total:number}|null;
+  costInr?:number;
 };
-type Output = {model:string;available:boolean;formatValid?:boolean;firstMs?:number;response?:string;error?:string;diagnostics?:Diagnostics;transport?:'stream'|'unary';probe?:{http:number|null;elapsedMs:number};suite?:boolean;score?:{passed:number;total:number;checks:Record<string,boolean>;missingSections:string[]}|null};
+type Output = {model:string;available:boolean;formatValid?:boolean;firstMs?:number;response?:string;error?:string;diagnostics?:Diagnostics;transport?:'stream'|'unary';probe?:{http:number|null;elapsedMs:number};suite?:boolean;score?:{passed:number;total:number;checks:Record<string,boolean>;missingSections:string[];awardedMarks?:number}|null};
 type Catalog = {http:number|null;listed:string[];complete:boolean};
 
 const timeoutLabels:Record<string,string> = {
@@ -31,7 +32,10 @@ export function AcademicEvaluation() {
     void fetch('/api/admin/ai-management/evaluate',{cache:'no-store',signal:controller.signal})
       .then(response=>response.ok?response.json():null)
       .then(data=>{
-        if(data?.provider==='openai')setOpenAI({configured:data.configured,liveApproved:data.liveApproved});
+        if(data?.provider==='openai'){
+          setOpenAI({configured:data.configured,liveApproved:data.liveApproved});
+          setFixtures(data.fixtures??[]);setSelection(data.fixtures?.[0]?.id??'');
+        }
         else if(data?.fixtures?.length){setFixtures(data.fixtures);setSelection(data.fixtures[0].id);setBaseline(data.baseline);}
       })
       .catch(()=>{});
@@ -62,13 +66,15 @@ export function AcademicEvaluation() {
         Verify model access
       </button>
       {access.map(item=><p key={item.model}>{item.model} · HTTP {item.http??'unavailable'}</p>)}
-      {openAI.liveApproved&&<div className="flex flex-wrap gap-2">
-        <select value={selection} onChange={event=>setSelection(event.target.value)} aria-label="Benchmark fixture">
-          <option value="">Academic suite</option><option value="held-out">Held-out check</option>
+      <div className="flex flex-wrap gap-2">
+        <select value={selection} onChange={event=>{setSelection(event.target.value);setResults([]);setExpected('');}} aria-label="Benchmark fixture">
+          {fixtures.map(item=><option key={item.id} value={item.id}>{item.task}</option>)}
         </select>
-        {['gpt-6-luna','gpt-6.1-terra'].map(model=><button key={model} disabled={busy||!openAI.configured}
-          className="rounded-lg border border-[#343640] px-3 py-2 disabled:opacity-50" onClick={()=>void run('openai-benchmark',model)}>{model}</button>)}
-      </div>}
+        <button disabled={busy||!openAI.configured||!openAI.liveApproved||!fixture?.model}
+          className="rounded-lg border border-[#343640] px-3 py-2 disabled:opacity-50"
+          onClick={()=>void run('openai-benchmark',fixture?.model)}>Run approved fixture</button>
+      </div>
+      {fixture&&<p>Request ceiling ₹{fixture.ceiling?.toFixed(2)} · {fixture.expected}</p>}
     </div>:<>
     {baseline&&<p className="mt-2">Configured default model {baseline}</p>}
     <label className="mt-3 flex flex-wrap items-center gap-2">Fixture
@@ -122,6 +128,8 @@ export function AcademicEvaluation() {
           <p>{item.diagnostics.usage
             ? item.diagnostics.usage.total+' confirmed tokens · '+item.diagnostics.usage.input+' input · '+item.diagnostics.usage.visible+' visible · '+(item.diagnostics.usage.thinking??0)+' thinking'
             : 'Actual provider token usage unavailable'}</p>
+          {item.diagnostics.usage?.cached!=null&&<p>{item.diagnostics.usage.cached} cached input tokens</p>}
+          {item.diagnostics.costInr!=null&&<p>Estimated standard-rate cost ₹{Number(item.diagnostics.costInr).toFixed(4)}</p>}
         </div>}
         {item.score?.missingSections.length ? <p className="mt-1">
           Unexpected response structure. Missing required sections: {item.score.missingSections.join(', ')}. Review the answer content separately.
@@ -129,6 +137,7 @@ export function AcademicEvaluation() {
           {item.score.passed}/{item.score.total} automated checks passed. Review explanations and evidence separately.
           {item.score.passed<item.score.total?' Failed checks: '+Object.keys(item.score.checks).filter(key=>!item.score?.checks[key]).join(', '):''}
         </p>}
+        {item.score?.awardedMarks!=null&&<p>Server total {item.score.awardedMarks}/15</p>}
         {item.response&&<pre className="mt-2 whitespace-pre-wrap break-words">{item.response}</pre>}
       </div>)}
     </div>

@@ -4,6 +4,35 @@ import { generateOpenAI, openAIRequest, schemaFromExample, openAITaskLimits } fr
 import { normalizeUsage } from '../../src/lib/ai/usage.mjs';
 import { numericalResult,verifyNumericalQuestion } from '../../src/lib/ai/numerical.mjs';
 import { contribution,inferenceEstimate } from '../../src/lib/ai/contribution.mjs';
+import { openAIAcademicCase, openAIAcademicFixtures, checkOpenAIAcademicCase } from '../../src/lib/ai/openai-academic.mjs';
+
+test('approved staging cases have fixed routing, bounded payloads and independently checked outputs',async()=>{
+  const answers = {
+    'luna-pdf':{answer:'Equity remains after liabilities are deducted.',citation:'P1',page:1},
+    'luna-quiz':{question:'Which account is debited?',options:['Cash','Accounts Receivable','Capital','Service Revenue'],correctIndex:1,explanation:'Receivables increase.',citation:'Q1'},
+    'terra-numerical':{accounting:{journals:[['Equipment','Cash',250],['Cash','Accounts Receivable',80],['Accounts Receivable','Service Revenue',150]],endingCash:830,assetChange:0,trialDebit:1350,trialCredit:1350},math:{discountedPrice:2040,x:4,breakEvenUnits:60,matrixProduct:[7,6],determinant:5,derivativeAt2:20}},
+    'terra-rubric':{grading:[{id:'A',marks:5,feedback:'Full credit.'},{id:'B',marks:2,feedback:'Only the Equipment debit is shown.'},{id:'C',marks:1,feedback:'Amount only.'}]},
+  };
+  assert.equal(openAIAcademicFixtures.length,4);
+  assert.equal(Math.round(openAIAcademicFixtures.reduce((sum,fixture)=>sum+fixture.ceiling,0)*100),248);
+  assert.match(openAIAcademicCase('terra-numerical').prompt,/Opening debit balances.*Business mathematics/s);
+  assert.match(openAIAcademicCase('terra-rubric').prompt,/“Debit Equipment 250”|"Debit Equipment 250\."/);
+  for (const listed of openAIAcademicFixtures) {
+    const fixture=openAIAcademicCase(listed.id);
+    const serialized=JSON.stringify(answers[listed.id]);
+    const payload=openAIRequest({model:fixture.model,prompt:fixture.prompt,schema:fixture.schema,maxOutput:fixture.output,
+      effort:fixture.model==='gpt-6-luna'?'none':'low'});
+    assert.ok(Buffer.byteLength(JSON.stringify(payload))+384<=openAITaskLimits(fixture.task,fixture.model)[0]);
+    const result=await generateOpenAI({client:{responses:{create:async()=>({status:'completed',output_text:serialized})}},
+      payload,signal:new AbortController().signal,timeout:1000,onFinish:()=>{}});
+    const score=checkOpenAIAcademicCase(fixture.id,result.text);
+    assert.equal(score.passed,score.total,fixture.id);
+  }
+  assert.equal(checkOpenAIAcademicCase('terra-rubric',JSON.stringify(answers['terra-rubric'])).awardedMarks,8);
+  assert.equal(checkOpenAIAcademicCase('luna-pdf',JSON.stringify({...answers['luna-pdf'],page:2})).checks.citation,false);
+  assert.equal(checkOpenAIAcademicCase('luna-quiz',JSON.stringify({...answers['luna-quiz'],correctIndex:0})).checks.key,false);
+  assert.equal(checkOpenAIAcademicCase('luna-pdf','malformed'),null);
+});
 
 const payload=openAIRequest({model:'gpt-6-luna',prompt:'Synthetic journal entry. Return JSON.',
   schema:schemaFromExample({entries:[{account:'Cash',amount:1}]}),maxOutput:800,effort:'none'});

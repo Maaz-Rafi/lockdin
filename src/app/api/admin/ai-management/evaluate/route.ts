@@ -9,18 +9,10 @@ import { geminiFailure } from '@/lib/gemini/failure.mjs';
 import { streamStudyContent } from '@/lib/gemini/stream-study.mjs';
 import { adminContext, body, failure, json, LearningError, rateLimit } from '@/lib/learning/server';
 import { openAIStagingProject, provider } from '@/lib/ai/provider';
-import { schemaFromExample } from '@/lib/ai/openai-responses.mjs';
+import { checkOpenAIAcademicCase, openAIAcademicCase, openAIAcademicFixtures } from '@/lib/ai/openai-academic.mjs';
 
 export const maxDuration = 120;
 const candidate = 'gemini-3.6-flash';
-const openAIAcademicSchema=schemaFromExample({
-  accounting:{journals:[['']],endingCash:0,assetChange:0,trialDebit:0,trialCredit:0,error:'',reasoning:''},
-  math:{discountedPrice:0,x:0,breakEvenUnits:0,matrixProduct:[0],determinant:0,derivativeAt2:0,breakEvenSteps:'',differentiationSteps:''},
-  anthropology:{explanation:'',citations:[''],gap:''},
-  quiz:{question:'',options:[''],correctIndex:0,explanation:'',citation:''},
-  grading:[{id:'',marks:0,feedback:''}],
-});
-openAIAcademicSchema.properties.accounting.properties.journals.items.items.type=['string','number'];
 const generationLimits = {first:18000,primary:30000,combined:30000};
 type Observation = Parameters<NonNullable<Parameters<typeof streamStudyContent>[1]['observe']>>[0];
 type Diagnostics = Omit<Observation,'usage'> & { usage:ReturnType<typeof normalizeUsage>|null };
@@ -55,7 +47,8 @@ export async function GET(request:Request) {
     await adminContext(request);
     if(provider()==='openai'&&openAIStagingProject())
       return json({provider:'openai',configured:!!process.env.OPENAI_API_KEY,
-        liveApproved:process.env.LOCKDIN_OPENAI_LIVE_APPROVED==='true',fixtures:[]});
+        liveApproved:process.env.LOCKDIN_OPENAI_LIVE_APPROVED==='true',
+        fixtures:openAIAcademicFixtures.map(({id,title,model,ceiling,expected})=>({id,task:title,model,ceiling,expected}))});
     testSettings();
     const configured=process.env.GEMINI_MODEL?.trim() || models[0];
     return json({
@@ -81,33 +74,31 @@ export async function POST(request:Request) {
         }));
         return json({models});
       }
-      if(input.mode!=='openai-benchmark'||!members(openAIModels,input.model))
+      const fixture=openAIAcademicCase(input.fixture);
+      if(input.mode!=='openai-benchmark'||!fixture||input.model!==fixture.model||!members(openAIModels,input.model))
         throw new LearningError(400,'Choose a supported OpenAI benchmark.');
       const model=input.model;
-      const heldOut=input.fixture==='held-out';
-      const fixture=heldOut
-        ? {prompt:'Use only [S1] Fieldwork uses observation and interviews. [S2] Reflexivity studies researcher influence. Answer in JSON with determinant, trialBalance, grade, explanation, citation. Compute determinant of [[3,2],[1,5]]. A trial balance has Cash 850 debit, Equipment 150 debit, Capital 1000 credit; give either total. Grade "Debit Equipment and credit Cash" out of 4, two marks per correct account direction. Briefly distinguish reflexivity from fieldwork, and give the main source ID supporting reflexivity.',
-          expected:'Determinant 13, trial balance 1000, grade 4/4, distinguish the two concepts and cite S2.'}
-        : academicSuite;
       if(process.env.LOCKDIN_OPENAI_LIVE_APPROVED!=='true')
         throw new LearningError(403,'Live OpenAI testing has not been approved.');
-      await rateLimit(db,'openai-benchmark:'+model+':'+(heldOut?'held-out':'breadth'),1,86400);
-      const id=stableAIId('openai:'+model+':'+(heldOut?'held-out':'breadth'));
+      const task=fixture.task;
+      if(!members(['study-basic','quiz','study-advanced','rescue-grading'] as const,task))
+        throw new LearningError(400,'Invalid benchmark task.');
+      await rateLimit(db,'openai-benchmark:'+fixture.id,1,86400);
+      const id=stableAIId('openai:canary:'+fixture.id);
       const operation=aiOperation(db,null,'evaluation',id,'openai-academic');
-      const schema=heldOut?{type:'object',properties:{determinant:{type:'number'},trialBalance:{type:'number'},
-        grade:{type:'number'},explanation:{type:'string'},citation:{type:'string'}}}:openAIAcademicSchema;
       try {
-        const result=await operation.generate(model===openAIModels[1]?'rescue-grading':'study-pack',
-          {prompt:fixture.prompt,evaluationModel:model,responseSchema:schema,maxOutputTokens:2000},{signal:request.signal});
+        const result=await operation.generate(task,
+          {prompt:fixture.prompt,evaluationModel:model,responseSchema:fixture.schema,maxOutputTokens:fixture.output},{signal:request.signal});
         await operation.complete();
-        const saved=await db.from('ai_gateway_operations').select('ai_gateway_attempts(http_status,latency_ms,input_tokens,visible_tokens,thinking_tokens,total_tokens,exact_usage)')
+        const saved=await db.from('ai_gateway_operations').select('ai_gateway_attempts(http_status,latency_ms,input_tokens,cached_tokens,visible_tokens,thinking_tokens,total_tokens,exact_usage,standard_inr)')
           .eq('owner','admin:openai-academic').eq('feature','evaluation').eq('request_id',id).maybeSingle();
         const attempt=saved.data?.ai_gateway_attempts?.[0];
         const answer=result.text.replaceAll(key.trim(),'[redacted]');
-        return json({outputs:[{model,available:true,suite:!heldOut,formatValid:parseFormat(answer),firstMs:result.firstMs,
+        return json({outputs:[{model,available:true,suite:true,formatValid:parseFormat(answer),firstMs:result.firstMs,
           response:answer, ...(attempt?{diagnostics:{http:attempt.http_status,latency:attempt.latency_ms,finishReason:'completed',
-            usage:attempt.exact_usage?{input:attempt.input_tokens,visible:attempt.visible_tokens,thinking:attempt.thinking_tokens,total:attempt.total_tokens}:null}}:{}),
-          ...(heldOut?{}:{score:scoreAcademicSuite(answer)})}],expected:fixture.expected});
+            costInr:attempt.standard_inr,
+            usage:attempt.exact_usage?{input:attempt.input_tokens,cached:attempt.cached_tokens,visible:attempt.visible_tokens,thinking:attempt.thinking_tokens,total:attempt.total_tokens}:null}}:{}),
+          score:checkOpenAIAcademicCase(fixture.id,answer)}],expected:fixture.expected});
       } catch(error) {
         if(error instanceof LearningError) throw error;
         return json({outputs:[{model,available:true,error:geminiFailure(error).code}],expected:fixture.expected});
