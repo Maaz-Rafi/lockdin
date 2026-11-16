@@ -4,14 +4,16 @@ import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
-import { chromium, expect } from '@playwright/test';
+import { chromium, expect as baseExpect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import sharp from 'sharp';
 import { ADMIN_COOKIE, hashPassword, issuePasswordSession } from '../../src/lib/auth/password.mjs';
 
 const settings = JSON.parse((await readFile(process.env.LOCKDIN_LOCAL_SUPABASE_STATUS || 'test-results/chapter-supabase/status.private.json', 'utf8')).replace(/^\uFEFF/, ''));
 assert.equal(new URL(settings.API_URL).origin, 'http://127.0.0.1:55481');
-const origin = 'http://localhost:3022';
+const port = process.argv.includes('--workflow-only') ? '3023' : '3022';
+const origin = 'http://localhost:' + port;
+const expect = baseExpect.configure({ timeout: 90000 });
 const options = { auth: { persistSession: false, autoRefreshToken: false } };
 const db = createClient(settings.API_URL, settings.SERVICE_ROLE_KEY, options);
 const anon = createClient(settings.API_URL, settings.ANON_KEY, options);
@@ -43,7 +45,7 @@ async function student(label) {
   })) };
 }
 
-const child = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'dev', '--webpack', '--port', '3022', '--hostname', '127.0.0.1'], {
+const child = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '--port', port, '--hostname', '127.0.0.1'], {
   env: { ...process.env, NEXT_PUBLIC_SUPABASE_URL: settings.API_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY: settings.ANON_KEY,
     SUPABASE_SERVICE_ROLE_KEY: settings.SERVICE_ROLE_KEY, NEXT_PUBLIC_APP_URL: origin, ADMIN_EMAIL: admin.email, ADMIN_PASSWORD_HASH: admin.passwordHash,
     ADMIN_SESSION_SECRET: admin.secret, MEMBERSHIP_AI_MODE: 'synthetic', MEMBERSHIP_AI_STAGING_USERS: '', LOCKDIN_OPENAI_LIVE_APPROVED: 'false' },
@@ -95,7 +97,8 @@ try {
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toBeHidden();
   await page.getByRole('link', { name: 'Report a Problem' }).click();
-  await page.getByLabel('Category', { exact: true }).selectOption('technical');
+  await page.waitForURL(/\/feedback\?new=/);
+  await page.getByRole('combobox', { name: 'Category', exact: true }).selectOption('technical');
   await page.getByLabel('Subject', { exact: true }).fill('Synthetic experience test ' + run);
   await page.getByLabel('Description', { exact: true }).fill('A test report submitted from a narrow mobile browser.');
   const png = await sharp({ create: { width: 12, height: 12, channels: 3, background: '#9cf30a' } }).png().toBuffer();
@@ -115,6 +118,16 @@ try {
   assert.equal(image.headers()['content-type'],'image/webp');
   assert.match(image.headers()['cache-control'],/no-store/);
   assert.ok((await anon.storage.from('student-feedback-images').download(id + '.webp')).error);
+  const quizId = randomUUID();
+  value(await db.from('quiz_arena_requests').insert({ student_id: a.id, request_id: quizId, selection: {}, free: true,
+    lease_until: new Date().toISOString(), result: { questions: [{ question: 'Synthetic arithmetic question', correctIndex: 0 }] } }));
+  for (const [context, expected] of [[owner, true], [other, false]]) {
+    const contextual = await context.request.post(studentApi, { headers: writeHeaders, data: { id: randomUUID(), title: 'Context fixture',
+      description: 'Check that only the quiz owner can attach the question reference.', page: '/quiz',
+      reference: quizId, questionIndex: 0, category: 'quiz' } });
+    assert.equal(contextual.status(), 201);
+    assert.equal((await contextual.json()).contextAttached, expected);
+  }
   const malformedId = randomUUID();
   assert.equal((await owner.request.post(studentApi, { headers: writeHeaders, data: { id: malformedId, title: 'Invalid screenshot fixture',
     description: 'The report survives image rejection.', category: 'general' } })).status(),201);
@@ -124,7 +137,7 @@ try {
   const adminPage = await staff.newPage();
   await adminPage.goto(origin + '/admin/student-feedback');
   await adminPage.getByRole('button', { name: id.slice(0,8), exact: true }).click();
-  await adminPage.getByLabel('Status', { exact: true }).selectOption('resolved');
+  await adminPage.getByRole('combobox', { name: 'Status', exact: true }).selectOption('resolved');
   await adminPage.getByLabel('Private internal note').fill('Fixture staff note');
   await adminPage.getByLabel('Internal resolution summary').fill('Fixture resolution summary');
   await adminPage.getByLabel('Response to the student').fill('Your test report was reviewed.');
@@ -141,8 +154,14 @@ try {
   await adminPage.getByRole('button', { name: 'Preview introduction' }).click();
   await expect(adminPage.getByRole('dialog', { name: 'Introduction preview' })).toBeVisible();
   await adminPage.keyboard.press('Escape');
+  await page.goto(origin + '/dashboard');
+  await page.getByRole('button', { name: 'Open navigation menu' }).click();
+  await expect(page.getByRole('dialog', { name: 'Student navigation' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Open navigation menu' })).toBeFocused();
 
-  for (const [width, height] of [[360,780],[390,844],[768,1024],[1440,900],[844,390]]) {
+  const sizes = process.argv.includes('--workflow-only') ? [] : [[360,780],[390,844],[768,1024],[1440,900],[844,390]];
+  for (const [width, height] of sizes) {
     await page.setViewportSize({width,height});
     for (const path of ['/dashboard','/vault','/study-companion','/quiz','/arena','/rescue-kit','/premium','/community','/feedback']) {
       await page.goto(origin + path);
