@@ -164,6 +164,7 @@ launchRun: try {
     assert.notEqual(await revision(), beforeImport);
     assert.ok((await anon.from('learning_catalog_revision').select('revision')).error);
     assert.ok((await read(owner)).chapters.some(item => item.id === inserted));
+    ok(await db.from('topics').delete().eq('unit_id', inserted).eq('chapter_coverage', true));
     ok(await db.from('units').delete().eq('id', inserted));
     assert.ok(!(await read(other)).chapters.some(item => item.id === inserted));
     await json(`/api/student/chapter-progress/${chapter.id}`, owner, { completed: true }, 200, { method: 'PATCH' });
