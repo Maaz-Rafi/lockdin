@@ -49,11 +49,17 @@ function testSettings() {
 
 export async function GET(request:Request) {
   try {
-    await adminContext(request);
-    if(provider()==='openai'&&openAIStagingProject())
-      return json({provider:'openai',configured:!!process.env.OPENAI_API_KEY,
-        liveApproved:liveCanaryApproved(),
+    const {db}=await adminContext(request);
+    if(provider()==='openai'&&openAIStagingProject()){
+      let liveApproved=liveCanaryApproved();
+      if(liveApproved){
+        const closed=await db.from('learning_rate_limits').select('key').eq('key',canaryPrefix+':closed').maybeSingle();
+        if(closed.error) throw closed.error;
+        liveApproved=!closed.data;
+      }
+      return json({provider:'openai',configured:!!process.env.OPENAI_API_KEY,liveApproved,
         fixtures:openAIAcademicFixtures.map(({id,title,model,ceiling,expected})=>({id,task:title,model,ceiling,expected}))});
+    }
     testSettings();
     const configured=process.env.GEMINI_MODEL?.trim() || models[0];
     return json({

@@ -34,6 +34,8 @@ test('approved staging cases have fixed routing, bounded payloads and independen
   }
   assert.equal(checkOpenAIAcademicCase('terra-rubric',JSON.stringify(answers['terra-rubric'])).awardedMarks,8);
   assert.equal(checkOpenAIAcademicCase('luna-pdf',JSON.stringify({...answers['luna-pdf'],page:2})).checks.citation,false);
+  const partialPdf = checkOpenAIAcademicCase('luna-pdf',JSON.stringify({answer:'The owners’ residual interest remains.',citation:'[P1]',page:1}));
+  assert.deepEqual(partialPdf.checks,{citation:true,answer:false});
   answers['luna-quiz'].questions[0].correctIndex=0;
   assert.equal(checkOpenAIAcademicCase('luna-quiz',JSON.stringify(answers['luna-quiz'])).checks['[S1]'],false);
   answers['terra-numerical'].accounting.trialDebit=1270;

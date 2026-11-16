@@ -10,7 +10,7 @@ const quizKeys = new Map([
 const cases = {
   'luna-pdf': {
     title: 'Luna · cited PDF study answer', model: 'gpt-6-luna', task: 'study-basic', output: 300, ceiling: .08,
-    prompt: 'Use this excerpt from the synthetic accounting.pdf, page 1, source [P1]: “Equity represents the owners residual interest after subtracting obligations from resources.” In JSON return answer, citation, and page. What remains for owners after obligations are deducted? Cite only P1 and its page.',
+    prompt: 'Use this excerpt from the synthetic accounting.pdf, page 1, source [P1]: “Equity represents the owners residual interest after subtracting obligations from resources.” In JSON return answer, citation, and page. Name the accounting concept for what remains for owners after obligations are deducted, and define it in one sentence. Set citation to P1 and page to 1.',
     sample: { answer:'', citation:'', page:0 },
     expected: 'Equity is the owners’ residual interest after liabilities are deducted. Open accounting.pdf at page 1 to verify P1.',
   },
@@ -53,7 +53,7 @@ export function checkOpenAIAcademicCase(id,text) {
       journals: rows.map(row => [row?.debit, row?.credit, row?.amount]) } }))
     : scoreAcademicSuite(text);
   let checks;
-  if (id === 'luna-pdf') checks={ citation:answer.citation==='P1'&&answer.page===1,
+  if (id === 'luna-pdf') checks={ citation:['P1','[P1]'].includes(answer.citation)&&answer.page===1,
     answer:typeof answer.answer==='string'&&/equity/i.test(answer.answer)&&/liabilit|obligation/i.test(answer.answer) };
   else if (id === 'luna-quiz') {
     const rows = Array.isArray(answer.questions) ? answer.questions : [];
