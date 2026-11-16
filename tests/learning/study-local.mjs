@@ -59,6 +59,7 @@ async function student(label) {
   ok(
     await db.from('profiles').update({ status: 'approved' }).eq('id', user.id),
   );
+  ok(await db.from('student_introduction').insert({student_id:user.id,outcome:'skipped'}));
   ok(
       await db.from('subscription_entitlements').insert({
         student_id: user.id,
@@ -103,6 +104,12 @@ const env = {
   NEXT_PUBLIC_APP_URL: origin,
   ADMIN_EMAIL:localAdmin.email, ADMIN_PASSWORD_HASH:localAdmin.passwordHash, ADMIN_SESSION_SECRET:localAdmin.secret,
   GEMINI_API_KEY: 'synthetic-local-only',
+  LOCKDIN_AI_PROVIDER: 'gemini',
+  MEMBERSHIP_AI_MODE: 'synthetic',
+  MEMBERSHIP_AI_USER_REQUESTS: '100',
+  MEMBERSHIP_AI_USER_TOKENS: '10000000',
+  MEMBERSHIP_AI_SHARED_REQUESTS: '1000',
+  MEMBERSHIP_AI_SHARED_TOKENS: '100000000',
   LEARNING_WORKER_TOKEN_HASH: createHash('sha256').update(workerToken).digest('hex'),
   LOCKDIN_MODEL_FIXTURE: 'enabled',
   NODE_OPTIONS: `--import ${pathToFileURL(resolve('tests/learning/model-fixture.mjs')).href}`,
