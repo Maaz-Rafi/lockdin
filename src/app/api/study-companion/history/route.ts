@@ -17,7 +17,7 @@ export async function GET(request: Request) {
     if (owner.error) throw new Error();
     if (!owner.data) throw new LearningError(404, 'Conversation not found.');
     const { data, error } = await context.db.from('study_chat_messages')
-      .select('id,role,content,created_at,source_ids,resource_versions,validated_result')
+      .select('id,role,content,created_at,request_id,source_ids,resource_versions,validated_result')
       .eq('session_id', id).order('created_at', { ascending: false }).order('role').order('id').limit(100);
     if (error) throw new Error();
 
@@ -50,7 +50,7 @@ export async function GET(request: Request) {
       selectedResourceIds = ids;
       const reply = row.validated_result?.reply as StudyReply | undefined;
       messages.push({
-        ...turn, content: reply?.answer ?? row.content, citations: reply?.citations,
+        ...turn, requestId: row.request_id ?? undefined, content: reply?.answer ?? row.content, citations: reply?.citations,
         quiz: reply?.quiz, practice: reply?.practice, generalAnswer: reply?.generalAnswer,
         sourceGaps: reply?.sourceGaps, suggestedQuestions: reply?.suggestedQuestions,
       });

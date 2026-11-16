@@ -77,10 +77,10 @@ export function Composer({space,reply,clearReply,onSend,onTyping}:{space:Space;r
     </ul>}
     <div className="flex items-end gap-2">
       <textarea ref={textInput} disabled={busy} aria-label={poll?'Poll question':'Write a message'} placeholder={poll?'Poll question':`Message ${space.name}`}
-        className={field} rows={2} maxLength={4000} value={message}
+        className={field + ' min-w-0 max-sm:text-base'} rows={2} maxLength={4000} value={message}
         onChange={event=>{setMessage(event.target.value);onTyping();}}
         onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();void send();}}} />
-      <button type="submit" className={primary} disabled={busy||!message.trim()}>
+      <button type="submit" className={primary + ' min-h-11 shrink-0'} disabled={busy||!message.trim()}>
         {busy?'Sending…':'Send'}
       </button>
     </div>

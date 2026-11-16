@@ -38,6 +38,7 @@ import { wantsStudyPack } from '@/lib/learning/study-intent.mjs';
 import { studyActivity } from '@/lib/learning/study-activities';
 import { ArtifactView } from '@/components/study/ArtifactView';
 import styles from '@/components/study/StudyWorkspace.module.css';
+import { ReportIssue } from '@/components/experience/ReportIssue';
 import { PageShell } from '@/components/layout/PageShell';
 import { STUDIO_TOOLS } from '@/lib/constants';
 import { StudyCitation, FlashcardItem, PracticeQuestionItem, ProblemSolverItem, StudioToolType, StudioArtifact } from '@/types';
@@ -62,6 +63,7 @@ interface SourceDocument {
 
 interface ChatMessage {
   id: string;
+  requestId?: string;
   role: 'user' | 'assistant';
   content: string;
   citations?: StudyCitation[];
@@ -377,7 +379,7 @@ function StudyCompanionContent() {
       setMessages(previous => {
         const id = `${turn.requestId}-answer`;
         return previous.some(message => message.id === id) ? previous : [...previous, {
-          id, role: 'assistant', content: data.answer, citations: data.citations,
+          id, requestId: turn.requestId, role: 'assistant', content: data.answer, citations: data.citations,
           suggestedQuestions: data.suggestedQuestions, sourceGaps: data.sourceGaps, timestamp: 'Just now',
           quiz: data.quiz, practice: data.practice, generalAnswer: data.generalAnswer,
         }];
@@ -603,6 +605,7 @@ function StudyCompanionContent() {
 
                     <SourceGaps names={msg.sourceGaps} />
                     {!msg.quiz && !msg.practice && citationChips(msg.citations)}
+                    {msg.requestId && <ReportIssue context={{ page: '/study-companion', category: 'ai', reference: msg.requestId }} />}
                     {msg === messages.at(-1) && !!msg.suggestedQuestions?.length && (
                       <div className={`${styles.suggestions} mt-3`}>
                         {msg.suggestedQuestions.map(question => <button key={question} disabled={isLoading || studyPack.busy} onClick={() => handleSendMessage(question)}>{question}<ArrowRight size={14} /></button>)}

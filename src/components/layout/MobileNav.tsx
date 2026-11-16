@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import Dialog from '@/components/experience/Dialog';
 import { DocumentLink } from './DocumentLink';
 import { usePathname } from 'next/navigation';
 import {
@@ -46,18 +47,13 @@ export function MobileNav({ drawerOpen, setDrawerOpen }: { drawerOpen: boolean; 
     <>
       {/* Slide-over menu for "More" */}
       {drawerOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Student navigation" onKeyDown={event => { if (event.key === 'Escape') setDrawerOpen(false); }}>
-          <div
-            className="fixed inset-0 bg-black/70 backdrop-blur-sm"
-            onClick={() => setDrawerOpen(false)}
-          />
-          <div className="fixed bottom-0 left-0 right-0 max-h-[80vh] bg-[#1D1F26] border-t border-[#2A2C35] rounded-t-2xl p-5 overflow-y-auto">
+        <Dialog title="Student navigation" onClose={() => setDrawerOpen(false)}>
             <div className="flex items-center justify-between pb-4 border-b border-[#2A2C35]">
               <span className="font-extrabold text-sm text-[#F1F2F4]">All Study Hubs</span>
               <button
                 autoFocus aria-label="Close navigation menu"
                 onClick={() => setDrawerOpen(false)}
-                className="p-1 rounded-lg bg-[#111218] text-[#9B9CAA]"
+                className="grid size-11 place-items-center rounded-lg bg-[#111218] text-[#9B9CAA]"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -78,8 +74,7 @@ export function MobileNav({ drawerOpen, setDrawerOpen }: { drawerOpen: boolean; 
                 );
               })}
             </div>
-          </div>
-        </div>
+        </Dialog>
       )}
 
       {/* Persistent Bottom Tab Bar */}
@@ -93,7 +88,7 @@ export function MobileNav({ drawerOpen, setDrawerOpen }: { drawerOpen: boolean; 
               key={tab.href}
               href={tab.href}
               className={cn(
-                'flex flex-col items-center justify-center py-1 px-3 rounded-lg text-[10px] font-medium transition-colors relative',
+                'flex flex-col items-center justify-center min-h-11 min-w-11 py-1 px-2 rounded-lg text-[10px] font-medium transition-colors relative',
                 isActive ? 'text-[#B6F36A]' : 'text-[#9B9CAA] hover:text-[#F1F2F4]'
               )}
             >
@@ -112,7 +107,7 @@ export function MobileNav({ drawerOpen, setDrawerOpen }: { drawerOpen: boolean; 
         <button
           onClick={() => setDrawerOpen(true)}
           className={cn(
-            'flex flex-col items-center justify-center py-1 px-3 rounded-lg text-[10px] font-medium transition-colors',
+            'flex flex-col items-center justify-center min-h-11 min-w-11 py-1 px-2 rounded-lg text-[10px] font-medium transition-colors',
             drawerOpen ? 'text-[#B6F36A]' : 'text-[#9B9CAA] hover:text-[#F1F2F4]'
           )}
         >

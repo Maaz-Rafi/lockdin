@@ -1,4 +1,5 @@
 'use client';
+import { ReportIssue } from '@/components/experience/ReportIssue';
 import { useEffect,useRef,useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -136,6 +137,7 @@ export function RescueKit({preview=false}:{preview?:boolean}){
       </select></label>
     </section>}
     {loadError&&<section className={card+' space-y-3'}><p role="alert">{loadError}</p><button className={button} onClick={()=>{setLoadError('');setRetry(value=>value+1);}}>Try again</button></section>}
+    {!preview && subject && available && <ReportIssue context={{ page: '/rescue-kit', category: 'material', reference: subject }} />}
     {data?.subjects.length?<nav aria-label="Rescue Kit subjects" className="flex gap-2 overflow-x-auto pb-1">
       {data.subjects.map(s=><button key={s.id} type="button" aria-pressed={s.id===subject} className={(s.id===subject?primary:button)+' shrink-0'}
         onClick={()=>{if(s.id===subject)return;setSubject(s.id);setData({...data,content:undefined,chapters:undefined,notes:undefined,papers:undefined,checks:undefined,history:undefined});setAudio(false);setExam(undefined);setError('');
@@ -347,6 +349,7 @@ export function WrittenExam({id,subject}:{id:string;subject:string}){
       </header>
       {a.state==='submitted'?<section className={card+' space-y-4'}>
         <h2 className="font-bold">{a.submission_reason==='expired'?'Exam auto-submitted':'Mock exam submitted'}</h2>
+        <ReportIssue context={{ page: '/rescue-kit', category: 'material', reference: id }} />
         <div className="flex flex-wrap gap-2">
           <a className={button} href={paperUrl(id)+'&export=1'}>Download answer sheet</a>
           {data.keyFile&&<a className={button} href={paperUrl(id)+'&file='+data.keyFile}>Download model answer document</a>}
@@ -368,7 +371,7 @@ export function WrittenExam({id,subject}:{id:string;subject:string}){
             {report&&<div className="mt-2 space-y-2 text-sm"><p>{report.feedback}</p><p>{report.deductions}</p><p>{report.improved}</p><p className="text-[#C6AFFF]">{report.revision}</p></div>}
           </details>;
         })}
-      </section>:a.state==='paused'?<p className={card}>Your timer is paused. Your saved answers are ready when you resume.</p>:current&&<div className="grid gap-4 md:grid-cols-[13rem_1fr]">
+      </section>:a.state==='paused'?<p className={card}>Your timer is paused. Your saved answers are ready when you resume.</p>:current&&<div className="grid gap-4 md:grid-cols-[13rem_minmax(0,1fr)]">
         <nav className={card+' flex flex-wrap content-start gap-2'} aria-label="Exam questions">{questions.map(({q},i)=>{
           const state=answers[q.id], label=(state?.text.trim()?'Answered':state?.visited?'Visited, unanswered':'Not visited')+(state?.review?', marked for review':'');
           return <button key={q.id} className={i===position?primary:button} aria-current={i===position?'step':undefined} aria-label={'Question '+(i+1)+', '+label} onClick={()=>void choose(i)}>{i+1}{state?.review?' •':''}</button>;
@@ -376,7 +379,7 @@ export function WrittenExam({id,subject}:{id:string;subject:string}){
         <section className={card+' space-y-3'}>
           <p className="text-sm text-[#C6AFFF]">{current.section.title} · {current.q.marks} marks</p>
           {current.section.instructions&&<p className="text-sm whitespace-pre-wrap">{current.section.instructions}</p>}
-          <h2 className="text-lg font-semibold whitespace-pre-wrap">{current.q.text}</h2>
+          <h2 className="text-lg font-semibold whitespace-pre-wrap break-words">{current.q.text}</h2>
           {current.q.illustration&&(
             // eslint-disable-next-line @next/next/no-img-element
             <img className="max-w-full" src={paperUrl(id)+'&file='+current.q.illustration} alt="Question illustration" />

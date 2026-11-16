@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { Sidebar } from './Sidebar';
 import { Navbar } from './Navbar';
 import { MobileNav } from './MobileNav';
@@ -12,15 +13,18 @@ interface PageShellProps {
 }
 
 export function PageShell({ children, workspace = false }: PageShellProps) {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const pathname = usePathname();
+  const [drawerPath, setDrawerPath] = useState<string>();
+  const mobileMenuOpen = drawerPath === pathname;
+  const setMobileMenuOpen = (open: boolean) => setDrawerPath(open ? pathname : undefined);
   return (
     <div className="min-h-screen bg-[#111218] text-[#F1F2F4] flex">
       {/* Desktop sidebar */}
       <Sidebar />
 
       {/* Main content column */}
-      <div className="flex-1 flex flex-col min-w-0 pb-16 lg:pb-0">
-        <Navbar onMobileMenuOpen={() => setMobileMenuOpen(true)} />
+      <div className="flex-1 flex flex-col min-w-0 pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0">
+        <Navbar key={pathname} onMobileMenuOpen={() => setMobileMenuOpen(true)} />
         <LaunchBanner />
         <main className={workspace
           ? 'flex-1 min-h-0 w-full p-3 md:p-4'

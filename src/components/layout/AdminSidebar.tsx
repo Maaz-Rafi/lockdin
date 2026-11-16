@@ -35,6 +35,7 @@ const ADMIN_ITEMS = [
   { title: 'Battle Room Controls', href: '/admin/battles', icon: Swords },
   { title: 'Memberships & Billing', href: '/admin/memberships', icon: FileText },
   { title: 'Student Access', href: '/admin/users', icon: Users },
+  { title: 'Student Feedback', href: '/admin/student-feedback', icon: FileText },
   { title: 'Notification Management', href: '/admin/content', icon: FileText },
   { title: 'System Settings', href: '/admin/settings', icon: Settings },
   { title: 'Audit Logs', href: '/admin/audit-logs', icon: ScrollText },
@@ -44,7 +45,7 @@ export function AdminSidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="w-64 bg-[#111218] border-r border-[#2A2C35] h-screen sticky top-0 hidden md:flex flex-col z-40 select-none">
+    <aside className="w-64 shrink-0 bg-[#111218] border-r border-[#2A2C35] h-screen sticky top-0 hidden md:flex flex-col z-40 select-none">
       {/* Admin Header */}
       <div className="p-4 border-b border-[#2A2C35]">
         <Link

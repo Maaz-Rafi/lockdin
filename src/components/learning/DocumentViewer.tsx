@@ -168,7 +168,7 @@ export function DocumentViewer({
     }
   };
   const control =
-    'p-2 rounded-lg hover:bg-[#2A2C35] disabled:opacity-30 disabled:cursor-not-allowed';
+    'grid min-h-11 min-w-11 place-items-center rounded-lg p-2 hover:bg-[#2A2C35] disabled:opacity-30 disabled:cursor-not-allowed';
   return (
     <dialog
       ref={dialog}

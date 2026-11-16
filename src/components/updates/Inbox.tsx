@@ -107,7 +107,7 @@ function useInbox(){
   return value;
 }
 function Icon({kind}:{kind:string}){
-  const Item=kind==='academic'?BookOpen:kind==='event'?CalendarDays:kind==='community'?MessageCircle:kind==='battle'?Swords:Bell;
+  const Item=kind==='academic'?BookOpen:kind==='event'?CalendarDays:(kind==='community'||kind==='feedback')?MessageCircle:kind==='battle'?Swords:Bell;
   return <Item size={16} aria-hidden="true" className="shrink-0 text-[#C6AFFF]"/>;
 }
 function relative(time:string){
@@ -145,7 +145,7 @@ export function NotificationBell() {
     return()=>{document.removeEventListener('pointerdown',close);document.removeEventListener('keydown',key);};
   },[open]);
   return <div ref={wrapper}>
-    <button type="button" ref={toggle} className={button+' relative'} aria-label={'Notifications'+(unread?' ('+unread+' unread)':'')}
+    <button type="button" ref={toggle} className={button+' relative min-h-11 min-w-11'} aria-label={'Notifications'+(unread?' ('+unread+' unread)':'')}
       aria-expanded={open} aria-controls="notification-popover" onClick={()=>setOpen(!open)}><Bell size={16}/>
       {!!unread&&<span className="absolute -right-1 -top-1 rounded-full bg-[#B6F36A] px-1 text-[10px] font-bold text-black">{unread>99?'99+':unread}</span>}</button>
     {open&&<section id="notification-popover" aria-label="Recent notifications"

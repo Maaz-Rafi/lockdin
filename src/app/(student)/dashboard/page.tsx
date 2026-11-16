@@ -3,6 +3,7 @@
 import { studentDisplayName } from '@/lib/auth/display-name';
 import { useMemo } from 'react';
 import { Announcements } from '@/components/updates/Announcements';
+import { DashboardIntroduction } from '@/components/experience/StudentIntroduction';
 import { Tasks } from '@/components/updates/Tasks';
 import { ExamCountdown } from '@/components/learning/ExamCountdown';
 import { useDashboardCatalog } from '@/components/learning/use-learning';
@@ -45,6 +46,7 @@ export default function DashboardPage() {
 
   return (
     <PageShell>
+      <DashboardIntroduction />
       <div className="space-y-6">
         {/* Hero Banner with Personalized Greeting */}
         <div className="relative rounded-2xl bg-gradient-to-r from-[#1D1F26] via-[#1D1F26] to-[#252832] border border-[#2A2C35] p-6 sm:p-8 overflow-hidden">

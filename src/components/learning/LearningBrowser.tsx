@@ -20,6 +20,8 @@ import { learningRequest, useLearningCatalog } from './use-learning';
 import { materialGroup, materialLabels } from '@/lib/learning/materials.mjs';
 import type { LearningResource, LearningTopic } from '@/lib/learning/types';
 
+import { ReportIssue } from '@/components/experience/ReportIssue';
+
 const emptySaved: string[] = [];
 const validSaved = (value: unknown): value is string[] =>
   Array.isArray(value) &&
@@ -27,7 +29,7 @@ const validSaved = (value: unknown): value is string[] =>
   value.every((id) => typeof id === 'string');
 const box = 'rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-4 sm:p-5';
 const link =
-  'inline-flex items-center gap-2 rounded-lg border border-[#2A2C35] bg-[#111218] px-3 py-2 text-xs hover:border-[#B6F36A]';
+  'inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#2A2C35] bg-[#111218] px-3 py-2 text-xs hover:border-[#B6F36A]';
 export function LearningBrowser({
   mode,
   slug,
@@ -212,6 +214,7 @@ export function LearningBrowser({
                   Download
                 </a>
               )}
+              {mode === 'vault' && r.accessible && <ReportIssue context={{ page: '/vault', category: 'material', reference: r.id }} />}
             </div>
           </article>
         ))

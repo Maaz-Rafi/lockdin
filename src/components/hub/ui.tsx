@@ -1,8 +1,8 @@
 'use client';
 import type { ReactNode } from 'react';
 
-export const button = 'rounded-lg border border-[#414354] px-3 py-2 text-xs font-medium hover:border-[#B6F36A] focus-visible:outline-[#B6F36A] disabled:opacity-50';
-export const primary = 'rounded-lg bg-[#B6F36A] px-3 py-2 text-xs font-bold text-[#13151a] hover:bg-[#C8FC92] disabled:opacity-50';
+export const button = 'min-h-11 rounded-lg border border-[#414354] px-3 py-2 text-xs font-medium hover:border-[#B6F36A] focus-visible:outline-[#B6F36A] disabled:opacity-50';
+export const primary = 'min-h-11 rounded-lg bg-[#B6F36A] px-3 py-2 text-xs font-bold text-[#13151a] hover:bg-[#C8FC92] disabled:opacity-50';
 export const field = 'w-full min-w-0 rounded-lg border border-[#414354] bg-[#14151b] px-3 py-2 text-sm text-[#F1F2F4]';
 export const card = 'rounded-xl border border-[#333643] bg-[#1D1F26] p-4';
 export const Label = ({text,children}:{text:string;children:ReactNode}) =>

@@ -15,6 +15,7 @@ const links = [
   ['Community Management', '/admin/community'],
   ['AI Questions', '/admin/questions'],
   ['Battle Controls', '/admin/battles'],
+  ['Student Feedback', '/admin/student-feedback'],
   ['Notification Management', '/admin/content'],
   ['Settings', '/admin/settings'],
   ['Audit Logs', '/admin/audit-logs'],
@@ -28,7 +29,7 @@ export function AdminMobileNav() {
         Admin navigation
         <select
           aria-label="Admin navigation"
-          className="min-w-0 flex-1 rounded-lg border border-[#2A2C35] bg-[#1D1F26] p-2 text-[#F1F2F4]"
+          className="min-h-11 min-w-0 flex-1 rounded-lg border border-[#2A2C35] bg-[#1D1F26] p-2 text-[#F1F2F4]"
           value={path}
           onChange={(e) => router.push(e.target.value)}
         >

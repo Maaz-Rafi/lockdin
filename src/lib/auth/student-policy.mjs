@@ -1,4 +1,4 @@
-export const STUDENT_PATHS = ['/dashboard', '/notifications', '/subjects', '/vault', '/prompts', '/study-companion', '/rescue-kit', '/toppers', '/doubts', '/community', '/quiz', '/arena', '/leaderboard', '/offline-packs', '/subscription-required', '/premium', '/my-subscription', '/profile', '/settings'];
+export const STUDENT_PATHS = ['/dashboard', '/notifications', '/subjects', '/vault', '/prompts', '/study-companion', '/rescue-kit', '/toppers', '/doubts', '/community', '/quiz', '/arena', '/leaderboard', '/offline-packs', '/subscription-required', '/premium', '/my-subscription', '/profile', '/settings', '/feedback'];
 export const isStudentPath = path => STUDENT_PATHS.some(prefix => path === prefix || path.startsWith(`${prefix}/`));
 
 export const COMMUNITY_INVITE_COOKIE = 'lockdin_community_invite';

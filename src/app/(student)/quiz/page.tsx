@@ -13,6 +13,7 @@ import {
   RotateCcw,
   Award,
 } from 'lucide-react';
+import { ReportIssue } from '@/components/experience/ReportIssue';
 import { PageShell } from '@/components/layout/PageShell';
 import { learningRequest, useLearningCatalog } from '@/components/learning/use-learning';
 import { Difficulty } from '@/types';
@@ -58,7 +59,7 @@ function QuizArena() {
   const [completion, setCompletion] = useState<Completion | null>(null);
   const [saving, setSaving] = useState(false);
   const mutation = useRef(false);
-  const attemptId = useRef<string | null>(null);
+  const [attemptId, setAttemptId] = useState<string | null>(null);
 
   const subjectId = selectedSubject || course?.subjects.find(subject => subject.slug === search.get('subject'))?.id || course?.subjects[0]?.id || '';
   const chapters = course?.chapters.filter(chapter => chapter.subject_id === subjectId) ?? [];
@@ -81,7 +82,7 @@ function QuizArena() {
       const data = await learningRequest('/api/student/quiz-arena', {
         method: 'POST', body: JSON.stringify(selection), signal: active.signal,
       });
-      attemptId.current = data.requestId;
+      setAttemptId(data.requestId);
       setActiveQuestions(data.questions);
       setFeedback(data.feedback);
       const firstUnanswered = data.questions.findIndex((_: ArenaQuestion, index: number) => !data.feedback[index]);
@@ -104,14 +105,14 @@ function QuizArena() {
   const readyToFinish = Object.keys(feedback).length === activeQuestions.length;
 
   async function saveAnswer(action: 'answer' | 'finish') {
-    if (mutation.current || !attemptId.current || (action === 'answer' && choice === null)) return;
+    if (mutation.current || !attemptId || (action === 'answer' && choice === null)) return;
     mutation.current = true;
     setSaving(true);
     setQuizError('');
     try {
       const data = await learningRequest('/api/student/quiz-arena', {
         method: 'POST',
-        body: JSON.stringify({ action, requestId: attemptId.current, index: currentIndex, choice }),
+        body: JSON.stringify({ action, requestId: attemptId, index: currentIndex, choice }),
       });
       if (action === 'answer') setFeedback(current => ({ ...current, [currentIndex]: data }));
       else {
@@ -142,7 +143,7 @@ function QuizArena() {
     setFeedback({});
     setCompletion(null);
     setQuizError('');
-    attemptId.current = null;
+    setAttemptId(null);
     request.current = null;
     setAccessRefresh(value => value + 1);
   };
@@ -316,6 +317,8 @@ function QuizArena() {
                   {currentQ.question_text}
                 </h2>
               </div>
+
+              {attemptId && <ReportIssue context={{ page: '/quiz', category: 'quiz', reference: attemptId, questionIndex: currentIndex }} />}
 
               {/* 4 Choices */}
               <div className="space-y-2.5">

@@ -4,7 +4,8 @@ import { NotificationBell } from '@/components/updates/Inbox';
 import { GlobalSearch } from './GlobalSearch';
 import { BrandMark } from './BrandMark';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import {
   Sparkles,
@@ -24,6 +25,19 @@ interface NavbarProps {
 export function Navbar({ onMobileMenuOpen }: NavbarProps) {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const { profile, xp } = useStudent();
+  const pathname = usePathname();
+  const account = useRef<HTMLDivElement>(null);
+  const accountButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!isDropdownOpen) return;
+    const outside = (event: PointerEvent) => { if (!account.current?.contains(event.target as Node)) setIsDropdownOpen(false); };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setIsDropdownOpen(false); accountButton.current?.focus(); }
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
+  }, [isDropdownOpen]);
   const [logoutError, setLogoutError] = useState(false);
 
   const handleLogout = async () => {
@@ -35,14 +49,14 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
   };
 
   return (
-    <header className="sticky top-0 z-30 h-16 bg-[#111218]/90 backdrop-blur-md border-b border-[#2A2C35] px-4 lg:px-8 flex items-center justify-between">
+    <header className="sticky top-0 z-30 h-16 bg-[#111218]/90 backdrop-blur-md border-b border-[#2A2C35] px-2 sm:px-4 lg:px-8 flex items-center justify-between gap-1">
       {logoutError && <p role="alert" className="text-xs text-[#FF826C]">Sign-out failed. Please retry.</p>}
       {/* Mobile brand & toggle */}
-      <div className="flex items-center gap-3 lg:hidden">
+      <div className="flex shrink-0 items-center gap-1 sm:gap-3 lg:hidden">
         <button
           onClick={onMobileMenuOpen}
           aria-label="Open navigation menu"
-          className="p-2 rounded-lg bg-[#1D1F26] border border-[#2A2C35] text-[#F1F2F4]"
+          className="grid min-h-11 min-w-11 place-items-center rounded-lg bg-[#1D1F26] border border-[#2A2C35] text-[#F1F2F4]"
         >
           <span className="sr-only">Toggle menu</span>
           <div className="w-5 h-4 flex flex-col justify-between">
@@ -53,7 +67,7 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
         </button>
         <Link href="/dashboard" className="flex items-center gap-2">
           <BrandMark size={32} />
-          <span className="font-extrabold text-sm tracking-tight text-[#F1F2F4]">LOCKD.IN</span>
+          <span className="hidden min-[390px]:inline font-extrabold text-sm tracking-tight text-[#F1F2F4]">LOCKD.IN</span>
         </Link>
       </div>
 
@@ -62,7 +76,7 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
       {/* Right controls */}
       <div className="flex items-center gap-2 sm:gap-4">
         {/* XP pill */}
-        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#1D1F26] border border-[#2A2C35] text-xs">
+        <div className="hidden min-[390px]:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#1D1F26] border border-[#2A2C35] text-xs">
           <Zap className="w-3.5 h-3.5 text-[#B6F36A] fill-[#B6F36A]" />
           <span data-testid="navbar-total-xp" className="font-bold text-[#F1F2F4]">{xp ?? '—'}</span>
           <span className="text-[10px] text-[#9B9CAA] font-medium hidden sm:inline">XP</span>
@@ -83,10 +97,12 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
         <NotificationBell/>
 
         {/* Profile Dropdown */}
-        <div className="relative">
+        <div className="relative" ref={account}>
           <button
+            ref={accountButton}
+            aria-label="Account menu"
             onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-            className="flex items-center gap-2 p-1 rounded-lg hover:bg-[#1D1F26] transition-colors"
+            className="flex min-h-11 min-w-11 items-center justify-center gap-2 p-1 rounded-lg hover:bg-[#1D1F26] transition-colors"
             aria-expanded={isDropdownOpen}
           >
             <div className="w-8 h-8 rounded-full bg-[#A78BFA]/20 border border-[#A78BFA]/40 flex items-center justify-center font-bold text-xs text-[#A78BFA]">
@@ -102,7 +118,7 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
           </button>
 
           {isDropdownOpen && (
-            <div className="absolute right-0 mt-2 w-52 bg-[#1D1F26] border border-[#2A2C35] rounded-xl shadow-2xl py-2 z-50 text-xs text-[#F1F2F4]">
+            <div className="absolute right-0 mt-2 max-h-[70dvh] w-60 max-w-[calc(100vw-1rem)] overflow-y-auto bg-[#1D1F26] border border-[#2A2C35] rounded-xl shadow-2xl py-2 z-50 text-xs text-[#F1F2F4]">
               <div className="px-3 py-2 border-b border-[#2A2C35]">
                 <div className="font-bold text-[#F1F2F4]">{studentDisplayName(profile)}</div>
                 <div className="text-[11px] text-[#9B9CAA] truncate">{profile.email}</div>
@@ -136,6 +152,10 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
                 <Settings className="w-4 h-4 text-[#9B9CAA]" />
                 <span>Account Settings</span>
               </Link>
+              <Link href={'/feedback?new=1&from=' + encodeURIComponent('/' + pathname.split('/')[1])} onClick={() => setIsDropdownOpen(false)}
+                className="flex min-h-11 items-center px-3 hover:bg-[#252832]">Report a Problem</Link>
+              <Link href="/feedback" onClick={() => setIsDropdownOpen(false)}
+                className="flex min-h-11 items-center px-3 hover:bg-[#252832]">My Reports</Link>
               <Link
                 href="/admin"
                 onClick={() => setIsDropdownOpen(false)}

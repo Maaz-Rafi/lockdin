@@ -8,6 +8,8 @@ import {
   ArrowLeft,
   Eye,
 } from 'lucide-react';
+import { ReplayIntroduction } from '@/components/experience/StudentIntroduction';
+import { buttonClass, panelClass } from '@/components/experience/ui';
 import { PageShell } from '@/components/layout/PageShell';
 import { useStudent } from '@/components/auth/StudentProvider';
 
@@ -33,6 +35,14 @@ export default function SettingsPage() {
   return (
     <PageShell>
       <div className="max-w-xl mx-auto space-y-6">
+        <section className={panelClass}>
+          <h2 className="font-semibold">Help and feedback</h2>
+          <div className="flex flex-wrap gap-2">
+            <ReplayIntroduction />
+            <Link href="/feedback?new=1&amp;from=/settings" className={buttonClass}>Report a Problem</Link>
+            <Link href="/feedback" className={buttonClass}>My Reports</Link>
+          </div>
+        </section>
         <div className="flex items-center gap-2 text-xs text-[#9B9CAA]">
           <Link href="/profile" className="hover:text-[#F1F2F4] flex items-center gap-1">
             <ArrowLeft className="w-3.5 h-3.5" />

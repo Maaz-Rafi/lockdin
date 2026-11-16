@@ -14,7 +14,7 @@ type CheckoutResponse = { razorpay_payment_id: string; razorpay_signature: strin
 type Update = { purchase: Purchase; checkout?: Checkout | null };
 
 const button = 'rounded-lg bg-[#B6F36A] px-4 py-2.5 text-sm font-semibold text-[#111218] disabled:opacity-50';
-const secondary = 'rounded-lg border border-[#343640] px-3 py-2 text-sm hover:border-[#B6F36A] disabled:opacity-50';
+const secondary = 'min-h-11 rounded-lg border border-[#343640] px-3 py-2 text-sm hover:border-[#B6F36A] disabled:opacity-50';
 const panel = 'rounded-2xl border border-[#2A2C35] bg-[#1D1F26] p-5';
 const pending = (purchase: Purchase) => ['creating', 'pending'].includes(purchase.state);
 const states: Record<Purchase['state'], string> = {
@@ -125,7 +125,7 @@ export function MembershipPage({ account = false }: { account?: boolean }) {
     </section>}
     {!account && data && <>
       {data.offers.length === 0 && <p>No plans are currently available.</p>}
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid min-w-0 gap-4 md:grid-cols-3">
         {data.offers.map(item => {
           const saving = monthly && item.months > 1 ? monthly * item.months - item.quote.amount : 0;
           return <section key={item.id} className={panel + (item.featured ? ' border-[#B6F36A]' : '')}>

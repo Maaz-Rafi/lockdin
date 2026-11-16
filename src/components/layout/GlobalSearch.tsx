@@ -63,7 +63,7 @@ export function GlobalSearch() {
 
   return <>
     <button ref={trigger} type="button" aria-label="Search LOCKD.IN" aria-haspopup="dialog" onClick={() => setOpen(true)}
-      className="mx-1 flex h-10 min-w-0 items-center justify-center gap-2 rounded-xl border border-[#333643] bg-[#1D1F26] px-3 text-left text-sm text-[#B4B5C2] transition-colors hover:border-[#515462] hover:bg-[#252831] sm:mx-4 sm:max-w-md sm:flex-1 sm:justify-start">
+      className="mx-1 flex h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-[#333643] bg-[#1D1F26] px-3 text-left text-sm text-[#B4B5C2] transition-colors hover:border-[#515462] hover:bg-[#252831] sm:mx-4 sm:max-w-md sm:flex-1 sm:justify-start">
       <Search size={16} aria-hidden="true" className="shrink-0 text-[#B6F36A]" />
       <span className="hidden flex-1 truncate sm:inline">Search study content</span>
       <kbd className="hidden shrink-0 rounded-md border border-[#424451] px-1.5 py-0.5 text-xs lg:inline">Ctrl K</kbd>
@@ -90,7 +90,7 @@ export function GlobalSearch() {
             }} />
         </div>
         <button type="button" aria-label="Close search" onClick={close}
-          className="grid size-10 shrink-0 place-items-center rounded-lg text-[#B4B5C2] hover:bg-[#30323C] hover:text-[#F1F2F4]">
+          className="grid size-11 shrink-0 place-items-center rounded-lg text-[#B4B5C2] hover:bg-[#30323C] hover:text-[#F1F2F4]">
           <X size={18} aria-hidden="true" />
         </button>
       </div>

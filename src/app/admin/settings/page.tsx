@@ -1,3 +1,4 @@
+import IntroductionSettings from '@/components/experience/IntroductionSettings';
 import { getGeminiStatus } from '@/lib/gemini/client';
 import { documentLimits } from '@/lib/learning/limits.mjs';
 
@@ -24,6 +25,7 @@ export default function AdminSettingsPage() {
           </div>
         ))}
       </dl>
+      <IntroductionSettings />
     </section>
   );
 }

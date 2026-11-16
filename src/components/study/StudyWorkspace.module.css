@@ -130,3 +130,12 @@
 .requestStatus button:hover { border-color: var(--primary); }
 .citations button:disabled { opacity: .65; cursor: default; }
 .inlineCitation { border: 1px solid #a78bfa55; border-radius: 5px; color: #d2c2ff; padding: 0 4px; font-size: .75em; vertical-align: baseline; }
+
+@media (max-width: 767px) {
+  .page { height: calc(100dvh - 148px - env(safe-area-inset-bottom)); min-height: 255px; }
+  .page:focus-within { min-height: 220px; }
+  .markdown { font-size: 15px; line-height: 1.7; }
+  .composer textarea { max-height: 92px; font-size: 16px; }
+  .composer button { width: 44px; height: 44px; margin-bottom: 0; }
+  .tabs button, .citations button { min-height: 44px; }
+}
