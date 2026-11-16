@@ -232,10 +232,8 @@ launchRun: try {
   }
   if (process.argv.includes('--performance-capacity')) {
     const students = [owner, other];
-    while (students.length < 30) {
-      const start = students.length;
-      students.push(...await Promise.all(Array.from({ length: Math.min(4, 30 - start) }, (_, i) => student('capacity-' + (start + i)))));
-    }
+    // Provision accounts before applying the browsing workload.
+    while (students.length < 30) students.push(await student('capacity-' + students.length));
     const full = '/api/student/learning';
     const vault = full + '?view=vault';
     const dashboard = full + '?view=dashboard';
@@ -251,7 +249,7 @@ launchRun: try {
       assert.equal((await sample(path, owner)).status, 200);
     }
     for (const size of [5, 15, 30]) {
-      for (const view of [full, vault]) {
+      for (const view of [full, vault, vault, full]) {
         const elapsed = performance.now();
         const groups = await Promise.all(students.slice(0, size).map(async (user, i) => {
           const [catalog, ...background] = await Promise.all([

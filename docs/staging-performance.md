@@ -27,6 +27,35 @@ The authenticated catalog uses a database revision in its server cache key. Same
 
 The build, TypeScript, focused lint, 46 learning tests, 10 authentication tests, and the local AI accounting SQL fixtures passed. Local browser and API runs passed Vault, private previews, Rescue Kit, Community persistence and Quiz Arena. The combined Battle Arena run reached scoring, then reproduced the previously recorded timeout waiting for a live notification toast.
 
-## Remaining measurement
+## Signed-in follow-up
 
-Repeat signed-in desktop and throttled mobile timings with the authorized staging accounts after completing the new Preview's Google sign-in check. Record Dashboard render time, subject and chapter navigation, private preview transfers, whole-route JavaScript, and a bounded synthetic concurrency run. The signed-in browser timing session was unavailable during this verification. No paid infrastructure or Production rollout was used.
+The follow-up used the same authorized staging student in the same browser before and after. Both Previews run in Sydney. The [Vault optimization Preview](https://lockdin-ozh9d0x0f-hukum-sarkars-projects.vercel.app) runs `8c1ed808b693f19f18e48f123a67586faf6f4765` as `dpl_FXzA3nYMe7wvYFYQrLPuqp5YDsK6`. Each timing starts at browser navigation and ends when the Dashboard subject link or the Vault resource-type filter becomes visible. The times include automation overhead. The mobile layout uses a 390 × 844 viewport on the same connection, without network or CPU throttling.
+
+| Signed-in route | Before, seconds | After, seconds | Median before → after |
+|---|---|---|---|
+| Dashboard desktop | 1.72, 1.20, 1.36 | 1.43, 1.41, 0.93 | 1.36 → 1.41 |
+| Vault desktop | 4.08, 3.58, 2.90 | 2.38, 2.18, 1.61 | 3.58 → 2.18 |
+| Dashboard mobile layout | 2.33, 1.24, 1.19 | 1.03, 1.02, 1.16 | 1.24 → 1.03 |
+| Vault mobile layout | 10.34, 2.48, 2.07 | 1.94, 1.84, 2.23 | 2.48 → 1.94 |
+
+Vault took 1.25 s to show its heading on a single baseline client transition while its catalog was still loading. A single baseline Subjects-to-course transition took 2.63 s to show the course heading. These observations identify delayed content loading but lack matched repeat samples. Private document preview transfers, whole-route JavaScript and physical mobile network timings remain unmeasured.
+
+Vault now requests its own projection. It omits progress and syllabus data and reads active-version permissions through the existing resource foreign key in the same live query. On the optimized Preview the full response contained 11,857 characters and the Vault response contained 8,314, with the same six materials. Browser navigation to the JSON endpoint took 1.13–1.41 s for the projected response and 1.18 s for one full response, so those separate API samples establish the size reduction but do not isolate an API latency improvement.
+
+On staging, the representative live resource/version join ran in 5.85 ms plus planning with existing indexes. Cumulative statement statistics showed membership averaging 32.33 ms with a 1.42 s maximum, Daily Focus averaging 8.81 ms with a 625 ms maximum, and XP averaging 7.19 ms with a 452 ms maximum. Those maxima are observations from cumulative database statistics. Fresh auth and membership work, concurrent Dashboard background requests, and the wait between HTML and catalog rendering are the remaining latency targets. No new index was justified.
+
+The isolated cache test confirmed that a synthetic professor PDF appeared after publishing, reflected an admin rename and download revocation on the next read, then disappeared after archival. Its protected preview was denied after archival. Both views returned the same authorized material fields. The joined version record is server-side only.
+
+## Concurrent browsing rehearsal
+
+Run `node tests/learning/study-local.mjs --performance-capacity` with the isolated Supabase fixture running. This uses 30 synthetic accounts, a warmed local Next.js development server and the same database in both variants. Every simulated student starts three authenticated reads together, comprising a catalog request, Daily Focus and XP. One third use Dashboard and two thirds use Vault. The two variants run in alternating order twice per size. This is a synchronized burst, with no proxy traffic to Production and no AI, upload or payment activity.
+
+| Active students | HTTP calls per wave | Catalog p95, full response | Catalog p95, projected Vault |
+|---:|---:|---:|---:|
+| 5 | 15 | 1.24–1.38 s | 1.07–1.16 s |
+| 15 | 45 | 3.51–3.79 s | 3.93–3.97 s |
+| 30 | 90 | 6.47–7.24 s | 4.76–5.41 s |
+
+All 600 measured requests returned HTTP 200. An initial attempt to provision several fixture accounts in parallel hit a local database deadlock while approving a profile. Sequential setup let the existing-account browsing scenario run. Concurrent new sign-ins remain a separate open check.
+
+For 300 registered students, 30 simultaneous browsers is a modeled 10% burst. The 30-account result supports a small staggered pilot, with multi-second tail latency still possible for synchronized arrivals. As an idle-background estimate, 30 visible Dashboard tabs can produce up to about 4.5 periodic reads per second from session checks, inbox, announcements and exam refreshes before any navigation or feature work. Real hosted capacity and 60-student exam bursts remain unverified. The staging speed audit used no paid service or Production rollout.
