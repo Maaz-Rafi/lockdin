@@ -1,11 +1,13 @@
 import 'server-only';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { unstable_cache } from 'next/cache';
 import { getAdminAccess } from '@/lib/auth/admin';
 import { getStudentAccess } from '@/lib/auth/student';
 import { sameOrigin } from '@/lib/auth/password.mjs';
 import { canPreview } from './policy.mjs';
 import { canDownloadProfessor } from './materials.mjs';
+import { publishedCatalogTag } from './cache-tags';
 import type { Catalog, LearningResource, Entitlement } from './types';
 import type { Profile } from '@/types';
 import type { Membership } from '@/lib/billing/types';
@@ -169,32 +171,79 @@ export async function audit(
       'The operation completed but its audit record could not be saved. Refresh before retrying.',
     );
 }
-export async function catalog(context: StudentContext): Promise<Catalog> {
-  const tables = [
-    'subjects',
-    'units',
-    'topics',
-    'resources',
-    'syllabus_revisions',
-    'syllabus_items',
-  ] as const;
-  const results = await Promise.all(
-    tables.map((table) => table === 'syllabus_revisions'
-      ? context.db.from(table).select('id,subject_id,exam_type,title,instructions,status,sort_order,updated_at,document:syllabus_documents(file_name,file_size)').limit(5000)
-      : context.db.from(table).select('*').limit(5000)),
-  );
-  if (results.some((result) => result.error))
+async function publishedChapters(db: SupabaseClient) {
+  const [subjectRows, chapterRows, topicRows] = await Promise.all([
+    db.from('subjects').select('id,name,code,slug,semester,description,status,sort_order').eq('status', 'published').limit(5000),
+    db.from('units').select('id,subject_id,name,unit_number,display_label,description,status,sort_order').eq('status', 'published').limit(5000),
+    db.from('topics').select('id,unit_id,name,description,status,sort_order,chapter_coverage').eq('status', 'published').limit(5000),
+  ]);
+  if (subjectRows.error || chapterRows.error || topicRows.error)
     throw new LearningError(503, 'Learning content could not be loaded.');
-  const subjects = results[0].data!.filter((s) => s.status === 'published');
+  const subjects = subjectRows.data!;
   const subjectIds = new Set(subjects.map((s) => s.id));
-  const chapters = results[1].data!.filter(
-    (c) => c.status === 'published' && subjectIds.has(c.subject_id),
-  );
+  const chapters = chapterRows.data!.filter((chapter) => subjectIds.has(chapter.subject_id));
   const chapterIds = new Set(chapters.map((c) => c.id));
-  const topics = results[2].data!.filter(
-    (t) => t.status === 'published' && chapterIds.has(t.unit_id),
-  );
-  const publishedResources = results[3].data!.filter(
+  const topics = topicRows.data!.filter((topic) => chapterIds.has(topic.unit_id));
+  return { subjects: subjects.sort(sortByOrder), chapters: chapters.sort(sortByOrder), topics: topics.sort(sortByOrder) };
+}
+
+const sortByOrder = (a: { sort_order: number }, b: { sort_order: number }) => a.sort_order - b.sort_order;
+
+async function publishedSyllabus(db: SupabaseClient) {
+  const [syllabusRows, itemRows] = await Promise.all([
+    db.from('syllabus_revisions').select('id,subject_id,exam_type,title,instructions,status,sort_order,updated_at,document:syllabus_documents(file_name,file_size)').eq('status', 'published').limit(5000),
+    db.from('syllabus_items').select('id,syllabus_id,topic_id,included,note,sort_order,revision:syllabus_revisions!inner(status)').eq('revision.status', 'published').limit(5000),
+  ]);
+  if (syllabusRows.error || itemRows.error) throw new LearningError(503, 'Learning content could not be loaded.');
+  return {
+    syllabi: syllabusRows.data!
+      .map(({ document, ...revision }) => ({ ...revision, document: Array.isArray(document) ? document[0] ?? null : document }))
+      .sort(sortByOrder),
+    syllabusItems: itemRows.data!
+      .map(({ id, syllabus_id, topic_id, included, note, sort_order }) => ({ id, syllabus_id, topic_id, included, note, sort_order }))
+      .sort(sortByOrder),
+  };
+}
+
+function cachedMetadata<T>(name: string, read: (db: SupabaseClient) => Promise<T>) {
+  return unstable_cache(
+    () => read(privilegedClient()),
+    [name, process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''],
+    { tags: [publishedCatalogTag], revalidate: 30 },
+  )();
+}
+
+function topicProgress(context: StudentContext) {
+  return context.db.from('student_topic_progress').select('topic_id').eq('student_id', context.profile.id).eq('completed', true);
+}
+
+export async function dashboardCatalog(context: StudentContext) {
+  const [content, progress] = await Promise.all([cachedMetadata('published-chapters', publishedChapters), topicProgress(context)]);
+  if (progress.error) throw new LearningError(503, 'Progress could not be loaded.');
+  const topicIds = new Set(content.topics.map((topic) => topic.id));
+  return {
+    ...content,
+    progress: (progress.data ?? []).map((topic) => topic.topic_id).filter((id) => topicIds.has(id)),
+  };
+}
+
+export async function catalog(context: StudentContext, view: 'fresh' | 'student-list' = 'fresh'): Promise<Catalog> {
+  // Shared metadata is an optional presentation optimization. Gates and AI source checks use fresh reads.
+  const [content, syllabus, resourceRows, progress, completedChapters] = await Promise.all([
+    view === 'student-list' ? cachedMetadata('published-chapters', publishedChapters) : publishedChapters(context.db),
+    view === 'student-list' ? cachedMetadata('published-syllabus', publishedSyllabus) : publishedSyllabus(context.db),
+    context.db.from('resources').select('id,subject_id,unit_id,title,description,category,file_kind,reference_url,source_attribution,distribution_approved,distribution_permission,preview_enabled,requires_subscription,is_ai_enabled,status,active_version_id,pending_version_id').eq('status', 'published').limit(5000),
+    topicProgress(context),
+    context.db.from('student_chapter_progress').select('chapter_id').eq('student_id', context.profile.id),
+  ]);
+  if (resourceRows.error) throw new LearningError(503, 'Learning content could not be loaded.');
+  if (progress.error || completedChapters.error) throw new LearningError(503, 'Progress could not be loaded.');
+  const subjectIds = new Set(content.subjects.map((subject) => subject.id));
+  const chapterIds = new Set(content.chapters.map((chapter) => chapter.id));
+  const topicIds = new Set(content.topics.map((topic) => topic.id));
+  const syllabi = syllabus.syllabi.filter((revision) => subjectIds.has(revision.subject_id));
+  const syllabusIds = new Set(syllabi.map((syllabus) => syllabus.id));
+  const publishedResources = resourceRows.data!.filter(
     (r) =>
       r.status === 'published' &&
       subjectIds.has(r.subject_id) &&
@@ -229,32 +278,13 @@ export async function catalog(context: StudentContext): Promise<Catalog> {
         : canPreview(r, context.paid),
     reference_url: context.paid ? r.reference_url : null,
   }));
-  const syllabi = results[4].data!.filter(
-    (s) => s.status === 'published' && subjectIds.has(s.subject_id),
-  );
-  const syllabusIds = new Set(syllabi.map((s) => s.id)),
-    topicIds = new Set(topics.map((t) => t.id));
-  const syllabusItems = results[5].data!.filter(
-    (i) => syllabusIds.has(i.syllabus_id) && topicIds.has(i.topic_id),
-  );
-  const { data: progress, error } = await context.db
-    .from('student_topic_progress')
-    .select('topic_id')
-    .eq('student_id', context.profile.id)
-    .eq('completed', true);
-  const completedChapters = await context.db.from('student_chapter_progress').select('chapter_id').eq('student_id', context.profile.id);
-  if (error || completedChapters.error) throw new LearningError(503, 'Progress could not be loaded.');
-  const sort = (a: { sort_order: number }, b: { sort_order: number }) =>
-    a.sort_order - b.sort_order;
   return {
-    subjects: subjects.sort(sort),
-    chapters: chapters.sort(sort),
-    topics: topics.sort(sort),
+    ...content,
+    syllabi,
+    syllabusItems: syllabus.syllabusItems.filter((item) => syllabusIds.has(item.syllabus_id) && topicIds.has(item.topic_id)),
     resources,
-    syllabi: syllabi.sort(sort),
-    syllabusItems: syllabusItems.sort(sort),
     progress:
-      progress?.map((p) => p.topic_id).filter((id) => topicIds.has(id)) || [],
+      progress.data?.map((p) => p.topic_id).filter((id) => topicIds.has(id)) || [],
     chapterProgress: (completedChapters.data || []).map((p) => p.chapter_id).filter((id) => chapterIds.has(id)),
     paid: context.paid,
     entitlement: context.entitlement,
@@ -269,18 +299,10 @@ export async function allowedResource(context: StudentContext, id: string) {
   if (error)
     throw new LearningError(503, 'Resource access could not be verified.');
   if (!resource) throw new LearningError(404, 'Resource not found.');
-  const { data: subject, error: se } = await context.db
-    .from('subjects')
-    .select('status')
-    .eq('id', resource.subject_id)
-    .maybeSingle();
-  const chapter = resource.unit_id
-    ? await context.db
-        .from('units')
-        .select('status')
-        .eq('id', resource.unit_id)
-        .maybeSingle()
-    : null;
+  const [{ data: subject, error: se }, chapter] = await Promise.all([
+    context.db.from('subjects').select('status').eq('id', resource.subject_id).maybeSingle(),
+    resource.unit_id ? context.db.from('units').select('status').eq('id', resource.unit_id).maybeSingle() : null,
+  ]);
   if (se || chapter?.error)
     throw new LearningError(503, 'Resource access could not be verified.');
   if (

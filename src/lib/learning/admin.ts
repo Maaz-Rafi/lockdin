@@ -9,6 +9,7 @@ import {
 } from './server';
 import { randomUUID } from 'node:crypto';
 import { isMaterialCategory } from './materials.mjs';
+import { invalidateLearningMetadata } from './cache-tags';
 
 type Rule = 'text' | 'number' | 'bool' | 'date' | 'timestamp' | 'time' | 'url';
 const definitions: Record<
@@ -232,6 +233,7 @@ export async function adminCollection(request: Request, entity: string) {
           400,
           'Publish and activate the event before featuring it.',
         );
+      invalidateLearningMetadata(entity);
       await audit(db, actor, 'feature', entity, id);
       return json({ success: true });
     }
@@ -242,6 +244,7 @@ export async function adminCollection(request: Request, entity: string) {
           400,
           'Publish a draft with a verified document or included chapter coverage. All coverage entries must belong to published chapters and topics in this subject.',
         );
+      invalidateLearningMetadata(entity);
       await audit(db, actor, 'publish', entity, id);
       return json({ success: true });
     }
@@ -347,6 +350,7 @@ export async function adminCollection(request: Request, entity: string) {
           409,
           'This draft is referenced by other records. Archive it instead.',
         );
+      invalidateLearningMetadata(entity);
       await audit(db, actor, 'delete-draft', entity, id);
       return json({ success: true });
     }
@@ -420,6 +424,7 @@ export async function adminCollection(request: Request, entity: string) {
         400,
         'Could not save. Check required fields, unique codes, dates, distribution approval, chapter assignment, and file readiness.',
       );
+    invalidateLearningMetadata(entity);
     await audit(
       db,
       actor,

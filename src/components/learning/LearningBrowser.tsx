@@ -14,7 +14,7 @@ import {
 import { useStudent } from '@/components/auth/StudentProvider';
 import { useLayoutPreference } from '@/components/layout/use-layout-preference';
 import { PageShell } from '@/components/layout/PageShell';
-import { DocumentViewer } from './DocumentViewer';
+import { DocumentViewer } from './LazyDocumentViewer';
 import { MaterialGroups, SubjectLibrary } from './SubjectLibrary';
 import { learningRequest, useLearningCatalog } from './use-learning';
 import { materialGroup, materialLabels } from '@/lib/learning/materials.mjs';

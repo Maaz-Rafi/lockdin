@@ -12,12 +12,18 @@ export async function learningRequest(url: string, options: RequestInit = {}) {
   return value;
 }
 export function useLearningCatalog() {
-  const [data, setData] = useState<Catalog | null>(null),
+  return useLearningRead<Catalog>('/api/student/learning');
+}
+export function useDashboardCatalog() {
+  return useLearningRead<Pick<Catalog, 'subjects' | 'chapters' | 'topics' | 'progress'>>('/api/student/learning?view=dashboard');
+}
+function useLearningRead<T>(url: string) {
+  const [data, setData] = useState<T | null>(null),
     [error, setError] = useState(''),
     [loading, setLoading] = useState(true);
   const refresh = useCallback(async () => {
     try {
-      const result = await learningRequest('/api/student/learning');
+      const result = await learningRequest(url);
       setData(result);
       setError('');
     } catch (error) {
@@ -25,10 +31,10 @@ export function useLearningCatalog() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [url]);
   useEffect(() => {
     const controller = new AbortController();
-    learningRequest('/api/student/learning', { signal: controller.signal })
+    learningRequest(url, { signal: controller.signal })
       .then((value) => {
         setData(value);
         setError('');
@@ -45,6 +51,6 @@ export function useLearningCatalog() {
       controller.abort();
       window.removeEventListener('focus', listener);
     };
-  }, [refresh]);
+  }, [refresh, url]);
   return { data, error, loading, refresh };
 }

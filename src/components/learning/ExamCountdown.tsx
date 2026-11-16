@@ -11,8 +11,16 @@ export function ExamCountdown() {
     [now, setNow] = useState<Date | null>(null);
   useEffect(() => {
     let live = true;
+    let loading = false;
+    let reloadPending = false;
     const controller = new AbortController();
     async function load() {
+      if (!live || document.hidden) return;
+      if (loading) {
+        reloadPending = true;
+        return;
+      }
+      loading = true;
       try {
         const response = await fetch('/api/exams/featured', {
           cache: 'no-store',
@@ -31,6 +39,11 @@ export function ExamCountdown() {
           setLoaded(true);
           setNow(new Date());
         }
+        loading = false;
+        if (reloadPending) {
+          reloadPending = false;
+          void load();
+        }
       }
     }
     void load();
@@ -40,6 +53,7 @@ export function ExamCountdown() {
     }, 15000);
     const focus = () => void load();
     window.addEventListener('focus', focus);
+    document.addEventListener('visibilitychange', focus);
     let db: ReturnType<typeof createClient> | null = null;
     let channel: ReturnType<ReturnType<typeof createClient>['channel']> | null =
       null;
@@ -61,6 +75,7 @@ export function ExamCountdown() {
       controller.abort();
       clearInterval(timer);
       window.removeEventListener('focus', focus);
+      document.removeEventListener('visibilitychange', focus);
       if (db && channel) void db.removeChannel(channel);
     };
   }, []);

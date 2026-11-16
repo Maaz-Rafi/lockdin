@@ -16,7 +16,7 @@ import type {
   MaterialCategory,
   Publication,
 } from '@/lib/learning/types';
-import { DocumentViewer } from './DocumentViewer';
+import { DocumentViewer } from './LazyDocumentViewer';
 import { learningRequest } from './use-learning';
 
 type Permission = {

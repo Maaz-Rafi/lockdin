@@ -1,11 +1,11 @@
 'use client';
 
 import { studentDisplayName } from '@/lib/auth/display-name';
-import React from 'react';
+import { useMemo } from 'react';
 import { Announcements } from '@/components/updates/Announcements';
 import { Tasks } from '@/components/updates/Tasks';
 import { ExamCountdown } from '@/components/learning/ExamCountdown';
-import { useLearningCatalog } from '@/components/learning/use-learning';
+import { useDashboardCatalog } from '@/components/learning/use-learning';
 import Link from 'next/link';
 import {
   Sparkles,
@@ -21,8 +21,27 @@ import { PageShell } from '@/components/layout/PageShell';
 
 export default function DashboardPage() {
   const { profile, xp } = useStudent();
-  const { data: learning } = useLearningCatalog();
+  const { data: learning } = useDashboardCatalog();
   const subjects = learning?.subjects || [];
+  const subjectStats = useMemo(() => {
+    const stats = new Map<string, { chapters: number; topics: number; completed: number }>();
+    if (!learning) return stats;
+    const subjectByChapter = new Map<string, string>();
+    const completed = new Set(learning.progress);
+    for (const subject of learning.subjects) stats.set(subject.id, { chapters: 0, topics: 0, completed: 0 });
+    for (const chapter of learning.chapters) {
+      subjectByChapter.set(chapter.id, chapter.subject_id);
+      const entry = stats.get(chapter.subject_id);
+      if (entry) entry.chapters += 1;
+    }
+    for (const topic of learning.topics) {
+      const entry = stats.get(subjectByChapter.get(topic.unit_id) ?? '');
+      if (!entry) continue;
+      entry.topics += 1;
+      if (completed.has(topic.id)) entry.completed += 1;
+    }
+    return stats;
+  }, [learning]);
 
   return (
     <PageShell>
@@ -158,7 +177,10 @@ export default function DashboardPage() {
             </div>
 
             <div className="space-y-3">
-              {subjects.map((subj) => (
+              {subjects.map((subj) => {
+                const stats = subjectStats.get(subj.id);
+                const percent = stats?.topics ? Math.round(100 * stats.completed / stats.topics) : 0;
+                return (
                 <Link
                   key={subj.id}
                   href={`/subjects/${subj.slug}`}
@@ -175,7 +197,7 @@ export default function DashboardPage() {
                       <div className="text-[11px] text-[#9B9CAA] flex items-center gap-2">
                         <span>{subj.code}</span>
                         <span>•</span>
-                        <span>{learning?.chapters.filter(c=>c.subject_id===subj.id).length || 0} Chapters</span>
+                        <span>{stats?.chapters ?? 0} Chapters</span>
                       </div>
                     </div>
                   </div>
@@ -185,20 +207,21 @@ export default function DashboardPage() {
                       <div className="flex justify-between text-[11px] mb-1">
                         <span className="text-[#9B9CAA]">Progress</span>
                         <span className="font-semibold text-[#F1F2F4]">
-                          {Math.round(100*(learning?.topics.filter(t=>learning?.progress.includes(t.id)&&learning?.chapters.some(c=>c.id===t.unit_id&&c.subject_id===subj.id)).length||0)/Math.max(1,learning?.topics.filter(t=>learning?.chapters.some(c=>c.id===t.unit_id&&c.subject_id===subj.id)).length||0))}%
+                          {percent}%
                         </span>
                       </div>
                       <div className="w-full h-1.5 bg-[#111218] rounded-full overflow-hidden">
                         <div
                           className="h-full bg-[#B6F36A] rounded-full"
-                          style={{ width: `${Math.round(100*(learning?.topics.filter(t=>learning?.progress.includes(t.id)&&learning?.chapters.some(c=>c.id===t.unit_id&&c.subject_id===subj.id)).length||0)/Math.max(1,learning?.topics.filter(t=>learning?.chapters.some(c=>c.id===t.unit_id&&c.subject_id===subj.id)).length||0))}%` }}
+                          style={{ width: `${percent}%` }}
                         />
                       </div>
                     </div>
                     <ArrowRight className="w-4 h-4 text-[#9B9CAA] group-hover:text-[#F1F2F4] group-hover:translate-x-1 transition-all" />
                   </div>
                 </Link>
-              ))}
+                );
+              })}
             </div>
 
           </div>

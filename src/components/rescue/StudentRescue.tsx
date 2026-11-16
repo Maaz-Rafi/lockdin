@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, LifeBuoy } from 'lucide-react';
 import { button, card, field, hubFetch, primary } from '@/components/hub/ui';
-import { DocumentViewer } from '@/components/learning/DocumentViewer';
+import { DocumentViewer } from '@/components/learning/LazyDocumentViewer';
 import type { Chapter,LearningResource } from '@/lib/learning/types';
 import { emptyAnswer,ist,type Answers,type Content,type Paper } from '@/lib/rescue/types';
 

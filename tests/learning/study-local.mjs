@@ -140,6 +140,50 @@ launchRun: try {
   const chapter = ok(await db.from('units').insert({
     subject_id: subject.id, name: 'What is Anthropology?', unit_number: 1, display_label: '6 & 7', sort_order: 1, status: 'published',
   }).select('id').single());
+  if (process.argv.includes('--performance-cache')) {
+    const path = '/api/student/learning';
+    const read = user => json(path, user, null, 200, { method: 'GET' });
+    const manager = '/api/admin/learning/chapters';
+    const admin = { cookie: ADMIN_COOKIE + '=' + issuePasswordSession(localAdmin) };
+    const draft = (await json(manager, admin, {
+      subject_id: subject.id, name: 'Performance cache draft', unit_number: 2, status: 'draft',
+    }, 200)).record.id;
+    assert.ok(!(await read(owner)).chapters.some(item => item.id === draft));
+    const edit = patch => json(manager, admin, { id: draft, ...patch }, 200, { method: 'PATCH' });
+    await edit({ status: 'published' });
+    assert.equal((await read(other)).chapters.find(item => item.id === draft)?.name, 'Performance cache draft');
+    await edit({ name: 'Performance cache update' });
+    assert.equal((await read(owner)).chapters.find(item => item.id === draft)?.name, 'Performance cache update');
+    await edit({ status: 'archived' });
+    assert.ok(!(await read(other)).chapters.some(item => item.id === draft));
+    await json(`/api/student/chapter-progress/${chapter.id}`, owner, { completed: true }, 200, { method: 'PATCH' });
+    assert.ok((await read(owner)).chapterProgress.includes(chapter.id));
+    assert.ok(!(await read(other)).chapterProgress.includes(chapter.id));
+    ok(await db.from('subscription_entitlements').update({ revoked_at: new Date().toISOString() }).eq('student_id', other.id));
+    assert.equal((await read(other)).paid, false);
+    assert.equal((await read(owner)).paid, true);
+    const signedOut = await call(path, { cookie: '' }, null, { method: 'GET' });
+    assert.equal(signedOut.status, 401);
+    assert.match(signedOut.headers.get('cache-control'), /private, no-store/);
+    const countBytes = async target => {
+      const response = await call(target, owner, null, { method: 'GET' });
+      assert.equal(response.status, 200);
+      const contents = await response.text();
+      return { data: JSON.parse(contents), bytes: Buffer.byteLength(contents) };
+    };
+    const full = await countBytes(path);
+    const dashboard = await countBytes(path + '?view=dashboard');
+    assert.deepEqual(dashboard.data, {
+      subjects: full.data.subjects,
+      chapters: full.data.chapters,
+      topics: full.data.topics,
+      progress: full.data.progress,
+    });
+    assert.ok(dashboard.bytes < full.bytes);
+    console.log(`Dashboard catalog payload: ${dashboard.bytes} bytes, compared with ${full.bytes} bytes for the full catalog.`);
+    console.log('PASS warm catalog invalidation, per-account progress, immediate membership revocation and signed-out denial.');
+    break launchRun;
+  }
   if (process.argv.includes('--updates')) {
     const {testUpdates}=await import('./updates-local.mjs');
     browser=await chromium.launch({channel:'msedge',headless:true});

@@ -24,7 +24,7 @@ import {
   RotateCw,
   History,
 } from 'lucide-react';
-import { DocumentViewer } from '@/components/learning/DocumentViewer';
+import { DocumentViewer } from '@/components/learning/LazyDocumentViewer';
 import { PersonalNotePreview } from '@/components/learning/PersonalNotePreview';
 import { learningRequest, useLearningCatalog } from '@/components/learning/use-learning';
 import { usePrivateDocuments } from '@/components/study/use-private-documents';
