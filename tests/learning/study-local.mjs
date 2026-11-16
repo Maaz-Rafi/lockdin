@@ -510,6 +510,8 @@ launchRun: try {
     assert.equal(paid.questions.length,10);
     ok(await db.from('subscription_entitlements').update({ revoked_at:new Date().toISOString() }).eq('student_id',other.id));
     await json(quizzes,other,{...settings,requestId:paid.requestId,chapterId:chapter.id,difficulty:'easy',count:10},403);
+    console.log('PASS: mocked Quiz Arena quota recovery, free allowance, concurrent reservations and subscription revocation.');
+    if (process.argv.includes('--quiz-api-only')) break launchRun;
 
     browser = await chromium.launch({ channel:'msedge',headless:true });
     const context = await browser.newContext({ viewport:{ width:1440,height:900 } });
