@@ -166,7 +166,7 @@ async function prepareBattle(context: StudentContext, roomId: string, signal: Ab
         .in('chapter_id',selected.map(entry=>entry.item.id));
       if(pending.error)throw pending.error;
       if((pending.count??0)>=count)
-        throw new LearningError(422,'Questions for this selection are awaiting review. Keep the lobby open or choose a chapter with reviewed questions.');
+        throw new LearningError(422,'Not enough reviewed battle questions are ready for this chapter yet. Draft questions are waiting for administrator review — choose another chapter or check back soon.');
     }
     const result = reviewed??await prepare().catch(error => {
       if (!openAi && !generationSignal.aborted && error instanceof LearningError &&
@@ -196,7 +196,7 @@ async function prepareBattle(context: StudentContext, roomId: string, signal: Ab
           fingerprint:sha256(question.question.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim())};
       });
       value(await db.from('battle_bank').upsert(drafts,{onConflict:'subject_id,difficulty,fingerprint',ignoreDuplicates:true}));
-      throw new LearningError(422,'The new questions are awaiting review. Keep this lobby open or choose a chapter with reviewed questions.');
+      throw new LearningError(422,'Not enough reviewed battle questions exist for this chapter yet. Fresh draft questions have been submitted for administrator review — choose another chapter or check back soon.');
     }
 
     const questions = result.questions.map(question => {

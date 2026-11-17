@@ -13,11 +13,11 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "LOCKD.IN — Your semester. Your study zone. Lock in.",
+  title: "tapmi_lockd.in — Your semester. Your study zone. Lock in.",
   description:
     "AI-powered academic companion exclusively designed for first-year BBA students at TAPMI Bengaluru. Notes Vault, Rescue Kits, Live 1v1 Battle Arena, and AI Study Companion.",
-  applicationName: "LOCKD.IN",
-  authors: [{ name: "LOCKD.IN Team" }],
+  applicationName: "tapmi_lockd.in",
+  authors: [{ name: "tapmi_lockd.in Team" }],
   keywords: ["TAPMI", "BBA", "Study Platform", "Quiz Arena", "Accounting", "Exam Revision"],
 };
 

@@ -67,7 +67,7 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
         </button>
         <Link href="/dashboard" className="flex items-center gap-2">
           <BrandMark size={32} />
-          <span className="hidden min-[390px]:inline font-extrabold text-sm tracking-tight text-[#F1F2F4]">LOCKD.IN</span>
+          <span className="hidden min-[390px]:inline font-extrabold text-sm tracking-tight text-[#F1F2F4]">tapmi_lockd.in</span>
         </Link>
       </div>
 
@@ -91,9 +91,6 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
           <span>New Battle</span>
         </Link>
 
-        <Link href="/premium" className="hidden xl:inline-flex text-xs font-semibold text-[#B6F36A] hover:underline">
-          Subscription Plans
-        </Link>
         <NotificationBell/>
 
         {/* Profile Dropdown */}

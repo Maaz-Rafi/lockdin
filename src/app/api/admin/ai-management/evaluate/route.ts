@@ -9,7 +9,7 @@ import { geminiFailure } from '@/lib/gemini/failure.mjs';
 import { streamStudyContent } from '@/lib/gemini/stream-study.mjs';
 import { adminContext, body, failure, json, LearningError, rateLimit } from '@/lib/learning/server';
 import { openAIStagingProject, provider } from '@/lib/ai/provider';
-import { checkOpenAIAcademicCase, openAIAcademicCase, openAIAcademicFixtures, openAIAcademicRun } from '@/lib/ai/openai-academic.mjs';
+import { checkOpenAIAcademicCase, openAIAcademicCase, openAIAcademicFixtures, openAIAcademicRun, openAIAcademicRunFixtures } from '@/lib/ai/openai-academic.mjs';
 
 import { readQuiz } from '@/lib/learning/study-activities';
 
@@ -58,7 +58,9 @@ export async function GET(request:Request) {
         liveApproved=!closed.data;
       }
       return json({provider:'openai',configured:!!process.env.OPENAI_API_KEY,liveApproved,
-        fixtures:openAIAcademicFixtures.map(({id,title,model,ceiling,expected})=>({id,task:title,model,ceiling,expected}))});
+        fixtures:openAIAcademicFixtures
+          .filter(({id})=>!liveApproved || openAIAcademicRunFixtures.includes(id))
+          .map(({id,title,model,ceiling,expected})=>({id,task:title,model,ceiling,expected}))});
     }
     testSettings();
     const configured=process.env.GEMINI_MODEL?.trim() || models[0];
@@ -91,6 +93,8 @@ export async function POST(request:Request) {
       const model=input.model;
       if(!liveCanaryApproved())
         throw new LearningError(403,'Live OpenAI testing has not been approved.');
+      if(!openAIAcademicRunFixtures.includes(fixture.id))
+        throw new LearningError(403,'Only the approved Stage A fixture is permitted in this run.');
       const task=fixture.task;
       if(!members(['study-basic','quiz','study-advanced','rescue-grading'] as const,task))
         throw new LearningError(400,'Invalid benchmark task.');
@@ -108,6 +112,12 @@ export async function POST(request:Request) {
         const result=await operation.generate(task,
           {prompt:fixture.prompt,evaluationModel:model,responseSchema:fixture.schema,maxOutputTokens:fixture.output},{signal:request.signal});
         await operation.complete();
+        if (openAIAcademicRunFixtures.length === 1) {
+          const closeRun = await db.from('learning_rate_limits').upsert({
+            key:canaryPrefix+':closed',window_start:'infinity',attempts:1,
+          },{onConflict:'key',ignoreDuplicates:true});
+          if (closeRun.error) console.warn('Failed to auto-close single-request academic run', { code: closeRun.error.code });
+        }
         const saved=await db.from('ai_gateway_operations').select('ai_gateway_attempts(http_status,latency_ms,input_tokens,cached_tokens,visible_tokens,thinking_tokens,total_tokens,exact_usage,standard_inr)')
           .eq('owner','admin:openai-academic').eq('feature','evaluation').eq('request_id',id).maybeSingle();
         const attempt=saved.data?.ai_gateway_attempts?.[0];

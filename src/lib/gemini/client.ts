@@ -50,7 +50,9 @@ export async function generateQuestionsWithGemini(
     return {
       success: false,
       questions: [],
-      error: 'GEMINI_API_UNCONFIGURED: Add GEMINI_API_KEY to your .env.local file to enable live AI question generation.',
+      error: provider() === 'openai'
+        ? 'AI_UNCONFIGURED: Live OpenAI question generation is not currently enabled for this environment.'
+        : 'GEMINI_API_UNCONFIGURED: Add GEMINI_API_KEY to your .env.local file to enable live AI question generation.',
     };
   }
 

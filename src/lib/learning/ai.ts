@@ -339,7 +339,7 @@ ${question}`;
   report('validating');
   let data: unknown;
   try { data = JSON.parse(result.text); }
-  catch { throw new LearningError(503, 'Gemini returned an incomplete study response. Retry this request.', 'AI_INVALID_OUTPUT'); }
+  catch { throw new LearningError(503, 'The AI service returned an incomplete study response. Retry this request.', 'AI_INVALID_OUTPUT'); }
   if (!record(data)) throw new LearningError(503, 'The study response was incomplete. Retry this request.', 'AI_INVALID_OUTPUT');
   if(directNumber!==null&&data.verifiedResult!==directNumber)
     throw new LearningError(422,'The generated calculation did not match independent verification. Retry with a narrower question.','AI_INVALID_OUTPUT');
@@ -368,7 +368,7 @@ ${question}`;
   const generalAnswer = chat && data.insufficientEvidence === true && typeof data.generalAnswer === 'string'
     ? data.generalAnswer.trim() : '';
   if (quiz === null || practice === null || (activity === 'practice' && !practice && !generalAnswer))
-    throw new LearningError(503, 'Gemini returned an incomplete study activity. Retry this request.', 'AI_INVALID_OUTPUT');
+    throw new LearningError(503, 'The AI service returned an incomplete study activity. Retry this request.', 'AI_INVALID_OUTPUT');
   const answerText = activity === 'quiz' ? '' : typeof data.answer === 'string' ? data.answer.trim() : '';
   const generalText = [generalAnswer, ...((quiz ?? []).filter(item => item.general).map(artifactText))].join(' ');
   const evidenceText = action === 'studio' ? artifactText(data)
@@ -379,7 +379,7 @@ ${question}`;
   if (!cited || /\[\s*S\d+\s*\]/i.test(generalText)
       || (answerText && !citedPassages(answerText, passages)?.length && data.insufficientEvidence !== true)
       || (!cited.length && (action === 'studio' || (data.insufficientEvidence !== true && !quiz))))
-    throw new LearningError(422, 'Gemini returned citations that could not be verified. Retry this request.', 'AI_INVALID_CITATIONS');
+    throw new LearningError(422, 'The AI service returned citations that could not be verified. Retry this request.', 'AI_INVALID_CITATIONS');
   const current = await studentContext(true);
   if(input.rescueAttempt) await feedbackContext(current,input.rescueAttempt);
   const currentSources = await authorisedSources(current, ids);

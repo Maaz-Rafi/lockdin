@@ -59,7 +59,7 @@ export function Sidebar() {
     <aside data-testid="main-sidebar" data-collapsed={collapsed} className={`${styles.sidebar} ${collapsed ? styles.collapsed : ''} hidden lg:flex flex-col bg-[#111218] border-r border-[#2A2C35] h-dvh sticky top-0 z-40 select-none`}>
       {/* Brand Header */}
       <div className={`${styles.brand} border-b border-[#2A2C35]`}>
-        <Link href="/dashboard" aria-label="LOCKD.IN dashboard" className="flex items-center gap-2.5 group">
+        <Link href="/dashboard" aria-label="tapmi_lockd.in dashboard" className="flex items-center gap-2.5 group">
           <BrandMark />
           {!collapsed && <div>
             <span className="font-extrabold text-base tracking-tight text-[#F1F2F4] group-hover:text-[#B6F36A] transition-colors">

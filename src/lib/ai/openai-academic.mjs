@@ -2,7 +2,8 @@ import { academicSuite, scoreAcademicSuite } from './academic-suite.mjs';
 import { schemaFromExample } from './openai-responses.mjs';
 
 const [, accounting, math, , , rubric] = academicSuite.prompt.split('\n\n');
-export const openAIAcademicRun = 'post-credit-20261117';
+export const openAIAcademicRun = 'luna-pdf-retest-20261118';
+export const openAIAcademicRunFixtures = ['luna-pdf'];
 const quizKeys = new Map([
   ['[S1]', 'accounts receivable'], ['[S2]', 'cash'], ['[S3]', 'equipment'],
 ]);

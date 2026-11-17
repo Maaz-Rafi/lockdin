@@ -31,7 +31,7 @@ const ADMIN_ITEMS = [
   { title: 'AI Study Companion', href: '/admin/study-companion', icon: Sparkles },
   { title: "Topper's Advice", href: '/admin/toppers', icon: Trophy },
   { title: 'Community Management', href: '/admin/community', icon: Users },
-  { title: 'AI Questions (Gemini)', href: '/admin/questions', icon: Brain },
+  { title: 'AI Questions Bank', href: '/admin/questions', icon: Brain },
   { title: 'Battle Room Controls', href: '/admin/battles', icon: Swords },
   { title: 'Memberships & Billing', href: '/admin/memberships', icon: FileText },
   { title: 'Student Access', href: '/admin/users', icon: Users },

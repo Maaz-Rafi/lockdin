@@ -50,7 +50,7 @@ export default function BattleQuestions(){
     {error&&<p role="alert" className="text-sm text-[#FF9B88]">{error}</p>}
     {notice&&<p role="status" className="text-sm text-[#B6F36A]">{notice}</p>}
     <form className={card+' grid gap-2'} onSubmit={generate}>
-      <h2 className="font-semibold">Prepare Gemini drafts</h2>
+      <h2 className="font-semibold">Generate draft questions for review</h2>
       <div className="grid gap-2 sm:grid-cols-2">
         <Label text="Subject"><select className={field} required value={subject} onChange={event=>{setSubject(event.target.value);setChapter('');}}>
           <option value="">Choose a subject</option>{data?.subjects.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></Label>

@@ -31,7 +31,7 @@ export function AdminLoginForm({ passwordEnabled, googleEnabled, error }: { pass
   }
   return <main className="min-h-screen flex items-center justify-center px-4 py-12">
     <section className="w-full max-w-md rounded-2xl border border-[#2A2C35] bg-[#1D1F26] p-8 space-y-5">
-      <Link href="/" className="inline-flex items-center gap-2 text-[#B6F36A] font-extrabold"><BrandMark />LOCKD.IN</Link>
+      <Link href="/" className="inline-flex items-center gap-2 text-[#B6F36A] font-extrabold"><BrandMark />tapmi_lockd.in</Link>
       <h1 className="text-2xl font-bold">Admin sign-in</h1>
       <p className="text-sm text-[#9B9CAA]">Use your authorized Google account or your separate admin password.</p>
       {message && <p role="alert" className="text-sm text-[#FF826C]">{message}</p>}

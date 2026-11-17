@@ -4,7 +4,7 @@ import { generateOpenAI, openAIErrorCode, openAIRequest, schemaFromExample, open
 import { normalizeUsage } from '../../src/lib/ai/usage.mjs';
 import { numericalResult,verifyNumericalQuestion } from '../../src/lib/ai/numerical.mjs';
 import { contribution,inferenceEstimate } from '../../src/lib/ai/contribution.mjs';
-import { openAIAcademicCase, openAIAcademicFixtures, checkOpenAIAcademicCase } from '../../src/lib/ai/openai-academic.mjs';
+import { openAIAcademicCase, openAIAcademicFixtures, openAIAcademicRun, openAIAcademicRunFixtures, checkOpenAIAcademicCase } from '../../src/lib/ai/openai-academic.mjs';
 
 test('approved staging cases have fixed routing, bounded payloads and independently checked outputs',async()=>{
   const answers = {
@@ -122,4 +122,14 @@ test('contribution uses tax-inclusive receipts and captured fees exactly once',(
     {revenue:100,contribution:70,margin:.7});
   assert.equal(contribution({gross:118,taxRate:.18,fees:null,ai:4,other:20,subsidy:3}),null);
   assert.ok(inferenceEstimate({routine:14,large:3,advanced:3,grading:1},90,1.1)<10);
+  assert.ok(inferenceEstimate({routine:14,large:3,advanced:3,grading:1},94.1997,1.1)<5);
+  assert.ok(inferenceEstimate({routine:40,large:12,advanced:8,grading:4},94.1997,1.1)>10);
+});
+
+test('Stage A live academic run is hard-locked to the single luna-pdf fixture with ₹0.08 ceiling',()=>{
+  assert.equal(openAIAcademicRun,'luna-pdf-retest-20261118');
+  assert.deepEqual(openAIAcademicRunFixtures,['luna-pdf']);
+  const stageA=openAIAcademicCase('luna-pdf');
+  assert.equal(stageA.model,'gpt-6-luna');
+  assert.equal(stageA.ceiling,0.08);
 });
