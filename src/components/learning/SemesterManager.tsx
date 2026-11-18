@@ -1,0 +1,772 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import {
+  Archive,
+  ArrowDown,
+  ArrowUp,
+  BookOpen,
+  Calendar,
+  CheckCircle2,
+  Edit3,
+  Plus,
+  RotateCcw,
+  Save,
+  Trash2,
+} from 'lucide-react';
+import { learningRequest } from '@/components/learning/use-learning';
+import { formatSemesterLabel } from '@/lib/learning/semesters.mjs';
+import type { AcademicSemester, LearningSubject, Publication, SemesterSubject } from '@/lib/learning/types';
+
+type SubjectStats = Record<string, { chapters: number; resources: number }>;
+
+type SemesterData = {
+  migrationRequired: boolean;
+  semesters: AcademicSemester[];
+  assignments: SemesterSubject[];
+  subjects: LearningSubject[];
+  statsBySubject: SubjectStats;
+};
+
+type FormState = {
+  id?: string;
+  name: string;
+  semester_number: number;
+  academic_year: string;
+  batch_label: string;
+  description: string;
+  sort_order: number;
+  status: Publication;
+  is_current: boolean;
+};
+
+const emptyForm: FormState = {
+  name: '',
+  semester_number: 1,
+  academic_year: '2026–27',
+  batch_label: '',
+  description: '',
+  sort_order: 0,
+  status: 'draft',
+  is_current: false,
+};
+
+const inputClass =
+  'w-full rounded-lg border border-[#2A2C35] bg-[#111218] px-3 py-2 text-sm text-[#F1F2F4] focus:border-[#B6F36A] focus:outline-none';
+const buttonClass =
+  'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-[#2A2C35] bg-[#111218] px-3 py-2 text-xs font-semibold text-[#F1F2F4] hover:border-[#B6F36A] hover:bg-[#252832] disabled:opacity-40';
+const primaryClass =
+  'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-transparent bg-[#B6F36A] px-3.5 py-2 text-xs font-bold text-[#111218] hover:bg-[#C8FC92] disabled:opacity-40';
+
+const statusBadge: Record<Publication, string> = {
+  published: 'bg-[#B6F36A]/15 text-[#B6F36A] border-[#B6F36A]/30',
+  draft: 'bg-[#A78BFA]/15 text-[#A78BFA] border-[#A78BFA]/30',
+  archived: 'bg-[#2A2C35] text-[#9B9CAA] border-[#3A3C48]',
+};
+
+export function SemesterManager() {
+  const [data, setData] = useState<SemesterData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | Publication>('all');
+  const [search, setSearch] = useState('');
+  const [form, setForm] = useState<FormState | null>(null);
+  const [managingId, setManagingId] = useState<string | null>(null);
+  const [draftOrder, setDraftOrder] = useState<string[]>([]);
+
+  const reload = useCallback(async () => {
+    const result = (await learningRequest('/api/admin/semesters')) as SemesterData;
+    setData(result);
+    return result;
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    learningRequest('/api/admin/semesters', { signal: controller.signal })
+      .then((result) => {
+        setData(result as SemesterData);
+        setError('');
+      })
+      .catch((reason) => {
+        if (!controller.signal.aborted) {
+          setError(reason instanceof Error ? reason.message : 'Semesters could not be loaded.');
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, []);
+
+  const subjectMap = useMemo(
+    () => new Map((data?.subjects ?? []).map((subject) => [subject.id, subject])),
+    [data?.subjects],
+  );
+
+  const assignmentsBySemester = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const link of data?.assignments ?? []) {
+      const list = map.get(link.semester_id) ?? [];
+      list.push(link.subject_id);
+      map.set(link.semester_id, list);
+    }
+    return map;
+  }, [data?.assignments]);
+
+  const unassignedPublishedSubjects = useMemo(() => {
+    if (!data) return [];
+    const publishedSemesterIds = new Set(
+      data.semesters.filter((semester) => semester.status === 'published').map((semester) => semester.id),
+    );
+    const assignedIds = new Set(
+      data.assignments.filter((link) => publishedSemesterIds.has(link.semester_id)).map((link) => link.subject_id),
+    );
+    return data.subjects.filter((subject) => subject.status === 'published' && !assignedIds.has(subject.id));
+  }, [data]);
+
+  const filteredSemesters = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return (data?.semesters ?? []).filter((semester) => {
+      if (statusFilter !== 'all' && semester.status !== statusFilter) return false;
+      if (!query) return true;
+      return `${semester.name} ${semester.academic_year} ${semester.batch_label} ${semester.description}`
+        .toLowerCase()
+        .includes(query);
+    });
+  }, [data?.semesters, search, statusFilter]);
+
+  async function runAction(work: () => Promise<void>, successText: string) {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await work();
+      await reload();
+      setNotice(successText);
+      return true;
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not save semester changes.');
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openCreate() {
+    const nextNumber = Math.min(24, (data?.semesters.length ?? 0) + 1);
+    setForm({
+      ...emptyForm,
+      name: `Semester ${nextNumber}`,
+      semester_number: nextNumber,
+      sort_order: data?.semesters.length ?? 0,
+    });
+    setNotice('');
+    setError('');
+  }
+
+  function openEdit(semester: AcademicSemester) {
+    setForm({
+      id: semester.id,
+      name: semester.name,
+      semester_number: semester.semester_number,
+      academic_year: semester.academic_year,
+      batch_label: semester.batch_label,
+      description: semester.description,
+      sort_order: semester.sort_order,
+      status: semester.status,
+      is_current: semester.is_current,
+    });
+    setNotice('');
+    setError('');
+  }
+
+  function openAssign(semesterId: string) {
+    if (managingId === semesterId) {
+      setManagingId(null);
+      return;
+    }
+    setManagingId(semesterId);
+    setDraftOrder(assignmentsBySemester.get(semesterId) ?? []);
+    setNotice('');
+    setError('');
+  }
+
+  function moveSubject(index: number, delta: -1 | 1) {
+    const target = index + delta;
+    if (target < 0 || target >= draftOrder.length) return;
+    const next = [...draftOrder];
+    const [moved] = next.splice(index, 1);
+    next.splice(target, 0, moved);
+    setDraftOrder(next);
+  }
+
+  async function submitForm(event: React.FormEvent) {
+    event.preventDefault();
+    if (!form) return;
+    const isEdit = Boolean(form.id);
+    const ok = await runAction(
+      async () => {
+        await learningRequest('/api/admin/semesters', {
+          method: 'POST',
+          body: JSON.stringify({
+            action: isEdit ? 'update' : 'create',
+            ...form,
+          }),
+        });
+      },
+      isEdit ? 'Semester updated.' : 'Semester created.',
+    );
+    if (ok) setForm(null);
+  }
+
+  async function changeStatus(semester: AcademicSemester, status: Publication) {
+    const verb =
+      status === 'published'
+        ? semester.status === 'archived'
+          ? 'Semester restored and published.'
+          : 'Semester published.'
+        : status === 'archived'
+          ? 'Semester archived. Assigned subjects and resources remain preserved.'
+          : 'Semester moved to draft.';
+    await runAction(
+      async () => {
+        await learningRequest('/api/admin/semesters', {
+          method: 'POST',
+          body: JSON.stringify({ action: 'status', id: semester.id, status }),
+        });
+      },
+      verb,
+    );
+  }
+
+  async function saveAssignments(semesterId: string) {
+    const ok = await runAction(
+      async () => {
+        await learningRequest('/api/admin/semesters', {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'assign',
+            semester_id: semesterId,
+            subject_ids: draftOrder,
+          }),
+        });
+      },
+      'Semester subject assignments and order saved.',
+    );
+    if (ok) setManagingId(null);
+  }
+
+  const publishedCount = (data?.semesters ?? []).filter((item) => item.status === 'published').length;
+  const draftCount = (data?.semesters ?? []).filter((item) => item.status === 'draft').length;
+  const archivedCount = (data?.semesters ?? []).filter((item) => item.status === 'archived').length;
+
+  return (
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#A78BFA]">
+            <Calendar className="h-3.5 w-3.5" />
+            Curriculum Organization
+          </p>
+          <h1 className="text-2xl font-bold text-[#F1F2F4]">Academic Semesters</h1>
+          <p className="mt-1 max-w-2xl text-sm text-[#9B9CAA]">
+            Create and publish semesters across academic years, assign or reuse existing subjects without copying notes, and control display order for students.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/admin/subjects" className={buttonClass}>
+            <BookOpen className="h-3.5 w-3.5" />
+            Manage Subjects &amp; Chapters
+          </Link>
+          <button
+            type="button"
+            className={primaryClass}
+            disabled={busy || Boolean(data?.migrationRequired)}
+            onClick={openCreate}
+          >
+            <Plus className="h-3.5 w-3.5" />
+            New semester
+          </button>
+        </div>
+      </header>
+
+      {error && (
+        <p role="alert" className="rounded-xl border border-[#FF826C]/40 bg-[#FF826C]/10 px-4 py-3 text-sm text-[#FF826C]">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="rounded-xl border border-[#B6F36A]/40 bg-[#B6F36A]/10 px-4 py-3 text-sm text-[#B6F36A]">
+          {notice}
+        </p>
+      )}
+
+      {data?.migrationRequired && (
+        <section className="rounded-xl border border-[#FBBF24]/40 bg-[#FBBF24]/10 p-4 text-sm text-[#FDE68A]">
+          <h2 className="font-bold">Database migration required on this environment</h2>
+          <p className="mt-1 text-xs leading-relaxed">
+            The <code className="rounded bg-[#111218] px-1.5 py-0.5">academic_semesters</code> migration has not been applied to the connected Supabase database yet. Existing subjects and notes continue working safely via legacy semester numbers until the migration is applied.
+          </p>
+        </section>
+      )}
+
+      {loading && <p role="status" className="text-sm text-[#9B9CAA]">Loading academic semesters…</p>}
+
+      {data && (
+        <>
+          <section className="grid grid-cols-2 gap-3 lg:grid-cols-5" aria-label="Semester summary">
+            <div className="rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-4">
+              <div className="text-[11px] font-semibold text-[#9B9CAA]">Total Semesters</div>
+              <div className="mt-1 text-2xl font-bold">{data.semesters.length}</div>
+            </div>
+            <div className="rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-4">
+              <div className="text-[11px] font-semibold text-[#9B9CAA]">Published</div>
+              <div className="mt-1 text-2xl font-bold text-[#B6F36A]">{publishedCount}</div>
+            </div>
+            <div className="rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-4">
+              <div className="text-[11px] font-semibold text-[#9B9CAA]">Draft</div>
+              <div className="mt-1 text-2xl font-bold text-[#A78BFA]">{draftCount}</div>
+            </div>
+            <div className="rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-4">
+              <div className="text-[11px] font-semibold text-[#9B9CAA]">Archived</div>
+              <div className="mt-1 text-2xl font-bold text-[#9B9CAA]">{archivedCount}</div>
+            </div>
+            <div className="col-span-2 rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-4 lg:col-span-1">
+              <div className="text-[11px] font-semibold text-[#9B9CAA]">Unassigned Subjects</div>
+              <div className="mt-1 text-2xl font-bold">{unassignedPublishedSubjects.length}</div>
+            </div>
+          </section>
+
+          {form && (
+            <form
+              onSubmit={submitForm}
+              className="space-y-4 rounded-2xl border border-[#B6F36A]/40 bg-[#1D1F26] p-5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-bold">{form.id ? 'Edit semester' : 'Create semester'}</h2>
+                <button type="button" className={buttonClass} onClick={() => setForm(null)}>
+                  Cancel
+                </button>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <label className="grid gap-1 text-xs text-[#9B9CAA]">
+                  Display name *
+                  <input
+                    required
+                    maxLength={120}
+                    className={inputClass}
+                    placeholder="e.g. Semester 2"
+                    value={form.name}
+                    onChange={(event) => setForm({ ...form, name: event.target.value })}
+                  />
+                </label>
+                <label className="grid gap-1 text-xs text-[#9B9CAA]">
+                  Semester number *
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    max={24}
+                    className={inputClass}
+                    value={form.semester_number}
+                    onChange={(event) => setForm({ ...form, semester_number: Number(event.target.value) })}
+                  />
+                </label>
+                <label className="grid gap-1 text-xs text-[#9B9CAA]">
+                  Academic year / session
+                  <input
+                    maxLength={40}
+                    className={inputClass}
+                    placeholder="e.g. 2026–27"
+                    value={form.academic_year}
+                    onChange={(event) => setForm({ ...form, academic_year: event.target.value })}
+                  />
+                </label>
+                <label className="grid gap-1 text-xs text-[#9B9CAA]">
+                  Batch / cohort (optional)
+                  <input
+                    maxLength={80}
+                    className={inputClass}
+                    placeholder="e.g. BBA 2026–29"
+                    value={form.batch_label}
+                    onChange={(event) => setForm({ ...form, batch_label: event.target.value })}
+                  />
+                </label>
+                <label className="grid gap-1 text-xs text-[#9B9CAA]">
+                  Display order
+                  <input
+                    type="number"
+                    min={0}
+                    max={10000}
+                    className={inputClass}
+                    value={form.sort_order}
+                    onChange={(event) => setForm({ ...form, sort_order: Number(event.target.value) })}
+                  />
+                </label>
+                <label className="grid gap-1 text-xs text-[#9B9CAA]">
+                  Status
+                  <select
+                    className={inputClass}
+                    value={form.status}
+                    onChange={(event) => setForm({ ...form, status: event.target.value as Publication })}
+                  >
+                    <option value="draft">Draft (admin only)</option>
+                    <option value="published">Published (visible to students)</option>
+                    <option value="archived">Archived (hidden, preserves data)</option>
+                  </select>
+                </label>
+              </div>
+              <label className="grid gap-1 text-xs text-[#9B9CAA]">
+                Description (optional)
+                <textarea
+                  rows={2}
+                  maxLength={500}
+                  className={inputClass}
+                  placeholder="Optional overview of curriculum focus or cohort details"
+                  value={form.description}
+                  onChange={(event) => setForm({ ...form, description: event.target.value })}
+                />
+              </label>
+              <label className="flex items-center gap-2 text-xs text-[#F1F2F4]">
+                <input
+                  type="checkbox"
+                  className="accent-[#B6F36A]"
+                  checked={form.is_current}
+                  onChange={(event) => setForm({ ...form, is_current: event.target.checked })}
+                />
+                Mark as active / current semester
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <button type="submit" className={primaryClass} disabled={busy}>
+                  <Save className="h-3.5 w-3.5" />
+                  {form.id ? 'Save semester' : 'Create semester'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter semesters by status">
+              {(['all', 'published', 'draft', 'archived'] as const).map((status) => (
+                <button
+                  key={status}
+                  type="button"
+                  aria-pressed={statusFilter === status}
+                  onClick={() => setStatusFilter(status)}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-semibold capitalize ${
+                    statusFilter === status
+                      ? 'border-[#B6F36A] bg-[#B6F36A]/15 text-[#B6F36A]'
+                      : 'border-[#2A2C35] bg-[#1D1F26] text-[#9B9CAA] hover:text-[#F1F2F4]'
+                  }`}
+                >
+                  {status}
+                </button>
+              ))}
+            </div>
+            <input
+              type="search"
+              aria-label="Search semesters"
+              placeholder="Search by semester, year, or batch…"
+              className="min-w-[220px] flex-1 rounded-lg border border-[#2A2C35] bg-[#111218] px-3 py-2 text-xs text-[#F1F2F4]"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </div>
+
+          <section className="space-y-3" aria-label="Semesters list">
+            {!filteredSemesters.length && (
+              <div className="rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-6 text-sm text-[#9B9CAA]">
+                {data.semesters.length === 0
+                  ? 'No managed semesters created yet. Click "New semester" to create Semester 1, Semester 2, or future academic sessions.'
+                  : 'No semesters match the current filter.'}
+              </div>
+            )}
+
+            {filteredSemesters.map((semester) => {
+              const assignedIds = assignmentsBySemester.get(semester.id) ?? [];
+              const assignedSubjects = assignedIds
+                .map((id) => subjectMap.get(id))
+                .filter((item): item is LearningSubject => Boolean(item));
+              const totalChapters = assignedSubjects.reduce(
+                (sum, subject) => sum + (data.statsBySubject[subject.id]?.chapters ?? 0),
+                0,
+              );
+              const totalResources = assignedSubjects.reduce(
+                (sum, subject) => sum + (data.statsBySubject[subject.id]?.resources ?? 0),
+                0,
+              );
+              const isManaging = managingId === semester.id;
+              const availableToAdd = data.subjects.filter((subject) => !draftOrder.includes(subject.id));
+
+              return (
+                <article
+                  key={semester.id}
+                  className="space-y-4 rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-4 sm:p-5"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-base font-bold text-[#F1F2F4]">
+                          {formatSemesterLabel(semester)}
+                        </h2>
+                        <span
+                          className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase ${statusBadge[semester.status]}`}
+                        >
+                          {semester.status}
+                        </span>
+                        {semester.is_current && (
+                          <span className="rounded-full border border-[#B6F36A]/40 bg-[#B6F36A]/10 px-2.5 py-0.5 text-[10px] font-bold text-[#B6F36A]">
+                            Current
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-[#9B9CAA]">
+                        Semester #{semester.semester_number} · Order {semester.sort_order} ·{' '}
+                        {assignedSubjects.length} {assignedSubjects.length === 1 ? 'subject' : 'subjects'} ·{' '}
+                        {totalChapters} chapters · {totalResources} resources
+                      </p>
+                      {semester.description && (
+                        <p className="text-xs text-[#BFC0CC]">{semester.description}</p>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        className={buttonClass}
+                        disabled={busy}
+                        onClick={() => openAssign(semester.id)}
+                      >
+                        <BookOpen className="h-3.5 w-3.5" />
+                        {isManaging ? 'Close subjects' : 'Subjects & order'}
+                      </button>
+                      <button
+                        type="button"
+                        className={buttonClass}
+                        disabled={busy}
+                        onClick={() => openEdit(semester)}
+                      >
+                        <Edit3 className="h-3.5 w-3.5" />
+                        Edit
+                      </button>
+                      {semester.status !== 'published' && (
+                        <button
+                          type="button"
+                          className={primaryClass}
+                          disabled={busy}
+                          onClick={() => void changeStatus(semester, 'published')}
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          {semester.status === 'archived' ? 'Restore & publish' : 'Publish'}
+                        </button>
+                      )}
+                      {semester.status === 'published' && (
+                        <button
+                          type="button"
+                          className={buttonClass}
+                          disabled={busy}
+                          onClick={() => void changeStatus(semester, 'archived')}
+                        >
+                          <Archive className="h-3.5 w-3.5" />
+                          Archive
+                        </button>
+                      )}
+                      {semester.status === 'archived' && (
+                        <button
+                          type="button"
+                          className={buttonClass}
+                          disabled={busy}
+                          onClick={() => void changeStatus(semester, 'draft')}
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          Restore to draft
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {!isManaging && assignedSubjects.length > 0 && (
+                    <div className="flex flex-wrap gap-2 border-t border-[#2A2C35] pt-3">
+                      {assignedSubjects.map((subject, idx) => (
+                        <span
+                          key={subject.id}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#2A2C35] bg-[#111218] px-2.5 py-1 text-xs"
+                        >
+                          <span className="font-mono text-[10px] text-[#9B9CAA]">{idx + 1}.</span>
+                          <span className="font-semibold text-[#B6F36A]">{subject.code}</span>
+                          <span>{subject.name}</span>
+                          <span className="text-[10px] text-[#9B9CAA]">
+                            ({data.statsBySubject[subject.id]?.resources ?? 0} files)
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {isManaging && (
+                    <div className="space-y-4 border-t border-[#2A2C35] pt-4">
+                      <div className="grid gap-4 lg:grid-cols-2">
+                        <div className="space-y-2">
+                          <h3 className="text-xs font-bold uppercase tracking-wider text-[#B6F36A]">
+                            Assigned Subjects (Display Order)
+                          </h3>
+                          {draftOrder.length === 0 ? (
+                            <p className="rounded-lg border border-dashed border-[#2A2C35] p-3 text-xs text-[#9B9CAA]">
+                              No subjects assigned to this semester yet. Select subjects from the right to link them without duplicating files.
+                            </p>
+                          ) : (
+                            <ul className="space-y-2">
+                              {draftOrder.map((subjectId, index) => {
+                                const subject = subjectMap.get(subjectId);
+                                if (!subject) return null;
+                                const stats = data.statsBySubject[subject.id] ?? { chapters: 0, resources: 0 };
+                                return (
+                                  <li
+                                    key={subject.id}
+                                    className="flex items-center justify-between gap-2 rounded-lg border border-[#2A2C35] bg-[#111218] px-3 py-2 text-xs"
+                                  >
+                                    <div className="min-w-0">
+                                      <div className="font-semibold text-[#F1F2F4]">
+                                        {index + 1}. {subject.name}{' '}
+                                        <span className="font-mono text-[11px] text-[#B6F36A]">({subject.code})</span>
+                                      </div>
+                                      <div className="text-[11px] text-[#9B9CAA]">
+                                        {stats.chapters} chapters · {stats.resources} resources · {subject.status}
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        aria-label={`Move ${subject.name} up`}
+                                        disabled={index === 0}
+                                        className="rounded border border-[#2A2C35] p-1.5 hover:border-[#B6F36A] disabled:opacity-30"
+                                        onClick={() => moveSubject(index, -1)}
+                                      >
+                                        <ArrowUp className="h-3.5 w-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        aria-label={`Move ${subject.name} down`}
+                                        disabled={index === draftOrder.length - 1}
+                                        className="rounded border border-[#2A2C35] p-1.5 hover:border-[#B6F36A] disabled:opacity-30"
+                                        onClick={() => moveSubject(index, 1)}
+                                      >
+                                        <ArrowDown className="h-3.5 w-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        aria-label={`Unassign ${subject.name}`}
+                                        className="rounded border border-[#2A2C35] p-1.5 text-[#FF826C] hover:border-[#FF826C]"
+                                        onClick={() =>
+                                          setDraftOrder((current) => current.filter((id) => id !== subject.id))
+                                        }
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                      </button>
+                                    </div>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          )}
+                        </div>
+
+                        <div className="space-y-2">
+                          <h3 className="text-xs font-bold uppercase tracking-wider text-[#A78BFA]">
+                            Available Subjects to Assign / Reuse
+                          </h3>
+                          <p className="text-[11px] text-[#9B9CAA]">
+                            Linking a subject reuses its existing chapters, syllabus, and Notes Vault files without creating copies.
+                          </p>
+                          {availableToAdd.length === 0 ? (
+                            <p className="rounded-lg border border-dashed border-[#2A2C35] p-3 text-xs text-[#9B9CAA]">
+                              All existing subjects are already assigned to this semester.
+                            </p>
+                          ) : (
+                            <ul className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
+                              {availableToAdd.map((subject) => {
+                                const stats = data.statsBySubject[subject.id] ?? { chapters: 0, resources: 0 };
+                                return (
+                                  <li
+                                    key={subject.id}
+                                    className="flex items-center justify-between gap-2 rounded-lg border border-[#2A2C35] bg-[#111218] px-3 py-2 text-xs"
+                                  >
+                                    <div className="min-w-0">
+                                      <div className="font-medium text-[#F1F2F4]">
+                                        {subject.name}{' '}
+                                        <span className="font-mono text-[11px] text-[#9B9CAA]">({subject.code})</span>
+                                      </div>
+                                      <div className="text-[11px] text-[#9B9CAA]">
+                                        Legacy Sem {subject.semester} · {stats.chapters} chapters · {stats.resources} resources
+                                      </div>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      className={buttonClass}
+                                      onClick={() => setDraftOrder((current) => [...current, subject.id])}
+                                    >
+                                      <Plus className="h-3.5 w-3.5" />
+                                      Assign
+                                    </button>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          className={primaryClass}
+                          disabled={busy}
+                          onClick={() => void saveAssignments(semester.id)}
+                        >
+                          <Save className="h-3.5 w-3.5" />
+                          Save subject assignments
+                        </button>
+                        <button
+                          type="button"
+                          className={buttonClass}
+                          disabled={busy}
+                          onClick={() => setManagingId(null)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </section>
+
+          {unassignedPublishedSubjects.length > 0 && (
+            <section className="rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-4 sm:p-5">
+              <h2 className="text-sm font-bold text-[#F1F2F4]">
+                Published Subjects Not Yet Linked to a Published Semester ({unassignedPublishedSubjects.length})
+              </h2>
+              <p className="mt-1 text-xs text-[#9B9CAA]">
+                These subjects remain visible to students under “All semesters” and “Unassigned subjects” so no existing notes or links are hidden.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {unassignedPublishedSubjects.map((subject) => (
+                  <span
+                    key={subject.id}
+                    className="rounded-lg border border-[#2A2C35] bg-[#111218] px-2.5 py-1 text-xs text-[#D8D8E0]"
+                  >
+                    <strong className="text-[#B6F36A]">{subject.code}</strong> · {subject.name} (Legacy Sem {subject.semester})
+                  </span>
+                ))}
+              </div>
+            </section>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

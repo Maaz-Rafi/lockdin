@@ -1,13 +1,42 @@
 import IntroductionSettings from '@/components/experience/IntroductionSettings';
-import { getGeminiStatus } from '@/lib/gemini/client';
+import { openAIStagingProject, provider, providerStatus } from '@/lib/ai/provider';
+import { billingDiagnostics } from '@/lib/billing/server';
 import { documentLimits } from '@/lib/learning/limits.mjs';
 
 export default function AdminSettingsPage() {
-  const gemini = getGeminiStatus();
+  const activeProvider = provider();
+  const aiStatus = providerStatus();
+  const billing = billingDiagnostics();
   const limits = documentLimits();
   const settings = [
-    ['Gemini API key', gemini.isConfigured ? 'Configured' : 'Missing'],
-    ['Gemini model', gemini.model],
+    ['Active AI provider', activeProvider === 'openai' ? 'OpenAI (Responses API)' : 'Gemini'],
+    ['Active AI model', aiStatus.model],
+    [
+      'Live AI generation',
+      aiStatus.isConfigured
+        ? 'Configured & enabled'
+        : activeProvider === 'openai'
+          ? !openAIStagingProject()
+            ? 'Blocked (staging Preview target required)'
+            : process.env.LOCKDIN_OPENAI_LIVE_APPROVED !== 'true'
+              ? 'Disabled (awaiting live approval flag)'
+              : 'API key missing'
+          : 'API key missing',
+    ],
+    [
+      'Razorpay Test Mode checkout',
+      billing.enabled
+        ? billing.allowlistConfigured
+          ? 'Enabled (staging test allowlist)'
+          : 'Enabled (staging Test Mode)'
+        : billing.hasLiveKey
+          ? 'Blocked (live key rejected in staging)'
+          : !billing.targetOk
+            ? 'Blocked (non-staging Supabase target)'
+            : !billing.credentialsOk
+              ? 'Unavailable (test credentials missing)'
+              : 'Disabled (set MEMBERSHIP_TEST_CHECKOUT=true in Preview)',
+    ],
     ['Study pack free tier confirmation', process.env.STUDY_FREE_TIER_CONFIRMED === '1' ? 'Enabled' : 'Pending'],
     ['Document upload limit', `${limits.maxUploadMb} MB`],
     ['Document page limit', String(limits.maxPages)],
@@ -16,7 +45,7 @@ export default function AdminSettingsPage() {
   return (
     <section className="max-w-2xl space-y-4">
       <h1 className="text-2xl font-bold">System &amp; AI Configuration</h1>
-      <p className="text-sm text-[#9B9CAA]">These values are read from the server configuration.</p>
+      <p className="text-sm text-[#9B9CAA]">These non-secret status indicators are read from the active server environment.</p>
       <dl className="divide-y divide-[#2A2C35] rounded-xl border border-[#2A2C35] bg-[#1D1F26] px-4">
         {settings.map(([label, value]) => (
           <div key={label} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">

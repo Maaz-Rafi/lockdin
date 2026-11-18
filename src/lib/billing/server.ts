@@ -3,19 +3,23 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { LearningError } from '@/lib/learning/server';
 import { captureConfirmed, findOrder, orderPayments, readPayment, settlement, testGateway } from '../../../supabase/functions/_shared/membership-payments';
+import { getBillingDiagnostics, isStagingOrLocalBillingTarget, isTestCheckoutEnabled } from './checkout-gate.mjs';
 import type { Purchase } from './types';
 
 const safePurchaseFields = 'id,snapshot,listed,amount,state,reserved_until,created_at,starts_at,expires_at,refunded_amount';
 type StoredPurchase = Purchase & { provider_order: string | null; student_id: string };
 
 export function billingGateway() {
-  if (process.env.NEXT_PUBLIC_SUPABASE_URL !== 'https://hlhjukqalaprooxxqqje.supabase.co' &&
-    !(process.env.NODE_ENV !== 'production' && /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''))) return null;
+  if (!isStagingOrLocalBillingTarget(process.env)) return null;
   return testGateway(process.env.RAZORPAY_KEY_ID, process.env.RAZORPAY_KEY_SECRET);
 }
 
-export function checkoutEnabled() {
-  return process.env.MEMBERSHIP_TEST_CHECKOUT === 'true' && !!billingGateway();
+export function checkoutEnabled(studentId?: string) {
+  return isTestCheckoutEnabled(studentId, process.env) && !!billingGateway();
+}
+
+export function billingDiagnostics() {
+  return getBillingDiagnostics(process.env);
 }
 
 export function cleanPurchase(row: StoredPurchase): Purchase {

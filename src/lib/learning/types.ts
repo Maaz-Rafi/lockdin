@@ -94,7 +94,27 @@ export interface SyllabusItem {
   note: string;
   sort_order: number;
 }
+export interface AcademicSemester {
+  id: string;
+  name: string;
+  semester_number: number;
+  academic_year: string;
+  batch_label: string;
+  description: string;
+  status: Publication;
+  sort_order: number;
+  is_current: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+export interface SemesterSubject {
+  semester_id: string;
+  subject_id: string;
+  sort_order: number;
+}
 export interface Catalog {
+  semesters?: AcademicSemester[];
+  semesterSubjects?: SemesterSubject[];
   subjects: LearningSubject[];
   chapters: Chapter[];
   topics: LearningTopic[];

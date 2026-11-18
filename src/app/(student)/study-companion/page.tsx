@@ -484,7 +484,7 @@ function StudyCompanionContent() {
                 <button type="button" className={styles.newSession} aria-pressed={sourceView==='shared'} onClick={()=>setSourceView('shared')}>Shared Library</button>
                 <button type="button" className={styles.newSession} aria-pressed={sourceView==='personal'} onClick={()=>setSourceView('personal')}>My Sources</button>
               </div>
-              {sourceView==='personal'&&<p className="text-[10px] text-[#9B9CAA]">Only you can see these sources. Selected excerpts are sent to Gemini when you use AI.</p>}
+              {sourceView==='personal'&&<p className="text-[10px] text-[#9B9CAA]">Only you can see these sources. Selected excerpts are sent to the configured AI service when you use AI.</p>}
               <div className="relative">
                 <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#9B9CAA]" />
                 <input

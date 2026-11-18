@@ -2,6 +2,7 @@
 import { usePathname, useRouter } from 'next/navigation';
 const links = [
   ['Overview', '/admin'],
+  ['Academic Semesters', '/admin/semesters'],
   ['Subjects & Chapters', '/admin/subjects'],
   ['Rescue Kit', '/admin/rescue-kit'],
   ['Notes & Materials', '/admin/resources'],

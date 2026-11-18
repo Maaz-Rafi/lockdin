@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import test from 'node:test';
 import { readWebhook, settlement, testGateway, verifySignature } from '../../supabase/functions/_shared/membership-payments.ts';
+import { getBillingDiagnostics, isTestCheckoutEnabled } from '../../src/lib/billing/checkout-gate.mjs';
 import { streamStudyContent } from '../../src/lib/gemini/stream-study.mjs';
 
 test('checkout accepts only test credentials and signatures bind to both stored IDs', async () => {
@@ -43,4 +44,29 @@ test('the budget is reserved for each attempt and can block the fallback before 
   }), error => error === deny);
   assert.deepEqual(prompts, ['primary', 'fallback']);
   assert.equal(sent, 1);
+});
+
+test('staging checkout gate enforces test-only credentials, staging target, flag, and optional allowlist', () => {
+  const stagingBase = {
+    NODE_ENV: 'production',
+    NEXT_PUBLIC_SUPABASE_URL: 'https://hlhjukqalaprooxxqqje.supabase.co',
+    RAZORPAY_KEY_ID: 'rzp_test_123456',
+    RAZORPAY_KEY_SECRET: 'secret_value',
+    MEMBERSHIP_TEST_CHECKOUT: 'true',
+  };
+  assert.equal(isTestCheckoutEnabled('student-1', stagingBase), true);
+  assert.equal(isTestCheckoutEnabled('student-1', { ...stagingBase, MEMBERSHIP_TEST_CHECKOUT: undefined }), false);
+  assert.equal(isTestCheckoutEnabled('student-1', { ...stagingBase, RAZORPAY_KEY_ID: 'rzp_live_123456' }), false);
+  assert.equal(
+    isTestCheckoutEnabled('student-1', { ...stagingBase, NEXT_PUBLIC_SUPABASE_URL: 'https://cbspfkhtjigovxjhfrst.supabase.co' }),
+    false,
+  );
+  const gated = { ...stagingBase, MEMBERSHIP_TEST_CHECKOUT_USERS: 'student-1, student-2' };
+  assert.equal(isTestCheckoutEnabled('student-1', gated), true);
+  assert.equal(isTestCheckoutEnabled('student-3', gated), false);
+  const diag = getBillingDiagnostics({ ...stagingBase, MEMBERSHIP_TEST_CHECKOUT: undefined });
+  assert.equal(diag.targetOk, true);
+  assert.equal(diag.credentialsOk, true);
+  assert.equal(diag.flagEnabled, false);
+  assert.equal(diag.enabled, false);
 });

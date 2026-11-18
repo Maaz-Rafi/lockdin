@@ -167,13 +167,17 @@ export default function DashboardPage() {
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-base font-bold text-[#F1F2F4]">Subject Command Center</h2>
-                <p className="text-xs text-[#9B9CAA]">Semester 1 Curriculum Progress</p>
+                <p className="text-xs text-[#9B9CAA]">
+                  {learning?.semesters?.find((item) => item.is_current)?.name
+                    ? `${learning.semesters.find((item) => item.is_current)!.name} Curriculum Progress`
+                    : `Semester ${profile.semester} Curriculum Progress`}
+                </p>
               </div>
               <Link
                 href="/subjects"
                 className="text-xs font-semibold text-[#B6F36A] hover:underline flex items-center gap-1"
               >
-                <span>View All 5 Subjects</span>
+                <span>View All {subjects.length > 0 ? `${subjects.length} ` : ''}Subjects</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>

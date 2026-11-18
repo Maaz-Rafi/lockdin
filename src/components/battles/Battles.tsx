@@ -67,8 +67,8 @@ export function BattleLobby(){
     <header className={card+' flex flex-wrap items-center justify-between gap-3'}>
       <div><h1 className="flex items-center gap-2 text-2xl font-bold"><Swords className="text-[#B6F36A]"/> Battle Arena</h1>
         <p className="mt-1 text-sm text-[#BFC0CC]">Challenge a classmate and earn XP.</p></div>
-      {data?.paid&&<div className="flex flex-wrap gap-2"><Link className={primary} href="/arena/create">Create battle</Link>
-        <Link className={button} href="/arena/join">Join by invitation</Link></div>}
+      {data?.paid&&<div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row sm:items-center"><Link className={`${primary} w-full sm:w-auto`} href="/arena/create">Create battle</Link>
+        <Link className={`${button} w-full sm:w-auto`} href="/arena/join">Join by invitation</Link></div>}
     </header>
     <ErrorLine text={problem||error}/>
     {!data&&!error&&<p role="status">Loading battles…</p>}

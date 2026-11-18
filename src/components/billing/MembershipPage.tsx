@@ -63,7 +63,7 @@ export function MembershipPage({ account = false }: { account?: boolean }) {
     if (!gateway) throw new Error('Checkout could not load. Reopen it from My Subscription.');
     const instance = new gateway({
       key: checkout.key, order_id: checkout.order, amount: purchase.amount, currency: 'INR',
-      name: 'LOCKD.IN', description: purchase.snapshot.name + ' (Test Mode)',
+      name: 'tapmi_lockd.in', description: purchase.snapshot.name + ' (Test Mode)',
       theme: { color: '#B6F36A' }, timeout: Math.max(1, Math.floor((Date.parse(purchase.reserved_until) - Date.now()) / 1000)),
       modal: { ondismiss: () => { setBusy(false); void refresh().catch(reason => setError(reason.message)); } },
       handler: async (result: CheckoutResponse) => {
@@ -159,13 +159,16 @@ export function MembershipPage({ account = false }: { account?: boolean }) {
         {applied && <p className="text-sm text-[#B6F36A]">Coupon applied: {applied.trim().toUpperCase()}</p>}
         <p>Listed {formatPrice(quote.listed)} · Discount {formatPrice(quote.listed - quote.amount)} · Pay {formatPrice(quote.amount)}</p>
         {quote.campaignEnd && <p>Paid access starts after the trial ends on {formatDate(quote.campaignEnd)}, or after any later prepaid period.</p>}
-        <p className="text-sm text-[#B0B1BE]">One-time prepaid access. For payment issues or applicable refund or dispute rights, contact the LOCKD.IN administrator.</p>
+        <p className="text-sm text-[#B0B1BE]">One-time prepaid access. For payment issues or applicable refund or dispute rights, contact the tapmi_lockd.in administrator.</p>
         {canPurchase ? <button className={button} disabled={!ready || busy || coupon.trim().toUpperCase() !== applied.trim().toUpperCase()} onClick={() => void run(async () => {
           const update = await membershipRequest<Update>({ action: 'reserve', plan: plan.id, coupon: applied, request: request.current, quote });
           if (update.checkout) { openCheckout(update.checkout, update.purchase); return true; }
           setNotice(states[update.purchase.state]);
           await refresh();
-        })}>{busy ? 'Preparing checkout…' : 'Continue with Razorpay Test Mode'}</button> : <p>Checkout is currently unavailable.</p>}
+        })}>{busy ? 'Preparing checkout…' : 'Continue with Razorpay Test Mode'}</button> : <div className="space-y-1 text-sm text-[#B0B1BE]">
+          <p className="font-medium text-[#F1F2F4]">Checkout is currently unavailable.</p>
+          <p className="text-xs">Razorpay Test Mode checkout is not enabled in this deployment yet. Plan pricing and coupon preview remain active.</p>
+        </div>}
         <Link href="/my-subscription" className="ml-3 text-sm text-[#B6F36A]">Check a payment</Link>
       </section>}
       <section className={panel}>

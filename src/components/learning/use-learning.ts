@@ -15,7 +15,7 @@ export function useLearningCatalog(view?: 'vault') {
   return useLearningRead<Catalog>(view ? '/api/student/learning?view=vault' : '/api/student/learning');
 }
 export function useDashboardCatalog() {
-  return useLearningRead<Pick<Catalog, 'subjects' | 'chapters' | 'topics' | 'progress'>>('/api/student/learning?view=dashboard');
+  return useLearningRead<Pick<Catalog, 'semesters' | 'semesterSubjects' | 'subjects' | 'chapters' | 'topics' | 'progress'>>('/api/student/learning?view=dashboard');
 }
 function useLearningRead<T>(url: string) {
   const [data, setData] = useState<T | null>(null),

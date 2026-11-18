@@ -6,6 +6,7 @@ import { BrandMark } from './BrandMark';
 import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard,
+  Calendar,
   BookOpen,
   Archive,
   Sparkles,
@@ -22,6 +23,7 @@ import { cn } from '@/lib/utils';
 
 const ADMIN_ITEMS = [
   { title: 'Overview', href: '/admin', icon: LayoutDashboard },
+  { title: 'Academic Semesters', href: '/admin/semesters', icon: Calendar },
   { title: 'Subjects & Chapters', href: '/admin/subjects', icon: BookOpen },
   { title: 'Exam Syllabus', href: '/admin/syllabus', icon: BookOpen },
   { title: 'Exam Calendar', href: '/admin/exams', icon: ScrollText },

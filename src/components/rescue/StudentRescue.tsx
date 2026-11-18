@@ -159,7 +159,7 @@ export function RescueKit({preview=false}:{preview?:boolean}){
         <h2 className="font-semibold">{choice.name} audio summary</h2>
         <audio ref={player} controls preload="metadata" className="w-full" src={file(content.audio)} />
         <label className="flex items-center gap-2 text-sm">Playback speed
-          <select className={button} onChange={event=>{if(player.current)player.current.playbackRate=Number(event.target.value);}}>
+          <select className="min-h-11 rounded-xl border border-[#414354] bg-[#14151b] px-3 py-2 text-xs text-[#F1F2F4]" onChange={event=>{if(player.current)player.current.playbackRate=Number(event.target.value);}}>
             {[1,1.25,1.5,2].map(rate=><option value={rate} key={rate}>{rate}×</option>)}
           </select>
         </label>

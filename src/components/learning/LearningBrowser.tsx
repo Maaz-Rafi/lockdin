@@ -18,6 +18,11 @@ import { DocumentViewer } from './LazyDocumentViewer';
 import { MaterialGroups, SubjectLibrary } from './SubjectLibrary';
 import { learningRequest, useLearningCatalog } from './use-learning';
 import { materialGroup, materialLabels } from '@/lib/learning/materials.mjs';
+import {
+  buildSemesterFilterOptions,
+  filterSubjectsBySemester,
+  subjectSemesterLabel,
+} from '@/lib/learning/semesters.mjs';
 import type { LearningResource, LearningTopic } from '@/lib/learning/types';
 
 import { ReportIssue } from '@/components/experience/ReportIssue';
@@ -72,10 +77,21 @@ export function LearningBrowser({
     (mode === 'vault' && slug
       ? data?.subjects.find((s) => s.slug === slug)?.id || 'all'
       : 'all');
-  const subjects = (data?.subjects || []).filter(
-    (s) =>
-      (semester === 'all' || String(s.semester) === semester) &&
-      (effectiveSubject === 'all' || s.id === effectiveSubject),
+  const managedSemesters = data?.semesters || [];
+  const semesterLinks = data?.semesterSubjects || [];
+  const semesterMenu = buildSemesterFilterOptions(data?.subjects || [], managedSemesters, semesterLinks);
+  const validSemester =
+    semester === 'all' || semesterMenu.options.some((option) => option.value === semester)
+      ? semester
+      : 'all';
+  const semesterSubjects = filterSubjectsBySemester(
+    data?.subjects || [],
+    validSemester,
+    managedSemesters,
+    semesterLinks,
+  );
+  const subjects = semesterSubjects.filter(
+    (s) => effectiveSubject === 'all' || s.id === effectiveSubject,
   );
   const subjectIds = new Set(subjects.map((s) => s.id));
   const progress = new Set(data?.progress || []);
@@ -338,24 +354,27 @@ export function LearningBrowser({
           <div className="flex flex-wrap gap-3">
             <select
               aria-label="Semester"
-              value={semester}
+              value={validSemester}
               onChange={(e) => {
-                setSemester(e.target.value);
                 const nextSemester = e.target.value;
-                const compatible = data.subjects.filter((s) => nextSemester === 'all' || String(s.semester) === nextSemester);
+                setSemester(nextSemester);
+                const compatible = filterSubjectsBySemester(
+                  data.subjects,
+                  nextSemester,
+                  managedSemesters,
+                  semesterLinks,
+                );
                 if (!compatible.some((s) => s.id === effectiveSubject)) setSubjectFilter('all');
                 if (!vaultChapters.some((c) => c.id === vaultChapter && compatible.some((s) => s.id === c.subject_id))) setVaultChapter('all');
               }}
               className={link}
             >
               <option value="all">All semesters</option>
-              {[...new Set(data.subjects.map((s) => s.semester))]
-                .sort((a, b) => a - b)
-                .map((s) => (
-                  <option key={s} value={s}>
-                    Semester {s}
-                  </option>
-                ))}
+              {semesterMenu.options.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
             </select>
             {mode !== 'subjects' && (
               <select
@@ -369,16 +388,11 @@ export function LearningBrowser({
                 }}
               >
                 <option value="all">All subjects</option>
-                {data.subjects
-                  .filter(
-                    (s) =>
-                      semester === 'all' || String(s.semester) === semester,
-                  )
-                  .map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
+                {semesterSubjects.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
               </select>
             )}
             {mode === 'syllabus' ? (
@@ -438,7 +452,7 @@ export function LearningBrowser({
                     <div className="flex justify-between text-xs">
                       <span className="text-[#B6F36A]">{s.code}</span>
                       <span className="text-[#9B9CAA]">
-                        Semester {s.semester}
+                        {subjectSemesterLabel(s, managedSemesters, semesterLinks)}
                       </span>
                     </div>
                     <Link

@@ -7,8 +7,9 @@ import { getStudentAccess } from '@/lib/auth/student';
 import { sameOrigin } from '@/lib/auth/password.mjs';
 import { canPreview } from './policy.mjs';
 import { canDownloadProfessor } from './materials.mjs';
+import { isMissingSemesterTableError, sortSemesters } from './semesters.mjs';
 import { publishedCatalogTag } from './cache-tags';
-import type { Catalog, LearningResource, Entitlement } from './types';
+import type { AcademicSemester, Catalog, LearningResource, Entitlement, SemesterSubject } from './types';
 import type { Profile } from '@/types';
 import type { Membership } from '@/lib/billing/types';
 
@@ -172,10 +173,12 @@ export async function audit(
     );
 }
 async function publishedChapters(db: SupabaseClient) {
-  const [subjectRows, chapterRows, topicRows] = await Promise.all([
+  const [subjectRows, chapterRows, topicRows, semesterRows, semesterSubjectRows] = await Promise.all([
     db.from('subjects').select('id,name,code,slug,semester,description,status,sort_order').eq('status', 'published').limit(5000),
     db.from('units').select('id,subject_id,name,unit_number,display_label,description,status,sort_order').eq('status', 'published').limit(5000),
     db.from('topics').select('id,unit_id,name,description,status,sort_order,chapter_coverage').eq('status', 'published').limit(5000),
+    db.from('academic_semesters').select('id,name,semester_number,academic_year,batch_label,description,status,sort_order,is_current').eq('status', 'published').limit(500),
+    db.from('semester_subjects').select('semester_id,subject_id,sort_order').limit(5000),
   ]);
   if (subjectRows.error || chapterRows.error || topicRows.error)
     throw new LearningError(503, 'Learning content could not be loaded.');
@@ -184,7 +187,26 @@ async function publishedChapters(db: SupabaseClient) {
   const chapters = chapterRows.data!.filter((chapter) => subjectIds.has(chapter.subject_id));
   const chapterIds = new Set(chapters.map((c) => c.id));
   const topics = topicRows.data!.filter((topic) => chapterIds.has(topic.unit_id));
-  return { subjects: subjects.sort(sortByOrder), chapters: chapters.sort(sortByOrder), topics: topics.sort(sortByOrder) };
+
+  let semesters: AcademicSemester[] = [];
+  let semesterSubjects: SemesterSubject[] = [];
+  if (!semesterRows.error && !semesterSubjectRows.error) {
+    semesters = sortSemesters((semesterRows.data ?? []) as AcademicSemester[]);
+    const semesterIds = new Set(semesters.map((semester) => semester.id));
+    semesterSubjects = ((semesterSubjectRows.data ?? []) as SemesterSubject[])
+      .filter((link) => semesterIds.has(link.semester_id) && subjectIds.has(link.subject_id))
+      .sort(sortByOrder);
+  } else if (!isMissingSemesterTableError(semesterRows.error) && !isMissingSemesterTableError(semesterSubjectRows.error)) {
+    throw new LearningError(503, 'Learning content could not be loaded.');
+  }
+
+  return {
+    semesters,
+    semesterSubjects,
+    subjects: subjects.sort(sortByOrder),
+    chapters: chapters.sort(sortByOrder),
+    topics: topics.sort(sortByOrder),
+  };
 }
 
 const sortByOrder = (a: { sort_order: number }, b: { sort_order: number }) => a.sort_order - b.sort_order;
@@ -258,6 +280,7 @@ export async function vaultCatalog(context: StudentContext): Promise<Catalog> {
       return catalogResource(resource, version, paid);
     });
   return {
+    semesters: content.semesters, semesterSubjects: content.semesterSubjects,
     subjects: content.subjects, chapters: content.chapters, resources,
     topics: [], syllabi: [], syllabusItems: [], progress: [], chapterProgress: [],
     paid, entitlement,

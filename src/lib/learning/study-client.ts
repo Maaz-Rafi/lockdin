@@ -18,10 +18,10 @@ export type StudyReply = {
 
 const phases: Record<string, string> = {
   retrieving: 'Reading indexed passages…',
-  generating: 'Waiting for Gemini…',
-  answering: 'Gemini is writing your response…',
-  fallback: 'Trying a faster Gemini model…',
-  retrying: 'Gemini is busy. Retrying this chapter…',
+  generating: 'Waiting for AI tutor…',
+  answering: 'Writing your response…',
+  fallback: 'Trying a faster model…',
+  retrying: 'AI service is busy. Retrying this chapter…',
   validating: 'Checking citations and source access…',
 };
 
