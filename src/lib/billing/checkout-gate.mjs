@@ -1,6 +1,17 @@
 const STAGING_SUPABASE_URL = 'https://hlhjukqalaprooxxqqje.supabase.co';
 const LOCAL_SUPABASE_RE = /^http:\/\/(127\.0\.0\.1|localhost):\d+$/;
 
+function testCheckoutAllowlistRequired(env) {
+  return env.NEXT_PUBLIC_SUPABASE_URL === STAGING_SUPABASE_URL;
+}
+
+function testCheckoutUsers(env) {
+  return (env.MEMBERSHIP_TEST_CHECKOUT_USERS ?? '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+}
+
 export function isStagingOrLocalBillingTarget(env = process.env) {
   const url = env.NEXT_PUBLIC_SUPABASE_URL ?? '';
   if (url === STAGING_SUPABASE_URL) return true;
@@ -14,14 +25,12 @@ export function isTestRazorpayConfigured(env = process.env) {
 }
 
 export function isStudentAllowedForTestCheckout(studentId, env = process.env) {
-  const raw = (env.MEMBERSHIP_TEST_CHECKOUT_USERS ?? '').trim();
-  if (!raw) return true;
-  if (!studentId) return false;
-  return raw
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter(Boolean)
-    .includes(studentId);
+  const users = testCheckoutUsers(env);
+  // Staging can contain real approved accounts. Require explicit authorization
+  // there even when the Preview is opened from a local development server.
+  // Purely local Supabase remains convenient for isolated development.
+  if (!users.length) return !testCheckoutAllowlistRequired(env);
+  return Boolean(studentId) && users.includes(studentId);
 }
 
 export function isTestCheckoutEnabled(studentId, env = process.env) {
@@ -37,13 +46,15 @@ export function getBillingDiagnostics(env = process.env) {
   const hasLiveKey = key.startsWith('rzp_live_');
   const credentialsOk = isTestRazorpayConfigured(env);
   const flagEnabled = env.MEMBERSHIP_TEST_CHECKOUT === 'true';
-  const allowlistConfigured = Boolean((env.MEMBERSHIP_TEST_CHECKOUT_USERS ?? '').trim());
+  const allowlistConfigured = testCheckoutUsers(env).length > 0;
+  const allowlistRequired = testCheckoutAllowlistRequired(env);
   return {
     targetOk,
     credentialsOk,
     hasLiveKey,
     flagEnabled,
     allowlistConfigured,
-    enabled: targetOk && credentialsOk && flagEnabled,
+    allowlistRequired,
+    enabled: targetOk && credentialsOk && flagEnabled && (!allowlistRequired || allowlistConfigured),
   };
 }

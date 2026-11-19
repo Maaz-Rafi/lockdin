@@ -54,7 +54,17 @@ test('staging checkout gate enforces test-only credentials, staging target, flag
     RAZORPAY_KEY_SECRET: 'secret_value',
     MEMBERSHIP_TEST_CHECKOUT: 'true',
   };
-  assert.equal(isTestCheckoutEnabled('student-1', stagingBase), true);
+  assert.equal(isTestCheckoutEnabled('student-1', stagingBase), false);
+  assert.equal(isTestCheckoutEnabled('student-1', {
+    ...stagingBase, MEMBERSHIP_TEST_CHECKOUT_USERS: 'student-1, student-2',
+  }), true);
+  assert.equal(isTestCheckoutEnabled('student-1', {
+    ...stagingBase, NODE_ENV: 'development', MEMBERSHIP_TEST_CHECKOUT_USERS: undefined,
+  }), false);
+  assert.equal(isTestCheckoutEnabled('student-1', {
+    ...stagingBase, NODE_ENV: 'development', NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:54321',
+    MEMBERSHIP_TEST_CHECKOUT_USERS: undefined,
+  }), true);
   assert.equal(isTestCheckoutEnabled('student-1', { ...stagingBase, MEMBERSHIP_TEST_CHECKOUT: undefined }), false);
   assert.equal(isTestCheckoutEnabled('student-1', { ...stagingBase, RAZORPAY_KEY_ID: 'rzp_live_123456' }), false);
   assert.equal(
@@ -69,4 +79,10 @@ test('staging checkout gate enforces test-only credentials, staging target, flag
   assert.equal(diag.credentialsOk, true);
   assert.equal(diag.flagEnabled, false);
   assert.equal(diag.enabled, false);
+  assert.equal(diag.allowlistRequired, true);
+  assert.equal(getBillingDiagnostics(stagingBase).enabled, false);
+  assert.equal(getBillingDiagnostics({ ...stagingBase, MEMBERSHIP_TEST_CHECKOUT_USERS: 'student-1' }).enabled, true);
+  assert.equal(isTestCheckoutEnabled('student-2', { ...stagingBase, MEMBERSHIP_TEST_CHECKOUT_USERS: 'student-1' }), false);
+  assert.equal(isTestCheckoutEnabled('student-1', { ...stagingBase, MEMBERSHIP_TEST_CHECKOUT_USERS: ' ,  ' }), false);
+  assert.equal(getBillingDiagnostics({ ...stagingBase, MEMBERSHIP_TEST_CHECKOUT_USERS: ' ,  ' }).allowlistConfigured, false);
 });

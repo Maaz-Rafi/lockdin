@@ -29,6 +29,8 @@ export default function AdminSettingsPage() {
         ? billing.allowlistConfigured
           ? 'Enabled (staging test allowlist)'
           : 'Enabled (staging Test Mode)'
+        : billing.targetOk && billing.credentialsOk && billing.flagEnabled && billing.allowlistRequired && !billing.allowlistConfigured
+          ? 'Disabled (configure the staging test-account allowlist)'
         : billing.hasLiveKey
           ? 'Blocked (live key rejected in staging)'
           : !billing.targetOk
