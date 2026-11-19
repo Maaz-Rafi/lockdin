@@ -47,10 +47,11 @@ export function ExamCountdown() {
       }
     }
     void load();
+    // Realtime delivers calendar changes; keep a slow fallback for disconnects.
     const timer = setInterval(() => {
       setNow(new Date());
       void load();
-    }, 15000);
+    }, 60000);
     const focus = () => void load();
     window.addEventListener('focus', focus);
     document.addEventListener('visibilitychange', focus);

@@ -11,7 +11,11 @@ export async function proxy(request: NextRequest) {
   const studentPage = isStudentPath(path);
   const studentApi = path === '/api/student' || path.startsWith('/api/student/') || path === '/api/study-companion' || path.startsWith('/api/study-companion/');
   const protectedAdmin = adminPage || adminApi;
-  const protectedStudent = studentPage || studentApi;
+  // Student pages are authorized by the server component layout. Keeping the
+  // same remote auth + profile lookup here duplicates that work on every page
+  // navigation. APIs still pass through Proxy because a few handlers rely on
+  // its gate; handlers with their own context checks keep those checks too.
+  const protectedStudent = studentApi;
   const pending = path === '/access-pending';
   const sessionPage = pending || path === '/login' || path === '/admin-login';
   let response = NextResponse.next({ request });
@@ -37,7 +41,7 @@ export async function proxy(request: NextRequest) {
   };
   const config = { email: (process.env.ADMIN_EMAIL || '').trim().toLowerCase(), passwordHash: process.env.ADMIN_PASSWORD_HASH || '', secret: process.env.ADMIN_SESSION_SECRET || '' };
   if (protectedAdmin && verifyPasswordSession(request.cookies.get(ADMIN_COOKIE)?.value, config)) return finish(response);
-  if (!protectedAdmin && !protectedStudent && !sessionPage) return response;
+  if (!protectedAdmin && !protectedStudent && !sessionPage) return studentPage ? finish(response) : response;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key || url.includes('your-project-id')) {

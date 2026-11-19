@@ -54,7 +54,8 @@ export function InboxProvider({children,owner}:{children:ReactNode;owner:string}
     const run=()=>void refresh();
     const phase=(event:Event)=>setBattle((event as CustomEvent<boolean>).detail===true);
     const initial=window.setTimeout(run,0);
-    const interval=window.setInterval(run,20000);
+    // Realtime is the primary update path; polling is only a bounded fallback.
+    const interval=window.setInterval(run,60000);
     window.addEventListener('focus',run);window.addEventListener('inbox-refresh',run);window.addEventListener('battle-question',phase);
     document.addEventListener('visibilitychange',run);
     return()=>{window.clearTimeout(initial);window.clearInterval(interval);window.removeEventListener('focus',run);
