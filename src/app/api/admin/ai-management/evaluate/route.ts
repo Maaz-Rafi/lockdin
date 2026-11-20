@@ -50,16 +50,19 @@ function testSettings() {
 export async function GET(request:Request) {
   try {
     const {db}=await adminContext(request);
-    if(provider()==='openai'&&openAIStagingProject()){
-      let liveApproved=liveCanaryApproved();
+    if(openAIStagingProject()){
+      let liveApproved=!!process.env.OPENAI_API_KEY && liveCanaryApproved();
       if(liveApproved){
-        const closed=await db.from('learning_rate_limits').select('key').eq('key',canaryPrefix+':closed').maybeSingle();
-        if(closed.error) throw closed.error;
-        liveApproved=!closed.data;
+        const [closed,claimed]=await Promise.all([
+          db.from('learning_rate_limits').select('key').eq('key',canaryPrefix+':closed').maybeSingle(),
+          db.from('learning_rate_limits').select('key').eq('key',canaryPrefix+':luna-pdf').maybeSingle(),
+        ]);
+        if(closed.error||claimed.error) throw closed.error||claimed.error;
+        liveApproved=!closed.data&&!claimed.data;
       }
       return json({provider:'openai',configured:!!process.env.OPENAI_API_KEY,liveApproved,
         fixtures:openAIAcademicFixtures
-          .filter(({id})=>!liveApproved || openAIAcademicRunFixtures.includes(id))
+          .filter(({id})=>openAIAcademicRunFixtures.includes(id))
           .map(({id,title,model,ceiling,expected})=>({id,task:title,model,ceiling,expected}))});
     }
     testSettings();
@@ -75,7 +78,8 @@ export async function POST(request:Request) {
   try {
     const {db}=await adminContext(request);
     const input=await body(request,4096);
-    if(provider()==='openai'){
+    const openAICanaryMode=input.mode==='openai-models'||input.mode==='openai-benchmark';
+    if(provider()==='openai'||openAICanaryMode){
       const key=process.env.OPENAI_API_KEY;
       if(!openAIStagingProject()||!key) throw new LearningError(503,'Configure the restricted staging OpenAI key first.');
       if(input.mode==='openai-models'){
@@ -107,7 +111,9 @@ export async function POST(request:Request) {
       if(claim.error?.code==='23505') throw new LearningError(409,'This fixture has already been claimed for this run.');
       if(claim.error) throw claim.error;
       const id=stableAIId(canaryPrefix+':'+fixture.id);
-      const operation=aiOperation(db,null,'evaluation',id,'openai-academic');
+      const operation=aiOperation(db,null,'evaluation',id,'openai-academic',{
+        provider:'openai',canaryRun:openAIAcademicRun,
+      });
       try {
         const result=await operation.generate(task,
           {prompt:fixture.prompt,evaluationModel:model,responseSchema:fixture.schema,maxOutputTokens:fixture.output},{signal:request.signal});

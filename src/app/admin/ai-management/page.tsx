@@ -12,6 +12,8 @@ type Report = {
   totals: Record<string, unknown> & { groups:Row[]; studentUsage:Row[]; recent:Row[] };
   pricing:Row[]; audit:Row[]; studentUsage: { tier:string; resetAt:string; usage:Record<string,number>; targets:Record<string,number> }|null;
   enforcementApproved:boolean;
+  studentAIEligibility:{eligible:boolean;canVerify:boolean;verifiedAt:string|null}|null;
+  adultEligibilityConfigured:boolean;
   provider:'openai'|'gemini';
   student:string|null;
   allowance:Allowance|null;
@@ -75,7 +77,13 @@ export default function AIManagement() {
     return ()=>controller.abort();
   },[]);
   async function save(payload:object, studentId?:string) {
-    if(!confirm(studentId?'Apply this allowance change for the selected student?':'Apply this change to AI Management? It may affect all students.')) return;
+    const action='action' in payload ? payload.action : undefined;
+    const confirmation=action==='adult-ai-access'
+      ? ('eligible' in payload && payload.eligible===true
+        ? 'Confirm that an authorized external check verified this approved student as 18+? No DOB or identity document will be stored.'
+        : 'Revoke this student’s adult-only AI access?')
+      : studentId?'Apply this allowance change for the selected student?':'Apply this change to AI Management? It may affect all students.';
+    if(!confirm(confirmation)) return;
     setBusy(true);setError('');setMessage('');
     try {
       const response=await fetch('/api/admin/ai-management',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...payload,confirm:true})});
@@ -172,6 +180,28 @@ export default function AIManagement() {
           <Field label="Student UUID"><input className={input} value={student} onChange={e=>setStudent(e.target.value)}/></Field>
           <button className={button}>Search</button><button className={button} type="button" onClick={()=>{setStudent('');void load().catch(reason=>setError(reason.message));}}>Clear</button>
         </form>
+        {student&&student===data.student&&<section className="space-y-2 rounded-lg border border-[#343640] p-3" aria-label="Adult-only AI eligibility">
+          <h2 className="font-semibold">Adult-only AI access</h2>
+          {!data.adultEligibilityConfigured
+            ? <p className="text-sm text-[#B0B1BE]">Verification controls are unavailable until the staging eligibility migration is applied. Student AI remains blocked by the server.</p>
+            : !data.studentAIEligibility
+              ? <p className="text-sm text-[#B0B1BE]">No student profile was found for this UUID.</p>
+              : <>
+                <p className="text-sm text-[#B0B1BE]">{data.studentAIEligibility.eligible
+                  ? `Verified for adult-only AI since ${date(data.studentAIEligibility.verifiedAt!)}`
+                  : data.studentAIEligibility.canVerify?'Not verified. Student AI access is blocked.':'Only approved student accounts can be verified.'}</p>
+                <div className="flex flex-wrap gap-2">
+                  <button className={button} disabled={busy||!data.studentAIEligibility.canVerify||data.studentAIEligibility.eligible}
+                    onClick={()=>void save({action:'adult-ai-access',student:data.student,eligible:true},data.student!)}>
+                    Verify adult AI access
+                  </button>
+                  <button className={button} disabled={busy||!data.studentAIEligibility.eligible}
+                    onClick={()=>void save({action:'adult-ai-access',student:data.student,eligible:false},data.student!)}>
+                    Revoke adult AI access
+                  </button>
+                </div>
+              </>}
+        </section>}
         {data.studentUsage&&<p className="text-sm">{data.studentUsage.tier} · resets {date(data.studentUsage.resetAt)} IST · {Object.entries(data.studentUsage.targets).map(([feature,target])=>feature+' '+(data.studentUsage!.usage[feature]??0)+'/'+target).join(' · ')}</p>}
         {data.provider==='openai'&&data.student&&data.student===student.trim().toLowerCase()&&(data.allowance
           ? <StudentAllowance key={data.student+JSON.stringify(data.allowance.override)} allowance={data.allowance} busy={busy}

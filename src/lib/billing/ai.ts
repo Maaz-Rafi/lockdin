@@ -4,6 +4,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { LearningError } from '@/lib/learning/server';
+import { readAdultAIEligibility } from '@/lib/ai/adult-eligibility.mjs';
 
 export function syntheticAI() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
@@ -29,6 +30,14 @@ export function requireSyntheticAI(student?: string) {
   if (!syntheticAI() || (student && process.env.VERCEL_ENV === 'preview' && !allowed.includes(student))) {
     throw new LearningError(503, 'This AI tool is currently unavailable. Your saved study work is still available.', 'AI_DISABLED');
   }
+}
+
+export async function requireAdultAIStudent(db: SupabaseClient, student: string) {
+  const result = await readAdultAIEligibility(db, student);
+  if (result.state === 'unavailable')
+    throw new LearningError(503, 'AI access is temporarily unavailable.', 'AI_DISABLED');
+  if (!result.eligible)
+    throw new LearningError(403, 'AI tools are not available for this account.', 'AI_ADULT_VERIFICATION_REQUIRED');
 }
 
 export function aiReservation(db: SupabaseClient, student: string | null) {

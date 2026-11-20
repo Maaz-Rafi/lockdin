@@ -3,13 +3,15 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import OpenAI from 'openai';
-import { aiReservation, requireSyntheticAI } from '@/lib/billing/ai';
+import { aiReservation, requireAdultAIStudent, requireSyntheticAI } from '@/lib/billing/ai';
 import { LearningError } from '@/lib/learning/server';
 import { streamStudyContent } from '@/lib/gemini/stream-study.mjs';
 import { members, geminiModels as models, openAIModels, type Feature, type GatewayConfig, type Model, type Task } from './config';
 import { normalizeUsage } from './usage.mjs';
 import { generateOpenAI, openAIRequest, openAITaskLimits } from './openai-responses.mjs';
-import { provider, providerStatus } from './provider';
+import { openAIStagingProject, provider, providerStatus } from './provider';
+import { openAIAcademicRun } from './openai-academic.mjs';
+import { isAuthorizedOpenAICanary } from './openai-canary-policy.mjs';
 
 type Options = {
   prompt: string; fallbackPrompt?: string; maxOutputTokens?: number;
@@ -34,10 +36,13 @@ export function stableAIId(value: string) {
   return hash.slice(0,8)+'-'+hash.slice(8,12)+'-4'+hash.slice(13,16)+'-a'+hash.slice(17,20)+'-'+hash.slice(20,32);
 }
 
-export function aiOperation(db: SupabaseClient, student: string | null, feature: Feature | 'evaluation', id: string, actor?: string) {
+type AIProviderOverride = { provider: 'openai'; canaryRun: string };
+
+export function aiOperation(db: SupabaseClient, student: string | null, feature: Feature | 'evaluation', id: string, actor?: string, override?: AIProviderOverride) {
+  const selectedProvider = override?.provider ?? provider();
   const owner = student ?? 'admin:' + (actor || 'shared');
   async function finish(attempt: string, outcome: { usage?: unknown; status: string; http: number|null; latency: number }) {
-    const { error } = await db.rpc(provider()==='openai'?'ai_openai_finish':'ai_gateway_finish', {
+    const { error } = await db.rpc(selectedProvider==='openai'?'ai_openai_finish':'ai_gateway_finish', {
       p_attempt: attempt, p_status: outcome.status, p_http: outcome.http,
       p_latency: outcome.latency, p_usage: normalizeUsage(outcome.usage),
     });
@@ -45,13 +50,23 @@ export function aiOperation(db: SupabaseClient, student: string | null, feature:
   }
 
   async function generate(task: Task, options: Options, controls: Controls) {
+    if (student) await requireAdultAIStudent(db, student);
     const cfg = await readGatewayConfig(db);
     const route = cfg.tasks[task];
     if (cfg.pause || route?.enabled === false) throw new LearningError(503, 'This AI tool is temporarily paused.', 'AI_DISABLED');
-    if(provider()==='openai'){
-      if(!providerStatus().isConfigured)
+    if(selectedProvider==='openai'){
+      const canary = override?.provider === 'openai';
+      const canaryAuthorized = canary && isAuthorizedOpenAICanary({
+        student,feature,actor,canaryRun:override.canaryRun,expectedRun:openAIAcademicRun,
+        stagingProject:openAIStagingProject(),
+        liveApproved:process.env.LOCKDIN_OPENAI_LIVE_APPROVED==='true'&&process.env.LOCKDIN_OPENAI_ACADEMIC_RUN===openAIAcademicRun,
+        hasApiKey:!!process.env.OPENAI_API_KEY,
+      });
+      if (canary && !canaryAuthorized)
+        throw new LearningError(403, 'The protected staging academic canary is not authorized.', 'AI_DISABLED');
+      if(!canary && !providerStatus().isConfigured)
         throw new LearningError(503,'Live AI generation is not enabled for this Preview.','AI_DISABLED');
-      requireSyntheticAI(student ?? undefined);
+      if (!canary) requireSyntheticAI(student ?? undefined);
       const model=(feature==='evaluation'&&student===null?options.evaluationModel:undefined) ??
         (members(openAIModels,route?.model)?route.model:task==='study-advanced'||task==='rescue-grading'?openAIModels[1]:openAIModels[0]);
       if(!members(openAIModels,model)||cfg.disabledModels.includes(model))
@@ -92,7 +107,7 @@ export function aiOperation(db: SupabaseClient, student: string | null, feature:
         timeout:Math.min(route?.timeoutMs??40000,controls.limits?.primary??40000,controls.limits?.combined??40000),
         onFinish:(outcome:Parameters<typeof finish>[1])=>finish(attempt,outcome)});
     }
-    if(provider()!=='gemini') throw new LearningError(503,'AI is paused.','AI_DISABLED');
+    if(selectedProvider!=='gemini') throw new LearningError(503,'AI is paused.','AI_DISABLED');
     const primary = (feature === 'evaluation' && student === null ? options.evaluationModel : undefined) ?? route?.model ?? (process.env.GEMINI_MODEL?.trim() || models[0]);
     const requestedFallback = options.fallback === false ? false : route?.fallback ?? options.fallback ?? (process.env.GEMINI_FALLBACK_MODEL?.trim() || models[1]);
     if (!members(models, primary) || cfg.disabledModels.includes(primary))

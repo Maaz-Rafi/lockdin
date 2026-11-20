@@ -1,5 +1,6 @@
 import { features, members, models, tasks, tiers } from '@/lib/ai/config';
 import { quotaEnforcementEnabled, readGatewayConfig } from '@/lib/ai/gateway';
+import { isAdultAIEligible } from '@/lib/ai/adult-eligibility.mjs';
 import { provider } from '@/lib/ai/provider';
 import { adminContext, body, failure, json, LearningError } from '@/lib/learning/server';
 
@@ -69,17 +70,25 @@ export async function GET(request: Request) {
     const student = new URL(request.url).searchParams.get('student')?.toLowerCase() ?? null;
     if (student && !uuid.test(student)) throw invalid();
     const openAI=provider()==='openai';
-    const [config, totals, pricing, audit, studentUsage,finance, allowance] = await Promise.all([
+    const [config, totals, pricing, audit, studentUsage,finance, allowance, eligibility] = await Promise.all([
       readGatewayConfig(db), db.rpc('ai_gateway_overview', { p_student:student }),
       db.from('ai_gateway_pricing').select('*').order('effective_at', { ascending:false }).limit(40),
       db.from('ai_gateway_audit').select('created_at,actor,action').order('created_at', { ascending:false }).limit(20),
       student ? db.rpc(openAI?'ai_openai_student_usage':'ai_gateway_student_usage',{p_student:student}) : Promise.resolve({data:null,error:null}),
       openAI?db.rpc('ai_openai_finance'):Promise.resolve({data:null,error:null}),
       openAI&&student ? db.rpc('ai_openai_student_allowance',{p_student:student}) : Promise.resolve({data:null,error:null}),
+      student ? db.from('profiles').select('role,status,ai_age_verified_at').eq('id',student).maybeSingle()
+        : Promise.resolve({data:null,error:null}),
     ]);
     if (totals.error || pricing.error || audit.error || studentUsage.error || finance.error || allowance.error) throw new Error('AI reports unavailable');
+    const studentAIEligibility = eligibility.error ? null : eligibility.data ? {
+      eligible:isAdultAIEligible(eligibility.data),
+      canVerify:eligibility.data.role==='student'&&eligibility.data.status==='approved',
+      verifiedAt:eligibility.data.ai_age_verified_at,
+    } : null;
     return json({ config, totals:totals.data, pricing:pricing.data, audit:audit.data, studentUsage:studentUsage.data,
-      finance:finance.data,student,allowance:allowance.data,provider:openAI?'openai':'gemini',enforcementApproved:quotaEnforcementEnabled() });
+      finance:finance.data,student,allowance:allowance.data,studentAIEligibility,adultEligibilityConfigured:!student||!eligibility.error,
+      provider:openAI?'openai':'gemini',enforcementApproved:quotaEnforcementEnabled() });
   } catch (error) { return failure(error); }
 }
 
@@ -93,6 +102,13 @@ export async function POST(request: Request) {
       if(!settings.paidControls && (await readGatewayConfig(db)).paidControls)throw invalid();
       const result = await db.rpc('ai_gateway_save', { p_actor:actor, p_settings:settings });
       if (result.error) throw new LearningError(503,'AI settings could not be saved.');
+    } else if (input.action === 'adult-ai-access') {
+      if (typeof input.student !== 'string' || !uuid.test(input.student) || typeof input.eligible !== 'boolean') throw invalid();
+      const {data,error}=await db.rpc('admin_set_ai_adult_access',{
+        p_actor:actor,p_student:input.student,p_verified:input.eligible,
+      });
+      if(error) throw new LearningError(503,'Adult AI access could not be updated. Verify the staging eligibility migration is applied.');
+      if(data!==true) throw new LearningError(409,'Only student accounts can be verified, and verification requires approved status.');
     } else if (input.action === 'student-allowance') {
       if (provider() !== 'openai' || typeof input.student !== 'string' || !uuid.test(input.student)) throw invalid();
       const update = input.allowance;
