@@ -101,6 +101,9 @@ export async function POST(request: Request) {
     const input = await body(request, 48_000);
     const action = String(input.action || '');
     const id = typeof input.id === 'string' ? input.id : null;
+    if (action === 'campaign-save' || action === 'campaign-end') {
+      throw new LearningError(409, 'Manage Free Launch Access from Admin Settings.');
+    }
     if (action === 'reconcile') {
       await rateLimit(db, 'billing-reconcile:' + actor, 12, 60);
       if (!id || !uuid.test(id)) throw invalid();

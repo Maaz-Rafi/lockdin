@@ -34,6 +34,8 @@ export function isStudentAllowedForTestCheckout(studentId, env = process.env) {
 }
 
 export function isTestCheckoutEnabled(studentId, env = process.env) {
+  // Keep checkout paused until a separate explicit environment change resumes it.
+  if (env.MEMBERSHIP_CHECKOUT_ENABLED !== 'true') return false;
   if (env.MEMBERSHIP_TEST_CHECKOUT !== 'true') return false;
   if (!isStagingOrLocalBillingTarget(env)) return false;
   if (!isTestRazorpayConfigured(env)) return false;
@@ -46,6 +48,7 @@ export function getBillingDiagnostics(env = process.env) {
   const hasLiveKey = key.startsWith('rzp_live_');
   const credentialsOk = isTestRazorpayConfigured(env);
   const flagEnabled = env.MEMBERSHIP_TEST_CHECKOUT === 'true';
+  const checkoutEnabled = env.MEMBERSHIP_CHECKOUT_ENABLED === 'true';
   const allowlistConfigured = testCheckoutUsers(env).length > 0;
   const allowlistRequired = testCheckoutAllowlistRequired(env);
   return {
@@ -53,8 +56,9 @@ export function getBillingDiagnostics(env = process.env) {
     credentialsOk,
     hasLiveKey,
     flagEnabled,
+    checkoutEnabled,
     allowlistConfigured,
     allowlistRequired,
-    enabled: targetOk && credentialsOk && flagEnabled && (!allowlistRequired || allowlistConfigured),
+    enabled: targetOk && credentialsOk && flagEnabled && checkoutEnabled && (!allowlistRequired || allowlistConfigured),
   };
 }

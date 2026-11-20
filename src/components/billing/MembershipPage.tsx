@@ -96,13 +96,15 @@ export function MembershipPage({ account = false }: { account?: boolean }) {
   const current = data?.purchases.find(p => p.starts_at && p.expires_at &&
     Date.parse(p.starts_at) <= now && Date.parse(p.expires_at) > now && ['captured', 'disputed'].includes(p.state));
   const monthly = data?.offers.find(item => item.months === 1)?.amount;
-  const canPurchase = data?.testCheckout === true;
+  const canPurchase = data?.testCheckout === true && !data.membership.trial;
   return <div className="mx-auto max-w-6xl space-y-5">
     {canPurchase && <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="afterInteractive"
       onReady={() => setReady(true)} onError={() => setError('Razorpay checkout could not load.')} />}
     <header className="space-y-2">
       <h1 className="text-2xl font-bold sm:text-3xl">{account ? 'My Subscription' : 'Level up your semester'}</h1>
-      <p className="text-sm text-[#B0B1BE]">One prepaid membership. Renew only when you choose.</p>
+      <p className="text-sm text-[#B0B1BE]">{data?.membership.trial
+        ? 'Premium access is included during Free Launch. No payment or renewal is required.'
+        : 'One prepaid membership. Renew only when you choose.'}</p>
       <Link className="text-sm font-semibold text-[#B6F36A]" href={account ? '/premium' : '/my-subscription'}>
         {account ? 'Explore Premium plans' : 'My Subscription'}
       </Link>
@@ -123,7 +125,11 @@ export function MembershipPage({ account = false }: { account?: boolean }) {
       {data.membership.grantUntil && <p>Manual access until {formatDate(data.membership.grantUntil)}.</p>}
       {data.membership.scheduledAt && <p>Next paid period starts {formatDate(data.membership.scheduledAt)}.</p>}
     </section>}
-    {!account && data && <>
+    {!account && data?.membership.trial && <section className={panel}>
+      <h2 className="font-semibold">Premium subscriptions are paused during Free Launch</h2>
+      <p className="mt-1 text-sm text-[#B0B1BE]">Your approved account has access until {formatDate(data.membership.trial.expiresAt)}. No payment is requested, and access will not renew automatically.</p>
+    </section>}
+    {!account && data && !data.membership.trial && <>
       {data.offers.length === 0 && <p>No plans are currently available.</p>}
       <div className="grid min-w-0 gap-4 md:grid-cols-3">
         {data.offers.map(item => {
@@ -166,8 +172,8 @@ export function MembershipPage({ account = false }: { account?: boolean }) {
           setNotice(states[update.purchase.state]);
           await refresh();
         })}>{busy ? 'Preparing checkout…' : 'Continue with Razorpay Test Mode'}</button> : <div className="space-y-1 text-sm text-[#B0B1BE]">
-          <p className="font-medium text-[#F1F2F4]">Checkout is currently unavailable.</p>
-          <p className="text-xs">Razorpay Test Mode checkout is not enabled in this deployment yet. Plan pricing and coupon preview remain active.</p>
+          <p className="font-medium text-[#F1F2F4]">Premium subscriptions are coming soon.</p>
+          <p className="text-xs">Free access continues. No payment is taken from this page.</p>
         </div>}
         <Link href="/my-subscription" className="ml-3 text-sm text-[#B6F36A]">Check a payment</Link>
       </section>}

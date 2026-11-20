@@ -1,4 +1,5 @@
 import IntroductionSettings from '@/components/experience/IntroductionSettings';
+import FreeLaunchSettings from '@/components/billing/FreeLaunchSettings';
 import { openAIStagingProject, provider, providerStatus } from '@/lib/ai/provider';
 import { billingDiagnostics } from '@/lib/billing/server';
 import { documentLimits } from '@/lib/learning/limits.mjs';
@@ -29,6 +30,8 @@ export default function AdminSettingsPage() {
         ? billing.allowlistConfigured
           ? 'Enabled (staging test allowlist)'
           : 'Enabled (staging Test Mode)'
+        : billing.targetOk && billing.credentialsOk && billing.flagEnabled && !billing.checkoutEnabled
+          ? 'Paused (separate re-enable flag is off)'
         : billing.targetOk && billing.credentialsOk && billing.flagEnabled && billing.allowlistRequired && !billing.allowlistConfigured
           ? 'Disabled (configure the staging test-account allowlist)'
         : billing.hasLiveKey
@@ -37,7 +40,7 @@ export default function AdminSettingsPage() {
             ? 'Blocked (non-staging Supabase target)'
             : !billing.credentialsOk
               ? 'Unavailable (test credentials missing)'
-              : 'Disabled (set MEMBERSHIP_TEST_CHECKOUT=true in Preview)',
+              : 'Disabled (staging checkout flags are off)',
     ],
     ['Study pack free tier confirmation', process.env.STUDY_FREE_TIER_CONFIRMED === '1' ? 'Enabled' : 'Pending'],
     ['Document upload limit', `${limits.maxUploadMb} MB`],
@@ -56,6 +59,7 @@ export default function AdminSettingsPage() {
           </div>
         ))}
       </dl>
+      <FreeLaunchSettings />
       <IntroductionSettings />
     </section>
   );

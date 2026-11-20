@@ -54,15 +54,18 @@ test('staging checkout gate enforces test-only credentials, staging target, flag
     RAZORPAY_KEY_SECRET: 'secret_value',
     MEMBERSHIP_TEST_CHECKOUT: 'true',
   };
+  const paused = { ...stagingBase, MEMBERSHIP_TEST_CHECKOUT_USERS: 'student-1' };
+  assert.equal(isTestCheckoutEnabled('student-1', paused), false, 'existing checkout configuration stays paused by default');
+  assert.equal(isTestCheckoutEnabled('student-1', { ...paused, MEMBERSHIP_CHECKOUT_ENABLED: 'true' }), true);
   assert.equal(isTestCheckoutEnabled('student-1', stagingBase), false);
   assert.equal(isTestCheckoutEnabled('student-1', {
-    ...stagingBase, MEMBERSHIP_TEST_CHECKOUT_USERS: 'student-1, student-2',
+    ...stagingBase, MEMBERSHIP_CHECKOUT_ENABLED: 'true', MEMBERSHIP_TEST_CHECKOUT_USERS: 'student-1, student-2',
   }), true);
   assert.equal(isTestCheckoutEnabled('student-1', {
-    ...stagingBase, NODE_ENV: 'development', MEMBERSHIP_TEST_CHECKOUT_USERS: undefined,
+    ...stagingBase, MEMBERSHIP_CHECKOUT_ENABLED: 'true', NODE_ENV: 'development', MEMBERSHIP_TEST_CHECKOUT_USERS: undefined,
   }), false);
   assert.equal(isTestCheckoutEnabled('student-1', {
-    ...stagingBase, NODE_ENV: 'development', NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:54321',
+    ...stagingBase, MEMBERSHIP_CHECKOUT_ENABLED: 'true', NODE_ENV: 'development', NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:54321',
     MEMBERSHIP_TEST_CHECKOUT_USERS: undefined,
   }), true);
   assert.equal(isTestCheckoutEnabled('student-1', { ...stagingBase, MEMBERSHIP_TEST_CHECKOUT: undefined }), false);
@@ -71,18 +74,19 @@ test('staging checkout gate enforces test-only credentials, staging target, flag
     isTestCheckoutEnabled('student-1', { ...stagingBase, NEXT_PUBLIC_SUPABASE_URL: 'https://cbspfkhtjigovxjhfrst.supabase.co' }),
     false,
   );
-  const gated = { ...stagingBase, MEMBERSHIP_TEST_CHECKOUT_USERS: 'student-1, student-2' };
+  const gated = { ...stagingBase, MEMBERSHIP_CHECKOUT_ENABLED: 'true', MEMBERSHIP_TEST_CHECKOUT_USERS: 'student-1, student-2' };
   assert.equal(isTestCheckoutEnabled('student-1', gated), true);
   assert.equal(isTestCheckoutEnabled('student-3', gated), false);
   const diag = getBillingDiagnostics({ ...stagingBase, MEMBERSHIP_TEST_CHECKOUT: undefined });
   assert.equal(diag.targetOk, true);
   assert.equal(diag.credentialsOk, true);
   assert.equal(diag.flagEnabled, false);
+  assert.equal(diag.checkoutEnabled, false);
   assert.equal(diag.enabled, false);
   assert.equal(diag.allowlistRequired, true);
   assert.equal(getBillingDiagnostics(stagingBase).enabled, false);
-  assert.equal(getBillingDiagnostics({ ...stagingBase, MEMBERSHIP_TEST_CHECKOUT_USERS: 'student-1' }).enabled, true);
-  assert.equal(isTestCheckoutEnabled('student-2', { ...stagingBase, MEMBERSHIP_TEST_CHECKOUT_USERS: 'student-1' }), false);
+  assert.equal(getBillingDiagnostics({ ...stagingBase, MEMBERSHIP_CHECKOUT_ENABLED: 'true', MEMBERSHIP_TEST_CHECKOUT_USERS: 'student-1' }).enabled, true);
+  assert.equal(isTestCheckoutEnabled('student-2', { ...stagingBase, MEMBERSHIP_CHECKOUT_ENABLED: 'true', MEMBERSHIP_TEST_CHECKOUT_USERS: 'student-1' }), false);
   assert.equal(isTestCheckoutEnabled('student-1', { ...stagingBase, MEMBERSHIP_TEST_CHECKOUT_USERS: ' ,  ' }), false);
   assert.equal(getBillingDiagnostics({ ...stagingBase, MEMBERSHIP_TEST_CHECKOUT_USERS: ' ,  ' }).allowlistConfigured, false);
 });

@@ -38,15 +38,19 @@ export async function GET() {
     if (sourceOnlyAI()) benefits.push('AI Studio and Battle Arena with eligible course material');
     else if (syntheticAI() && (process.env.MEMBERSHIP_AI_STAGING_USERS || '').split(',').map(id => id.trim()).includes(profile.id))
       benefits.push('Synthetic staging tests for AI study tools and Battle Arena');
-    return json({ membership, purchases, offers, benefits, testCheckout: checkoutEnabled(profile.id), asOf: Date.now() });
+    return json({ membership, purchases, offers, benefits,
+      testCheckout: !membership.trial && checkoutEnabled(profile.id), asOf: Date.now() });
   } catch (error) { return failure(error); }
 }
 
 export async function POST(request: Request) {
   try {
     mutationOrigin(request);
-    const { db, profile } = await studentContext();
+    const { db, profile, membership } = await studentContext();
     const input = await body(request, 8192);
+    if (membership.trial && ['quote', 'reserve', 'resume'].includes(String(input.action))) {
+      throw new LearningError(409, 'Subscriptions are paused during Free Launch Access. No payment is required.');
+    }
     const config = billingGateway();
     if (input.action === 'verify' || input.action === 'reconcile' || input.action === 'resume') {
       await rateLimit(db, 'billing-status:' + profile.id, 15, 60);

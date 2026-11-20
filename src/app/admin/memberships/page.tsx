@@ -173,26 +173,11 @@ export default function MembershipAdmin() {
       </section>;
     })}
     {data && section === 'Launch Campaign' && <section className={panel + ' space-y-3'} key={revision}>
-      <h2 className="font-semibold">{!data.campaign.enabled ? 'Disabled' : (Date.parse(data.campaign.starts_at ?? '') > data.asOf ? 'Scheduled'
-        : Date.parse(data.campaign.expires_at ?? '') <= data.asOf ? 'Ended' : 'Active')}</h2>
-      <p className="text-sm">Set one 15-calendar-day window. The closing time is exclusive.</p>
-      <form className={grid} onSubmit={event => onForm(event, form => void change('campaign-save', {
-        ...dates(form), title: form.get('title'), description: form.get('description'), enabled: form.has('enabled'),
-      }))}>
-        <Field label="Banner title"><input className={input} name="title" defaultValue={data.campaign.title} required /></Field>
-        <Field label="Banner description"><input className={input} name="description" defaultValue={data.campaign.description} /></Field>
-        <Dates value={data.campaign} />
-        <Check name="enabled" label="Enable campaign" checked={data.campaign.enabled} />
-        <div className="flex flex-wrap gap-2"><button className={save} disabled={busy}>Save campaign</button>
-          <button type="button" className={button} disabled={busy || !data.campaign.enabled} onClick={() => {
-            if (confirm('End launch access now? Confirmed paid dates stay as agreed.')) void change('campaign-end');
-          }}>End campaign</button></div>
-      </form>
-      <div className="border-t border-[#343640] pt-3 text-sm">
-        <p className="font-semibold text-[#B6F36A]">{data.campaign.title}</p><p>{data.campaign.description}</p>
-        {data.campaign.expires_at && <p>Ends {formatDate(data.campaign.expires_at)}.</p>}
-        <p>Students reached: {data.report.trialReached}</p>
-      </div>
+      <h2 className="font-semibold">Free Launch Access</h2>
+      <p className="text-sm">The sitewide launch window is now configured in Admin Settings. Its duration is calculated from the saved start time and its status is evaluated by the server.</p>
+      <p className="text-sm">Current state: {!data.campaign.enabled ? 'Disabled' : Date.parse(data.campaign.starts_at ?? '') > data.asOf ? 'Scheduled'
+        : Date.parse(data.campaign.expires_at ?? '') <= data.asOf ? 'Expired' : 'Active'} · Students reached: {data.report.trialReached}</p>
+      <a className={button + ' inline-block'} href="/admin/settings#free-launch-heading">Open Free Launch settings</a>
     </section>}
     {data && (section === 'Promotions' || section === 'Coupon Codes') && <>
       <div className="flex flex-wrap gap-2">
