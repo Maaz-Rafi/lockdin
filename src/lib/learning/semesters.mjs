@@ -1,4 +1,7 @@
-const UUID_RE = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+// PostgreSQL's uuid type stores 128-bit values but does not require RFC 4122
+// version/variant bits. Keep checking canonical UUID syntax without rejecting
+// valid deterministic IDs used by existing subject records and seed data.
+const UUID_RE = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const VALID_STATUSES = new Set(['draft', 'published', 'archived']);
 
 export function isUuid(value) {

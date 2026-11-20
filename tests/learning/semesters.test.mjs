@@ -128,3 +128,59 @@ test('semester creation/update and subject assignment validators reject invalid 
   ]);
   assert.equal(validateSubjectAssignments(['not-a-uuid']).ok, false);
 });
+
+test('assignment validation accepts existing PostgreSQL UUIDs without RFC version bits', () => {
+  const existingSubjectIds = [
+    '11111111-0000-0000-0000-000000000001',
+    '11111111-0000-0000-0000-000000000002',
+    '11111111-0000-0000-0000-000000000003',
+    '11111111-0000-0000-0000-000000000004',
+    '11111111-0000-0000-0000-000000000005',
+  ];
+  const parsed = validateSubjectAssignments(existingSubjectIds);
+  assert.equal(parsed.ok, true);
+  assert.deepEqual(parsed.items, existingSubjectIds.map((subject_id, sort_order) => ({ subject_id, sort_order })));
+});
+
+test('assignment validation rejects missing, malformed, and mixed invalid IDs while allowing link removal', () => {
+  const validId = '11111111-0000-0000-0000-000000000001';
+  assert.equal(validateSubjectAssignments(undefined).ok, false);
+  assert.equal(validateSubjectAssignments([undefined]).ok, false);
+  assert.equal(validateSubjectAssignments([{ code: 'BBA101' }]).ok, false);
+  assert.equal(validateSubjectAssignments(['11111111-0000-0000-0000-00000000000Z']).ok, false);
+  assert.equal(validateSubjectAssignments([validId, 'not-a-uuid']).ok, false);
+  assert.deepEqual(validateSubjectAssignments([]), { ok: true, items: [] });
+});
+
+test('existing subjects can be reordered, counted for students, removed from links, and reused without copies', () => {
+  const existingSubjectIds = [
+    '11111111-0000-0000-0000-000000000001',
+    '11111111-0000-0000-0000-000000000002',
+    '11111111-0000-0000-0000-000000000003',
+    '11111111-0000-0000-0000-000000000004',
+    '11111111-0000-0000-0000-000000000005',
+  ];
+  const existingSubjects = existingSubjectIds.map((id, index) => ({
+    id,
+    name: `Existing subject ${index + 1}`,
+    code: `BBA10${index + 1}`,
+    slug: `existing-subject-${index + 1}`,
+    semester: 1,
+    status: 'published',
+    sort_order: index,
+  }));
+  const reordered = [existingSubjectIds[2], existingSubjectIds[0], existingSubjectIds[1], existingSubjectIds[4], existingSubjectIds[3]];
+  const parsed = validateSubjectAssignments(reordered);
+  const savedLinks = parsed.items.map((item) => ({ semester_id: sem1Id, ...item }));
+  const menu = buildSemesterFilterOptions(existingSubjects, [semesters[1]], savedLinks);
+  assert.equal(menu.options.find((item) => item.value === `sem:${sem1Id}`).count, 5);
+  assert.deepEqual(
+    filterSubjectsBySemester(existingSubjects, `sem:${sem1Id}`, [semesters[1]], savedLinks).map((subject) => subject.id),
+    reordered,
+  );
+
+  const removedLinks = validateSubjectAssignments([]).items;
+  assert.equal(removedLinks.length, 0);
+  assert.equal(existingSubjects.length, 5, 'removing assignments must not remove subject records');
+  assert.equal(buildSemesterFilterOptions(existingSubjects, [semesters[1]], []).unassignedCount, 5);
+});
