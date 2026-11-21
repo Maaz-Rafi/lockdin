@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { LearningError } from '@/lib/learning/server';
 import { readAdultAIEligibility } from '@/lib/ai/adult-eligibility.mjs';
+import { isApprovedSourceModeEnabled } from '@/lib/ai/student-runtime-policy.mjs';
 
 export function syntheticAI() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
@@ -14,9 +15,14 @@ export function syntheticAI() {
 }
 
 export function sourceOnlyAI() {
-  return process.env.MEMBERSHIP_AI_MODE === 'approved-sources' &&
-    process.env.MEMBERSHIP_AI_ELIGIBILITY_CONFIRMED === 'true' &&
-    !!process.env.MEMBERSHIP_AI_PUBLIC_SOURCES?.trim();
+  return isApprovedSourceModeEnabled({
+    mode: process.env.MEMBERSHIP_AI_MODE,
+    eligibilityConfirmed: process.env.MEMBERSHIP_AI_ELIGIBILITY_CONFIRMED === 'true',
+    sourceModeApproved: process.env.MEMBERSHIP_AI_PUBLIC_SOURCES_APPROVED === 'true',
+    publicSources: process.env.MEMBERSHIP_AI_PUBLIC_SOURCES,
+    vercelEnv: process.env.VERCEL_ENV,
+    supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+  });
 }
 
 export function publicAIPermission(id: string, version: string | null, text?: string) {

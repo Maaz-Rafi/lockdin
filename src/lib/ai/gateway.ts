@@ -12,6 +12,7 @@ import { generateOpenAI, openAIRequest, openAITaskLimits } from './openai-respon
 import { openAIStagingProject, provider, providerStatus } from './provider';
 import { openAIAcademicRun } from './openai-academic.mjs';
 import { isAuthorizedOpenAICanary } from './openai-canary-policy.mjs';
+import { isAIProviderAllowed } from './student-runtime-policy.mjs';
 
 type Options = {
   prompt: string; fallbackPrompt?: string; maxOutputTokens?: number;
@@ -50,6 +51,13 @@ export function aiOperation(db: SupabaseClient, student: string | null, feature:
   }
 
   async function generate(task: Task, options: Options, controls: Controls) {
+    if (!isAIProviderAllowed({
+      provider: selectedProvider,
+      isStudent: student !== null,
+      openAIStudentPolicyApproved: process.env.LOCKDIN_OPENAI_STUDENT_POLICY_APPROVED === 'true',
+      geminiAppUseApproved: process.env.LOCKDIN_GEMINI_APP_USE_APPROVED === 'true',
+    }))
+      throw new LearningError(503, 'AI is paused pending provider and eligibility approval.', 'AI_DISABLED');
     if (student) await requireAdultAIStudent(db, student);
     const cfg = await readGatewayConfig(db);
     const route = cfg.tasks[task];
