@@ -1,6 +1,11 @@
 import { adminContext, failure, json, LearningError } from '@/lib/learning/server';
 import { provider } from '@/lib/ai/provider';
-import { buildAdminOverview, rollingIstWindowStart, summarizeQuestionBank } from '@/lib/admin/overview.mjs';
+import {
+  buildAdminOverview,
+  optionalTableQueryState,
+  rollingIstWindowStart,
+  summarizeQuestionBank,
+} from '@/lib/admin/overview.mjs';
 
 export async function GET(request: Request) {
   try {
@@ -15,18 +20,9 @@ export async function GET(request: Request) {
       pendingStudents,
       restrictedStudents,
       totalRegistered,
-      completedBattles,
-      forfeitedBattles,
-      activeBattles,
-      approvedQuestionsCount,
-      draftQuestionsCount,
-      retiredQuestionsCount,
-      approvedQuestionSubjects,
       subjectsList,
       publishedSubjects,
       publishedResources,
-      openFeedback,
-      openCommunityReports,
     ] = await Promise.all([
       db.from('profiles').select('id', { count: 'exact', head: true }).eq('status', 'approved'),
       db
@@ -37,43 +33,60 @@ export async function GET(request: Request) {
       db.from('profiles').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
       db.from('profiles').select('id', { count: 'exact', head: true }).in('status', ['suspended', 'banned']),
       db.from('profiles').select('id', { count: 'exact', head: true }),
-      db.from('ranked_battles').select('id', { count: 'exact', head: true }).eq('status', 'completed'),
-      db.from('ranked_battles').select('id', { count: 'exact', head: true }).eq('status', 'forfeited'),
-      db.from('ranked_battles').select('id', { count: 'exact', head: true }).in('status', ['waiting', 'active']),
-      db.from('battle_bank').select('id', { count: 'exact', head: true }).eq('status', 'approved'),
-      db.from('battle_bank').select('id', { count: 'exact', head: true }).eq('status', 'draft'),
-      db.from('battle_bank').select('id', { count: 'exact', head: true }).eq('status', 'retired'),
-      db.from('battle_bank').select('subject_id').eq('status', 'approved').limit(2000),
       db.from('subjects').select('id,name,code').limit(200),
       db.from('subjects').select('id', { count: 'exact', head: true }).eq('status', 'published'),
       db.from('resources').select('id', { count: 'exact', head: true }).eq('status', 'published'),
-      db.from('student_feedback').select('id', { count: 'exact', head: true }).in('status', ['new', 'review']),
-      db.from('hub_reports').select('id', { count: 'exact', head: true }).eq('status', 'open'),
     ]);
 
-    const checks = [
+    const [battleResults, questionResults, feedbackResults, communityResults] = await Promise.all([
+      Promise.all([
+        db.from('ranked_battles').select('id', { count: 'exact', head: true }).eq('status', 'completed'),
+        db.from('ranked_battles').select('id', { count: 'exact', head: true }).eq('status', 'forfeited'),
+        db.from('ranked_battles').select('id', { count: 'exact', head: true }).in('status', ['waiting', 'active']),
+      ]),
+      Promise.all([
+        db.from('battle_bank').select('id', { count: 'exact', head: true }).eq('status', 'approved'),
+        db.from('battle_bank').select('id', { count: 'exact', head: true }).eq('status', 'draft'),
+        db.from('battle_bank').select('id', { count: 'exact', head: true }).eq('status', 'retired'),
+        db.from('battle_bank').select('subject_id').eq('status', 'approved').limit(2000),
+      ]),
+      Promise.all([
+        db.from('student_feedback').select('id', { count: 'exact', head: true }).in('status', ['new', 'review']),
+      ]),
+      Promise.all([
+        db.from('hub_reports').select('id', { count: 'exact', head: true }).eq('status', 'open'),
+      ]),
+    ]);
+
+    const coreChecks = [
       approvedStudents,
       approvedNewInWindow,
       pendingStudents,
       restrictedStudents,
       totalRegistered,
-      completedBattles,
-      forfeitedBattles,
-      activeBattles,
-      approvedQuestionsCount,
-      draftQuestionsCount,
-      retiredQuestionsCount,
-      approvedQuestionSubjects,
       subjectsList,
       publishedSubjects,
       publishedResources,
-      openFeedback,
-      openCommunityReports,
     ];
 
-    if (checks.some((result) => result.error)) {
+    if (coreChecks.some((result) => result.error)) {
       throw new LearningError(503, 'Admin overview statistics could not be loaded from the database.');
     }
+
+    const availability = {
+      battles: optionalTableQueryState(battleResults, 'ranked_battles'),
+      questionBank: optionalTableQueryState(questionResults, 'battle_bank'),
+      feedback: optionalTableQueryState(feedbackResults, 'student_feedback'),
+      communityReports: optionalTableQueryState(communityResults, 'hub_reports'),
+    };
+    if (Object.values(availability).some((state) => state === 'error')) {
+      throw new LearningError(503, 'Admin overview statistics could not be loaded from the database.');
+    }
+
+    const [completedBattles, forfeitedBattles, activeBattles] = battleResults;
+    const [approvedQuestionsCount, draftQuestionsCount, retiredQuestionsCount, approvedQuestionSubjects] = questionResults;
+    const [openFeedback] = feedbackResults;
+    const [openCommunityReports] = communityResults;
 
     const questionBank = summarizeQuestionBank({
       approved: approvedQuestionsCount.count ?? 0,
@@ -106,6 +119,7 @@ export async function GET(request: Request) {
         openFeedback: openFeedback.count ?? 0,
         openCommunityReports: openCommunityReports.count ?? 0,
       },
+      availability,
       providerName: provider(),
     });
 

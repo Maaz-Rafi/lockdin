@@ -39,21 +39,28 @@ interface AdminOverviewData {
     totalRegistered: number;
   };
   battles: {
-    completed: number;
-    forfeited: number;
-    activeOrWaiting: number;
+    completed: number | null;
+    forfeited: number | null;
+    activeOrWaiting: number | null;
   };
   questionBank: {
-    approved: number;
-    draft: number;
-    retired: number;
+    available: boolean;
+    approved: number | null;
+    draft: number | null;
+    retired: number | null;
     bySubject: SubjectQuestionBreakdown[];
   };
   operations: {
     publishedSubjects: number;
     publishedResources: number;
-    openFeedback: number;
-    openCommunityReports: number;
+    openFeedback: number | null;
+    openCommunityReports: number | null;
+  };
+  availability: {
+    battles: 'available' | 'missing_table';
+    questionBank: 'available' | 'missing_table';
+    feedback: 'available' | 'missing_table';
+    communityReports: 'available' | 'missing_table';
   };
   provider: string;
 }
@@ -191,13 +198,15 @@ export default function AdminOverviewPage() {
             <Swords className="w-4 h-4 text-[#A78BFA]" />
           </div>
           <div className="text-3xl font-black text-[#F1F2F4] tabular-nums">
-            {loading ? '…' : data ? data.battles.completed : '—'}
+            {loading ? '…' : data ? data.battles.completed ?? 'Not installed' : '—'}
           </div>
           <div className="text-[11px] text-[#B6F36A] font-semibold">
             {loading
               ? 'Loading…'
               : data
-                ? `${data.battles.forfeited} forfeited · ${data.battles.activeOrWaiting} live/waiting`
+                ? data.availability.battles === 'missing_table'
+                  ? 'Optional battle module schema not installed'
+                  : `${data.battles.forfeited} forfeited · ${data.battles.activeOrWaiting} live/waiting`
                 : 'Unavailable'}
           </div>
           <div className="text-[10px] text-[#9B9CAA]">Finalized 1v1 ranked matches</div>
@@ -209,17 +218,19 @@ export default function AdminOverviewPage() {
             <Brain className="w-4 h-4 text-[#FF826C]" />
           </div>
           <div className="text-3xl font-black text-[#F1F2F4] tabular-nums">
-            {loading ? '…' : data ? data.questionBank.approved : '—'}
+            {loading ? '…' : data ? data.questionBank.approved ?? 'Not installed' : '—'}
           </div>
           <div className="text-[11px] text-[#FBBF24] font-semibold">
             {loading
               ? 'Loading…'
               : data
-                ? `${data.questionBank.draft} drafts awaiting review`
+                ? data.questionBank.available
+                  ? `${data.questionBank.draft} drafts awaiting review`
+                  : 'Optional question bank schema not installed'
                 : 'Unavailable'}
           </div>
           <div className="text-[10px] text-[#9B9CAA]">
-            {data ? `${data.questionBank.retired} retired questions` : 'Published battle_bank items'}
+            {data?.questionBank.available ? `${data.questionBank.retired} retired questions` : 'Published battle_bank items'}
           </div>
         </div>
 
@@ -265,7 +276,16 @@ export default function AdminOverviewPage() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <Link
+              {data?.availability.feedback === 'missing_table' ? (
+                <div aria-disabled="true" className="p-4 rounded-xl bg-[#111218] border border-[#2A2C35] opacity-70 space-y-1">
+                  <div className="flex items-center justify-between text-xs text-[#9B9CAA]">
+                    <span>Open Feedback</span>
+                    <MessageSquareWarning className="w-3.5 h-3.5 text-[#FBBF24]" />
+                  </div>
+                  <div className="text-sm font-semibold text-[#F1F2F4]">Not installed</div>
+                  <div className="text-[10px] text-[#9B9CAA]">Feedback module schema is unavailable</div>
+                </div>
+              ) : <Link
                 href="/admin/student-feedback"
                 className="p-4 rounded-xl bg-[#111218] border border-[#2A2C35] hover:border-[#B6F36A] transition-colors space-y-1"
               >
@@ -277,9 +297,18 @@ export default function AdminOverviewPage() {
                   {loading ? '…' : data ? data.operations.openFeedback : '—'}
                 </div>
                 <div className="text-[10px] text-[#9B9CAA]">New or in-review reports</div>
-              </Link>
+              </Link>}
 
-              <Link
+              {data?.availability.communityReports === 'missing_table' ? (
+                <div aria-disabled="true" className="p-4 rounded-xl bg-[#111218] border border-[#2A2C35] opacity-70 space-y-1">
+                  <div className="flex items-center justify-between text-xs text-[#9B9CAA]">
+                    <span>Community Reports</span>
+                    <ShieldCheck className="w-3.5 h-3.5 text-[#A78BFA]" />
+                  </div>
+                  <div className="text-sm font-semibold text-[#F1F2F4]">Not installed</div>
+                  <div className="text-[10px] text-[#9B9CAA]">Community reports schema is unavailable</div>
+                </div>
+              ) : <Link
                 href="/admin/community"
                 className="p-4 rounded-xl bg-[#111218] border border-[#2A2C35] hover:border-[#A78BFA] transition-colors space-y-1"
               >
@@ -291,9 +320,18 @@ export default function AdminOverviewPage() {
                   {loading ? '…' : data ? data.operations.openCommunityReports : '—'}
                 </div>
                 <div className="text-[10px] text-[#9B9CAA]">Open moderation queue</div>
-              </Link>
+              </Link>}
 
-              <Link
+              {data?.availability.questionBank === 'missing_table' ? (
+                <div aria-disabled="true" className="p-4 rounded-xl bg-[#111218] border border-[#2A2C35] opacity-70 space-y-1">
+                  <div className="flex items-center justify-between text-xs text-[#9B9CAA]">
+                    <span>Draft Questions</span>
+                    <Brain className="w-3.5 h-3.5 text-[#FF826C]" />
+                  </div>
+                  <div className="text-sm font-semibold text-[#F1F2F4]">Not installed</div>
+                  <div className="text-[10px] text-[#9B9CAA]">Question bank schema is unavailable</div>
+                </div>
+              ) : <Link
                 href="/admin/questions"
                 className="p-4 rounded-xl bg-[#111218] border border-[#2A2C35] hover:border-[#FF826C] transition-colors space-y-1"
               >
@@ -305,7 +343,7 @@ export default function AdminOverviewPage() {
                   {loading ? '…' : data ? data.questionBank.draft : '—'}
                 </div>
                 <div className="text-[10px] text-[#9B9CAA]">Awaiting battle bank approval</div>
-              </Link>
+              </Link>}
             </div>
           </div>
 
@@ -321,15 +359,23 @@ export default function AdminOverviewPage() {
                   Actual published `battle_bank` counts eligible for Quiz Arena reuse and 1v1 Battle Arena matches.
                 </p>
               </div>
-              <Link href="/admin/questions" className="text-xs text-[#B6F36A] font-bold hover:underline">
-                Review Bank →
-              </Link>
+              {data?.questionBank.available ? (
+                <Link href="/admin/questions" className="text-xs text-[#B6F36A] font-bold hover:underline">
+                  Review Bank →
+                </Link>
+              ) : data?.availability.questionBank === 'missing_table' ? (
+                <span className="text-xs text-[#9B9CAA]">Question bank not installed</span>
+              ) : null}
             </div>
 
             {loading ? (
               <p role="status" className="text-xs text-[#9B9CAA]">Loading subject breakdown…</p>
             ) : !data ? (
               <p className="text-xs text-[#9B9CAA]">Subject question counts unavailable.</p>
+            ) : !data.questionBank.available ? (
+              <div className="p-4 rounded-xl bg-[#111218] border border-[#2A2C35] text-xs text-[#9B9CAA]">
+                Question bank module schema is not installed in this database.
+              </div>
             ) : data.questionBank.bySubject.length === 0 ? (
               <div className="p-4 rounded-xl bg-[#111218] border border-[#2A2C35] text-xs text-[#9B9CAA]">
                 No approved questions yet. Generate and review draft questions in the AI Questions Bank.
@@ -360,16 +406,25 @@ export default function AdminOverviewPage() {
           <div className="p-6 rounded-2xl bg-[#1D1F26] border border-[#2A2C35] space-y-3">
             <h3 className="font-bold text-sm text-[#F1F2F4]">Management Quicklinks</h3>
             <div className="space-y-2">
-              <Link
-                href="/admin/questions"
-                className="p-3 rounded-xl bg-[#111218] border border-[#2A2C35] hover:border-[#B6F36A] flex items-center justify-between text-xs text-[#F1F2F4] transition-all group"
-              >
-                <div className="flex items-center gap-2.5">
-                  <Brain className="w-4 h-4 text-[#B6F36A]" />
-                  <span>Manage AI Questions Bank</span>
+              {data?.availability.questionBank === 'missing_table' ? (
+                <div aria-disabled="true" className="p-3 rounded-xl bg-[#111218] border border-[#2A2C35] flex items-center justify-between text-xs text-[#9B9CAA] opacity-70">
+                  <div className="flex items-center gap-2.5">
+                    <Brain className="w-4 h-4" />
+                    <span>Question bank not installed</span>
+                  </div>
                 </div>
-                <ArrowRight className="w-3.5 h-3.5 text-[#9B9CAA] group-hover:translate-x-1 transition-transform" />
-              </Link>
+              ) : (
+                <Link
+                  href="/admin/questions"
+                  className="p-3 rounded-xl bg-[#111218] border border-[#2A2C35] hover:border-[#B6F36A] flex items-center justify-between text-xs text-[#F1F2F4] transition-all group"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Brain className="w-4 h-4 text-[#B6F36A]" />
+                    <span>Manage AI Questions Bank</span>
+                  </div>
+                  <ArrowRight className="w-3.5 h-3.5 text-[#9B9CAA] group-hover:translate-x-1 transition-transform" />
+                </Link>
+              )}
 
               <Link
                 href="/admin/ai-management"

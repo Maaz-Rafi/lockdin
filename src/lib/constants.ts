@@ -2,10 +2,10 @@
 // LOCKD.IN — Design Tokens & Constants
 // ============================================
 
-export const APP_NAME = 'tapmi_lockd.in';
+export const APP_NAME = 'LOCKD.IN';
 export const APP_TAGLINE = 'Your semester. Your study zone. Lock in.';
 export const APP_DESCRIPTION =
-  'AI-powered academic companion for first-year BBA students at TAPMI Bengaluru.';
+  'A focused academic workspace for BBA students at TAPMI Bengaluru, with organized course materials, a student Notes Vault, and exam planning tools.';
 
 // --- Design Tokens ---
 export const colors = {

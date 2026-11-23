@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   buildAdminOverview,
+  optionalTableQueryState,
   rollingIstWindowStart,
   summarizeQuestionBank,
 } from '../../src/lib/admin/overview.mjs';
@@ -65,6 +66,59 @@ test('summarizeQuestionBank and buildAdminOverview report exact fixture counts a
     { subjectId: 'sub-acc', name: 'Financial Accounting', code: 'BBA101', approvedCount: 3 },
     { subjectId: 'sub-math', name: 'Business Mathematics', code: 'BBA102', approvedCount: 1 },
   ]);
+});
+
+test('optional admin modules distinguish confirmed missing tables from all other query failures', () => {
+  assert.equal(optionalTableQueryState([{ error: null }, { error: null }], 'ranked_battles'), 'available');
+  assert.equal(optionalTableQueryState([
+    { error: { code: '42P01', message: 'relation "public.ranked_battles" does not exist' } },
+  ], 'ranked_battles'), 'missing_table');
+  assert.equal(optionalTableQueryState([
+    { error: { code: 'PGRST205', message: 'Could not find the table public.battle_bank in the schema cache' } },
+    { error: { code: 'PGRST205', message: 'Could not find the table public.battle_bank in the schema cache' } },
+  ], 'battle_bank'), 'missing_table');
+
+  assert.equal(optionalTableQueryState([
+    { error: { code: 'PGRST205', message: 'Could not find the table public.other_table in the schema cache' } },
+  ], 'battle_bank'), 'error');
+  assert.equal(optionalTableQueryState([
+    { error: { code: 'PGRST204', message: 'Could not find the column public.battle_bank.status' } },
+  ], 'battle_bank'), 'error');
+  assert.equal(optionalTableQueryState([
+    { error: null },
+    { error: { code: '42P01', message: 'relation "public.ranked_battles" does not exist' } },
+  ], 'ranked_battles'), 'error');
+  assert.equal(optionalTableQueryState([], 'ranked_battles'), 'error');
+});
+
+test('admin overview preserves missing-module state instead of presenting unavailable data as zero', () => {
+  const overview = buildAdminOverview({
+    now: new Date('2026-11-18T00:00:00.000Z'),
+    students: { approvedTotal: 3, approvedNewInWindow: 1, pendingTotal: 2, restrictedTotal: 0, totalRegistered: 5 },
+    battles: { completed: 0, forfeited: 0, activeOrWaiting: 0 },
+    questionBank: summarizeQuestionBank({}),
+    operations: { publishedSubjects: 4, publishedResources: 8, openFeedback: 0, openCommunityReports: 0 },
+    availability: {
+      battles: 'missing_table',
+      questionBank: 'missing_table',
+      feedback: 'missing_table',
+      communityReports: 'available',
+    },
+  });
+
+  assert.equal(overview.students.approvedTotal, 3);
+  assert.deepEqual(overview.availability, {
+    battles: 'missing_table',
+    questionBank: 'missing_table',
+    feedback: 'missing_table',
+    communityReports: 'available',
+  });
+  assert.equal(overview.battles.completed, null);
+  assert.equal(overview.questionBank.approved, null);
+  assert.equal(overview.questionBank.available, false);
+  assert.deepEqual(overview.questionBank.bySubject, []);
+  assert.equal(overview.operations.openFeedback, null);
+  assert.equal(overview.operations.openCommunityReports, 0);
 });
 
 test('parseIstDateRange enforces IST boundaries and rejects malformed or inverted ranges', () => {

@@ -62,13 +62,13 @@ export function GlobalSearch() {
   }
 
   return <>
-    <button ref={trigger} type="button" aria-label="Search tapmi_lockd.in" aria-haspopup="dialog" onClick={() => setOpen(true)}
+    <button ref={trigger} type="button" aria-label="Search LOCKD.IN" aria-haspopup="dialog" onClick={() => setOpen(true)}
       className="mx-1 flex h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-[#333643] bg-[#1D1F26] px-3 text-left text-sm text-[#B4B5C2] transition-colors hover:border-[#515462] hover:bg-[#252831] sm:mx-4 sm:max-w-md sm:flex-1 sm:justify-start">
       <Search size={16} aria-hidden="true" className="shrink-0 text-[#B6F36A]" />
       <span className="hidden flex-1 truncate sm:inline">Search study content</span>
       <kbd className="hidden shrink-0 rounded-md border border-[#424451] px-1.5 py-0.5 text-xs lg:inline">Ctrl K</kbd>
     </button>
-    {open && <dialog ref={dialog} onCancel={event => { event.preventDefault(); close(); }} aria-label="Search tapmi_lockd.in"
+    {open && <dialog ref={dialog} onCancel={event => { event.preventDefault(); close(); }} aria-label="Search LOCKD.IN"
       className="mx-auto mt-[12dvh] w-[min(94vw,38rem)] overflow-hidden rounded-2xl border border-[#424451] bg-[#1D1F26] text-[#F1F2F4] shadow-xl backdrop:bg-black/70">
       <div className="flex items-center gap-2 border-b border-[#333643] p-3">
         <div className="flex min-w-0 flex-1 items-center gap-3 rounded-xl border bg-[#111218] px-3 focus-within:border-lime!">

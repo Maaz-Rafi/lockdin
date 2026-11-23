@@ -58,6 +58,31 @@ export function summarizeQuestionBank({ approved = 0, draft = 0, retired = 0, ap
   };
 }
 
+/**
+ * Classifies only a confirmed missing relation as an unavailable optional module.
+ * Permission, column, cache, and other database errors remain errors.
+ * @param {Array<{ error?: { code?: string; message?: string } | null }>} results
+ * @param {string} tableName
+ * @returns {'available' | 'missing_table' | 'error'}
+ */
+export function optionalTableQueryState(results, tableName) {
+  if (!Array.isArray(results) || results.length === 0 || !tableName) return 'error';
+
+  const states = results.map(({ error } = {}) => {
+    if (!error) return 'available';
+    if (error.code === '42P01') return 'missing_table';
+
+    const message = String(error.message || '').toLowerCase();
+    const qualifiedTable = `public.${String(tableName).toLowerCase()}`;
+    if (error.code === 'PGRST205' && message.includes(qualifiedTable)) return 'missing_table';
+    return 'error';
+  });
+
+  if (states.every((state) => state === 'available')) return 'available';
+  if (states.every((state) => state === 'missing_table')) return 'missing_table';
+  return 'error';
+}
+
 export function buildAdminOverview({
   now = new Date(),
   windowDays = 7,
@@ -67,8 +92,17 @@ export function buildAdminOverview({
   questionBank,
   operations,
   providerName,
+  availability: requestedAvailability = {},
 }) {
   const startIso = windowStartIso ?? rollingIstWindowStart(windowDays, now);
+  const availability = {
+    battles: requestedAvailability.battles === 'missing_table' ? 'missing_table' : 'available',
+    questionBank: requestedAvailability.questionBank === 'missing_table' ? 'missing_table' : 'available',
+    feedback: requestedAvailability.feedback === 'missing_table' ? 'missing_table' : 'available',
+    communityReports: requestedAvailability.communityReports === 'missing_table' ? 'missing_table' : 'available',
+  };
+  const optionalNumber = (value, status) => status === 'available' ? Number(value) || 0 : null;
+
   return {
     generatedAt: now.toISOString(),
     window: {
@@ -84,17 +118,25 @@ export function buildAdminOverview({
       totalRegistered: Number(students.totalRegistered) || 0,
     },
     battles: {
-      completed: Number(battles.completed) || 0,
-      forfeited: Number(battles.forfeited) || 0,
-      activeOrWaiting: Number(battles.activeOrWaiting) || 0,
+      completed: optionalNumber(battles.completed, availability.battles),
+      forfeited: optionalNumber(battles.forfeited, availability.battles),
+      activeOrWaiting: optionalNumber(battles.activeOrWaiting, availability.battles),
     },
-    questionBank,
+    questionBank: {
+      ...questionBank,
+      available: availability.questionBank === 'available',
+      approved: optionalNumber(questionBank.approved, availability.questionBank),
+      draft: optionalNumber(questionBank.draft, availability.questionBank),
+      retired: optionalNumber(questionBank.retired, availability.questionBank),
+      bySubject: availability.questionBank === 'available' ? questionBank.bySubject : [],
+    },
     operations: {
       publishedSubjects: Number(operations.publishedSubjects) || 0,
       publishedResources: Number(operations.publishedResources) || 0,
-      openFeedback: Number(operations.openFeedback) || 0,
-      openCommunityReports: Number(operations.openCommunityReports) || 0,
+      openFeedback: optionalNumber(operations.openFeedback, availability.feedback),
+      openCommunityReports: optionalNumber(operations.openCommunityReports, availability.communityReports),
     },
+    availability,
     provider: providerName || 'gemini',
   };
 }

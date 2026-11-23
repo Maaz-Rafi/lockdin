@@ -74,8 +74,8 @@ export default function LandingPage() {
         </h1>
 
         <p className="text-base sm:text-lg text-[#9B9CAA] max-w-2xl mx-auto mb-10 leading-relaxed">
-          The all-in-one academic companion built exclusively for first-year BBA students at TAPMI Bengaluru.
-          Real-time 1v1 battle arena, professor notes vault, last-night rescue kits, and structured Gemini study prompts.
+          A focused academic workspace for first-year BBA students at TAPMI Bengaluru.
+          Find published course materials, keep your study notes together, and plan around your exam schedule.
         </p>
 
         {/* CTA Group */}
@@ -87,20 +87,13 @@ export default function LandingPage() {
             <span>Launch Dashboard</span>
             <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
           </Link>
-          <Link
-            href="/arena"
-            className="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-[#1D1F26] hover:bg-[#252832] border border-[#2A2C35] hover:border-[#A78BFA] text-[#F1F2F4] text-sm font-semibold transition-all flex items-center justify-center gap-2"
-          >
-            <Swords className="w-4 h-4 text-[#A78BFA]" />
-            <span>Try 1v1 Battle Arena</span>
-          </Link>
         </div>
 
         {/* Trust Badges */}
         <div className="mt-14 pt-8 border-t border-[#2A2C35]/60 flex flex-wrap items-center justify-center gap-6 sm:gap-12 text-xs text-[#9B9CAA]">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-[#B6F36A]" />
-            <span>5 Core BBA Subjects Seeded</span>
+            <span>Course materials organized by subject</span>
           </div>
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-[#B6F36A]" />
@@ -108,11 +101,11 @@ export default function LandingPage() {
           </div>
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-[#B6F36A]" />
-            <span>Authoritative Live 1v1 Arena</span>
+            <span>Private study areas require approved student access</span>
           </div>
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-[#B6F36A]" />
-            <span>AI Study Answers with Source Citations</span>
+            <span>AI generation is currently paused</span>
           </div>
         </div>
       </section>
@@ -124,42 +117,28 @@ export default function LandingPage() {
             Focus. Revise. Dominate.
           </h2>
           <p className="text-sm text-[#9B9CAA] mt-2">
-            Everything you need for your BBA academic comeback in one unified portal.
+            Published course materials, a private Notes Vault, and exam planning in one place.
           </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 lg:gap-6">
-          {/* Card 1: 1v1 Battle Arena */}
+          {/* Card 1: Battle Arena status */}
           <div className="md:col-span-2 p-6 sm:p-8 rounded-2xl bg-[#1D1F26] border border-[#2A2C35] hover:border-[#B6F36A]/50 transition-all flex flex-col justify-between group relative overflow-hidden">
             <div className="absolute top-0 right-0 w-64 h-64 bg-[#B6F36A]/5 rounded-full blur-2xl group-hover:bg-[#B6F36A]/10 transition-colors pointer-events-none" />
             <div>
               <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-[#B6F36A]/10 border border-[#B6F36A]/20 text-[11px] font-bold text-[#B6F36A] mb-4 uppercase">
                 <Swords className="w-3.5 h-3.5" />
-                Signature Feature
+                Validation in progress
               </div>
               <h3 className="text-xl sm:text-2xl font-bold text-[#F1F2F4] mb-2">
-                Battle Arena — Real-Time 1v1 Quiz Duels
+                Battle Arena
               </h3>
               <p className="text-sm text-[#9B9CAA] max-w-lg mb-6">
-                Challenge your classmates to private 10-question Accounting sprints. Synchronized 30-second server countdowns, instant answer validation, and authoritative anti-cheat leaderboards.
+                Multiplayer rooms and scoring are not included in the initial release until the complete two-player workflow has been verified.
               </p>
             </div>
-            <div className="p-4 rounded-xl bg-[#111218] border border-[#2A2C35] flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-[#B6F36A]/20 border border-[#B6F36A]/40 flex items-center justify-center font-bold text-[#B6F36A]">
-                  10
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-[#F1F2F4]">Accounting: Journal Entries</div>
-                  <div className="text-[11px] text-[#9B9CAA]">Medium • 30s per question • 1,000 Pts</div>
-                </div>
-              </div>
-              <Link
-                href="/arena"
-                className="px-3 py-1.5 rounded-lg bg-[#B6F36A] text-black text-xs font-bold hover:bg-[#B6F36A]/90 transition-colors"
-              >
-                Join Duel
-              </Link>
+            <div className="p-4 rounded-xl bg-[#111218] border border-[#2A2C35] text-xs text-[#9B9CAA]" role="status">
+              Not available for the initial release
             </div>
           </div>
 
@@ -183,44 +162,32 @@ export default function LandingPage() {
             </Link>
           </div>
 
-          {/* Card 3: AI Study Companion */}
-          <div className="p-6 rounded-2xl bg-[#1D1F26] border border-[#2A2C35] hover:border-[#B6F36A]/50 transition-all flex flex-col justify-between">
+          {/* Card 3: AI Study Companion status */}
+          <div className="p-6 rounded-2xl bg-[#1D1F26] border border-[#2A2C35] flex flex-col justify-between">
             <div>
               <div className="w-10 h-10 rounded-xl bg-[#B6F36A]/10 border border-[#B6F36A]/20 flex items-center justify-center text-[#B6F36A] mb-4">
                 <Sparkles className="w-5 h-5" />
               </div>
-              <h3 className="text-lg font-bold text-[#F1F2F4] mb-2">AI Study Companion</h3>
+              <h3 className="text-lg font-bold text-[#F1F2F4] mb-2">AI Study Companion — coming soon</h3>
               <p className="text-xs text-[#9B9CAA] mb-4 leading-relaxed">
-                NotebookLM-inspired workspace grounded in your TAPMI course PDFs. Multi-document RAG chat with inline citations and instant Study Studio generation.
+                AI answers, citations, and generated study tools are paused while student eligibility and safety checks are completed. No student AI generation is available now.
               </p>
             </div>
-            <Link
-              href="/study-companion"
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#B6F36A] hover:text-[#B6F36A]/80 transition-colors"
-            >
-              <span>Launch Companion</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
+            <span className="text-xs font-semibold text-[#9B9CAA]" role="status">Not available for the initial release</span>
           </div>
 
-          {/* Card 4: Last-Night Rescue Kit */}
-          <div className="p-6 rounded-2xl bg-[#1D1F26] border border-[#2A2C35] hover:border-[#FF826C]/50 transition-all flex flex-col justify-between">
+          {/* Card 4: Last-Night Rescue Kit status */}
+          <div className="p-6 rounded-2xl bg-[#1D1F26] border border-[#2A2C35] flex flex-col justify-between">
             <div>
               <div className="w-10 h-10 rounded-xl bg-[#FF826C]/10 border border-[#FF826C]/20 flex items-center justify-center text-[#FF826C] mb-4">
                 <LifeBuoy className="w-5 h-5" />
               </div>
-              <h3 className="text-lg font-bold text-[#F1F2F4] mb-2">Last-Night Rescue Kit</h3>
+              <h3 className="text-lg font-bold text-[#F1F2F4] mb-2">Last-Night Rescue Kit — validation pending</h3>
               <p className="text-xs text-[#9B9CAA] mb-4 leading-relaxed">
-                When exams are 12 hours away: Essential definitions, the 5 recurring journal traps, trial balance adjustments, and emergency checklists.
+                The full save, submission, and grading workflow must pass staging checks before this module is included in the initial release.
               </p>
             </div>
-            <Link
-              href="/rescue-kit"
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#FF826C] hover:text-[#FF826C]/80 transition-colors"
-            >
-              <span>Open Rescue Kit</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
+            <span className="text-xs font-semibold text-[#9B9CAA]" role="status">Not available for the initial release</span>
           </div>
 
           {/* Card 5: Topper's Corner */}
@@ -231,7 +198,7 @@ export default function LandingPage() {
               </div>
               <h3 className="text-lg font-bold text-[#F1F2F4] mb-2">Topper&apos;s Corner</h3>
               <p className="text-xs text-[#9B9CAA] mb-4 leading-relaxed">
-                Real advice from senior BBA batches who scored 9+ CGPA. Practical exam strategies, professor expectations, and common preparation pitfalls.
+                Practical exam strategies, study habits, and preparation tips for BBA students.
               </p>
             </div>
             <Link

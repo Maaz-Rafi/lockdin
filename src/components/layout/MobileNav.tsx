@@ -28,14 +28,14 @@ export function MobileNav({ drawerOpen, setDrawerOpen }: { drawerOpen: boolean; 
   const mainTabs = [
     { title: 'Home', href: '/dashboard', icon: LayoutDashboard },
     { title: 'Subjects', href: '/subjects', icon: BookOpen },
-    { title: 'Battle', href: '/arena', icon: Swords, badge: 'LIVE' },
+    { title: 'Battle', href: '/arena', icon: Swords, badge: 'TESTING' },
     { title: 'Quiz', href: '/quiz', icon: Brain },
   ];
 
   const drawerLinks = [
     { title: 'The Vault (Notes & Papers)', href: '/vault', icon: Archive },
-    { title: 'AI Study Companion', href: '/study-companion', icon: Sparkles },
-    { title: 'Rescue Kit', href: '/rescue-kit', icon: LifeBuoy },
+    { title: 'AI Study Companion (paused)', href: '/study-companion', icon: Sparkles },
+    { title: 'Rescue Kit (testing)', href: '/rescue-kit', icon: LifeBuoy },
     { title: "Topper's Corner", href: '/toppers', icon: Trophy },
     { title: 'Community', href: '/community', icon: MessageCircleQuestion },
     { title: 'Doubt Drop', href: '/doubts', icon: MessageCircleQuestion },

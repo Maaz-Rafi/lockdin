@@ -21,7 +21,7 @@ export default function IntroductionDialog({ steps, onFinish, preview = false }:
     catch (reason) { setError((reason as Error).message); setBusy(false); }
   }
 
-  return <Dialog title={preview ? 'Introduction preview' : 'Welcome to tapmi_lockd.in'} onClose={() => void finish('skipped')}>
+  return <Dialog title={preview ? 'Introduction preview' : 'Welcome to LOCKD.IN'} onClose={() => void finish('skipped')}>
     <div className="space-y-4">
       <p aria-live="polite" className="text-sm font-semibold text-[#B6F36A]">{step + 1} of {steps.length}</p>
       <div key={step} className="space-y-2 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150">
