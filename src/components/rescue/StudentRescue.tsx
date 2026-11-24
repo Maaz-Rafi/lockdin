@@ -1,6 +1,6 @@
 'use client';
 import { ReportIssue } from '@/components/experience/ReportIssue';
-import { useEffect,useRef,useState } from 'react';
+import { useCallback,useEffect,useRef,useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, LifeBuoy } from 'lucide-react';
@@ -14,8 +14,8 @@ type Subject={id:string;name:string;code:string;slug:string};
 type Exam=Omit<Paper,'sections'>&{id:string;sections:Paper['sections']};
 type Report={total:number;maximum:number;percent:number;questions:{id:string;marks:number;maximum:number;feedback:string;deductions:string;improved:string;revision:string}[]};
 type Attempt={id:string;paper_id:string;attempt_no:number;state:string;remaining:number;deadline:string|null;
- revision:number;answers:Answers;serverNow:string;updated_at:string;submission_reason?:string;evaluation?:Report;score?:number;};
-type ResponseData={status:{state:string;opensAt?:string};subjects:Subject[];content?:Content|null;chapters?:Pick<Chapter,'id'|'name'|'display_label'|'unit_number'>[];
+ revision:number;answers:Answers;serverNow:string;updated_at:string;submission_reason?:string;evaluation?:Report;evaluation_failed?:boolean;score?:number;};
+type ResponseData={status:{state:string;opensAt?:string;serverNow?:string};subjects:Subject[];content?:Content|null;chapters?:Pick<Chapter,'id'|'name'|'display_label'|'unit_number'>[];
  notes?:Pick<LearningResource,'id'|'title'|'unit_id'>[];checks?:string[];history?:Attempt[];papers?:Exam[]};
 const message=(error:unknown)=>error instanceof Error?error.message:'Please retry.';
 const paperUrl=(attempt:string)=>api+'?attempt='+attempt;
@@ -35,6 +35,7 @@ export function RescueKit({preview=false}:{preview?:boolean}){
   const [audio,setAudio]=useState(false);
   const [previewNote,setPreviewNote]=useState('');
   const [now,setNow]=useState(0);
+  const gateOffset=useRef(0);
   const [checkBusy,setCheckBusy]=useState(false);
   const request=useRef<{paper:string;id:string}|null>(null);
   const player=useRef<HTMLAudioElement>(null);
@@ -52,7 +53,8 @@ export function RescueKit({preview=false}:{preview?:boolean}){
       try {
       const value=await hubFetch<ResponseData>(query,undefined,AbortSignal.any([controller.signal,AbortSignal.timeout(12000)]));
       if(controller.signal.aborted)return;
-      setNow(Date.now());
+      gateOffset.current=value.status.serverNow?Date.parse(value.status.serverNow)-Date.now():0;
+      setNow(Date.now()+gateOffset.current);
       setLoadError('');
       if(!subject&&value.subjects.length) {
         const saved=preview?null:new URLSearchParams(location.search).get('subject');
@@ -71,7 +73,7 @@ export function RescueKit({preview=false}:{preview?:boolean}){
       setLoadedQuery(query);
       clearTimeout(openingTimer);
       if(!preview&&value.status.state==='scheduled'&&value.status.opensAt){
-        const delay=Date.parse(value.status.opensAt)-Date.now();
+        const delay=Date.parse(value.status.opensAt)-(Date.now()+gateOffset.current);
         if(delay>0&&delay<=20000)openingTimer=setTimeout(refresh,delay+25);
       }
       } catch {
@@ -92,7 +94,7 @@ export function RescueKit({preview=false}:{preview?:boolean}){
   const showMaterials=!loading&&Boolean(choice)&&(preview||state==='open'&&available);
   useEffect(()=>{
     if(preview||state!=='scheduled')return;
-    const ticker=setInterval(()=>setNow(Date.now()),1000);
+    const ticker=setInterval(()=>setNow(Date.now()+gateOffset.current),1000);
     return ()=>clearInterval(ticker);
   },[state,preview]);
   const file=(id:string)=>query+'&file='+encodeURIComponent(id);
@@ -121,6 +123,7 @@ export function RescueKit({preview=false}:{preview?:boolean}){
           <h1 className="text-2xl font-bold">{content?.heading||choice?.name||'Last-Night Rescue Kit'}</h1>
           {content?.subtitle&&<p className="mt-2 text-sm text-[#BFC0CC]">{content.subtitle}</p>}
           {content?.examDate&&<p className="mt-2 text-sm">Exam date · {new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeZone:'Asia/Kolkata'}).format(new Date(content.examDate+'T00:00:00+05:30'))}</p>}
+          <p className="mt-2 text-xs text-[#BFC0CC]">Use this as a short revision aid. Keep a healthy sleep schedule before your exam.</p>
         </div>
         {showMaterials&&<div className="flex flex-col gap-2 sm:flex-row">
           {content?.pack?<a className={primary} href={file(content.pack)}>Download Revision Pack</a>:<span className={button}>Revision pack unavailable</span>}
@@ -144,15 +147,21 @@ export function RescueKit({preview=false}:{preview?:boolean}){
           if(!preview)history.replaceState(null,'','?subject='+s.id);}}>{s.name} ({s.code})</button>)}
     </nav>:null}
     {loading&&<section className={card} role="status">Loading Rescue Kit…</section>}
-    {!preview&&!loading&&state&&state!=='open'&&<section className={card+' space-y-2'}>
+    {!preview&&!loading&&!data?.subjects.length&&<section className={card+' space-y-2'}>
+      <h2 className="font-semibold">{state==='scheduled'?'Rescue Mode Activates Soon':state==='closed'?'The revision window has closed':state==='disabled'?'Rescue Kit is currently unavailable':'No Rescue subjects are available yet'}</h2>
+      <p className="text-sm text-[#BFC0CC]">{state==='open'?'An administrator has not enabled any subjects with published revision content for this window.':'Rescue Kit brings revision materials and practice exams together during scheduled exam windows.'}</p>
+      {state==='scheduled'&&data?.status.opensAt&&<><p>Opens {ist(data.status.opensAt)} IST</p>
+        {now>0&&<p className="text-sm tabular-nums">{clock(Math.max(0,Math.ceil((Date.parse(data.status.opensAt)-now)/1000)))} remaining</p>}</>}
+    </section>}
+    {!preview&&!loading&&data?.subjects.length&&state&&state!=='open'&&<section className={card+' space-y-2'}>
       <h2 className="font-semibold">{state==='scheduled'?'Rescue Mode Activates Soon':state==='closed'?'The revision window has closed':'Rescue Kit is currently unavailable'}</h2>
       <p className="text-sm text-[#BFC0CC]">Rescue Kit brings revision materials and practice exams together during exam windows.</p>
       {state==='scheduled'&&data?.status.opensAt&&<><p>Opens {ist(data.status.opensAt)} IST</p>
         {now>0&&<p className="text-sm tabular-nums">{clock(Math.max(0,Math.ceil((Date.parse(data.status.opensAt)-now)/1000)))} remaining</p>}</>}
     </section>}
-    {!loading&&!loadError&&!available&&(preview||state==='open')&&<section className={card+' space-y-2'}>
-      <h2 className="font-semibold">{preview?'No materials in this version':'Revision materials are being prepared'}</h2>
-      <p className="text-sm text-[#BFC0CC]">{preview?'Choose another subject or add materials in Subject Content and Mock Papers.':'Check back for revision packs, chapter notes, and practice exams.'}</p>
+    {!loading&&!loadError&&!available&&(preview||state==='open')&&(data?.subjects.length??0)>0&&<section className={card+' space-y-2'}>
+      <h2 className="font-semibold">{preview?'No materials in this version':'No published materials for this subject yet'}</h2>
+      <p className="text-sm text-[#BFC0CC]">{preview?'Choose another subject or add materials in Subject Content and Mock Papers.':'Published revision packs, notes, and practice exams will appear here when available.'}</p>
     </section>}
     {showMaterials&&choice&&<>
       {audio&&content?.audio&&<section className={card+' space-y-3'}>
@@ -231,6 +240,7 @@ export function WrittenExam({id,subject}:{id:string;subject:string}){
   const [position,setPosition]=useState(0);
   const [saveState,setSaveState]=useState('Saved');
   const [error,setError]=useState('');
+  const [evaluationMessage,setEvaluationMessage]=useState('');
   const [busy,setBusy]=useState(false);
   const [seconds,setSeconds]=useState(0);
   const latest=useRef<Answers>({});
@@ -239,7 +249,7 @@ export function WrittenExam({id,subject}:{id:string;subject:string}){
   const running=useRef<Promise<boolean>|null>(null);
   const unsaved=useRef(false);
   const back='/rescue-kit'+(subject?'?subject='+encodeURIComponent(subject):'');
-  async function load(){
+  const load=useCallback(async()=>{
     try{
       const value=await hubFetch<{attempt:Attempt;paper:Exam;keyFile?:string}>(paperUrl(id));
       revision.current=value.attempt.revision;
@@ -248,8 +258,8 @@ export function WrittenExam({id,subject}:{id:string;subject:string}){
       setSeconds(value.attempt.deadline?Math.max(0,Math.ceil((Date.parse(value.attempt.deadline)-Date.now()-offset.current)/1000)):value.attempt.remaining);
       setAnswers(value.attempt.answers);setData(value);setError('');setSaveState('Saved');
     }catch(error){setData(undefined);setError(message(error));}
-  }
-  useEffect(()=>{void load();},[id]); // eslint-disable-line react-hooks/exhaustive-deps
+  },[id]);
+  useEffect(()=>{void load();},[load]);
   const a=data?.attempt;
   const p=data?.paper;
   const questions=p?.sections.flatMap(section=>section.questions.map(q=>({q,section})))??[];
@@ -287,16 +297,32 @@ export function WrittenExam({id,subject}:{id:string;subject:string}){
       if(!left){clearInterval(timer);void load();}
     },500);
     return ()=>clearInterval(timer);
-  },[a?.deadline,a?.state]); // eslint-disable-line react-hooks/exhaustive-deps
+  },[a?.deadline,a?.state,load]);
   useEffect(()=>{
     if(a?.state!=='active')return;
-    const check=()=>void hubFetch(paperUrl(id)).catch(error=>{
-      if(error instanceof Error&&'status' in error&&(error.status===401||error.status===403)){setData(undefined);setError(message(error));}
-    });
+    const check=async()=>{
+      try{
+        const value=await hubFetch<{attempt:Attempt;paper:Exam;keyFile?:string}>(paperUrl(id));
+        const remote=value.attempt;
+        offset.current=Date.parse(remote.serverNow)-Date.now();
+        setSeconds(remote.deadline?Math.max(0,Math.ceil((Date.parse(remote.deadline)-Date.now()-offset.current)/1000)):remote.remaining);
+        if(remote.state==='submitted'){await load();return;}
+        if(unsaved.current){
+          if(remote.revision!==revision.current){setError('Another session saved newer answers. Your local edits are preserved; save or reload to resolve the conflict.');setSaveState('Conflict · local edits preserved');}
+          return;
+        }
+        revision.current=remote.revision;
+        latest.current=remote.answers;
+        setAnswers(remote.answers);
+        setData(value);
+      }catch(error){
+        if(error instanceof Error&&'status' in error&&(error.status===401||error.status===403)){setData(undefined);setError(message(error));}
+      }
+    };
     const timer=setInterval(check,30000);
     window.addEventListener('focus',check);
     return ()=>{clearInterval(timer);window.removeEventListener('focus',check);};
-  },[a?.state,id]);
+  },[a?.state,id,load]);
   useEffect(()=>{
     if(a?.state!=='active'||!unsaved.current)return;
     const timer=setTimeout(()=>void save(),650);
@@ -326,10 +352,16 @@ export function WrittenExam({id,subject}:{id:string;subject:string}){
     setBusy(true);
     try{
       if(action==='evaluate'){
+        setEvaluationMessage('');
         await hubFetch(api,{action,attempt:id});
         await load();
       }else if(await save(action)&&action==='pause')router.push(back);
-    }catch(error){setError(message(error));}
+    }catch(error){
+      if(action==='evaluate'){
+        setEvaluationMessage(message(error)+' Your submitted answers are saved; you can retry later or review them now.');
+        await load();
+      }else setError(message(error));
+    }
     finally{setBusy(false);}
   }
   const answer=current?(answers[current.q.id]??emptyAnswer):emptyAnswer;
@@ -349,6 +381,8 @@ export function WrittenExam({id,subject}:{id:string;subject:string}){
       </header>
       {a.state==='submitted'?<section className={card+' space-y-4'}>
         <h2 className="font-bold">{a.submission_reason==='expired'?'Exam auto-submitted':'Mock exam submitted'}</h2>
+        {evaluationMessage&&<p role="status" className="text-sm text-[#FFB99D]">{evaluationMessage}</p>}
+        {a.evaluation_failed&&<p role="status" className="text-sm text-[#FFB99D]">Feedback could not be prepared. Your submission is safe; try analysis again later.</p>}
         <ReportIssue context={{ page: '/rescue-kit', category: 'material', reference: id }} />
         <div className="flex flex-wrap gap-2">
           <a className={button} href={paperUrl(id)+'&export=1'}>Download answer sheet</a>

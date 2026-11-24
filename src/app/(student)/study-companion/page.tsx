@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
+import Link from 'next/link';
 import {
   Sparkles,
   BookOpen,
@@ -98,6 +99,11 @@ function StudyCompanionContent() {
   const { data: learning, error: sourceError } = useLearningCatalog();
   const [chapterFilter, setChapterFilter] = useState(chapterParam || 'all');
   const [actionError, setActionError] = useState('');
+  const [excerptQuery, setExcerptQuery] = useState('');
+  const [excerptBusy, setExcerptBusy] = useState(false);
+  const [excerptError, setExcerptError] = useState('');
+  const [excerptResults, setExcerptResults] = useState<{ citation: StudyCitation; excerpt: string }[]>([]);
+  const [excerptSources, setExcerptSources] = useState<{ id: string; title: string; status: string; searchable?: boolean }[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyBusy, setHistoryBusy] = useState(false);
@@ -241,9 +247,15 @@ function StudyCompanionContent() {
       return;
     }
     setActionError('');
+    setExcerptResults([]);
+    setExcerptSources([]);
+    setExcerptError('');
     setSourceSelection(previous=>({...previous,[id]:!sources.find(source=>source.id===id)?.selected}));
   };
   const selectAllSources = (select: boolean) => {
+    setExcerptResults([]);
+    setExcerptSources([]);
+    setExcerptError('');
     const ready=filteredSources.filter(source=>!source.documentStatus||source.documentStatus==='ready');
     const visible=new Set(ready.map(source=>source.id));
     const room=12-sources.filter(source=>source.selected&&!visible.has(source.id)).length;
@@ -252,6 +264,36 @@ function StudyCompanionContent() {
 
   const selectedCount = sources.filter((s) => s.selected).length;
   const selectedResourceIds = sources.filter((s) => s.selected).map((s) => s.id);
+
+  async function searchSelectedSources(event: React.FormEvent) {
+    event.preventDefault();
+    if (excerptBusy) return;
+    if (!selectedResourceIds.length) {
+      setExcerptError('Select at least one available source to search.');
+      setExcerptResults([]);
+      return;
+    }
+    const query = excerptQuery.trim();
+    if (!query) {
+      setExcerptError('Enter a topic or phrase to search in the selected sources.');
+      return;
+    }
+    setExcerptBusy(true);
+    setExcerptError('');
+    setExcerptResults([]);
+    try {
+      const result = await learningRequest('/api/study-companion/search', {
+        method: 'POST',
+        body: JSON.stringify({ query, selectedResourceIds }),
+      });
+      setExcerptResults(result.results);
+      setExcerptSources(result.sources);
+    } catch (error) {
+      setExcerptError(error instanceof Error ? error.message : 'Selected source search is unavailable.');
+    } finally {
+      setExcerptBusy(false);
+    }
+  }
 
   // Add custom student note as source
   const handleAddCustomNote = async (event: React.FormEvent) => {
@@ -460,6 +502,10 @@ function StudyCompanionContent() {
           </div>
         </div>
         {(sourceError || actionError || (!customNoteModalOpen && privateDocuments.error)) && <p role="alert" className="text-xs text-[#FF826C]">{actionError || sourceError || privateDocuments.error}</p>}
+        <section aria-label="Study Companion availability" className="rounded-xl border border-[#51472B] bg-[#211F18] px-4 py-3 text-xs text-[#E8D6A3]">
+          <p className="font-semibold">AI generation is not approved for student use in this Preview.</p>
+          <p className="mt-1">Adult eligibility has not been established for student AI access, and no student provider route is approved here. Search approved source excerpts and reopen your saved conversations and study packs below. These search excerpts are retrieved from your selected sources; they are not AI-generated answers.</p>
+        </section>
         <StudyWorkspace selectedCount={selectedCount} navigationRef={workspaceNavigation}
           sourceActions={<><button type="button" aria-label="Chat history" title="Chat history" aria-expanded={historyOpen} disabled={historyBusy} onClick={() => void openHistory()}><History size={16} /></button><button onClick={() => setCustomNoteModalOpen(true)} aria-label="Add source" title="Add source"><Plus size={16} /></button></>}
           studioActions={activeArtifact ? <button onClick={() => setActiveArtifact(null)} className="text-[10px]" aria-label="Show all study tools" title="All tools"><ArrowLeft size={15} /></button> : undefined}
@@ -558,7 +604,7 @@ function StudyCompanionContent() {
                         {doc.title}
                       </h4>
                       <div className={styles.sourceMeta}>
-                        <span>{doc.documentStatus ? doc.description : doc.personal ? 'Private note' : 'Authorised preview'}</span>
+                        <span>{excerptSources.find(source => source.id === doc.id)?.status ?? (doc.documentStatus ? doc.description : doc.personal ? 'Private note · searchable text' : 'Published source · index status checked during search')}</span>
                         <div className="flex flex-wrap gap-x-2 gap-y-1">
                           {(!doc.documentStatus || doc.documentStatus === 'ready') && <><button onClick={() => setPreviewDoc({ source: doc })} className="hover:text-[#B6F36A] flex items-center gap-1 font-semibold">
                             <Eye size={12} /> Preview
@@ -578,6 +624,37 @@ function StudyCompanionContent() {
           chat={<>
             <div className={styles.chatScroll} data-chat-scroll role="log" aria-label="Study conversation" aria-live="polite" aria-busy={isLoading}>
               <div className={styles.readingWidth}>
+                <section className="mb-4 rounded-xl border border-[#343745] bg-[#171920] p-3" aria-label="Search selected source excerpts">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <div><h2 className="text-sm font-semibold">Search source excerpts</h2><p className="text-[10px] text-[#9B9CAA]">Deterministic search of selected, accessible indexed materials and personal notes. No AI call is made.</p></div>
+                    <span className="text-[10px] text-[#9B9CAA]">{selectedCount} selected</span>
+                  </div>
+                  <form onSubmit={searchSelectedSources} className="flex gap-2">
+                    <input aria-label="Search selected source excerpts" maxLength={300} value={excerptQuery} onChange={event => setExcerptQuery(event.target.value)} placeholder="Search a topic or phrase…" className="min-w-0 flex-1 rounded-lg border border-[#2A2C35] bg-[#111218] px-3 py-2 text-xs text-[#F1F2F4]" />
+                    <button type="submit" disabled={excerptBusy} className="rounded-lg bg-[#B6F36A] px-3 py-2 text-xs font-semibold text-black disabled:opacity-50">{excerptBusy ? 'Searching…' : 'Search'}</button>
+                  </form>
+                  {excerptError && <p role="alert" className="mt-2 text-xs text-[#FF826C]">{excerptError}</p>}
+                  {!!excerptSources.length && <ul className="mt-2 space-y-1" aria-label="Selected source processing status">
+                    {excerptSources.map(source => <li key={source.id} className="flex flex-wrap justify-between gap-2 text-[10px] text-[#B2B5C2]"><span className="truncate">{source.title}</span><span>{source.status}</span></li>)}
+                  </ul>}
+                  {!!excerptQuery.trim() && !excerptBusy && !excerptError && excerptSources.length > 0 && excerptResults.length === 0 && <p role="status" className="mt-2 text-xs text-[#B2B5C2]">No matching indexed excerpts were found. Check the source processing status or try different words.</p>}
+                  {!!excerptResults.length && <ol className="mt-3 space-y-2" aria-label="Source search results">
+                    {excerptResults.map(({ citation, excerpt }) => {
+                      const source = sources.find(item => item.id === citation.resourceId);
+                      const chapter = learning?.chapters.find(item => item.id === source?.chapterId);
+                      const subject = chapter && learning?.subjects.find(item => item.id === chapter.subject_id);
+                      const topics = learning?.topics.filter(item => item.unit_id === chapter?.id) ?? [];
+                      return <li key={`${citation.resourceId}-${citation.pageNumber}-${citation.paragraph}-${citation.id}`} className="rounded-lg border border-[#2A2C35] p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                          <span className="font-semibold text-[#B6F36A]">{citation.documentTitle} · {citation.paragraph ? `paragraph ${citation.paragraph}` : `page ${citation.pageNumber}`}</span>
+                          {citation.resourceId && <button type="button" onClick={() => source && setPreviewDoc({ source, citation })} className="font-semibold text-[#B6F36A] hover:underline">Open source</button>}
+                        </div>
+                        <p className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-[#E3E4E8]">{excerpt}</p>
+                        {chapter && subject && <p className="mt-2 text-[10px] text-[#9B9CAA]">Related: <Link className="text-[#B6F36A] hover:underline" href={`/subjects/${subject.slug}/chapters/${chapter.id}`}>Chapter {chapter.display_label?.trim() || chapter.unit_number} · {chapter.name}</Link>{topics.length > 0 && <> · Topics: {topics.slice(0, 4).map(topic => topic.name).join(', ')}</>}</p>}
+                      </li>;
+                    })}
+                  </ol>}
+                </section>
                 {messages.length === 0 && <div className={styles.welcome}>
                   <div className={styles.welcomeIcon}><Sparkles size={23} /></div>
                   <h3>What are we learning today?</h3>

@@ -13,6 +13,16 @@ export async function runXpBrowser({ origin, startingBalance = 0, cookies = [] }
   async function device() {
     const context = await browser.newContext();
     await context.addCookies(cookies);
+    // Keep the browser test independent of the auth fixture's intentionally empty catalog.
+    // These are synthetic published records served only by this Playwright context.
+    await context.route(origin + '/api/student/learning*', route => route.fulfill({ json: {
+      subjects: [{ id: 'synthetic-subject', name: 'Practice Fixture', code: 'XP-TEST', slug: 'xp-test', semester: 1,
+        description: '', status: 'published', sort_order: 0 }],
+      chapters: [{ id: 'synthetic-chapter', subject_id: 'synthetic-subject', name: 'Practice Fixture Chapter',
+        unit_number: 1, description: '', status: 'published', sort_order: 0 }],
+      topics: [], resources: [], syllabi: [], syllabusItems: [], progress: [], chapterProgress: [],
+      paid: true, entitlement: null,
+    } }));
     await context.route(origin + '/api/student/xp', route => route.fulfill({ json: { xp } }));
     await context.route(origin + '/api/student/quiz-arena', async route => {
       if (route.request().method() === 'GET') {

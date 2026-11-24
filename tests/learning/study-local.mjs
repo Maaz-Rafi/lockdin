@@ -591,6 +591,14 @@ launchRun: try {
 
   const overview = { question: 'Explain the main concepts in my selected sources. STUDY_FIXTURE_LAST_PAGE',
     selectedResourceIds: [resourceId], requestId: randomUUID() };
+  const sourceSearch = await json('/api/study-companion/search', owner, {
+    query: 'social adaptation', selectedResourceIds: [resourceId],
+  });
+  assert.ok(sourceSearch.results.some(item => item.citation.resourceId === resourceId && item.citation.pageNumber === 9));
+  assert.match(sourceSearch.results.find(item => item.citation.pageNumber === 9).excerpt, /Social adaptation/);
+  assert.match(sourceSearch.sources.find(item => item.id === resourceId).status, /indexed/);
+  const emptySearch = await json('/api/study-companion/search', owner, { query: '', selectedResourceIds: [] });
+  assert.deepEqual(emptySearch, { results: [], sources: [] });
   const first = await json(chat, owner, overview);
   assert.equal(first.citations[0].pageNumber, 9);
   assert.deepEqual(await json(chat, owner, overview), first);
@@ -611,6 +619,12 @@ launchRun: try {
   const note = (await json(notes, owner, {
     title: 'Private study source', content: 'Background.\n\nEthnography studies groups through direct observation.',
   })).note;
+  await json('/api/study-companion/search', other, { query: 'ethnography', selectedResourceIds: [note.id] }, 403);
+  const privateNoteSearch = await json('/api/study-companion/search', owner, {
+    query: 'ethnography', selectedResourceIds: [note.id],
+  });
+  assert.equal(privateNoteSearch.results[0].citation.resourceId, note.id);
+  assert.equal(privateNoteSearch.results[0].citation.paragraph, 2);
   const deleteNote = { method: 'DELETE' };
   await json(notes + '?id=' + note.id, other, null, 404, deleteNote);
   await json(notes + '?id=' + note.id, owner, null, 403, { ...deleteNote, from: 'https://example.invalid' });
@@ -647,6 +661,11 @@ process(job)
   assert.ok((await previewPage.arrayBuffer()).byteLength > 1000);
 
   const privateTurn = await json(chat, owner, { question: 'Explain the material', selectedResourceIds: [ticket.id] });
+  const privateSearch = await json('/api/study-companion/search', owner, {
+    query: 'communities observation', selectedResourceIds: [ticket.id],
+  });
+  assert.ok(privateSearch.results.some(item => item.citation.resourceId === ticket.id && item.citation.pageNumber === 1));
+  await json('/api/study-companion/search', other, { query: 'communities', selectedResourceIds: [ticket.id] }, 403);
   assert.equal(privateTurn.citations[0].resourceId, ticket.id);
   assert.equal(privateTurn.citations[0].pageNumber, 1);
   await json(chat, other, { question: 'Read the material', selectedResourceIds: [ticket.id] }, 403);

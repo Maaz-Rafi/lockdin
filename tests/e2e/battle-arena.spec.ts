@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 
 test('student study and battle pages require an approved Google login', async ({ page }) => {
+  test.setTimeout(120000); // Cold Next.js compilation can take longer for the first protected page.
+  page.setDefaultNavigationTimeout(120000);
   for (const path of ['/dashboard', '/subjects/accounting', '/vault', '/study-companion', '/quiz', '/arena', '/arena/create', '/profile', '/settings']) {
     await page.goto(path);
     await expect(page).toHaveURL(/\/login\?error=session$/);

@@ -40,11 +40,11 @@ function date(value:unknown) {
   return result;
 }
 const optionalId=(v:unknown)=>v ? id(v) : '';
-export function contentOf(raw:unknown):Content {
+export function contentOf(raw:unknown,publishing=false):Content {
   const x={...emptyContent,...record(raw)};
-  const checks=list(x.checks,50).map(v=>{const item=record(v);return {id:id(item.id),text:str(item.text,300,true),priority:item.priority===true};});
-  const quizzes=list(x.quizzes,20).map(v=>{const q=record(v);return {...windowOf(q),id:id(q.id),title:str(q.title,150,true),
-    description:str(q.description??'',1000),date:date(q.date),file:id(q.file),download:q.download===true};});
+  const checks=list(x.checks,50).map(v=>{const item=record(v);return {id:id(item.id),text:str(item.text,300,publishing),priority:item.priority===true};});
+  const quizzes=list(x.quizzes,20).map(v=>{const q=record(v);return {...windowOf(q),id:id(q.id),title:str(q.title,150,publishing),
+    description:str(q.description??'',1000),date:date(q.date),file:q.file? id(q.file):publishing?id(q.file):'',download:q.download===true};});
   if(new Set(checks.map(x=>x.id)).size!==checks.length||new Set(quizzes.map(x=>x.id)).size!==quizzes.length) invalid('Duplicate checklist or quiz item.');
   return {heading:str(x.heading,140),subtitle:str(x.subtitle,500),examDate:date(x.examDate),pack:optionalId(x.pack),audio:optionalId(x.audio),
     transcript:str(x.transcript,25000),notes:[...new Set(list(x.notes,100).map(value=>str(value,100,true)))],

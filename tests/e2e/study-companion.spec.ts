@@ -2,16 +2,13 @@ import { test, expect } from '@playwright/test';
 
 test.describe('AI Study Companion — NotebookLM-Inspired Workspace', () => {
 
-  // Test 1: Landing Page Showcase Card
-  test('Landing page features AI Study Companion card with direct link', async ({ page }) => {
+  test('Landing page presents the current academic workspace entry point', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await expect(page.getByText('AI Study Companion').first()).toBeVisible();
-    await expect(page.getByText(/NotebookLM-inspired workspace grounded in your TAPMI course PDFs/i)).toBeVisible();
-
-    const launchLink = page.getByRole('link', { name: /Launch Companion/i });
+    await expect(page.getByText(/focused academic workspace for first-year BBA students/i)).toBeVisible();
+    const launchLink = page.getByRole('link', { name: 'Launch Dashboard' });
     await expect(launchLink).toBeVisible();
-    await expect(launchLink).toHaveAttribute('href', '/study-companion');
+    await expect(launchLink).toHaveAttribute('href', '/dashboard');
   });
 
   // Test 2: Student Protection & Session Enforcement
@@ -40,6 +37,12 @@ test.describe('AI Study Companion — NotebookLM-Inspired Workspace', () => {
   });
   test('Studio cannot generate artifacts anonymously',async({request})=>{
     const response=await request.post('/api/study-companion/studio',{data:{toolType:'flashcards',selectedResourceIds:['res-1']}});
+    expect(response.status()).toBe(401);
+  });
+  test('Deterministic source search requires approved student authentication', async ({ request }) => {
+    const response = await request.post('/api/study-companion/search', {
+      data: { query: 'ledger', selectedResourceIds: ['res-1'] },
+    });
     expect(response.status()).toBe(401);
   });
 

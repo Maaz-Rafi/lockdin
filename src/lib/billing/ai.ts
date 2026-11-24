@@ -41,7 +41,7 @@ export function requireSyntheticAI(student?: string) {
 export async function requireAdultAIStudent(db: SupabaseClient, student: string) {
   const result = await readAdultAIEligibility(db, student);
   if (result.state === 'unavailable')
-    throw new LearningError(503, 'AI access is temporarily unavailable.', 'AI_DISABLED');
+    throw new LearningError(503, 'Adult eligibility could not be verified for this account.', 'AI_ADULT_ELIGIBILITY_UNAVAILABLE');
   if (!result.eligible)
     throw new LearningError(403, 'AI tools are not available for this account.', 'AI_ADULT_VERIFICATION_REQUIRED');
 }

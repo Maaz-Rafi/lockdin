@@ -24,7 +24,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'npx next start -p 3005',
+    command: 'node tests/e2e/server.mjs',
     url: 'http://localhost:3005',
     reuseExistingServer: false,
     timeout: 60000,

@@ -4,6 +4,7 @@ import { useCallback,useEffect,useState,type ReactNode } from 'react';
 import { button,card,field,hubFetch,primary } from '@/components/hub/ui';
 import { uploadBytes } from '@/components/hub/Media';
 import { RescueKit } from '@/components/rescue/StudentRescue';
+import { rescuePortalStatus } from '@/lib/rescue/availability.mjs';
 import { emptyContent,emptyPaper,ist,toLocal,toUtc,type Content,type Paper,type Question } from '@/lib/rescue/types';
 
 const api='/api/admin/rescue';
@@ -72,8 +73,10 @@ function Schedule({initial,save}:{initial:Settings;save:Save}){
     <label><input type="checkbox" checked={value.enabled} onChange={e=>set({...value,enabled:e.target.checked})}/> Portal enabled</label>
     <Dates opens={value.opensAt} closes={value.closesAt} onChange={(key,time)=>set({...value,[key]:time})}/>
     {fieldLabel('Manual override',<select className={field} value={value.override} onChange={e=>set({...value,override:e.target.value})}>
-      <option value="schedule">Follow schedule</option><option value="open">Open global window</option><option value="closed">Close portal</option>
+      <option value="schedule">Follow dated schedule</option><option value="closed">Close portal</option>
+      {value.override==='open'&&<option value="open" disabled>Legacy open override · choose schedule or closed</option>}
     </select>)}
+    <p className="text-xs text-[#BFC0CC]">Scheduled mode requires both dates. Student and paper windows can narrow this global window; there is no permanent-open control.</p>
     <label><input type="checkbox" checked={value.countdown} onChange={e=>set({...value,countdown:e.target.checked})}/> Show opening time before the window</label>
     <label><input type="checkbox" checked={value.history} onChange={e=>set({...value,history:e.target.checked})}/> Allow completed review after scheduled closing</label>
     {fieldLabel('Grace period for active attempts (minutes)',<input type="number" className={field} min={0} max={30} value={value.grace} onChange={e=>set({...value,grace:Number(e.target.value)})}/>)}
@@ -93,7 +96,8 @@ function SubjectEditor({subject,initial,info,save,refresh}:{subject:string;initi
   }
   const f=(purpose:string,label:string,value:string,onChange:(id:string)=>void)=><Files subject={subject} purpose={purpose} label={label} value={value} onChange={onChange} files={info.files} refresh={refresh}/>;
   return <section className={card+' grid gap-4'}>
-    <h2 className="font-bold">Subject Content · {initial?.published?'Published version available':'Draft'}</h2>
+    <h2 className="font-bold">Subject Content · {initial?.published?'Published version available':'No published version'}</h2>
+    <p className="text-sm text-[#BFC0CC]">{initial?.published?'Changes are saved as a draft until you publish them. Students continue to see the current published version.':'Draft changes are private to administrators until published and inside the scheduled availability window.'}</p>
     <label><input type="checkbox" checked={window.enabled} onChange={e=>{setWindow({...window,enabled:e.target.checked});setDirty(true);}}/> Enable subject</label>
     <Dates opens={window.opensAt} closes={window.closesAt} onChange={(key,time)=>{setWindow({...window,[key]:time});setDirty(true);}}/>
     {fieldLabel('Hero heading',<input className={field} value={draft.heading} onChange={e=>patch({heading:e.target.value})}/>)}
@@ -225,6 +229,7 @@ function PaperEditor({subject,info,save,refresh}:{subject:string;info:Info;save:
       </fieldset>;
     })}
     <button className={button+' justify-self-start'} onClick={()=>patch({sections:[...draft.sections,{title:'',instructions:'',choose:null,questions:[]}]})}>Add section</button>
+    <p className="text-sm text-[#BFC0CC]">Students can attempt only a published version during its global, subject, and paper availability windows. Existing attempts keep the version they started with.</p>
     <div className="flex flex-wrap gap-2"><button className={button} onClick={()=>setPreview(!preview)}>Preview as student</button>
       <button className={button} onClick={()=>void persist(false)}>Save Draft</button><button className={primary} onClick={()=>void persist(true)}>Publish version</button>
       {existing?.active_version&&<button className={button} onClick={()=>{if(confirm('Unpublish this paper?'))void save({action:'unpublish',subject,paper:selected});}}>Unpublish</button>}
@@ -244,18 +249,36 @@ export function RescueAdmin(){
   const [status,setStatus]=useState('');
   const [busy,setBusy]=useState(false);
   const [now,setNow]=useState(0);
-  const refresh=useCallback(()=>hubFetch<Info>(api).then(value=>{setNow(Date.now());setInfo(value);setSubject(current=>current||value.subjects[0]?.id||'');}).catch(error=>setStatus(describe(error))),[]);
-  useEffect(()=>{void refresh();},[refresh]);
+  const refresh=useCallback(async()=>{
+    try{const value=await hubFetch<Info>(api);setNow(Date.now());setInfo(value);setSubject(current=>current||value.subjects[0]?.id||'');return value;}
+    catch(error){setStatus(describe(error));return null;}
+  },[]);
+  useEffect(()=>{
+    let active=true;
+    const timer=window.setTimeout(()=>{if(active)void refresh();},0);
+    return ()=>{active=false;window.clearTimeout(timer);};
+  },[refresh]);
   async function save(input:object){
     if(busy)return false;
     setBusy(true);setStatus('Saving…');
-    try{await hubFetch(api,input);await refresh();setStatus('Saved');return true;}
+    try{
+      await hubFetch(api,input);
+      if(!await refresh())return false;
+      const action=(input as {action?:string}).action;
+      const publish=(input as {publish?:boolean}).publish===true;
+      setStatus(action==='subject'?publish?'Revision materials published. Student access follows the configured schedule.':'Draft saved. Students cannot see these edits until you publish them.'
+        :action==='paper'?publish?'A new mock paper version is published for future eligible attempts. Existing attempts keep their original version.':'Mock paper draft saved. Students cannot see it until you publish a version.'
+        :action==='settings'?'Schedule saved. The Rescue Kit follows dated global and subject windows.':
+        action==='archive'?'Mock paper archived. Existing attempts and their review history are retained.':
+        action==='unpublish'?'Mock paper unpublished. Existing attempts retain their saved version.':
+        action==='retryPreview'?'Quiz preview queued for processing. Refresh the file status to confirm completion.':'Saved.');
+      return true;
+    }
     catch(error){setStatus(describe(error));return false;}
     finally{setBusy(false);}
   }
   const setting=info?.settings;
-  const portal=!setting?.enabled||setting.override==='closed'?'Disabled':setting.override==='open'?'Open':
-    setting.closes_at&&Date.parse(setting.closes_at)<=now?'Closed':setting.opens_at&&Date.parse(setting.opens_at)>now?'Scheduled':'Open';
+  const portal=rescuePortalStatus(setting,info?.content??[],now);
   return <div className="mx-auto max-w-5xl space-y-4">
     <h1 className="text-2xl font-bold">Last-Night Rescue Kit</h1>
     <nav className="flex flex-wrap gap-2" aria-label="Rescue Kit management">{tabs.map(name=><button key={name} className={tab===name?primary:button} onClick={()=>setTab(name)}>{name}</button>)}</nav>
@@ -264,9 +287,9 @@ export function RescueAdmin(){
       {tab==='Overview'&&<section className={card+' space-y-2'}>
         <h2 className="font-bold">Portal · {portal}</h2>
         {setting?.opens_at&&<p>Opens {ist(setting.opens_at)} IST</p>}{setting?.closes_at&&<p>Closes {ist(setting.closes_at)} IST</p>}
-        <p>{info.content.filter(c=>c.enabled&&c.published).length} subjects with published revision materials</p>
+        <p>{info.content.filter(c=>c.enabled&&c.published).length} subjects enabled with published revision materials</p>
         <p>{info.papers.filter(p=>p.active_version&&!p.archived).length} published papers · {info.papers.filter(p=>!p.active_version&&!p.archived).length} drafts</p>
-        <ul>{info.subjects.map(s=>{const content=info.content.find(c=>c.subject_id===s.id)?.published;return <li key={s.id}>{s.name} · {content?.pack?'Revision PDF':'No revision PDF'} · {content?.audio?'Audio published':'No audio'}</li>;})}</ul>
+        <ul>{info.subjects.map(s=>{const config=info.content.find(c=>c.subject_id===s.id);const content=config?.published;return <li key={s.id}>{s.name} · {config?.enabled?'subject enabled':'subject disabled'} · {content?'content published':'draft only'} · {content?.pack?'revision PDF published':'no revision PDF'} · {content?.audio?'audio published':'no audio'}</li>;})}</ul>
       </section>}
       {tab==='Scheduling'&&<Schedule initial={info.settings} save={save}/>}
       {(tab==='Subject Content'||tab==='Mock Papers')&&fieldLabel('Subject',<select className={field} value={subject} onChange={e=>setSubject(e.target.value)}>

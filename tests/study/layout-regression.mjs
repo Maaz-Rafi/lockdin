@@ -7,6 +7,22 @@ export async function runWorkspaceBrowser({ browser, context, origin }) {
   page.setDefaultNavigationTimeout(90000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  // This suite exercises workspace layout, not database availability. Supply two synthetic
+  // published resources so the source-selection and selected-count controls have real inputs.
+  await context.route(origin + '/api/student/learning*', route => route.fulfill({ json: {
+    subjects: [{ id: 'synthetic-study-subject', name: 'Study Fixture', code: 'STUDY-TEST', slug: 'study-test',
+      semester: 1, description: '', status: 'published', sort_order: 0 }],
+    chapters: [{ id: 'synthetic-study-chapter', subject_id: 'synthetic-study-subject', name: 'Fixture Chapter',
+      unit_number: 1, description: '', status: 'published', sort_order: 0 }],
+    topics: [],
+    resources: ['one', 'two'].map((suffix, index) => ({ id: 'synthetic-study-resource-' + suffix,
+      subject_id: 'synthetic-study-subject', unit_id: 'synthetic-study-chapter', title: 'Fixture Source ' + (index + 1),
+      description: 'Synthetic layout-test source', category: 'professor', file_kind: 'pdf', reference_url: null,
+      source_attribution: 'Synthetic test fixture', distribution_approved: true, distribution_permission: 'Test only',
+      preview_enabled: false, requires_subscription: false, is_ai_enabled: true, status: 'published',
+      active_version_id: 'synthetic-study-version-' + suffix, pending_version_id: null, accessible: true, downloadable: false })),
+    syllabi: [], syllabusItems: [], progress: [], chapterProgress: [], paid: true, entitlement: null,
+  } }));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(origin + '/study-companion');
   const panel = (name) => page.locator(`[data-panel="${name}"]`);

@@ -24,8 +24,8 @@ async function change(context:StudentContext, attemptId:string, action:string, r
 }
 
 function view(row:Record<string,unknown>) {
-  const {id,paper_id,attempt_no,state,remaining,deadline,revision,answers,submitted_at,submission_reason,evaluation,updated_at}=row;
-  return {id,paper_id,attempt_no,state,remaining,deadline,revision,answers,submitted_at,submission_reason,evaluation,updated_at,serverNow:new Date().toISOString()};
+  const {id,paper_id,attempt_no,state,remaining,deadline,revision,answers,submitted_at,submission_reason,evaluation,evaluation_failed,updated_at}=row;
+  return {id,paper_id,attempt_no,state,remaining,deadline,revision,answers,submitted_at,submission_reason,evaluation,evaluation_failed,updated_at,serverNow:new Date().toISOString()};
 }
 export async function GET(request:Request){
   try{
@@ -52,25 +52,27 @@ export async function GET(request:Request){
         ...(row.state==='submitted'&&paper.reveal&&paper.keyFile?{keyFile:paper.keyFile}:{})});
     }
     const status=await gate(context,null);
+    const responseStatus={...status,serverNow:new Date().toISOString()};
     if(params.has('file')) requireOpen(status);
-    if(!status.history&&status.state!=='open') return json({status,subjects:[]});
+    if(!status.history&&status.state!=='open') return json({status:responseStatus,subjects:[]});
     const subjects=checked(await db.from('rescue_subjects').select('subject_id,subject:subjects!inner(id,name,code,slug,sort_order)')
-      .eq('enabled',true).eq('subject.status','published'))??[];
+      .eq('enabled',true).not('published','is',null).eq('subject.status','published'))??[];
     const order=subjects.map(entry=>entry.subject as unknown as {id:string;name:string;code:string;slug:string;sort_order:number})
       .filter(Boolean).sort((a,b)=>a.sort_order-b.sort_order||a.name.localeCompare(b.name));
-    if(!params.has('subject')) return json({status,subjects:order});
+    if(!params.has('subject')) return json({status:responseStatus,subjects:order});
     const selected=params.get('subject')??'';
     if(!uuidPattern.test(selected)||!order.some(item=>item.id===selected)){
       if(params.has('file'))throw new LearningError(404,'Subject unavailable.');
-      return json({status,subjects:order});
+      return json({status:responseStatus,subjects:order});
     }
     const subject=selected;
     const subjectStatus=await gate(context,subject);
     if(params.has('file')) requireOpen(subjectStatus);
-    if(!subjectStatus.history&&subjectStatus.state!=='open')return json({status:subjectStatus,subjects:order});
+    const responseSubjectStatus={...subjectStatus,serverNow:new Date().toISOString()};
+    if(!subjectStatus.history&&subjectStatus.state!=='open')return json({status:responseSubjectStatus,subjects:order});
     const history=checked(await db.from('rescue_attempts').select('id,version_id,paper_id,attempt_no,state,deadline,remaining,revision,updated_at,submitted_at,submission_reason,score:evaluation->total,paper:rescue_papers!inner(subject_id)')
       .eq('student_id',profile.id).eq('paper.subject_id',subject).order('updated_at',{ascending:false}).limit(50))??[];
-    if(subjectStatus.state!=='open') return json({status:subjectStatus,subjects:order,history:history.filter(row=>row.state==='submitted')});
+    if(subjectStatus.state!=='open') return json({status:responseSubjectStatus,subjects:order,history:history.filter(row=>row.state==='submitted')});
     const info=checked(await db.from('rescue_subjects').select('published').eq('subject_id',subject).single());
     const content=info?.published as Content|null;
     if(params.has('file')){
@@ -102,7 +104,7 @@ export async function GET(request:Request){
       const file=await rescueFile(db,q.file);
       return {...q,pageCount:file.render_state==='ready'?file.page_count:0};
     }))).filter(Boolean);
-    return json({status:subjectStatus,subjects:order,content:content?{...content,notes:undefined,quizzes}:null,chapters,notes,
+    return json({status:responseSubjectStatus,subjects:order,content:content?{...content,notes:undefined,quizzes}:null,chapters,notes,
       checks:checks?.map(row=>row.item_id),papers:visiblePapers,history});
   }catch(error){return failure(error);}
 }

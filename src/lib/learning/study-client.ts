@@ -2,6 +2,7 @@ import type { StudyCitation } from '@/types';
 import { readEvents } from './sse.mjs';
 import type { PackInput } from './study-pack-types';
 import type { StudyPracticeItem, StudyQuizItem } from './study-activities';
+import { studyGenerationMessage } from './study-search.mjs';
 
 export type StudyReply = {
   answer: string;
@@ -25,6 +26,19 @@ const phases: Record<string, string> = {
   validating: 'Checking citations and source access…',
 };
 
+export class StudyRequestError extends Error {
+  constructor(public readonly code: string, message: string) {
+    super(message);
+    this.name = 'StudyRequestError';
+  }
+}
+
+function requestError(data: { error?: unknown; code?: unknown } | null) {
+  const code = typeof data?.code === 'string' ? data.code : 'AI_UNAVAILABLE';
+  const fallback = typeof data?.error === 'string' ? data.error : 'The study request failed. Retry this request.';
+  return new StudyRequestError(code, studyGenerationMessage(code, fallback));
+}
+
 export async function requestStudy<T = StudyReply>(
   action: 'chat' | 'guide' | 'studio' | 'packs',
   input: object,
@@ -40,12 +54,12 @@ export async function requestStudy<T = StudyReply>(
   if (!response.headers.get('content-type')?.includes('text/event-stream')) {
     const data = await response.json().catch(() => null);
     if (response.ok && data?.success) return data;
-    throw new Error(data?.error || 'The study request failed. Retry this request.');
+    throw requestError(data);
   }
   for await (const event of readEvents(response.body, signal)) {
     if (event.type === 'progress' && phases[event.phase]) progress(phases[event.phase]);
     if (event.type === 'result') return event.result;
-    if (event.type === 'error') throw new Error(event.error);
+    if (event.type === 'error') throw requestError({ error: event.error, code: event.code });
   }
-  throw new Error('The connection ended before the response arrived. Retry this request.');
+  throw new StudyRequestError('AI_CONNECTION_INTERRUPTED', 'The connection ended before the response arrived. Your saved work is safe; retry when the connection is stable.');
 }

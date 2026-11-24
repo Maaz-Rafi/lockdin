@@ -2,23 +2,20 @@
 
 > **"Your semester. Your study zone. Lock in."**
 
-An AI-powered academic companion designed exclusively for first-year Bachelor of Business Administration (BBA) students at **TAPMI Bengaluru, India**.
+An academic workspace for first-year Bachelor of Business Administration (BBA) students at **TAPMI Bengaluru, India**.
 
 Inspired by platforms like AfterBoards, Knowt, and NotebookLM, but featuring an original brand identity, interaction system, and codebase.
 
 ---
 
-## ✨ Features
+## Current release status
 
-- **⚔️ 1v1 Battle Arena**: Synchronized, real-time head-to-head quiz duels with server-governed 30-second timers, instant grading, and anti-cheat leaderboards.
-- **📚 Subject Command Center**: Full curriculum tracking for 5 core semester 1 BBA subjects (Accounting, Business Math, Cultural Anthropology, Language & Rhetoric, Tech & Market Analysis) with interactive topic completion checkboxes.
-- **🗄️ The Notes Vault**: Secure, authorized academic resource repository for professor PPTs, past exam papers, and formula sheets using private Supabase storage.
-- **✨ AI Prompt Lab**: Handcrafted, hallucination-resistant prompt templates for NotebookLM, Google Gemini, and ChatGPT (5-mark answers, 10-mark breakdowns, case study teardowns).
-- **🛟 Last-Night Rescue Kit**: High-yield survival kits for the night before exams, including the *Top 5 Journal Traps That Trap Freshmen* and essential definitions.
-- **🏆 Topper's Corner**: Field-tested advice, preparation mistakes to avoid, and exam day habits from senior BBA batches.
-- **💬 Doubt Drop**: Moderated academic Q&A forum with upvoting, accepted solutions, and contribution XP rewards.
-- **🧠 Solo Quiz Arena**: Practice 5, 10, or 15 questions by topic with immediate pedagogical explanations.
-- **🛡️ Complete Admin Control Center**: 13-screen administrative control system to manage subjects, syllabus, materials, AI question generation, student access, broadcast notices, and security audit logs without editing code.
+- **Student access** requires verified Google sign-in and an approved student profile. New, pending, suspended, and banned profiles are not granted protected-content access.
+- **Academic materials and Notes Vault** are part of the student workspace; document processing and private-storage behavior still require deployment-specific verification.
+- **AI generation is paused** while provider, eligibility, privacy, and spending safeguards are reviewed. Do not enable student generation by changing a single provider key or flag.
+- **Battle Arena and Rescue Kit** remain in the codebase, but their full staging workflows have not passed the release checks. They are marked as validation pending in the interface.
+- **Checkout remains gated** to explicitly configured staging Test Mode. Live payments and Production checkout are not part of this initial release.
+- Community, quizzes, subscriptions, and background processing require their own end-to-end staging verification before they are described as production-ready.
 
 ---
 
@@ -46,11 +43,15 @@ npm install
 npm run dev -- --port 3001
 ```
 
-Visit [http://localhost:3001](http://localhost:3001) in your browser. Verified Google sign-in gives students immediate access to free material. The admin panel supports your configured password or the owner Google account. Academic content currently uses sample data. See SETUP.md for required Google OAuth and student access configuration.
+Visit [http://localhost:3001](http://localhost:3001) in your browser. Student access requires a verified Google identity and an approved profile. The admin panel supports its configured password or owner Google account. Set up a disposable local Supabase project before testing database-backed flows. See SETUP.md for local configuration guidance.
 
-### 3. Run Automated Playwright Tests
+### 3. Run Local Automated Checks
 ```bash
-npx playwright test
+npm run test:auth
+npm run test:xp
+npm run test:learning
+npm run lint
+npm run build
 ```
 
 ---

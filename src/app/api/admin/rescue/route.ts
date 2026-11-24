@@ -31,7 +31,9 @@ export async function POST(request:Request) {
     const action=input.action;
     if(action==='settings'){
       const {opensAt,closesAt}=windowOf(input);
-      if(!['open','closed','schedule'].includes(String(input.override))) invalid('Choose an override.');
+      if(!['closed','schedule'].includes(String(input.override))) invalid('Use the schedule or close the portal. A permanent open override is not supported.');
+      if(input.enabled===true&&input.override==='schedule'&&(!opensAt||!closesAt))
+        invalid('Set both opening and closing dates before enabling the scheduled Rescue Kit.');
       checked(await db.from('rescue_settings').update({enabled:input.enabled===true,opens_at:opensAt,closes_at:closesAt,
         override:input.override,show_history:input.history===true,show_countdown:input.countdown===true,
         grace_minutes:int(input.grace,0,30)}).eq('id',true));
@@ -42,8 +44,8 @@ export async function POST(request:Request) {
     if(!checked(await db.from('subjects').select('id').eq('id',subject).eq('status','published').maybeSingle())) invalid('Choose a published subject.');
     if(action==='subject'){
       const {opensAt,closesAt}=windowOf(input);
-      const content=contentOf(input.content);
       const publish=input.publish===true;
+      const content=contentOf(input.content,publish);
       if(publish)await verifyContent(db,subject,content);
       checked(await db.from('rescue_subjects').upsert({subject_id:subject,enabled:input.enabled===true,
         opens_at:opensAt,closes_at:closesAt,draft:content,...(publish?{published:content}:input.unpublish===true?{published:null}:{})}));
@@ -74,8 +76,9 @@ export async function POST(request:Request) {
         checked(await db.from('rescue_files').update({verified:true,...(file.purpose==='quiz'?{render_state:'queued'}:{})}).eq('id',file.id));
       }
     } else if(action==='retryPreview'){
-      checked(await db.from('rescue_files').update({render_state:'queued',render_lease:null,render_until:null})
-        .eq('id',id(input.file)).eq('subject_id',subject).eq('purpose','quiz').eq('verified',true).eq('render_state','failed'));
+      const retried=checked(await db.from('rescue_files').update({render_state:'queued',render_lease:null,render_until:null})
+        .eq('id',id(input.file)).eq('subject_id',subject).eq('purpose','quiz').eq('verified',true).eq('render_state','failed').select('id').maybeSingle());
+      if(!retried)throw new LearningError(409,'Preview retry is only available for a verified quiz PDF whose previous render failed. Refresh the file status.');
     } else if(action==='paper'){
       const publish=input.publish===true;
       const definition=paperOf(input.definition,publish);
@@ -98,8 +101,9 @@ export async function POST(request:Request) {
       await audit(db,actor,publish?'rescue.publish':'rescue.draft','rescue',paperId!);
       return json({id:paperId});
     } else if(action==='archive'||action==='unpublish'){
-      checked(await db.from('rescue_papers').update({active_version:null,archived:action==='archive',updated_at:new Date().toISOString()})
-        .eq('id',id(input.paper)).eq('subject_id',subject));
+      const updated=checked(await db.from('rescue_papers').update({active_version:null,archived:action==='archive',updated_at:new Date().toISOString()})
+        .eq('id',id(input.paper)).eq('subject_id',subject).select('id').maybeSingle());
+      if(!updated)throw new LearningError(404,'This mock paper is no longer available. Refresh the paper list.');
     } else return invalid('Choose a valid Rescue Kit action.');
     await audit(db,actor,'rescue.'+action,'rescue',subject);
     return json({ok:true});
