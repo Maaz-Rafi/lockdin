@@ -3,15 +3,15 @@
 **Verified:** 25 November 2026
 **Decision:** **NOT READY FOR PRODUCTION**
 **Worktree:** `C:\Users\MAAZ RAFI\Downloads\Study Builder\lockdin-antigravity`
-**Branch / HEAD:** `antigravity/final-launch` / `6f107aa927b2bb304380ee94c91a15465b531467`
+**Branch / feature commit:** `antigravity/final-launch` / `0d8e31c0ed8c8ac118a6f7fd55b40b2f2ea290b3`
 
 ## Current release identity
 
-- GitHub/Vercel branch Preview commit: `6f107aa927b2bb304380ee94c91a15465b531467`.
-- Vercel deployment: `dpl_8tBtKW21fUR73kfJmwwFEWK2E658`, **Ready**, branch `antigravity/final-launch`.
-- Vercel-assigned URL: <https://lockdin-4z7v0u9p5-hukum-sarkars-projects.vercel.app/>.
+- GitHub/Vercel branch Preview commit: `0d8e31c0ed8c8ac118a6f7fd55b40b2f2ea290b3`.
+- Vercel deployment: `dpl_ELMozBxLoy1Mqa1MNtYmrhSnuF7w`, **Ready**, branch `antigravity/final-launch`.
+- Vercel-assigned URL: <https://lockdin-4w5wcpeok-hukum-sarkars-projects.vercel.app/>.
 - Verified branch alias: <https://lockdin-git-antigravity-final-launch-hukum-sarkars-projects.vercel.app/>.
-- The current deployment was not fetched through an authenticated browser. A protected-URL fetch was rejected because it would create a temporary access share. Current authenticated routes and browser accessibility are therefore **not tested**. Ready does not establish public accessibility.
+- The current deployment was not fetched through an authenticated browser. The Vercel URL was not resolvable from this execution environment; a protected-URL fetch would create a temporary access share, so that path was not used. Current public page accessibility, authenticated routes and hosted feature behavior are **not tested**. Ready does not establish public accessibility.
 - No Production/Staging write, payment or provider request was made. The only deployment action planned for this mission is the separately authorized Preview-only branch push.
 
 ## Fresh read-only database evidence
@@ -45,8 +45,9 @@ Production's missing membership RPC is a hard application compatibility blocker:
 | Worker tests | **BLOCKED**; `.venv-worker` absent |
 | Fresh and Production-baseline migration rehearsal | **BLOCKED**; no approved isolated local Supabase runtime |
 | Playwright desktop/mobile | **BLOCKED**; 8 API-oriented anonymous-denial checks passed, but 18 browser cases failed before app assertions because Windows Edge launch closed with a pipe error; the runner hung during teardown and had no final summary |
+| Vercel deployment | **PASS**, exact feature commit `0d8e31c...` is Ready at `dpl_ELMozBxLoy1Mqa1MNtYmrhSnuF7w`; hosted page smoke test blocked by DNS/protection access |
 
-These results are local checks against the source changes made after base SHA `6f107aa927b2bb304380ee94c91a15465b531467`. Earlier browser, integration and hosted check results refer to their recorded snapshots and are not substituted for the blocked Realtime acceptance.
+These results are local checks against feature commit `0d8e31c0ed8c8ac118a6f7fd55b40b2f2ea290b3`. Earlier browser, integration and hosted check results refer to their recorded snapshots and are not substituted for the blocked Realtime acceptance.
 
 ## Security and provider configuration
 

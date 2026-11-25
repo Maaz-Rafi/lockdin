@@ -2,6 +2,8 @@
 
 **Status: BLOCKED — no two-account acceptance claimed.**
 
+Feature commit: `0d8e31c0ed8c8ac118a6f7fd55b40b2f2ea290b3`; Preview deployment `dpl_ELMozBxLoy1Mqa1MNtYmrhSnuF7w` is Ready. The exact Preview URL is recorded in `LOCKDIN_FINAL_LAUNCH_READINESS_REPORT.md`.
+
 Required separate synthetic accounts, isolated Supabase database, administrator fixture, Google-identity fixtures and approved synthetic questions were not available. The Supabase CLI is absent from PATH; Docker API access is denied in this execution environment. Existing `tests/learning/study-local.mjs` and Community integration harness target `test-results/chapter-supabase/status.private.json` and the `supabase_db_chapter-supabase` container, which this task explicitly prohibits touching. Hosted Staging was kept read-only; the previously observed QA campaign was disabled and there are no active entitlements.
 
 | Flow | Local code/unit evidence | Two-account result |

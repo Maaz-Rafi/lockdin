@@ -2,6 +2,8 @@
 
 **Status: NOT CLEARED.** Prior Vercel inventory was names/scopes only; secret values were not inspected or changed. No current value is reproduced here.
 
+The Preview install log for feature commit `0d8e31c0ed8c8ac118a6f7fd55b40b2f2ea290b3` reported 11 npm advisories (4 low, 7 moderate). This was not treated as a deployment failure and no automated dependency upgrade was run. Review the exact advisory paths before Production approval.
+
 ## Previously observed Vercel variable names
 
 These names/scopes were listed in the read-only inventory dated 25 November 2026. Presence does not establish value correctness, project binding or feature readiness.

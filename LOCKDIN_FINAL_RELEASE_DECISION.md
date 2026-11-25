@@ -10,7 +10,7 @@
 - AI and payments: keep disabled; this task made no live provider request or payment.
 - Preview access: the branch Preview was previously Ready but authenticated browser acceptance was not performed here. A Ready status is not proof of accessibility or functional sign-in.
 
-Current source baseline: `antigravity/final-launch` at `6f107aa927b2bb304380ee94c91a15465b531467`; Preview at that baseline was previously reported Ready. Local Realtime/timer fixes now pass TypeScript, lint (three existing warnings), auth 10/10, XP 7/7, Learning 85/85 and optimized build (111 static pages). These local changes have not yet been committed/deployed in this snapshot.
+The Realtime/timer feature commit `0d8e31c0ed8c8ac118a6f7fd55b40b2f2ea290b3` is pushed to `antigravity/final-launch` and Vercel reports its Preview Ready: <https://lockdin-4w5wcpeok-hukum-sarkars-projects.vercel.app/>. Local checks pass: TypeScript, lint (three existing warnings), Auth 10/10, XP 7/7, Learning 85/85, optimized build (111 static pages), and the approval/secret scan. Hosted route access and authenticated functionality were not verified because this environment could not resolve the URL and the protected fetch would create a temporary share.
 
 Community two-account delivery, Study Room two-account authoritative timer, complete Battle match, active QA entitlement consistency, hosted Preview authenticated acceptance, isolated migration rehearsal and Production backup/restore are **BLOCKED/NOT TESTED**, not passes. The timer migration is new and unapplied. Production has known schema gaps; worker tests lack the local environment; AI and checkout remain gated.
 
