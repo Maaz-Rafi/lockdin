@@ -4,6 +4,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { requireSyntheticAI } from '@/lib/billing/ai';
 import { getGeminiStatus } from '@/lib/gemini/client';
 import { provider, providerFailure } from '@/lib/ai/provider';
+import { usesSyntheticAIActivationGate } from '@/lib/ai/student-runtime-policy.mjs';
 import { aiOperation, stableAIId } from '@/lib/ai/gateway';
 import { citedPassages } from './grounding.mjs';
 import { extractionRequest, hasLongCopy } from './policy.mjs';
@@ -230,7 +231,7 @@ ${contextText}`;
     const prompt = makePrompt(recovery || openAI ? compactExcerpts : excerpts);
     let output;
     try {
-      requireSyntheticAI(context.profile.id);
+      if (usesSyntheticAIActivationGate(provider())) requireSyntheticAI(context.profile.id);
       output = await operation.generate('study-pack', {
         fallback: recovery ? false : undefined, repair: !!recovery,
         prompt: recovery === 'repair' ? `${prompt}\nThe first response could not be used. Return one complete JSON object and cite only the exact bracketed labels shown in AUTHORISED EXCERPTS.` : prompt,

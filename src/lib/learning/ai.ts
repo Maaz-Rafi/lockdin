@@ -5,6 +5,7 @@ import { publicAIPermission, requireSyntheticAI, sourceOnlyAI } from '@/lib/bill
 import { getGeminiStatus } from '@/lib/gemini/client';
 import { aiOperation } from '@/lib/ai/gateway';
 import { provider, providerFailure } from '@/lib/ai/provider';
+import { usesSyntheticAIActivationGate } from '@/lib/ai/student-runtime-policy.mjs';
 import { schemaFromExample } from '@/lib/ai/openai-responses.mjs';
 import { numericalResult } from '@/lib/ai/numerical.mjs';
 import { studyEvents, type ReportStudyPhase } from './study-events';
@@ -318,7 +319,7 @@ ${question}`;
   let result;
   signal.throwIfAborted();
   report('generating');
-  if (!publicOnly) requireSyntheticAI(context.profile.id);
+  if (!publicOnly && usesSyntheticAIActivationGate(provider())) requireSyntheticAI(context.profile.id);
   const operation = aiOperation(context.db, context.profile.id, 'study', requestId);
   const advanced=openAI
     ? activity==='answer'&&directNumber===null&&(focused.length>1||!!input.rescueAttempt||

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isAIProviderAllowed, isApprovedSourceModeEnabled } from '../../src/lib/ai/student-runtime-policy.mjs';
+import { isAIProviderAllowed, isApprovedSourceModeEnabled, usesSyntheticAIActivationGate } from '../../src/lib/ai/student-runtime-policy.mjs';
 
 test('Gemini is disabled for the app by default and cannot serve student traffic', () => {
   assert.equal(isAIProviderAllowed({ provider: 'gemini', isStudent: false, geminiAppUseApproved: false }), false);
@@ -13,6 +13,12 @@ test('OpenAI student traffic requires a separate provider and eligibility approv
   assert.equal(isAIProviderAllowed({ provider: 'openai', isStudent: true, openAIStudentPolicyApproved: true }), true);
   assert.equal(isAIProviderAllowed({ provider: 'openai', isStudent: false }), true);
   assert.equal(isAIProviderAllowed({ provider: 'unconfigured', isStudent: false }), false);
+});
+
+test('OpenAI uses its dedicated staging and approval gates while Gemini keeps the synthetic gate', () => {
+  assert.equal(usesSyntheticAIActivationGate('openai'), false);
+  assert.equal(usesSyntheticAIActivationGate('gemini'), true);
+  assert.equal(usesSyntheticAIActivationGate('unconfigured'), true);
 });
 
 test('approved-source mode stays off without a separate approval flag', () => {

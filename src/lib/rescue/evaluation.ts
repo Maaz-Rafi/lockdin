@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { requireSyntheticAI } from '@/lib/billing/ai';
 import { getGeminiStatus } from '@/lib/gemini/client';
 import { aiOperation } from '@/lib/ai/gateway';
-import { providerFailure } from '@/lib/ai/provider';
+import { provider, providerFailure } from '@/lib/ai/provider';
+import { usesSyntheticAIActivationGate } from '@/lib/ai/student-runtime-policy.mjs';
 import { LearningError, rateLimit, type StudentContext } from '@/lib/learning/server';
 import { checked } from './server';
 import type { Answers, Paper } from './types';
@@ -13,7 +14,7 @@ const schema={type:'object',required:['marks','feedback','deductions','improved'
 }};
 export async function evaluate(context:StudentContext, attempt:{id:string;answers:Answers;evaluation:unknown}, paper:Paper,signal:AbortSignal) {
   if(attempt.evaluation) return attempt.evaluation;
-  requireSyntheticAI(context.profile.id);
+  if (usesSyntheticAIActivationGate(provider())) requireSyntheticAI(context.profile.id);
   const {db,profile}=context, token=randomUUID(), now=new Date().toISOString();
   const config=getGeminiStatus();
   if(!config.isConfigured) throw new LearningError(503,'AI grading is currently unavailable. Your exam submission is saved.');

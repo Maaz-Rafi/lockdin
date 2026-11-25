@@ -3,7 +3,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import OpenAI from 'openai';
-import { aiReservation, requireAdultAIStudent, requireSyntheticAI } from '@/lib/billing/ai';
+import { aiReservation, requireAdultAIStudent } from '@/lib/billing/ai';
 import { LearningError } from '@/lib/learning/server';
 import { streamStudyContent } from '@/lib/gemini/stream-study.mjs';
 import { members, geminiModels as models, openAIModels, type Feature, type GatewayConfig, type Model, type Task } from './config';
@@ -74,7 +74,6 @@ export function aiOperation(db: SupabaseClient, student: string | null, feature:
         throw new LearningError(403, 'The protected staging academic canary is not authorized.', 'AI_DISABLED');
       if(!canary && !providerStatus().isConfigured)
         throw new LearningError(503,'Live AI generation is not enabled for this Preview.','AI_DISABLED');
-      if (!canary) requireSyntheticAI(student ?? undefined);
       const model=(feature==='evaluation'&&student===null?options.evaluationModel:undefined) ??
         (members(openAIModels,route?.model)?route.model:task==='study-advanced'||task==='rescue-grading'?openAIModels[1]:openAIModels[0]);
       if(!members(openAIModels,model)||cfg.disabledModels.includes(model))

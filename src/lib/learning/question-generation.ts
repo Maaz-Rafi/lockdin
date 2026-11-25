@@ -3,6 +3,7 @@ import { publicAIPermission, requireSyntheticAI, sourceOnlyAI } from '@/lib/bill
 import { getGeminiStatus } from '@/lib/gemini/client';
 import { aiOperation } from '@/lib/ai/gateway';
 import { provider, providerFailure } from '@/lib/ai/provider';
+import { usesSyntheticAIActivationGate } from '@/lib/ai/student-runtime-policy.mjs';
 import { verifyNumericalQuestion } from '@/lib/ai/numerical.mjs';
 import { canPreview, hasLongCopy } from './policy.mjs';
 import { catalog, LearningError, studentContext } from './server';
@@ -83,7 +84,7 @@ export async function approvedQuiz(db: Context['db'], student: string, subject: 
 }
 
 export async function generate(student: string | null, operation: ReturnType<typeof aiOperation>, signal: AbortSignal, subject: string, chapters: Catalog['chapters'], sources: Source[][], difficulty: string, count: number, excluded: string[] = [], includeEvidence = false, repair = false) {
-  if (!sourceOnlyAI() || !student) requireSyntheticAI(student ?? undefined);
+  if ((!sourceOnlyAI() || !student) && usesSyntheticAIActivationGate(provider())) requireSyntheticAI(student ?? undefined);
   const config = getGeminiStatus();
   if (!config.isConfigured) throw new LearningError(503, 'AI quiz generation is currently unavailable.');
   const allocations = chapters.map((_, index) => Math.floor(count / chapters.length) + Number(index < count % chapters.length));

@@ -9,6 +9,12 @@ export function isAIProviderAllowed({ provider, isStudent, openAIStudentPolicyAp
   return false;
 }
 
+// The synthetic-mode gate belongs to Gemini's isolated preview path. OpenAI
+// requests have a separate staging, eligibility, approval, and quota gate.
+export function usesSyntheticAIActivationGate(provider) {
+  return provider !== 'openai';
+}
+
 export function isApprovedSourceModeEnabled({
   mode,
   eligibilityConfirmed,
