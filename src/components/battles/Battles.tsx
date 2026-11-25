@@ -29,14 +29,14 @@ function useLobby(){
       if(version===revision.current){setData(null);setError(problem instanceof Error?problem.message:'Battle lobby unavailable.');}
     }
   },[]);
-  usePrivateSignal(data?.paid?'battle:lobby':null,reload);
+  const realtimeStatus=usePrivateSignal(data?.paid?'battle:lobby':null,reload);
   useEffect(()=>{
     const update=()=>void reload();
     const initial=window.setTimeout(update,0),timer=window.setInterval(update,12000);
     window.addEventListener('focus',update);
     return()=>{window.clearTimeout(initial);window.clearInterval(timer);window.removeEventListener('focus',update);};
   },[reload]);
-  return {data,error,reload};
+  return {data,error,reload,realtimeStatus};
 }
 function AccessCard(){
   return <section className={card+' grid gap-2'}><h2 className="font-semibold">Battle Arena is for active subscribers</h2>
@@ -52,7 +52,7 @@ function RoomInfo({item}:{item:BattleSummary}){
 }
 
 export function BattleLobby(){
-  const {data,error,reload}=useLobby();
+  const {data,error,reload,realtimeStatus}=useLobby();
   const [problem,setProblem]=useState('');
   const [joining,setJoining]=useState<string|null>(null);
   const router=useRouter();
@@ -71,6 +71,7 @@ export function BattleLobby(){
         <Link className={`${button} w-full sm:w-auto`} href="/arena/join">Join by invitation</Link></div>}
     </header>
     <ErrorLine text={problem||error}/>
+    {data?.paid&&<p role="status" className="text-xs text-[#BFC0CC]">{realtimeStatus==='connected'?'Live lobby connected':realtimeStatus==='reconnecting'?'Live lobby reconnecting; periodic server refresh is active':realtimeStatus==='unavailable'?'Live lobby unavailable; periodic server refresh is active':'Connecting to live lobby…'}</p>}
     {!data&&!error&&<p role="status">Loading battles…</p>}
     {data&&!data.paid&&<AccessCard/>}
     {data?.paid&&<section className="grid gap-2"><h2 className="font-semibold">Live Battle Lobby</h2>
@@ -235,7 +236,7 @@ function useRoom(id:string){
     }
   },[id,update]);
   const watching=state?.status==='waiting'||state?.status==='active';
-  usePrivateSignal(watching?'battle:'+id:null,refresh);
+  const realtimeStatus=usePrivateSignal(watching?'battle:'+id:null,refresh);
   useEffect(()=>{
     const run=()=>void refresh();
     const initial=window.setTimeout(run,0);
@@ -252,12 +253,12 @@ function useRoom(id:string){
     catch(problem){setError(problem instanceof Error?problem.message:'Battle action failed.');return null;}
     finally{actionInFlight.current=false;setBusy(false);}
   },[id,update]);
-  return {state,error,busy,offset,refresh,action};
+  return {state,error,busy,offset,refresh,action,realtimeStatus};
 }
 
 export function BattleRoom({id,showResults=false}:{id:string;showResults?:boolean}){
   const {profile}=useStudent();
-  const {state,error,busy,offset,refresh,action}=useRoom(id);
+  const {state,error,busy,offset,refresh,action,realtimeStatus}=useRoom(id);
   const [clock,setClock]=useState(0);
   const [invite,setInvite]=useState('');
   const [copy,setCopy]=useState('');
@@ -318,6 +319,7 @@ export function BattleRoom({id,showResults=false}:{id:string;showResults?:boolea
   return <section className="mx-auto grid max-w-3xl gap-3">
     <Link className={button+' justify-self-start'} href="/arena">Back to Battle Arena</Link>
     <ErrorLine text={error}/>
+    {state&&<p role="status" className="text-xs text-[#BFC0CC]">{realtimeStatus==='connected'?'Live match connected':realtimeStatus==='reconnecting'?'Live match reconnecting; server refresh is active':realtimeStatus==='unavailable'?'Live match unavailable; server refresh is active':'Connecting to live match…'}</p>}
     {!state&&!error&&<div className={card+' min-h-32 motion-safe:animate-pulse'} role="status">Loading battle…</div>}
     {state&&<>
       <header className={card+' flex flex-wrap items-start justify-between gap-3'}>

@@ -12,6 +12,8 @@ export function ChatMessage({space,message,reply,onReply,onParent,change,highlig
   const [report,setReport]=useState<{media?:string}|null>(null);
   const [notice,setNotice]=useState('');
   const [busy,setBusy]=useState(false);
+  const [editing,setEditing]=useState(false);
+  const [editBody,setEditBody]=useState(message.body);
   const action=async(input:Record<string,unknown>)=>{
     setBusy(true);
     try{return await change({...input,space:space.id,message:message.id});}finally{setBusy(false);}
@@ -36,7 +38,14 @@ export function ChatMessage({space,message,reply,onReply,onParent,change,highlig
         {message.parent_id&&<button className="my-1 block max-w-full truncate border-l border-[#A78BFA] pl-2 text-left text-xs text-[#C6AFFF]" onClick={onParent}>
           {reply?.deleted_at?'Original message removed':reply?.body||'Jump to original message'}
         </button>}
-        <p className="mt-1 whitespace-pre-wrap break-words text-sm text-[#F1F2F4]">{message.body}</p>
+        {editing?<form className="mt-2 grid gap-2" onSubmit={async event=>{
+          event.preventDefault();
+          if(await action({action:'edit',body:editBody})){setEditing(false);setNotice('Message updated.');}
+        }}>
+          <Label text="Edit message"><textarea className={field} value={editBody} maxLength={4000} required onChange={event=>setEditBody(event.target.value)}/></Label>
+          <div className="flex gap-2"><button className={button} disabled={busy||!editBody.trim()}>{busy?'Saving…':'Save edit'}</button>
+            <button type="button" className={button} disabled={busy} onClick={()=>{setEditBody(message.body);setEditing(false);}}>Cancel</button></div>
+        </form>:<p className="mt-1 whitespace-pre-wrap break-words text-sm text-[#F1F2F4]">{message.body}</p>}
         {message.vault_resource_id&&<Link className="mt-2 inline-block text-xs text-[#B6F36A] underline"
           href={`/vault?resource=${encodeURIComponent(message.vault_resource_id)}`}>Open shared Vault material</Link>}
         {message.media.map(media=><div key={media.id} className="mt-2 flex flex-wrap items-center gap-2">
@@ -59,6 +68,7 @@ export function ChatMessage({space,message,reply,onReply,onParent,change,highlig
           <EmojiMenu label="React" disabled={busy} onSelect={emoji=>void action({action:'react',emoji,add:!message.reactions.some(item=>item.emoji===emoji&&item.mine)})}/>
           <button className={button} onClick={()=>void navigator.clipboard.writeText(message.body).then(()=>setNotice('Copied.')).catch(()=>setNotice('Could not copy.'))}>Copy</button>
           {message.own?<>
+            {!message.official&&!message.poll&&<button className={button} disabled={busy} onClick={()=>{setEditBody(message.body);setEditing(true);}}>Edit</button>}
             <button className={button} disabled={busy} onClick={()=>{if(window.confirm('Delete this message?'))void action({action:'delete'});}}>Delete</button>
           </>:<>
             <button className={button} onClick={()=>setReport({})}>Report</button>

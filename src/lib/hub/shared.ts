@@ -28,4 +28,6 @@ export type Discussion = {
   messages: Message[]; pins: { id: string; body: string }[]; cursor: string | null; topic: string;
   people: (Person & { status: string; typing: boolean })[];
   members: Person[]; goal: { goal: string | null; goal_completed: boolean } | null;
+  roomTimer: {state:'idle'|'running'|'paused'|'completed';durationSeconds:number;remainingSeconds:number;startedAt:string|null;endsAt:string|null;serverNow:string}|null;
+  roomTimerStatus: 'ready'|'migration-required'|'unavailable';
 };

@@ -101,6 +101,14 @@ export async function history(context: HubContext, spaceId: string, query: URLSe
   const next = rows.length>40 ? messages[0] : null;
   const own = members.find(member=>member.student_id===profile.id);
   await verifyAccess(db,profile.id,spaceId);
+  let roomTimer: unknown = null;
+  let roomTimerStatus: 'ready'|'migration-required'|'unavailable' = space.kind==='room'?'unavailable':'ready';
+  if(space.kind==='room'){
+    const timer=await db.rpc('hub_room_timer',{p_student:profile.id,p_space:spaceId});
+    // Keep message history available on deployments where the timer migration is not installed yet.
+    if(!timer.error){roomTimer=timer.data;roomTimerStatus='ready';}
+    else if(timer.error.code==='PGRST202'||timer.error.code==='42883')roomTimerStatus='migration-required';
+  }
   return { messages, topic:`hub:${space.topic}`, cursor:next ? `${next.created_at}|${next.id}` : null,
     pins:(value(pins) ?? []).filter(row=>!hidden.has(row.author_id)).map(({id,body})=>({id,body})),
     people:presence.flatMap(row=>{
@@ -109,5 +117,7 @@ export async function history(context: HubContext, spaceId: string, query: URLSe
       return person && status!=='hidden' ? [{...person,status,typing:Date.parse(row.typing_until)>Date.now()}] : [];
     }),
     members:(space.owner_id===profile.id?members:[]).flatMap(row=>profiles.get(row.student_id) ?? []),
-    goal:own ? { goal:own.goal,goal_completed:own.goal_completed } : null };
+    goal:own ? { goal:own.goal,goal_completed:own.goal_completed } : null,
+    roomTimer:roomTimer as {state:'idle'|'running'|'paused'|'completed';durationSeconds:number;remainingSeconds:number;startedAt:string|null;endsAt:string|null;serverNow:string}|null,
+    roomTimerStatus };
 }

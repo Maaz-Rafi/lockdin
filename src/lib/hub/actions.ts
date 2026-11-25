@@ -43,6 +43,12 @@ export async function change(context: HubContext, input: Record<string, unknown>
     await rateLimit(db,`hub-join:${student_id}`,30,60);
     return { id:value(await db.rpc('hub_join',{p_student:student_id,p_space:space,p_token_hash:token ? sha256(token) : null})) };
   }
+  if (action === 'roomTimer') {
+    await rateLimit(db,`hub-room-timer:${student_id}`,30,60);
+    return value(await db.rpc('hub_room_timer_change',{p_student:student_id,p_space:space,
+      p_action:oneOf(input.operation,['start','pause','resume','reset'],'timer action'),
+      p_duration:input.operation==='start'?integer(input.duration,60,14400,'timer duration'):null}));
+  }
   if (action === 'room') {
     const operation = oneOf(input.operation,['edit','invite','remove','transfer','archive','leave','goal'],'room action');
     const token = operation==='invite' ? inviteToken() : null;
@@ -111,11 +117,21 @@ export async function change(context: HubContext, input: Record<string, unknown>
       reason,details:plain(input.details,1000,'report details'),snapshot:{message:reported,media}}));
     return {};
   }
-  if (action === 'edit') throw new LearningError(400,'Community messages can no longer be edited.');
   const id = uuid(input.message,'message');
-  const message = value(await db.from('hub_messages').select('author_id,poll_options').eq('space_id',space)
+  const message = value(await db.from('hub_messages').select('author_id,poll_options,official').eq('space_id',space)
     .eq('id',id).is('deleted_at',null).maybeSingle());
   if (!message) throw new LearningError(404,'Message not available.');
+  if (action === 'edit') {
+    if (message.author_id!==student_id) throw new LearningError(403,'Only the author can edit this message.');
+    if (message.official) throw new LearningError(403,'Official posts cannot be edited here.');
+    if (message.poll_options) throw new LearningError(400,'Poll messages cannot be edited.');
+    const body=plain(input.body,4000,'message',true);
+    await rateLimit(db,`hub-edit:${student_id}`,30,60);
+    const updated=value(await db.from('hub_messages').update({body,edited_at:new Date().toISOString()})
+      .eq('space_id',space).eq('id',id).eq('author_id',student_id).is('deleted_at',null).select('id').maybeSingle());
+    if(!updated)throw new LearningError(409,'Message changed before the edit could be saved. Refresh and retry.');
+    return {id};
+  }
   if (action === 'delete') {
     if (message.author_id!==student_id) throw new LearningError(403,'Only the author can change this message.');
     const fields = {body:'',deleted_at:new Date().toISOString(),pinned:false};

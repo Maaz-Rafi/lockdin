@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Bell, Hash, MessageSquare, PanelLeft, PanelRight, Search, Settings2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { createClient } from '@/lib/supabase/client';
+import { usePrivateSignal } from '@/components/updates/realtime';
 import type { Discussion, Message, Overview, Person, Space } from '@/lib/hub/shared';
 import { Composer } from './Composer';
 import { ChatMessage } from './Messages';
@@ -236,25 +236,7 @@ function DiscussionPanel({space,overview,change,refresh,markRead,activity,mobile
   },[load]);
 
   const topic=discussion?.topic;
-  useEffect(()=>{
-    if(!topic)return;
-    const client=createClient();
-    const controller=new AbortController();
-    let timer:number|undefined;
-    const channel=client.channel(topic,{config:{private:true}});
-    void client.auth.getSession().then(async({data})=>{
-      if(!data.session||controller.signal.aborted)return;
-      await client.realtime.setAuth(data.session.access_token);
-      if(controller.signal.aborted)return;
-      channel.on('broadcast',{event:'changed'},()=>{
-        window.clearTimeout(timer);
-        timer=window.setTimeout(()=>{void load(controller.signal);},80);
-      }).subscribe(status=>{
-        if(status==='SUBSCRIBED'||status==='CHANNEL_ERROR'||status==='TIMED_OUT')void load(controller.signal);
-      });
-    }).catch(()=>{});
-    return()=>{controller.abort();window.clearTimeout(timer);void client.removeChannel(channel);};
-  },[topic,load]);
+  const realtimeStatus=usePrivateSignal(topic??null,()=>void load());
 
   const presence=overview.preference.presence;
   const heartbeat=useCallback((typing=false)=>{
@@ -328,6 +310,9 @@ function DiscussionPanel({space,overview,change,refresh,markRead,activity,mobile
         </form>
         {anchor&&<button className={button+' justify-self-start'} onClick={clearTarget}>Back to latest messages</button>}
       </header>
+      <p className="px-3 pt-2 text-xs text-[#BFC0CC]" role="status" aria-live="polite">
+        {realtimeStatus==='connected'?'Live updates connected':realtimeStatus==='reconnecting'?'Live updates reconnecting; server refresh is active':realtimeStatus==='unavailable'?'Live updates unavailable; server refresh is active':'Connecting to live updates…'}
+      </p>
       {error&&<p className="px-3 pt-2 text-sm text-[#FF9B88]" role="alert">{error}</p>}
       <ul ref={list} className="min-h-[14rem] flex-1 space-y-1 overflow-y-auto p-3 max-xl:max-h-[58dvh]" aria-label="Messages">
         {(olderCursor??discussion?.cursor)&&<li><button className={button} disabled={loadingMore} onClick={()=>void more()}>{loadingMore?'Loading…':'Load earlier messages'}</button></li>}

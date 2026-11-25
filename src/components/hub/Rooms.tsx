@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLearningCatalog } from '@/components/learning/use-learning';
 import type { Discussion, Space } from '@/lib/hub/shared';
+import { remainingStudySeconds } from '@/lib/hub/timer.mjs';
 import { ReportForm } from './Messages';
 import { asText, button, card, field, Label, primary } from './ui';
 
@@ -75,12 +76,56 @@ export function RoomControls({space,discussion,change}:{space:Space;discussion:D
   const [copied,setCopied]=useState(false);
   const [member,setMember]=useState('');
   const [report,setReport]=useState(false);
+  const [duration,setDuration]=useState(1500);
+  const [timerOverride,setTimerOverride]=useState<{base:string|null;value:NonNullable<Discussion['roomTimer']>;offset:number}|null>(null);
+  const [serverOffset,setServerOffset]=useState(0);
+  const [now,setNow]=useState(0);
+  const serverTimer=timerOverride?.base===(discussion.roomTimer?.serverNow??null)?timerOverride.value:discussion.roomTimer;
+  const offset=timerOverride?.base===(discussion.roomTimer?.serverNow??null)?timerOverride.offset:serverOffset;
+  const timerServerNow=discussion.roomTimer?.serverNow;
+  const seconds=serverTimer?remainingStudySeconds(serverTimer,now+offset):0;
+  useEffect(()=>{
+    if(!timerServerNow)return;
+    const timer=window.setTimeout(()=>setServerOffset(Date.parse(timerServerNow)-Date.now()),0);
+    return()=>window.clearTimeout(timer);
+  },[timerServerNow]);
+  useEffect(()=>{const start=window.setTimeout(()=>setNow(Date.now()),0);const timer=window.setInterval(()=>setNow(Date.now()),500);return()=>{window.clearTimeout(start);window.clearInterval(timer);};},[]);
   const run=async<T,>(operation:string,fields:Record<string,unknown>={})=>{
     setBusy(true);
     try{return await change<T>({action:'room',space:space.id,operation,...fields});}finally{setBusy(false);}
   };
+  const runTimer=async(operation:'start'|'pause'|'resume'|'reset',durationSeconds?:number)=>{
+    setBusy(true);
+    try{
+      const next=await change<NonNullable<Discussion['roomTimer']>>({action:'roomTimer',space:space.id,operation,duration:durationSeconds});
+      if(next)setTimerOverride({base:discussion.roomTimer?.serverNow??null,value:next,offset:Date.parse(next.serverNow)-Date.now()});
+      return next;
+    }
+    finally{setBusy(false);}
+  };
   return <section className="grid gap-3 border-t border-[#333643] pt-3">
     <h2 className="font-semibold">Room controls</h2>
+    <section className="grid gap-2 rounded-lg border border-[#414354] p-3" aria-label="Shared study timer">
+      <h3 className="font-medium">Shared study timer</h3>
+      {!serverTimer?<p className="text-sm text-[#BFC0CC]">{discussion.roomTimerStatus==='migration-required'
+        ?'The shared timer needs the Study Room timer database migration before it can be used.'
+        :'The shared timer is temporarily unavailable. Room messages remain available; refresh to retry.'}</p>:<>
+        <p role="timer" className="font-mono text-2xl" aria-label="Remaining study time">{String(Math.floor(seconds/60)).padStart(2,'0')}:{String(seconds%60).padStart(2,'0')}</p>
+        <p className="text-xs text-[#BFC0CC]">{serverTimer.state==='running'&&seconds===0?'Complete':serverTimer.state[0].toUpperCase()+serverTimer.state.slice(1)} · synchronized from the server</p>
+        {space.own&&<div className="flex flex-wrap items-center gap-2">
+          {serverTimer.state==='idle'||serverTimer.state==='completed'?<>
+            <Label text="Duration"><select className={field} value={duration} onChange={event=>setDuration(Number(event.target.value))}>
+              <option value={900}>15 minutes</option><option value={1500}>25 minutes</option><option value={3000}>50 minutes</option><option value={3600}>60 minutes</option>
+            </select></Label>
+            <button type="button" className={primary} disabled={busy} onClick={()=>void runTimer('start',duration)}>Start timer</button>
+          </>:<>
+            {serverTimer.state==='running'?<button type="button" className={button} disabled={busy} onClick={()=>void runTimer('pause')}>Pause</button>
+              :<button type="button" className={primary} disabled={busy} onClick={()=>void runTimer('resume')}>Resume</button>}
+            <button type="button" className={button} disabled={busy} onClick={()=>void runTimer('reset')}>Reset</button>
+          </>}
+        </div>}
+      </>}
+    </section>
     <form className="grid gap-2" onSubmit={event=>{
       event.preventDefault();const f=new FormData(event.currentTarget);
       void run('goal',{goal:asText(f,'goal'),completed:f.get('completed')==='on'});

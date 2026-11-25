@@ -9,7 +9,7 @@ from urllib.parse import urljoin, urlsplit
 import requests
 
 
-STAGING_PREVIEW = 'https://lockdin-hdvgh13sg-hukum-sarkars-projects.vercel.app'
+STAGING_PREVIEW = 'https://lockdin-git-antigravity-final-launch-hukum-sarkars-projects.vercel.app'
 STAGING_STORAGE = 'hlhjukqalaprooxxqqje.supabase.co'
 
 
