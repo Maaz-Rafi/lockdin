@@ -23,6 +23,7 @@
 | Approval/Secret Scan (`npm run security:approvals`) | **PASS** | 263 client assets scanned, 0 matches; `.env.local` ignored & untracked |
 | Playwright E2E (`npx playwright test --workers=2`) | **PASS** | 26/26 (Desktop Chromium & Mobile Chrome `Pixel 5`, after removing forced `channel: 'msedge'` and adding 120s cold-compile timeout to `battle-arena.spec.ts`) |
 | Auth/XP/Workspace Integration (`test:auth:integration`, `test:xp:browser`, `test:workspace`) | **PASS** | All three suites passed against isolated in-memory Supabase fixture after increasing `next dev` startup timeout to 60s and removing forced `msedge` channel |
+| Local Two-Account Integration (`npm run test:two-account`) | **PASS** | Automated two-account Community, Study Room timer (start/pause/resume/reset + owner-only), Battle Arena, and entitlement/approval gating against real Next.js API routes + in-memory Supabase double (not a substitute for hosted Staging acceptance) |
 | Worker Unit Suite (`npm run test:worker`) | **PASS** | 8/8 passed in 338.5s in `.venv-worker`; `worker:doctor` confirmed `python_dependencies: true`, `libreoffice: true`, `ocr: true` |
 | Community Two-Account Acceptance | **BLOCKED** | No isolated local Supabase CLI/Docker engine or live Staging QA accounts |
 | Study Room Two-Account Acceptance | **BLOCKED** | Timer migration `20261125120000_study_room_authoritative_timer.sql` unapplied; no live two-account test |
