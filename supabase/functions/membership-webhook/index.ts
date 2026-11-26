@@ -1,5 +1,5 @@
 
-import { captureConfirmed, inspectCheckout, readOrder, readPayment, readWebhook, settlement, testGateway } from '../_shared/membership-payments.ts';
+import { captureConfirmed, inspectCheckout, isAllowedWebhookTarget, readOrder, readPayment, readWebhook, settlement, testGateway } from '../_shared/membership-payments.ts';
 
 type Pending = { id: string; amount: number; provider_order: string | null; lease: string };
 
@@ -10,7 +10,7 @@ Deno.serve(async (request: Request) => {
   const role = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   const secret = Deno.env.get('RAZORPAY_WEBHOOK_SECRET');
   const config = testGateway(Deno.env.get('RAZORPAY_KEY_ID'), Deno.env.get('RAZORPAY_KEY_SECRET'));
-  if (url !== 'https://hlhjukqalaprooxxqqje.supabase.co' || !role || !secret || !config) return reply(503);
+  if (!isAllowedWebhookTarget(url, Deno.env.toObject()) || !role || !secret || !config) return reply(503);
   const supabase = async (path: string, body?: object) => {
     const result = await fetch(url + '/rest/v1/' + path, {
       method: body ? 'POST' : 'GET',

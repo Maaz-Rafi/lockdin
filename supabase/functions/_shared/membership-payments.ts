@@ -14,6 +14,29 @@ export class GatewayError extends Error {
   }
 }
 
+const PRODUCTION_SUPABASE_URL = 'https://cbspfkhtjigovxjhfrst.supabase.co';
+const LOCAL_SUPABASE_RE = /^http:\/\/(127\.0\.0\.1|localhost):\d+$/;
+
+export function isAllowedWebhookTarget(url?: string, env: Record<string, string | undefined> = {}): boolean {
+  if (typeof url !== 'string' || !url.trim()) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(url.trim());
+  } catch {
+    return false;
+  }
+  const normalized = parsed.origin;
+  const isLocal = parsed.protocol === 'http:' && LOCAL_SUPABASE_RE.test(normalized);
+  if (parsed.protocol !== 'https:' && !isLocal) return false;
+  if (normalized === PRODUCTION_SUPABASE_URL && env.BILLING_PRODUCTION_APPROVED !== 'true') {
+    return false;
+  }
+  const rawAllowlist = env.ALLOWED_SUPABASE_URLS ?? '';
+  const allowlist = rawAllowlist.split(',').map(entry => entry.trim()).filter(Boolean);
+  if (!allowlist.length) return false;
+  return allowlist.includes(normalized);
+}
+
 export function testGateway(key?: string, secret?: string): GatewayConfig | null {
   return key?.startsWith('rzp_test_') && secret ? { key, secret } : null;
 }

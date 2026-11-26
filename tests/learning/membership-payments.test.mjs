@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import test from 'node:test';
-import { readWebhook, settlement, testGateway, verifySignature } from '../../supabase/functions/_shared/membership-payments.ts';
+import { isAllowedWebhookTarget, readWebhook, settlement, testGateway, verifySignature } from '../../supabase/functions/_shared/membership-payments.ts';
 import { getBillingDiagnostics, isTestCheckoutEnabled } from '../../src/lib/billing/checkout-gate.mjs';
 import { streamStudyContent } from '../../src/lib/gemini/stream-study.mjs';
 
@@ -89,4 +89,19 @@ test('staging checkout gate enforces test-only credentials, staging target, flag
   assert.equal(isTestCheckoutEnabled('student-2', { ...stagingBase, MEMBERSHIP_CHECKOUT_ENABLED: 'true', MEMBERSHIP_TEST_CHECKOUT_USERS: 'student-1' }), false);
   assert.equal(isTestCheckoutEnabled('student-1', { ...stagingBase, MEMBERSHIP_TEST_CHECKOUT_USERS: ' ,  ' }), false);
   assert.equal(getBillingDiagnostics({ ...stagingBase, MEMBERSHIP_TEST_CHECKOUT_USERS: ' ,  ' }).allowlistConfigured, false);
+});
+
+test('webhook target allowlist is default-deny and blocks Production without explicit approval', () => {
+  const staging = 'https://hlhjukqalaprooxxqqje.supabase.co';
+  const local = 'http://127.0.0.1:54321';
+  const prod = 'https://cbspfkhtjigovxjhfrst.supabase.co';
+
+  assert.equal(isAllowedWebhookTarget(staging, {}), false, 'unset env must be blocked');
+  assert.equal(isAllowedWebhookTarget(staging, { ALLOWED_SUPABASE_URLS: '' }), false, 'empty allowlist must be blocked');
+  assert.equal(isAllowedWebhookTarget('not-a-url', { ALLOWED_SUPABASE_URLS: staging }), false, 'malformed URL must be blocked');
+  assert.equal(isAllowedWebhookTarget('http://example.com', { ALLOWED_SUPABASE_URLS: 'http://example.com' }), false, 'non-local http must be blocked');
+  assert.equal(isAllowedWebhookTarget(staging, { ALLOWED_SUPABASE_URLS: staging }), true, 'staging allowed when allowlisted');
+  assert.equal(isAllowedWebhookTarget(local, { ALLOWED_SUPABASE_URLS: `${staging}, ${local}` }), true, 'local allowed when allowlisted');
+  assert.equal(isAllowedWebhookTarget(prod, { ALLOWED_SUPABASE_URLS: prod }), false, 'production blocked by default even if allowlisted');
+  assert.equal(isAllowedWebhookTarget(prod, { ALLOWED_SUPABASE_URLS: prod, BILLING_PRODUCTION_APPROVED: 'true' }), true, 'production allowed only with explicit approval');
 });
