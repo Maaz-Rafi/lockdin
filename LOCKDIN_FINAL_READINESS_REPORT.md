@@ -3,8 +3,8 @@
 **Date:** 26 November 2026  
 **Worktree:** `C:\Users\MAAZ RAFI\Downloads\Study Builder\lockdin-antigravity`  
 **Branch:** `antigravity/final-launch`  
-**Base Commit at Handover:** `bd8cbeebd570933a461684ac8d24a00b417d3264` (`Fix OpenAI Preview AI routing`, 1 commit ahead of `56cb53955557963363b91cb09c96dd5a6ff7ef13`)  
-**Last Verified Preview URL:** <https://lockdin-9n82szyzz-hukum-sarkars-projects.vercel.app/> (`bd8cbee`, branch alias: <https://lockdin-git-antigravity-final-launch-hukum-sarkars-projects.vercel.app/>)  
+**Latest Verified Commit:** `3ae9229` (pushed to `origin/antigravity/final-launch`)  
+**Last Verified Preview URL:** <https://lockdin-heb8480k1-hukum-sarkars-projects.vercel.app> (`3ae9229`, deployment `8085562315`, branch alias: <https://lockdin-git-antigravity-final-launch-hukum-sarkars-projects.vercel.app/>)  
 **Production URL:** <https://lockdin-iota.vercel.app/>  
 **Final Production Decision:** **NO-GO for Production**
 
@@ -22,7 +22,7 @@
 | Learning Unit Suite (`npm run test:learning`) | **PASS** | 86/86 (103/103 total unit tests) |
 | Approval/Secret Scan (`npm run security:approvals`) | **PASS** | 263 client assets scanned, 0 matches; `.env.local` ignored & untracked |
 | Playwright E2E (`npx playwright test --workers=2`) | **PASS** | 26/26 (Desktop Chromium & Mobile Chrome `Pixel 5`, after removing forced `channel: 'msedge'` and adding 120s cold-compile timeout to `battle-arena.spec.ts`) |
-| Auth/XP/Workspace Integration (`npm run test:auth:integration`) | **BLOCKED** | Stalled in Windows local `next dev` runner |
+| Auth/XP/Workspace Integration (`test:auth:integration`, `test:xp:browser`, `test:workspace`) | **PASS** | All three suites passed against isolated in-memory Supabase fixture after increasing `next dev` startup timeout to 60s and removing forced `msedge` channel |
 | Worker Unit Suite (`npm run test:worker`) | **PASS** | 8/8 passed in 338.5s in `.venv-worker`; `worker:doctor` confirmed `python_dependencies: true`, `libreoffice: true`, `ocr: true` |
 | Community Two-Account Acceptance | **BLOCKED** | No isolated local Supabase CLI/Docker engine or live Staging QA accounts |
 | Study Room Two-Account Acceptance | **BLOCKED** | Timer migration `20261125120000_study_room_authoritative_timer.sql` unapplied; no live two-account test |

@@ -1,8 +1,8 @@
 # LOCKD.IN Authenticated Preview Acceptance
 
-**Current Preview:** <https://lockdin-9n82szyzz-hukum-sarkars-projects.vercel.app/>  
+**Current Preview:** <https://lockdin-heb8480k1-hukum-sarkars-projects.vercel.app/>  
 **Current branch alias:** <https://lockdin-git-antigravity-final-launch-hukum-sarkars-projects.vercel.app/>  
-**Deployment:** Ready, `bd8cbeebd570933a461684ac8d24a00b417d3264` (check `origin/antigravity/final-launch` for any newer commit).
+**Deployment:** Ready, `3ae9229c4f7fe075520a06b6097b46328ebd52ee` (deployment `8085562315`).
 
 Automated authenticated fetching was not performed because creating a temporary Vercel share link was rejected by safety review. This file is an owner-run acceptance list; no account password, browser cookie, or token should be sent in chat.
 
