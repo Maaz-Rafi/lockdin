@@ -42,6 +42,6 @@
 ## 3. Essential Administrator Actions Remaining
 
 1. **Backup & Storage Export + Restore Rehearsal:** Create a fresh Production SQL backup and a separate private Storage object export (141 objects, 4 private buckets, keeping all buckets `public=false`), and prove a full restore in an isolated PostgreSQL 17 / Supabase CLI environment.
-2. **Staging Migration & Two-Account Acceptance:** Approve and apply `20261125120000_study_room_authoritative_timer.sql` and `20261125194841_ai_adult_eligibility.sql` on Staging (`hlhjukqalaprooxxqqje`), then run `LOCKDIN_AUTHENTICATED_PREVIEW_ACCEPTANCE.md` and two-account tests for Community, Study Rooms, and Battle Arena.
+2. **Staging Migration & Two-Account Acceptance:** Confirm `20261125194841_ai_adult_eligibility.sql` is already applied (do not re-apply), approve and apply `20261125120000_study_room_authoritative_timer.sql` on Staging (`hlhjukqalaprooxxqqje`), activate the temporary Staging QA campaign via `/admin/settings` → **Free Launch Access**, and run [LOCKDIN_AUTHENTICATED_PREVIEW_ACCEPTANCE.md](LOCKDIN_AUTHENTICATED_PREVIEW_ACCEPTANCE.md) plus two-account Staging tests for Community, Study Rooms, and Battle Arena.
 3. **Production Migration Approval:** Review and explicitly authorize the additive migration batches in `LOCKDIN_PRODUCTION_MIGRATION_PACKAGE.md` before any Production write or `master` merge.
 4. **AI & Payments:** Keep Razorpay Live checkout and student AI providers disabled until explicit adult owner approval, age/consent policy confirmation, and environment variable verification.

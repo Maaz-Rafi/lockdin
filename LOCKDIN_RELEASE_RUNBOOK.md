@@ -30,13 +30,16 @@
 
 ## 4. Staging & Preview Acceptance Gate
 
-1. Apply unapplied Staging migrations (`20261125120000_study_room_authoritative_timer.sql`, `20261125194841_ai_adult_eligibility.sql`) after owner approval.
-2. Run `LOCKDIN_AUTHENTICATED_PREVIEW_ACCEPTANCE.md` on the protected Vercel Preview with dedicated synthetic accounts (Admin, Approved Student A, Approved Student B, Pending Student).
-3. Run two-account Staging acceptance for:
+1. **Staging Migration (`hlhjukqalaprooxxqqje` only):** `20261125194841_ai_adult_eligibility.sql` is **already applied** (do not re-apply). After administrator approval, apply `supabase/migrations/20261125120000_study_room_authoritative_timer.sql` in Staging SQL Editor and verify:
+   - Columns on `public.hub_spaces`: `SELECT column_name, data_type, is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='hub_spaces' AND column_name LIKE 'timer_%' ORDER BY column_name;` (expect 5 rows: `timer_duration_seconds`, `timer_ends_at`, `timer_remaining_seconds`, `timer_started_at`, `timer_state`).
+   - Functions & grants: `SELECT routine_name, grantee, privilege_type FROM information_schema.role_routine_grants WHERE routine_schema='public' AND routine_name IN ('hub_room_timer','hub_room_timer_change') ORDER BY routine_name, grantee;` (expect `service_role` `EXECUTE` only; `anon`/`authenticated`/`PUBLIC` absent).
+2. **Staging QA Campaign Activation:** Sign in as Admin on the Preview, open `/admin/settings` → **Free Launch Access**, configure a short Staging-only QA window, and click Save (never insert manual grants or disable RLS).
+3. Run `LOCKDIN_AUTHENTICATED_PREVIEW_ACCEPTANCE.md` on the protected Vercel Preview with dedicated synthetic accounts (Admin, Approved Student A, Approved Student B, Pending Student).
+4. Run two-account Staging acceptance for:
    - **Community Hub:** channel messaging, realtime delivery, replies, reactions, moderation, private channel denial.
    - **Study Rooms:** room creation, invite join, server-authoritative timer (`start`/`pause`/`resume`/`reset`), reconnection, host transfer/leave.
    - **Battle Arena:** 1v1 match creation, join, identical question snapshot, synchronized timer, server scoring, XP persistence, reconnection.
-4. Keep AI providers (`LOCKDIN_OPENAI_LIVE_APPROVED`, `LOCKDIN_OPENAI_STUDENT_POLICY_APPROVED`, `LOCKDIN_GEMINI_APP_USE_APPROVED`) and Razorpay checkout disabled unless separately approved.
+5. Keep AI providers (`LOCKDIN_OPENAI_LIVE_APPROVED`, `LOCKDIN_OPENAI_STUDENT_POLICY_APPROVED`, `LOCKDIN_GEMINI_APP_USE_APPROVED`) and Razorpay checkout disabled unless separately approved.
 
 ## 5. Production Migration & Deployment Window
 
