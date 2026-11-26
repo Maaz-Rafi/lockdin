@@ -35,7 +35,7 @@
 
 - **Production DB Compatibility (`cbspfkhtjigovxjhfrst`):** **FAIL / INCOMPATIBLE**. Production has 11 baseline migrations; `src/` references **72 tables** and **84 RPCs**, of which **48 tables** and **61 RPCs** are missing in Production—including hard blockers `public.membership_for_student(uuid)`, `public.syllabus_documents`, `syllabus_revisions.document_id`, and `profiles.academic_semester_id`. See `LOCKDIN_PRODUCTION_MIGRATION_PACKAGE.md`.
 - **Backup Restoration:** **BLOCKED / NOT PROVEN**. November 23 Production SQL backup (`roles.sql`, `schema.sql`, `data.sql`) SHA-256 hashes verified, but `supabase` CLI and `psql` are missing from PATH, Docker Desktop pipe access is denied in this shell, and earlier restore attempts failed on `supabase_admin` role statements and `auth.audit_log_entries.ip_address`.
-- **Storage Recovery:** **NOT PROVEN / INCOMPLETE**. Previous Production inventory reported 4 private buckets (`learning-originals`: 6, `learning-previews`: 118, `study-private-originals`: 1, `study-private-previews`: 16; 141 objects total). SQL dumps do not contain private object bytes; a separate private Storage export and SHA-256 manifest are required.
+- **Storage Recovery:** **NOT PROVEN / SCRIPT READY**. Previous Production inventory reported 4 private buckets (`learning-originals`: 6, `learning-previews`: 118, `study-private-originals`: 1, `study-private-previews`: 16; 141 objects total). SQL dumps do not contain private object bytes; `scripts/backup-private-storage.mjs` is now ready to export and SHA-256-verify all 4 private buckets when run with Production credentials.
 
 ---
 

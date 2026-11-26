@@ -24,7 +24,7 @@
 
 1. Record Supabase Production **Database → Backups** plan, latest snapshot timestamp, and retention window.
 2. Export a fresh Production logical backup (`roles.sql`, `schema.sql`, `data.sql`) outside Git.
-3. Separately export all private Storage objects from the 4 private Production buckets (`learning-originals`, `learning-previews`, `study-private-originals`, `study-private-previews`) with a SHA-256 manifest. Never make any bucket public.
+3. Separately export all private Storage objects from the 4 private Production buckets (`learning-originals`, `learning-previews`, `study-private-originals`, `study-private-previews`) with a SHA-256 manifest using `node scripts/backup-private-storage.mjs` (verify with `node scripts/backup-private-storage.mjs --verify <backupDir>`). Never make any bucket public.
 4. Export/document Auth provider URLs, Google OAuth redirect allowlists, and edge/worker schedules.
 5. Restore the SQL backup and Storage manifest into an isolated local PostgreSQL 17 / Supabase CLI environment and verify schema, RLS, grants, and aggregate row counts. **Stop if restore is not proven.**
 

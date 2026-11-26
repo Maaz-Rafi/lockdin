@@ -241,7 +241,7 @@ export default function DashboardPage() {
                   <LifeBuoy className="w-3.5 h-3.5" />
                   Featured Rescue Pack
                 </span>
-                <span className="text-[10px] text-[#9B9CAA]">Sem 1</span>
+                <span className="text-[10px] text-[#9B9CAA]">Sem {learning?.semesters?.find((item) => item.is_current)?.semester_number ?? profile.semester}</span>
               </div>
               <h3 className="font-bold text-sm text-[#F1F2F4]">Last-Night Rescue Kit</h3>
               <p className="text-xs text-[#9B9CAA]">Subject revision and written mock exams during scheduled exam windows.</p>
