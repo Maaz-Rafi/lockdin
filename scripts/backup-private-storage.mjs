@@ -45,6 +45,9 @@ async function verifyManifest(dir) {
     }
     verified += 1;
   }
+  if (verified !== manifest.totalObjects) {
+    throw new Error(`Object count mismatch: expected ${manifest.totalObjects}, verified ${verified}`);
+  }
   console.log(JSON.stringify({ status: 'VERIFIED', totalObjects: verified, totalBytes: manifest.totalBytes }));
 }
 
@@ -74,6 +77,7 @@ async function runBackup() {
     manifest.buckets[bucket] = { public: meta.public, count: entries.length, bytes: 0 };
 
     for (const entry of entries) {
+      if (entry.path.split('/').includes('..')) throw new Error(`Unsafe object path in ${bucket}`);
       const { data: blob, error: dlErr } = await db.storage.from(bucket).download(entry.path);
       if (dlErr || !blob) throw new Error(`Download failed for ${bucket}/${entry.path}: ${dlErr?.message}`);
       const buffer = Buffer.from(await blob.arrayBuffer());
