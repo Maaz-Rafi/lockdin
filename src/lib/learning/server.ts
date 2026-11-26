@@ -64,11 +64,13 @@ export async function studentContext(paid = false): Promise<StudentContext> {
     );
   const db = privilegedClient();
   const { data, error } = await db.rpc('membership_for_student', { p_student: access.profile.id });
-  if (error)
+  if (error) {
+    console.error('studentContext membership_for_student failed', { code: error.code ?? null });
     throw new LearningError(
       503,
       'Subscription access could not be verified. Please retry.',
     );
+  }
   if (!data?.approved) throw new LearningError(403, 'Approved student sign-in required.');
   const { legacy, ...membership } = data as Membership & { legacy?: Entitlement | null };
   const active = membership?.premium === true;

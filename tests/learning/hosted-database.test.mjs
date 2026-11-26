@@ -30,6 +30,8 @@ test('missing keys, duplicate keys and swapped Supabase projects fail before a n
 test('missing migrations, a leaking private endpoint, and a broken or ambiguous exam query block deployment', async () => {
   for (const [pattern, key, response] of [
     ['membership_plans', 'synthetic-server', new Response(null, { status: 404 })],
+    ['syllabus_documents', 'synthetic-server', new Response(null, { status: 404 })],
+    ['membership_for_student', 'synthetic-server', new Response(null, { status: 404 })],
     ['ai_gateway_config', 'synthetic-public', Response.json([])],
     ['exam_events', 'synthetic-public', new Response(null, { status: 503 })],
     ['exam_events', 'synthetic-public', Response.json([{ id: 'one' }, { id: 'two' }])],
