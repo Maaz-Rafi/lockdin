@@ -16,6 +16,7 @@
     "test:workspace": "node tests/auth/integration.mjs --workspace-only",
     "test:learning": "node --test tests/learning/*.test.mjs",
     "test:two-account": "node tests/learning/two-account-integration.mjs",
+    "test:staging:two-account": "node tests/e2e/staging-two-account.mjs",
     "test:worker": "node scripts/run-learning-worker.mjs --test",
     "worker:doctor": "node scripts/run-learning-worker.mjs --doctor",
     "worker:start": "node scripts/run-learning-worker.mjs"
