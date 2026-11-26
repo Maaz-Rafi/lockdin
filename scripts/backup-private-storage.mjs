@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
-import { createWriteStream } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createWriteStream, existsSync } from 'node:fs';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
+import { Readable } from 'node:stream';
 import { createClient } from '@supabase/supabase-js';
 
 const PRODUCTION_URL = 'https://cbspfkhtjigovxjhfrst.supabase.co';
@@ -34,13 +35,36 @@ async function listBucketObjects(storage, bucket, prefix = '') {
   return objects;
 }
 
+async function hashFile(filePath) {
+  const data = await readFile(filePath);
+  return { bytes: data.byteLength, sha256: createHash('sha256').update(data).digest('hex') };
+}
+
+async function streamToFileWithHash(blob, target) {
+  await mkdir(dirname(target), { recursive: true });
+  const hash = createHash('sha256');
+  let bytes = 0;
+  const readable = Readable.fromWeb(blob.stream());
+  const ws = createWriteStream(target);
+  await new Promise((res, rej) => {
+    readable.on('data', chunk => {
+      hash.update(chunk);
+      bytes += chunk.byteLength;
+    });
+    readable.on('error', rej);
+    ws.on('error', rej);
+    ws.on('finish', res);
+    readable.pipe(ws);
+  });
+  return { bytes, sha256: hash.digest('hex') };
+}
+
 async function verifyManifest(dir) {
   const manifest = JSON.parse(await readFile(join(dir, 'manifest.json'), 'utf8'));
   let verified = 0;
   for (const item of manifest.objects) {
-    const data = await readFile(join(dir, item.bucket, item.path));
-    const sha256 = createHash('sha256').update(data).digest('hex');
-    if (data.byteLength !== item.bytes || sha256 !== item.sha256) {
+    const { bytes, sha256 } = await hashFile(join(dir, item.bucket, item.path));
+    if (bytes !== item.bytes || sha256 !== item.sha256) {
       throw new Error(`Integrity mismatch for ${item.bucket}/${item.path}`);
     }
     verified += 1;
@@ -51,7 +75,7 @@ async function verifyManifest(dir) {
   console.log(JSON.stringify({ status: 'VERIFIED', totalObjects: verified, totalBytes: manifest.totalBytes }));
 }
 
-async function runBackup() {
+async function runBackup(resumeDir) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (url !== PRODUCTION_URL || !key) {
@@ -60,10 +84,18 @@ async function runBackup() {
 
   const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-  const baseDir = process.env.LOCKDIN_BACKUP_DIR
-    ? resolve(process.env.LOCKDIN_BACKUP_DIR)
-    : join(process.env.LOCALAPPDATA || resolve('..'), 'LOCKD.IN Private Backups', `storage-${stamp}`);
+  const baseDir = resumeDir
+    ? resolve(resumeDir)
+    : process.env.LOCKDIN_BACKUP_DIR
+      ? resolve(process.env.LOCKDIN_BACKUP_DIR)
+      : join(process.env.LOCALAPPDATA || resolve('..'), 'LOCKD.IN Private Backups', `storage-${stamp}`);
   await mkdir(baseDir, { recursive: true });
+
+  const previousByKey = new Map();
+  if (resumeDir && existsSync(join(baseDir, 'manifest.json'))) {
+    const prev = JSON.parse(await readFile(join(baseDir, 'manifest.json'), 'utf8'));
+    for (const item of prev.objects ?? []) previousByKey.set(`${item.bucket}/${item.path}`, item);
+  }
 
   const manifest = { createdAt: new Date().toISOString(), projectRef: 'cbspfkhtjigovxjhfrst', buckets: {}, totalObjects: 0, totalBytes: 0, objects: [] };
   const checksumLines = [];
@@ -78,23 +110,23 @@ async function runBackup() {
 
     for (const entry of entries) {
       if (entry.path.split('/').includes('..')) throw new Error(`Unsafe object path in ${bucket}`);
-      const { data: blob, error: dlErr } = await db.storage.from(bucket).download(entry.path);
-      if (dlErr || !blob) throw new Error(`Download failed for ${bucket}/${entry.path}: ${dlErr?.message}`);
-      const buffer = Buffer.from(await blob.arrayBuffer());
-      const sha256 = createHash('sha256').update(buffer).digest('hex');
       const target = join(baseDir, bucket, entry.path);
-      await mkdir(dirname(target), { recursive: true });
-      await new Promise((res, rej) => {
-        const ws = createWriteStream(target);
-        ws.on('finish', res);
-        ws.on('error', rej);
-        ws.end(buffer);
-      });
-      manifest.buckets[bucket].bytes += buffer.byteLength;
+      const prev = previousByKey.get(`${bucket}/${entry.path}`);
+      let result;
+      if (prev && existsSync(target) && (await stat(target)).size === prev.bytes) {
+        const existing = await hashFile(target);
+        if (existing.sha256 === prev.sha256) result = existing;
+      }
+      if (!result) {
+        const { data: blob, error: dlErr } = await db.storage.from(bucket).download(entry.path);
+        if (dlErr || !blob) throw new Error(`Download failed for ${bucket}/${entry.path}: ${dlErr?.message}`);
+        result = await streamToFileWithHash(blob, target);
+      }
+      manifest.buckets[bucket].bytes += result.bytes;
       manifest.totalObjects += 1;
-      manifest.totalBytes += buffer.byteLength;
-      manifest.objects.push({ bucket, path: entry.path, bytes: buffer.byteLength, sha256 });
-      checksumLines.push(`${sha256}  ${bucket}/${entry.path}`);
+      manifest.totalBytes += result.bytes;
+      manifest.objects.push({ bucket, path: entry.path, bytes: result.bytes, sha256: result.sha256 });
+      checksumLines.push(`${result.sha256}  ${bucket}/${entry.path}`);
     }
   }
 
@@ -104,8 +136,9 @@ async function runBackup() {
 }
 
 const verifyIdx = process.argv.indexOf('--verify');
+const resumeIdx = process.argv.indexOf('--resume');
 if (verifyIdx !== -1 && process.argv[verifyIdx + 1]) {
   await verifyManifest(resolve(process.argv[verifyIdx + 1]));
 } else {
-  await runBackup();
+  await runBackup(resumeIdx !== -1 ? process.argv[resumeIdx + 1] : undefined);
 }
