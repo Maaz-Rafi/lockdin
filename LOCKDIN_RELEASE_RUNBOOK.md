@@ -30,10 +30,8 @@
 
 ## 4. Staging & Preview Acceptance Gate
 
-1. **Staging Migration (`hlhjukqalaprooxxqqje` only):** `20261125194841_ai_adult_eligibility.sql` is **already applied** (do not re-apply). After administrator approval, apply `supabase/migrations/20261125120000_study_room_authoritative_timer.sql` in Staging SQL Editor and verify:
-   - Columns on `public.hub_spaces`: `SELECT column_name, data_type, is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='hub_spaces' AND column_name LIKE 'timer_%' ORDER BY column_name;` (expect 5 rows: `timer_duration_seconds`, `timer_ends_at`, `timer_remaining_seconds`, `timer_started_at`, `timer_state`).
-   - Functions & grants: `SELECT routine_name, grantee, privilege_type FROM information_schema.role_routine_grants WHERE routine_schema='public' AND routine_name IN ('hub_room_timer','hub_room_timer_change') ORDER BY routine_name, grantee;` (expect `service_role` `EXECUTE` only; `anon`/`authenticated`/`PUBLIC` absent).
-2. **Staging QA Campaign Activation:** Sign in as Admin on the Preview, open `/admin/settings` → **Free Launch Access**, configure a short Staging-only QA window, and click Save (never insert manual grants or disable RLS).
+1. **Staging Migration (`hlhjukqalaprooxxqqje`) — COMPLETE:** Both `20261125120000_study_room_authoritative_timer.sql` (SQL applied + `supabase migration repair 20261125120000 --status applied --remote=hlhjukqalaprooxxqqje` verified) and `20261125194841_ai_adult_eligibility.sql` are applied and recorded.
+2. **Staging QA Campaign — ACTIVE:** Free Launch QA campaign is active on Staging until 9 December 2026 (do not re-activate, insert manual grants, or weaken RLS).
 3. Run `LOCKDIN_AUTHENTICATED_PREVIEW_ACCEPTANCE.md` on the protected Vercel Preview with dedicated synthetic accounts (Admin, Approved Student A, Approved Student B, Pending Student).
 4. Run two-account Staging acceptance for:
    - **Community Hub:** channel messaging, realtime delivery, replies, reactions, moderation, private channel denial.
