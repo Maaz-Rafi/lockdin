@@ -30,5 +30,5 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules", "test-results", "supabase/functions/membership-webhook"]
+  "exclude": ["node_modules", "test-results", ".venv-worker", "playwright-report", "supabase/functions/membership-webhook"]
 }

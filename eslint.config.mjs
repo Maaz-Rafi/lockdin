@@ -12,6 +12,12 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    ".venv-worker/**",
+    "test-results/**",
+    "playwright-report/**",
+    "playwright-final/**",
+    ".worktrees/**",
+    "supabase/functions/**",
   ]),
 ]);
 

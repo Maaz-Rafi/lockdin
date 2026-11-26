@@ -2,7 +2,7 @@
 // and an in-memory stateful Supabase double. This is NOT a substitute for hosted Staging acceptance.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
