@@ -2,12 +2,18 @@ import { test, expect } from '@playwright/test';
 
 test('public landing page has valid metadata and no page exceptions', async ({ page }) => {
   const errors: string[] = [];
+  const cspViolations: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
+  page.on('console', msg => {
+    if (msg.text().includes('Content Security Policy')) cspViolations.push(msg.text());
+  });
   const response = await page.goto('/');
   expect(response?.status()).toBe(200);
+  expect(response?.headers()['content-security-policy-report-only']).toContain("frame-ancestors 'none'");
   await expect(page).toHaveTitle(/LOCKD\.IN/);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   expect(errors).toEqual([]);
+  expect(cspViolations).toEqual([]);
 });
 
 test('login pages show real login options without demo bypasses', async ({ page }) => {
