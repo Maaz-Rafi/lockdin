@@ -8,7 +8,6 @@ export default defineConfig({
   workers: process.env.CI ? 1 : undefined,
   reporter: 'list',
   use: {
-    channel: process.platform === 'win32' ? 'msedge' : undefined,
     baseURL: 'http://localhost:3005',
     trace: 'on-first-retry',
     viewport: { width: 1280, height: 720 },

@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { chromium, expect } from '@playwright/test';
 
 export async function runXpBrowser({ origin, startingBalance = 0, cookies = [] }) {
-  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || undefined, headless: true });
   const answers = [1, 0, 1, 0, 2];
   const quizzes = new Map();
   let xp = startingBalance;

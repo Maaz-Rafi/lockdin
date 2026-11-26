@@ -28,7 +28,7 @@ try {
   for (let attempt = 0; ; attempt++) {
     if (child.exitCode !== null) throw new Error('Test server exited: ' + log);
     if (log.includes('Ready')) break;
-    if (attempt >= 120) throw new Error('Server startup timeout: ' + log);
+    if (attempt >= 240) throw new Error('Server startup timeout: ' + log);
     await delay(250);
   }
   if (process.argv.includes('--workspace-only')) {
@@ -36,7 +36,7 @@ try {
     const session = fixture.session(fixture.studentId);
     const value = `base64-${Buffer.from(JSON.stringify(session)).toString('base64url')}`;
     await request('/study-companion', { headers: { cookie: `sb-127-auth-token=${value}` } });
-    browser = await chromium.launch({ channel: 'msedge', headless: true });
+    browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || undefined, headless: true });
     const context = await browser.newContext();
     context.setDefaultNavigationTimeout(60000);
     await context.addCookies([{ name: 'sb-127-auth-token', value, url: origin }]);
@@ -84,7 +84,7 @@ try {
   assert.equal((await request(`/api/admin/users/${fixture.studentId}`, { ...json({ status: 'approved' }), method: 'PATCH' })).status, 401);
 
   for (const path of ['/login', '/admin-login', '/access-pending']) await request(path);
-  browser = await chromium.launch({ channel: 'msedge', headless: true });
+  browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || undefined, headless: true });
   const studentContext = await browser.newContext();
   studentContext.setDefaultNavigationTimeout(120000);
   const page = await studentContext.newPage();

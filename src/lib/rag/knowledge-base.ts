@@ -278,7 +278,7 @@ export function generateSyntheticStudioArtifact(
   selectedResourceIds: string[],
   topic?: string
 ) {
-  const { chunks, citations } = searchKnowledgeBase(topic || 'accounting', selectedResourceIds, 6);
+  const { chunks } = searchKnowledgeBase(topic || 'accounting', selectedResourceIds, 6);
   const primaryDoc = chunks[0]?.documentTitle || 'Course Source Materials';
 
   switch (toolType) {

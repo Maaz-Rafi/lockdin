@@ -10,6 +10,8 @@ test('student study and battle pages require an approved Google login', async ({
 });
 
 test('admin pages and APIs reject anonymous requests', async ({ page, request }) => {
+  test.setTimeout(120000); // Cold Next.js compilation can take longer across multiple admin routes.
+  page.setDefaultNavigationTimeout(120000);
   for (const path of ['/admin', '/admin/users', '/admin/questions', '/admin/audit-logs', '/admin/study-companion']) {
     await page.goto(path);
     await expect(page).toHaveURL(/\/admin-login$/);
