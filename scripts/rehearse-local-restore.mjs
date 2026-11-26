@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
-const MANAGED_ROLE_RE = /^(?:CREATE|ALTER)\s+ROLE\s+(?:supabase_admin|supabase_auth_admin|supabase_storage_admin|supabase_realtime_admin|supabase_replication_admin|postgres)\b/i;
+const MANAGED_ROLE_RE = /^(?:CREATE|ALTER)\s+ROLE\s+"?(?:supabase_admin|supabase_auth_admin|supabase_storage_admin|supabase_realtime_admin|supabase_replication_admin|postgres)"?\b/i;
 
 export function filterManagedRoles(sql) {
   const lines = sql.split(/\r?\n/);
@@ -61,6 +61,6 @@ async function main() {
   console.log(JSON.stringify({ status: 'LOCAL_RESTORE_COMPLETE' }));
 }
 
-if (import.meta.url === `file:///${process.argv[1].replace(/\\/g, '/')}`) {
+if (process.argv[1] && import.meta.url === `file:///${process.argv[1].replace(/\\/g, '/')}`) {
   await main();
 }
