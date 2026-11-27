@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import OpenAI from 'openai';
 import { aiReservation, requireAdultAIStudent } from '@/lib/billing/ai';
+import { readAdultAIEligibility } from './adult-eligibility.mjs';
 import { LearningError } from '@/lib/learning/server';
 import { streamStudyContent } from '@/lib/gemini/stream-study.mjs';
 import { members, geminiModels as models, openAIModels, type Feature, type GatewayConfig, type Model, type Task } from './config';
@@ -35,6 +36,45 @@ export async function readGatewayConfig(db: SupabaseClient) {
 export function stableAIId(value: string) {
   const hash = createHash('sha256').update(value).digest('hex');
   return hash.slice(0,8)+'-'+hash.slice(8,12)+'-4'+hash.slice(13,16)+'-a'+hash.slice(17,20)+'-'+hash.slice(20,32);
+}
+
+export async function getStudentAIAvailability(db: SupabaseClient, studentId: string): Promise<{
+  enabled: boolean;
+  code: 'AVAILABLE' | 'AI_DISABLED' | 'AI_NOT_CONFIGURED' | 'AI_ADULT_VERIFICATION_REQUIRED' | 'AI_ADULT_ELIGIBILITY_UNAVAILABLE';
+  message: string | null;
+}> {
+  const selectedProvider = provider();
+  if (!isAIProviderAllowed({
+    provider: selectedProvider,
+    isStudent: true,
+    openAIStudentPolicyApproved: process.env.LOCKDIN_OPENAI_STUDENT_POLICY_APPROVED === 'true',
+    geminiAppUseApproved: process.env.LOCKDIN_GEMINI_APP_USE_APPROVED === 'true',
+  })) {
+    return {
+      enabled: false,
+      code: 'AI_DISABLED',
+      message: selectedProvider === 'openai' && process.env.LOCKDIN_OPENAI_STUDENT_POLICY_APPROVED !== 'true'
+        ? 'AI is paused for student accounts pending OpenAI student policy approval.'
+        : 'AI is paused pending provider and eligibility approval.',
+    };
+  }
+  const adult = await readAdultAIEligibility(db, studentId);
+  if (adult.state === 'unavailable') {
+    return { enabled: false, code: 'AI_ADULT_ELIGIBILITY_UNAVAILABLE', message: 'Adult eligibility could not be verified for this account.' };
+  }
+  if (!adult.eligible) {
+    return { enabled: false, code: 'AI_ADULT_VERIFICATION_REQUIRED', message: 'AI tools require administrator adult-eligibility verification for this account.' };
+  }
+  try {
+    const cfg = await readGatewayConfig(db);
+    if (cfg.pause) return { enabled: false, code: 'AI_DISABLED', message: 'This AI tool is temporarily paused.' };
+  } catch {
+    return { enabled: false, code: 'AI_DISABLED', message: 'AI controls are temporarily unavailable.' };
+  }
+  if (!providerStatus().isConfigured) {
+    return { enabled: false, code: 'AI_NOT_CONFIGURED', message: 'Live AI generation is not enabled for this environment.' };
+  }
+  return { enabled: true, code: 'AVAILABLE', message: null };
 }
 
 type AIProviderOverride = { provider: 'openai'; canaryRun: string };

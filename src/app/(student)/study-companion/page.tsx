@@ -41,6 +41,7 @@ import { ArtifactView } from '@/components/study/ArtifactView';
 import styles from '@/components/study/StudyWorkspace.module.css';
 import { ReportIssue } from '@/components/experience/ReportIssue';
 import { PageShell } from '@/components/layout/PageShell';
+import { useAIAvailability } from '@/components/ai/use-ai-availability';
 import { STUDIO_TOOLS } from '@/lib/constants';
 import { StudyCitation, FlashcardItem, PracticeQuestionItem, ProblemSolverItem, StudioToolType, StudioArtifact } from '@/types';
 
@@ -129,6 +130,8 @@ function StudyCompanionContent() {
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const privateDocuments = usePrivateDocuments();
   const [customNoteContent, setCustomNoteContent] = useState('');
+  const aiAvailability = useAIAvailability();
+  const aiBlocked = aiAvailability.loaded && !aiAvailability.enabled;
 
   let matchingCourseCount = 0;
   const sources: SourceDocument[] = [
@@ -660,7 +663,7 @@ function StudyCompanionContent() {
                   <h3>What are we learning today?</h3>
                   <p>Ask a question. Connect the dots. Make it click.</p>
                   <div className={styles.suggestions}>
-                    {studyPrompts.map(({ id, title, prompt }) => <button key={id} disabled={selectedCount === 0 || isLoading} onClick={() => handleSendMessage(prompt)}>{title}<ArrowRight size={14} /></button>)}
+                    {studyPrompts.map(({ id, title, prompt }) => <button key={id} disabled={selectedCount === 0 || isLoading || aiBlocked} onClick={() => handleSendMessage(prompt)}>{title}<ArrowRight size={14} /></button>)}
                   </div>
                 </div>}
               {messages.map((msg) => (
@@ -706,11 +709,14 @@ function StudyCompanionContent() {
               </div>
             </div>
             <div className={styles.composer}>
+              {aiBlocked && <p role="status" className="mb-2 rounded-lg border border-[#414354] bg-[#16171f] px-3 py-2 text-xs text-[#FFB99D]">
+                AI chat and Studio generation are temporarily unavailable ({aiAvailability.message ?? 'pending administrator approval'}). Source search, course materials, personal notes, and chat history remain available.
+              </p>}
               <form onSubmit={(event) => { event.preventDefault(); handleSendMessage(); }}>
-                <textarea rows={1} aria-label="Ask about your sources" placeholder={selectedCount === 0 ? 'Ask a question or choose course sources…' : 'Ask about your sources…'}
-                  value={inputQuestion} disabled={historyBusy || isLoading || studyPack.busy} onChange={(event) => setInputQuestion(event.target.value)}
+                <textarea rows={1} aria-label="Ask about your sources" placeholder={aiBlocked ? 'AI chat is temporarily unavailable — use Source Search above.' : selectedCount === 0 ? 'Ask a question or choose course sources…' : 'Ask about your sources…'}
+                  value={inputQuestion} disabled={historyBusy || isLoading || studyPack.busy || aiBlocked} onChange={(event) => setInputQuestion(event.target.value)}
                   onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); handleSendMessage(); } }} />
-                <button type="submit" aria-label="Send message" disabled={!inputQuestion.trim() || historyBusy || isLoading || studyPack.busy}><Send size={17} /></button>
+                <button type="submit" aria-label="Send message" disabled={!inputQuestion.trim() || historyBusy || isLoading || studyPack.busy || aiBlocked}><Send size={17} /></button>
               </form>
               <div className={styles.composerMeta}>
                 <span><BookOpen size={11} />{selectedCount} {selectedCount === 1 ? 'source' : 'sources'} selected</span>
@@ -942,7 +948,7 @@ function StudyCompanionContent() {
                   </div>}
                   <p className={styles.studioIntro}>Turn your selected sources into something you can study.</p>
                   <div className={styles.toolGrid}>
-                    <button type="button" disabled={isLoading || studyPack.busy} className={styles.tool} onClick={() => {
+                    <button type="button" disabled={isLoading || studyPack.busy || aiBlocked} className={styles.tool} onClick={() => {
                       workspaceNavigation.current?.openChat();
                       handleSendMessage('Quiz me on the selected material.');
                     }}>
@@ -951,7 +957,7 @@ function StudyCompanionContent() {
                     {STUDIO_TOOLS.map((tool) => {
                       const Icon = tool.id === 'flashcards' ? Layers : tool.id === 'notes' ? FileText : tool.id === 'revision' ? Zap : tool.id === 'questions' ? HelpCircle : tool.id === 'explain_simply' ? Smile : Calculator;
                       return <button key={tool.id} title={tool.description} aria-label={tool.title} aria-pressed={activeStudioTool === tool.id}
-                        disabled={selectedCount === 0} onClick={() => handleLaunchStudioTool(tool.id as StudioToolType)} className={styles.tool}>
+                        disabled={selectedCount === 0 || aiBlocked} onClick={() => handleLaunchStudioTool(tool.id as StudioToolType)} className={styles.tool}>
                         <Icon size={18} /><span>{tool.title}</span>
                       </button>;
                     })}

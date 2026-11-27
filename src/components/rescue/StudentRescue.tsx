@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowRight, LifeBuoy } from 'lucide-react';
 import { button, card, field, hubFetch, primary } from '@/components/hub/ui';
 import { DocumentViewer } from '@/components/learning/LazyDocumentViewer';
+import { useAIAvailability } from '@/components/ai/use-ai-availability';
 import type { Chapter,LearningResource } from '@/lib/learning/types';
 import { emptyAnswer,ist,type Answers,type Content,type Paper } from '@/lib/rescue/types';
 
@@ -242,6 +243,8 @@ export function WrittenExam({id,subject}:{id:string;subject:string}){
   const [error,setError]=useState('');
   const [evaluationMessage,setEvaluationMessage]=useState('');
   const [busy,setBusy]=useState(false);
+  const aiAvailability=useAIAvailability();
+  const aiBlocked=aiAvailability.loaded&&!aiAvailability.enabled;
   const [seconds,setSeconds]=useState(0);
   const latest=useRef<Answers>({});
   const revision=useRef(0);
@@ -382,13 +385,14 @@ export function WrittenExam({id,subject}:{id:string;subject:string}){
       {a.state==='submitted'?<section className={card+' space-y-4'}>
         <h2 className="font-bold">{a.submission_reason==='expired'?'Exam auto-submitted':'Mock exam submitted'}</h2>
         {evaluationMessage&&<p role="status" className="text-sm text-[#FFB99D]">{evaluationMessage}</p>}
+        {aiBlocked&&!a.evaluation&&<p role="status" className="text-sm text-[#FFB99D]">AI answer analysis is temporarily unavailable ({aiAvailability.message??'pending administrator approval'}). Your submitted answers, answer-sheet export, and model answers remain available.</p>}
         {a.evaluation_failed&&<p role="status" className="text-sm text-[#FFB99D]">Feedback could not be prepared. Your submission is safe; try analysis again later.</p>}
         <ReportIssue context={{ page: '/rescue-kit', category: 'material', reference: id }} />
         <div className="flex flex-wrap gap-2">
           <a className={button} href={paperUrl(id)+'&export=1'}>Download answer sheet</a>
           {data.keyFile&&<a className={button} href={paperUrl(id)+'&file='+data.keyFile}>Download model answer document</a>}
-          {!a.evaluation&&<button className={primary} disabled={busy} onClick={()=>void operation('evaluate')}>{busy?'Analyzing…':'Analyze My Answers with AI'}</button>}
-          {a.evaluation&&<Link className={primary} href={'/study-companion?rescueAttempt='+id}>Discuss My Mistakes with AI</Link>}
+          {!a.evaluation&&<button className={primary} disabled={busy||aiBlocked} onClick={()=>void operation('evaluate')}>{busy?'Analyzing…':aiBlocked?'AI Analysis Unavailable':'Analyze My Answers with AI'}</button>}
+          {a.evaluation&&!aiBlocked&&<Link className={primary} href={'/study-companion?rescueAttempt='+id}>Discuss My Mistakes with AI</Link>}
         </div>
         {a.evaluation&&<p className="font-semibold text-[#B6F36A]">AI-generated practice feedback · {a.evaluation.total}/{a.evaluation.maximum} ({a.evaluation.percent}%)</p>}
         {a.evaluation?.questions.some(q=>q.revision)&&<aside className="rounded-lg bg-[#272334] p-3 text-sm">

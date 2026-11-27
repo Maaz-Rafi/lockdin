@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { ReportIssue } from '@/components/experience/ReportIssue';
 import { PageShell } from '@/components/layout/PageShell';
+import { useAIAvailability } from '@/components/ai/use-ai-availability';
 import { learningRequest, useLearningCatalog } from '@/components/learning/use-learning';
 import { Difficulty } from '@/types';
 
@@ -36,6 +37,7 @@ function QuizArena() {
   const [chapterId, setChapterId] = useState(search.get('chapter') || 'all');
   const [activeQuestions, setActiveQuestions] = useState<ArenaQuestion[]>([]);
   const [access, setAccess] = useState<QuizAccess | null>(null);
+  const aiAvailability = useAIAvailability();
   const [generating, setGenerating] = useState(false);
   const [quizError, setQuizError] = useState('');
   const [accessRefresh, setAccessRefresh] = useState(0);
@@ -266,6 +268,11 @@ function QuizArena() {
             </div>
 
             {(quizError || courseError) && <p role="alert" className="text-sm text-[#FF826C]">{quizError || courseError}</p>}
+            {aiAvailability.loaded && !aiAvailability.enabled && (
+              <p role="status" className="rounded-xl border border-[#414354] bg-[#16171f] px-3 py-2 text-xs text-[#FFB99D]">
+                Live AI quiz generation is temporarily unavailable ({aiAvailability.message ?? 'pending administrator approval'}). Reviewed question-bank quizzes remain available where published.
+              </p>
+            )}
             {access?.freeUsed && !access.paid && <div className="flex flex-wrap items-center gap-3 text-sm">
               <p>Your free quiz has been used.</p>
               <Link className="text-[#B6F36A] underline" href="/subscription-required">Subscribe for more quizzes</Link>
