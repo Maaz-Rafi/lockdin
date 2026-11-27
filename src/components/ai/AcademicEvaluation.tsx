@@ -61,7 +61,11 @@ export function AcademicEvaluation() {
   return <details className="rounded-lg border border-[#343640] p-3 text-sm">
     <summary className="cursor-pointer font-semibold">Synthetic academic comparisons</summary>
     {openAI?<div className="space-y-2">
-      <p>{openAI.configured?'Staging key configured.':'Staging OpenAI key required.'} {openAI.liveApproved?'Live benchmark enabled.':'Live generation disabled.'}</p>
+      <div role="status" className="space-y-0.5 text-xs text-[#D1D2DA]">
+        <p>{openAI.configured?'Staging OpenAI key configured.':'Staging OpenAI key required.'}</p>
+        <p>{openAI.verifyApproved?'Live dual-model test authorized (LOCKDIN_OPENAI_LIVE_APPROVED=true).':'Live dual-model test disabled (requires LOCKDIN_OPENAI_LIVE_APPROVED=true).'}</p>
+        <p>{openAI.liveApproved?'Academic benchmark fixture authorized.':'Academic benchmark fixture disabled (requires LOCKDIN_OPENAI_ACADEMIC_RUN=luna-pdf-retest-20261118).'}</p>
+      </div>
       <div className="flex flex-wrap gap-2">
         <button disabled={busy||!openAI.configured} className="rounded-lg border border-[#343640] px-3 py-2 disabled:opacity-50" onClick={()=>void run('openai-models')}>
           Verify model access

@@ -97,7 +97,8 @@ export async function POST(request:Request) {
           throw new LearningError(403,'Live OpenAI testing has not been approved.');
         await rateLimit(db,'ai-openai-verify',5,300);
         const runToken=Date.now();
-        const outputs=await Promise.all(['luna-pdf','terra-numerical'].map(async fixtureId=>{
+        const outputs=[];
+        for(const fixtureId of ['luna-pdf','terra-numerical']){
           const fixture=openAIAcademicCase(fixtureId)!;
           const opId=stableAIId(`openai-verify:${fixture.id}:${runToken}`);
           const operation=aiOperation(db,null,'evaluation',opId,'openai-verify',{provider:'openai',canaryRun:'admin-verify'});
@@ -113,17 +114,17 @@ export async function POST(request:Request) {
             const answer=result.text.replaceAll(key.trim(),'[redacted]');
             const parsed=parseFormat(answer);
             const score=checkOpenAIAcademicCase(fixture.id,answer);
-            return {model:fixture.model,available:true,suite:true,formatValid:parsed,firstMs:result.firstMs,response:answer,
+            outputs.push({model:fixture.model,available:true,suite:true,formatValid:parsed,firstMs:result.firstMs,response:answer,
               ...(attempt?{diagnostics:{http:attempt.http_status,latency:attempt.latency_ms,finishReason:'completed',
                 costInr:attempt.standard_inr,
                 usage:attempt.exact_usage?{input:attempt.input_tokens,cached:attempt.cached_tokens,visible:attempt.visible_tokens,thinking:attempt.thinking_tokens,total:attempt.total_tokens}:null}}:{}),
-              score};
+              score});
           } catch(error) {
             const providerError=error as {status?:number;providerCode?:string};
-            return {model:fixture.model,available:true,error:error instanceof LearningError?error.message:geminiFailure(error).code,
-              providerCode:providerError.providerCode??null};
+            outputs.push({model:fixture.model,available:true,error:error instanceof LearningError?error.message:geminiFailure(error).code,
+              providerCode:providerError.providerCode??null});
           }
-        }));
+        }
         return json({outputs,expected:'Both gpt-6-luna (luna-pdf) and gpt-6.1-terra (terra-numerical) verified via OpenAI Responses API.'});
       }
       const fixture=openAIAcademicCase(input.fixture);
