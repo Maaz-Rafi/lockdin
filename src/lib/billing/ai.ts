@@ -4,7 +4,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { LearningError } from '@/lib/learning/server';
-import { readAdultAIEligibility } from '@/lib/ai/adult-eligibility.mjs';
+import { readAdultAIEligibility, readStudentAIEligibility } from '@/lib/ai/adult-eligibility.mjs';
 import { isApprovedSourceModeEnabled } from '@/lib/ai/student-runtime-policy.mjs';
 
 export function syntheticAI() {
@@ -44,6 +44,22 @@ export async function requireAdultAIStudent(db: SupabaseClient, student: string)
     throw new LearningError(503, 'Adult eligibility could not be verified for this account.', 'AI_ADULT_ELIGIBILITY_UNAVAILABLE');
   if (!result.eligible)
     throw new LearningError(403, 'AI tools require administrator adult-eligibility verification for this account.', 'AI_ADULT_VERIFICATION_REQUIRED');
+}
+
+export async function requireStudentAIEligibility(db: SupabaseClient, student: string): Promise<{ pathway: 'adult' | 'minor' }> {
+  const result = await readStudentAIEligibility(db, student, {
+    minorPolicyApproved: process.env.LOCKDIN_OPENAI_MINOR_POLICY_APPROVED === 'true',
+    zdrConfirmed: process.env.LOCKDIN_OPENAI_ZDR_CONFIRMED === 'true',
+  });
+  if (result.state === 'unavailable') {
+    throw new LearningError(503, result.reason ?? 'Account eligibility could not be verified.', result.code ?? 'AI_ADULT_ELIGIBILITY_UNAVAILABLE');
+  }
+  const pathway = result.pathway === 'adult' ? 'adult' : result.pathway === 'minor' ? 'minor' : null;
+  if (!result.eligible || !pathway) {
+    const status = result.code === 'AI_MINOR_ZDR_REQUIRED' ? 503 : 403;
+    throw new LearningError(status, result.reason ?? 'AI tools are not enabled for this account.', result.code ?? 'AI_ELIGIBILITY_REQUIRED');
+  }
+  return { pathway };
 }
 
 export function aiReservation(db: SupabaseClient, student: string | null) {

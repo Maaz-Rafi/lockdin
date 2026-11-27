@@ -3,8 +3,9 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import OpenAI from 'openai';
-import { aiReservation, requireAdultAIStudent } from '@/lib/billing/ai';
-import { readAdultAIEligibility } from './adult-eligibility.mjs';
+import { aiReservation, requireStudentAIEligibility } from '@/lib/billing/ai';
+import { readStudentAIEligibility } from './adult-eligibility.mjs';
+import { checkMinorPromptSafety, MINOR_SAFE_PROMPT_PREFIX } from './safety.mjs';
 import { LearningError } from '@/lib/learning/server';
 import { streamStudyContent } from '@/lib/gemini/stream-study.mjs';
 import { members, geminiModels as models, openAIModels, type Feature, type GatewayConfig, type Model, type Task } from './config';
@@ -40,7 +41,8 @@ export function stableAIId(value: string) {
 
 export async function getStudentAIAvailability(db: SupabaseClient, studentId: string): Promise<{
   enabled: boolean;
-  code: 'AVAILABLE' | 'AI_DISABLED' | 'AI_NOT_CONFIGURED' | 'AI_ADULT_VERIFICATION_REQUIRED' | 'AI_ADULT_ELIGIBILITY_UNAVAILABLE';
+  pathway: 'adult' | 'minor' | null;
+  code: string;
   message: string | null;
 }> {
   const selectedProvider = provider();
@@ -52,29 +54,35 @@ export async function getStudentAIAvailability(db: SupabaseClient, studentId: st
   })) {
     return {
       enabled: false,
+      pathway: null,
       code: 'AI_DISABLED',
       message: selectedProvider === 'openai' && process.env.LOCKDIN_OPENAI_STUDENT_POLICY_APPROVED !== 'true'
         ? 'AI is paused for student accounts pending OpenAI student policy approval.'
         : 'AI is paused pending provider and eligibility approval.',
     };
   }
-  const adult = await readAdultAIEligibility(db, studentId);
-  if (adult.state === 'unavailable') {
-    return { enabled: false, code: 'AI_ADULT_ELIGIBILITY_UNAVAILABLE', message: 'Adult eligibility could not be verified for this account.' };
+  const eligibility = await readStudentAIEligibility(db, studentId, {
+    minorPolicyApproved: process.env.LOCKDIN_OPENAI_MINOR_POLICY_APPROVED === 'true',
+    zdrConfirmed: process.env.LOCKDIN_OPENAI_ZDR_CONFIRMED === 'true',
+  });
+  const pathway: 'adult' | 'minor' | null =
+    eligibility.pathway === 'adult' ? 'adult' : eligibility.pathway === 'minor' ? 'minor' : null;
+  if (eligibility.state === 'unavailable') {
+    return { enabled: false, pathway: null, code: eligibility.code, message: eligibility.reason };
   }
-  if (!adult.eligible) {
-    return { enabled: false, code: 'AI_ADULT_VERIFICATION_REQUIRED', message: 'AI tools require administrator adult-eligibility verification for this account.' };
+  if (!eligibility.eligible) {
+    return { enabled: false, pathway, code: eligibility.code, message: eligibility.reason };
   }
   try {
     const cfg = await readGatewayConfig(db);
-    if (cfg.pause) return { enabled: false, code: 'AI_DISABLED', message: 'This AI tool is temporarily paused.' };
+    if (cfg.pause) return { enabled: false, pathway, code: 'AI_DISABLED', message: 'This AI tool is temporarily paused.' };
   } catch {
-    return { enabled: false, code: 'AI_DISABLED', message: 'AI controls are temporarily unavailable.' };
+    return { enabled: false, pathway, code: 'AI_DISABLED', message: 'AI controls are temporarily unavailable.' };
   }
   if (!providerStatus().isConfigured) {
-    return { enabled: false, code: 'AI_NOT_CONFIGURED', message: 'Live AI generation is not enabled for this environment.' };
+    return { enabled: false, pathway, code: 'AI_NOT_CONFIGURED', message: 'Live AI generation is not enabled for this environment.' };
   }
-  return { enabled: true, code: 'AVAILABLE', message: null };
+  return { enabled: true, pathway, code: 'AVAILABLE', message: null };
 }
 
 type AIProviderOverride = { provider: 'openai'; canaryRun: string };
@@ -112,17 +120,30 @@ export function aiOperation(db: SupabaseClient, student: string | null, feature:
         'AI_DISABLED',
       );
     }
+    let studentPathway: 'adult' | 'minor' | null = null;
     if (student) {
       try {
-        await requireAdultAIStudent(db, student);
+        const eligibility = await requireStudentAIEligibility(db, student);
+        studentPathway = eligibility.pathway;
       } catch (error) {
-        console.warn('Student AI adult eligibility check blocked request', {
+        console.warn('Student AI eligibility check blocked request', {
           feature,
           task,
-          code: error instanceof LearningError ? error.code : 'AI_ADULT_VERIFICATION_REQUIRED',
+          code: error instanceof LearningError ? error.code : 'AI_ELIGIBILITY_REQUIRED',
         });
         throw error;
       }
+    }
+    let promptText = options.prompt;
+    let fallbackPromptText = options.fallbackPrompt;
+    if (studentPathway === 'minor') {
+      const safety = checkMinorPromptSafety(promptText);
+      if (!safety.safe) {
+        console.warn('Minor AI prompt blocked by safety filter', { feature, task, code: 'AI_CONTENT_FILTERED' });
+        throw new LearningError(422, safety.reason ?? 'Request blocked by minor safety filter.', 'AI_CONTENT_FILTERED');
+      }
+      promptText = `${MINOR_SAFE_PROMPT_PREFIX}\n\n${promptText}`;
+      if (fallbackPromptText) fallbackPromptText = `${MINOR_SAFE_PROMPT_PREFIX}\n\n${fallbackPromptText}`;
     }
     const cfg = await readGatewayConfig(db);
     const route = cfg.tasks[task];
@@ -159,7 +180,7 @@ export function aiOperation(db: SupabaseClient, student: string | null, feature:
         throw new LearningError(503,'This AI model is temporarily unavailable.','AI_DISABLED');
       const [inputCap,outputCap]=openAITaskLimits(task,model);
       const output=Math.min(outputCap,cfg.maxOutput,route?.maxOutput??Infinity,options.maxOutputTokens??2048);
-      const payload=openAIRequest({model,prompt:options.prompt,schema:options.responseSchema,maxOutput:output,
+      const payload=openAIRequest({model,prompt:promptText,schema:options.responseSchema,maxOutput:output,
         effort:route?.thinking?.toLowerCase()??(model===openAIModels[1]?'low':'none')});
       const input=Buffer.byteLength(JSON.stringify(payload),'utf8')+384;
       if(input>Math.min(inputCap,cfg.maxInput))
@@ -212,7 +233,7 @@ export function aiOperation(db: SupabaseClient, student: string | null, feature:
     const enforce = cfg.enforce && quotaEnforcementEnabled();
     const legacy = aiReservation(db, student);
     return streamStudyContent({
-      prompt: options.prompt, fallbackPrompt: options.fallbackPrompt, responseSchema: options.responseSchema, repair: options.repair, apiKey, model: primary, fallback, maxOutputTokens, studio: true,
+      prompt: promptText, fallbackPrompt: fallbackPromptText, responseSchema: options.responseSchema, repair: options.repair, apiKey, model: primary, fallback, maxOutputTokens, studio: true,
       thinkingLevel: route?.thinking,
       startAttempt: async (draft: { model: string; kind: string; body: string; signal: AbortSignal }) => {
         const estimateInput = Buffer.byteLength(draft.body, 'utf8') + 128;
