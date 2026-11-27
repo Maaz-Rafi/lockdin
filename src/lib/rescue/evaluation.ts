@@ -17,7 +17,10 @@ export async function evaluate(context:StudentContext, attempt:{id:string;answer
   if (usesSyntheticAIActivationGate(provider())) requireSyntheticAI(context.profile.id);
   const {db,profile}=context, token=randomUUID(), now=new Date().toISOString();
   const config=getGeminiStatus();
-  if(!config.isConfigured) throw new LearningError(503,'AI grading is currently unavailable. Your exam submission is saved.');
+  if(!config.isConfigured) {
+    console.warn('Rescue grading provider not configured', { provider: provider(), code: 'AI_NOT_CONFIGURED' });
+    throw new LearningError(503,'AI grading is currently unavailable. Your exam submission is saved.','AI_NOT_CONFIGURED');
+  }
   const claim=checked(await db.from('rescue_attempts').update({evaluation_token:token,evaluation_until:new Date(Date.now()+110000).toISOString(),evaluation_failed:false})
     .eq('id',attempt.id).eq('student_id',profile.id).eq('state','submitted').is('evaluation',null)
     .or('evaluation_until.is.null,evaluation_until.lt.'+now).select('id').maybeSingle());

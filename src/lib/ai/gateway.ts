@@ -56,12 +56,46 @@ export function aiOperation(db: SupabaseClient, student: string | null, feature:
       isStudent: student !== null,
       openAIStudentPolicyApproved: process.env.LOCKDIN_OPENAI_STUDENT_POLICY_APPROVED === 'true',
       geminiAppUseApproved: process.env.LOCKDIN_GEMINI_APP_USE_APPROVED === 'true',
-    }))
-      throw new LearningError(503, 'AI is paused pending provider and eligibility approval.', 'AI_DISABLED');
-    if (student) await requireAdultAIStudent(db, student);
+    })) {
+      console.warn('AI provider policy blocked request', {
+        feature,
+        task,
+        provider: selectedProvider,
+        isStudent: student !== null,
+        code: 'AI_DISABLED',
+      });
+      throw new LearningError(
+        503,
+        selectedProvider === 'openai' && student !== null && process.env.LOCKDIN_OPENAI_STUDENT_POLICY_APPROVED !== 'true'
+          ? 'AI is paused for student accounts pending OpenAI student policy approval.'
+          : 'AI is paused pending provider and eligibility approval.',
+        'AI_DISABLED',
+      );
+    }
+    if (student) {
+      try {
+        await requireAdultAIStudent(db, student);
+      } catch (error) {
+        console.warn('Student AI adult eligibility check blocked request', {
+          feature,
+          task,
+          code: error instanceof LearningError ? error.code : 'AI_ADULT_VERIFICATION_REQUIRED',
+        });
+        throw error;
+      }
+    }
     const cfg = await readGatewayConfig(db);
     const route = cfg.tasks[task];
-    if (cfg.pause || route?.enabled === false) throw new LearningError(503, 'This AI tool is temporarily paused.', 'AI_DISABLED');
+    if (cfg.pause || route?.enabled === false) {
+      console.warn('AI gateway paused or task disabled', {
+        feature,
+        task,
+        paused: cfg.pause,
+        routeEnabled: route?.enabled !== false,
+        code: 'AI_DISABLED',
+      });
+      throw new LearningError(503, 'This AI tool is temporarily paused.', 'AI_DISABLED');
+    }
     if(selectedProvider==='openai'){
       const canary = override?.provider === 'openai';
       const canaryAuthorized = canary && isAuthorizedOpenAICanary({
@@ -72,8 +106,10 @@ export function aiOperation(db: SupabaseClient, student: string | null, feature:
       });
       if (canary && !canaryAuthorized)
         throw new LearningError(403, 'The protected staging academic canary is not authorized.', 'AI_DISABLED');
-      if(!canary && !providerStatus().isConfigured)
-        throw new LearningError(503,'Live AI generation is not enabled for this Preview.','AI_DISABLED');
+      if(!canary && !providerStatus().isConfigured) {
+        console.warn('OpenAI provider not configured for environment', { feature, task, code: 'AI_NOT_CONFIGURED' });
+        throw new LearningError(503,'Live AI generation is not enabled for this Preview.','AI_NOT_CONFIGURED');
+      }
       const model=(feature==='evaluation'&&student===null?options.evaluationModel:undefined) ??
         (members(openAIModels,route?.model)?route.model:task==='study-advanced'||task==='rescue-grading'?openAIModels[1]:openAIModels[0]);
       if(!members(openAIModels,model)||cfg.disabledModels.includes(model))

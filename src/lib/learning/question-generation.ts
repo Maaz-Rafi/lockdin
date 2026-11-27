@@ -86,7 +86,10 @@ export async function approvedQuiz(db: Context['db'], student: string, subject: 
 export async function generate(student: string | null, operation: ReturnType<typeof aiOperation>, signal: AbortSignal, subject: string, chapters: Catalog['chapters'], sources: Source[][], difficulty: string, count: number, excluded: string[] = [], includeEvidence = false, repair = false) {
   if ((!sourceOnlyAI() || !student) && usesSyntheticAIActivationGate(provider())) requireSyntheticAI(student ?? undefined);
   const config = getGeminiStatus();
-  if (!config.isConfigured) throw new LearningError(503, 'AI quiz generation is currently unavailable.');
+  if (!config.isConfigured) {
+    console.warn('Quiz generation provider not configured', { provider: provider(), code: 'AI_NOT_CONFIGURED' });
+    throw new LearningError(503, 'AI quiz generation is currently unavailable.', 'AI_NOT_CONFIGURED');
+  }
   const allocations = chapters.map((_, index) => Math.floor(count / chapters.length) + Number(index < count % chapters.length));
   const batches: number[][] = [[]];
   let batchSize = 0;

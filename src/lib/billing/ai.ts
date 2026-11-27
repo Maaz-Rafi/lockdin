@@ -43,7 +43,7 @@ export async function requireAdultAIStudent(db: SupabaseClient, student: string)
   if (result.state === 'unavailable')
     throw new LearningError(503, 'Adult eligibility could not be verified for this account.', 'AI_ADULT_ELIGIBILITY_UNAVAILABLE');
   if (!result.eligible)
-    throw new LearningError(403, 'AI tools are not available for this account.', 'AI_ADULT_VERIFICATION_REQUIRED');
+    throw new LearningError(403, 'AI tools require administrator adult-eligibility verification for this account.', 'AI_ADULT_VERIFICATION_REQUIRED');
 }
 
 export function aiReservation(db: SupabaseClient, student: string | null) {

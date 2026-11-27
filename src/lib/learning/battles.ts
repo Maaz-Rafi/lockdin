@@ -179,6 +179,11 @@ async function prepareBattle(context: StudentContext, roomId: string, signal: Ab
         if (['AI_QUOTA_EXCEEDED', 'AI_OUTPUT_LIMIT'].includes(error.code ?? '')) {
           throw new LearningError(error.status, 'The question preparation allowance or shared capacity was reached. Please try again later.', error.code);
         }
+        const preservedCodes = ['AI_DISABLED', 'AI_NOT_CONFIGURED', 'AI_ADULT_ELIGIBILITY_UNAVAILABLE', 'AI_ADULT_VERIFICATION_REQUIRED'];
+        if (preservedCodes.includes(error.code ?? '')) {
+          console.warn('Battle question generation blocked', { code: error.code, status: error.status });
+          throw error;
+        }
         if (error.status >= 500 || error.code === 'QUESTION_SET_INVALID') {
           console.warn('Battle question generation failed', {code: error.code ?? 'UNAVAILABLE'});
           throw new LearningError(503, 'We couldn’t prepare your questions right now. Please try again shortly.', error.code);
@@ -210,7 +215,8 @@ async function prepareBattle(context: StudentContext, roomId: string, signal: Ab
     }));
     if(!reviewed)await operation.complete();
   } catch (error) {
-    const message = error instanceof LearningError && error.status < 500
+    const preservedCodes = ['AI_DISABLED', 'AI_NOT_CONFIGURED', 'AI_ADULT_ELIGIBILITY_UNAVAILABLE', 'AI_ADULT_VERIFICATION_REQUIRED'];
+    const message = error instanceof LearningError && (error.status < 500 || preservedCodes.includes(error.code ?? ''))
       ? error.message : 'We couldn’t prepare your questions right now. Please try again shortly.';
     value(await db.rpc('battle_finish_preparation',{
       p_room:roomId,p_lease:lease,p_questions:null,p_error:message,

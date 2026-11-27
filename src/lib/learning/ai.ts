@@ -265,8 +265,10 @@ async function runStudy(context: StudentContext, input: ReturnType<typeof readIn
   if (!passages.length && !chat)
     throw new LearningError(409, 'The selected sources have no readable indexed text. Select another source or ask the administrator to check processing and OCR.', 'AI_NO_INDEX');
   const configured = getGeminiStatus();
-  if (!configured.isConfigured)
+  if (!configured.isConfigured) {
+    console.warn('Study Companion provider not configured', { provider: provider(), action, code: 'AI_NOT_CONFIGURED' });
     throw new LearningError(503, 'AI generation is currently unavailable. Your saved work is still available.', 'AI_NOT_CONFIGURED');
+  }
   const sourceById = new Map(sources.map(source => [source.id, source]));
   const contextText = passages.map(passage =>
     `[${passage.label}] ${publicOnly ? 'Course source' : sourceById.get(passage.resource_id)!.title} (${passage.paragraph ? `paragraph ${passage.paragraph}` : `page ${passage.page_number}`})\n${passage.content}`,
