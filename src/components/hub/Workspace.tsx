@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { Bell, Hash, MessageSquare, PanelLeft, PanelRight, Search, Settings2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePrivateSignal } from '@/components/updates/realtime';
+import { useAIAvailability } from '@/components/ai/use-ai-availability';
 import type { Discussion, Message, Overview, Person, Space } from '@/lib/hub/shared';
 import { Composer } from './Composer';
 import { ChatMessage } from './Messages';
@@ -370,10 +371,33 @@ function ActivityPanel({mobile,right,setRight,activity,showActivity,overview,spa
             {!discussion?.people.length&&<p className="text-xs text-[#BFC0CC]">No visible members right now.</p>}
             {discussion?.people.map(item=><p key={item.id} className="break-words text-xs">{item.name} {item.handle?'@'+item.handle:''} · {item.status==='dnd'?'Do Not Disturb':item.status==='away'?'Away':'Online'}</p>)}</div>
           {space.kind==='room'&&discussion&&<RoomControls space={space} discussion={discussion} change={change}/>}
+          <DiscussionAISummary spaceId={space.id} />
         </>:<p className="text-sm text-[#BFC0CC]">Choose a discussion to see its details.</p>}
       </section>}
     </div>
   </aside>;
+}
+
+function DiscussionAISummary({ spaceId }: { spaceId: string }) {
+  const ai = useAIAvailability();
+  const [summary, setSummary] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const blocked = ai.loaded && !ai.enabled;
+  return <div className="grid gap-1.5 border-t border-[#383a46] pt-2">
+    <h3 className="text-sm font-semibold">AI Discussion Summary</h3>
+    <button type="button" className={button} disabled={busy || blocked} onClick={async () => {
+      setBusy(true); setError('');
+      try {
+        const res = await hubFetch<{ summary: string }>(api, { action: 'aiSummary', space: spaceId });
+        setSummary(res.summary);
+      } catch (problem) { setError(problem instanceof Error ? problem.message : 'AI summary unavailable.'); }
+      finally { setBusy(false); }
+    }}>{busy ? 'Summarizing…' : blocked ? 'AI Summary Unavailable' : 'Summarize Discussion (AI)'}</button>
+    {blocked && <p className="text-xs text-[#FFB99D]">{ai.message ?? 'AI summary is temporarily unavailable.'}</p>}
+    {error && <p role="alert" className="text-xs text-[#FF9B88]">{error}</p>}
+    {summary && <p className="whitespace-pre-wrap rounded-lg border border-[#383a46] bg-[#14151b] p-2.5 text-xs text-[#E3E4E8]">{summary}</p>}
+  </div>;
 }
 
 function Preferences({preference,change}:{preference:Overview['preference'];change:Change}) {

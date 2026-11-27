@@ -1,7 +1,7 @@
 import { academicFixtures } from '@/lib/ai/academic-fixtures';
 import { academicSuite, scoreAcademicSuite } from '@/lib/ai/academic-suite.mjs';
 import OpenAI from 'openai';
-import { geminiModels as models, members, openAIModels } from '@/lib/ai/config';
+import { geminiModels as models, members, openAIModels, type Model } from '@/lib/ai/config';
 import { aiOperation, readGatewayConfig, stableAIId } from '@/lib/ai/gateway';
 import { normalizeUsage } from '@/lib/ai/usage.mjs';
 import { aiReservation } from '@/lib/billing/ai';
@@ -61,6 +61,7 @@ export async function GET(request:Request) {
         liveApproved=!closed.data&&!claimed.data;
       }
       return json({provider:'openai',configured:!!process.env.OPENAI_API_KEY,liveApproved,
+        verifyApproved:!!process.env.OPENAI_API_KEY && process.env.LOCKDIN_OPENAI_LIVE_APPROVED==='true',
         fixtures:openAIAcademicFixtures
           .filter(({id})=>openAIAcademicRunFixtures.includes(id))
           .map(({id,title,model,ceiling,expected})=>({id,task:title,model,ceiling,expected}))});
@@ -78,7 +79,7 @@ export async function POST(request:Request) {
   try {
     const {db}=await adminContext(request);
     const input=await body(request,4096);
-    const openAICanaryMode=input.mode==='openai-models'||input.mode==='openai-benchmark';
+    const openAICanaryMode=input.mode==='openai-models'||input.mode==='openai-benchmark'||input.mode==='openai-verify';
     if(provider()==='openai'||openAICanaryMode){
       const key=process.env.OPENAI_API_KEY;
       if(!openAIStagingProject()||!key) throw new LearningError(503,'Configure the restricted staging OpenAI key first.');
@@ -90,6 +91,40 @@ export async function POST(request:Request) {
           catch(error){return {model,available:false,http:error instanceof OpenAI.APIError?error.status??null:null};}
         }));
         return json({models});
+      }
+      if(input.mode==='openai-verify'){
+        if(process.env.LOCKDIN_OPENAI_LIVE_APPROVED!=='true')
+          throw new LearningError(403,'Live OpenAI testing has not been approved.');
+        await rateLimit(db,'ai-openai-verify',5,300);
+        const runToken=Date.now();
+        const outputs=await Promise.all(['luna-pdf','terra-numerical'].map(async fixtureId=>{
+          const fixture=openAIAcademicCase(fixtureId)!;
+          const opId=stableAIId(`openai-verify:${fixture.id}:${runToken}`);
+          const operation=aiOperation(db,null,'evaluation',opId,'openai-verify',{provider:'openai',canaryRun:'admin-verify'});
+          try {
+            const result=await operation.generate(fixture.task as 'study-basic'|'study-advanced',
+              {prompt:fixture.prompt,evaluationModel:fixture.model as Model,responseSchema:fixture.schema,maxOutputTokens:fixture.output},
+              {signal:request.signal});
+            await operation.complete();
+            const saved=await db.from('ai_gateway_operations')
+              .select('ai_gateway_attempts(http_status,latency_ms,input_tokens,cached_tokens,visible_tokens,thinking_tokens,total_tokens,exact_usage,standard_inr)')
+              .eq('owner','admin:openai-verify').eq('feature','evaluation').eq('request_id',opId).maybeSingle();
+            const attempt=saved.data?.ai_gateway_attempts?.[0];
+            const answer=result.text.replaceAll(key.trim(),'[redacted]');
+            const parsed=parseFormat(answer);
+            const score=checkOpenAIAcademicCase(fixture.id,answer);
+            return {model:fixture.model,available:true,suite:true,formatValid:parsed,firstMs:result.firstMs,response:answer,
+              ...(attempt?{diagnostics:{http:attempt.http_status,latency:attempt.latency_ms,finishReason:'completed',
+                costInr:attempt.standard_inr,
+                usage:attempt.exact_usage?{input:attempt.input_tokens,cached:attempt.cached_tokens,visible:attempt.visible_tokens,thinking:attempt.thinking_tokens,total:attempt.total_tokens}:null}}:{}),
+              score};
+          } catch(error) {
+            const providerError=error as {status?:number;providerCode?:string};
+            return {model:fixture.model,available:true,error:error instanceof LearningError?error.message:geminiFailure(error).code,
+              providerCode:providerError.providerCode??null};
+          }
+        }));
+        return json({outputs,expected:'Both gpt-6-luna (luna-pdf) and gpt-6.1-terra (terra-numerical) verified via OpenAI Responses API.'});
       }
       const fixture=openAIAcademicCase(input.fixture);
       if(input.mode!=='openai-benchmark'||!fixture||input.model!==fixture.model||!members(openAIModels,input.model))

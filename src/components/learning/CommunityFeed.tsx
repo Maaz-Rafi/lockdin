@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Heart, MessageCircle, Plus, Trophy } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { PageShell } from '@/components/layout/PageShell';
+import { useAIAvailability } from '@/components/ai/use-ai-availability';
 import { learningRequest, useLearningCatalog } from './use-learning';
 
 type Post = { id: string; title: string; content: string; subject_id: string | null; display_name: string;
@@ -42,6 +43,9 @@ function CommunityFeedView({ kind, linkedId }: { kind: 'topper' | 'doubt'; linke
   const [replyText, setReplyText] = useState('');
   const [parent, setParent] = useState<Reply | null>(null);
   const [loadedThread, setLoadedThread] = useState<string | null>(null);
+  const [hints, setHints] = useState<Record<string, string>>({});
+  const aiAvailability = useAIAvailability();
+  const aiBlocked = aiAvailability.loaded && !aiAvailability.enabled;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -182,7 +186,16 @@ function CommunityFeedView({ kind, linkedId }: { kind: 'topper' | 'doubt'; linke
           }}>{topper ? 'Comments' : 'Answers'}</button>
           {!topper && post.own && <button className={action} disabled={busy}
             onClick={() => void mutate({ action:'resolve', id:post.id, resolved:!post.resolved })}>{post.resolved ? 'Reopen doubt' : 'Mark resolved'}</button>}
+          {!topper && <button className={action} disabled={busy || aiBlocked} onClick={async () => {
+            setBusy(true); setError('');
+            try {
+              const res = await learningRequest(api, { method: 'POST', body: JSON.stringify({ action: 'aiHint', id: post.id }) });
+              setHints(prev => ({ ...prev, [post.id]: res.hint }));
+            } catch (err) { setError(err instanceof Error ? err.message : 'AI hint unavailable.'); }
+            finally { setBusy(false); }
+          }}>{aiBlocked ? 'AI Hint Unavailable' : 'AI Study Hint'}</button>}
         </div>
+        {!topper && hints[post.id] && <p className="rounded-lg border border-[#333643] bg-[#16171f] p-3 text-xs text-[#E3E4E8]"><strong>AI Study Hint:</strong> {hints[post.id]}</p>}
         {!topper && post.own && <div className="flex gap-2">
           <button type="button" className={action} disabled={busy || !catalog} onClick={() => {
             setEditing(post); setWriting(true);

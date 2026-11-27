@@ -24,7 +24,7 @@ export function AcademicEvaluation() {
   const [busy,setBusy]=useState(false);
   const [baseline,setBaseline]=useState('');
   const [catalog,setCatalog]=useState<Catalog|null>(null);
-  const [openAI,setOpenAI]=useState<{configured:boolean;liveApproved:boolean}|null>(null);
+  const [openAI,setOpenAI]=useState<{configured:boolean;liveApproved:boolean;verifyApproved?:boolean}|null>(null);
   const [access,setAccess]=useState<{model:string;available:boolean;http:number|null}[]>([]);
   const [expected,setExpected]=useState('');
   useEffect(()=>{
@@ -33,7 +33,7 @@ export function AcademicEvaluation() {
       .then(response=>response.ok?response.json():null)
       .then(data=>{
         if(data?.provider==='openai'){
-          setOpenAI({configured:data.configured,liveApproved:data.liveApproved});
+          setOpenAI({configured:data.configured,liveApproved:data.liveApproved,verifyApproved:Boolean(data.verifyApproved)});
           setFixtures(data.fixtures??[]);setSelection(data.fixtures?.[0]?.id??'');
         }
         else if(data?.fixtures?.length){setFixtures(data.fixtures);setSelection(data.fixtures[0].id);setBaseline(data.baseline);}
@@ -43,7 +43,7 @@ export function AcademicEvaluation() {
   },[]);
   if(!fixtures.length&&!openAI)return null;
   const fixture=fixtures.find(item=>item.id===selection);
-  async function run(mode?:'flash-transport'|'model-catalog'|'candidate'|'academic-suite'|'openai-models'|'openai-benchmark',model?:string){
+  async function run(mode?:'flash-transport'|'model-catalog'|'candidate'|'academic-suite'|'openai-models'|'openai-benchmark'|'openai-verify',model?:string){
     setBusy(true);setError('');setResults([]);setExpected('');
     if(mode==='model-catalog')setCatalog(null);
     try {
@@ -62,9 +62,14 @@ export function AcademicEvaluation() {
     <summary className="cursor-pointer font-semibold">Synthetic academic comparisons</summary>
     {openAI?<div className="space-y-2">
       <p>{openAI.configured?'Staging key configured.':'Staging OpenAI key required.'} {openAI.liveApproved?'Live benchmark enabled.':'Live generation disabled.'}</p>
-      <button disabled={busy||!openAI.configured} className="rounded-lg border border-[#343640] px-3 py-2 disabled:opacity-50" onClick={()=>void run('openai-models')}>
-        Verify model access
-      </button>
+      <div className="flex flex-wrap gap-2">
+        <button disabled={busy||!openAI.configured} className="rounded-lg border border-[#343640] px-3 py-2 disabled:opacity-50" onClick={()=>void run('openai-models')}>
+          Verify model access
+        </button>
+        <button disabled={busy||!openAI.configured||!openAI.verifyApproved} className="rounded-lg border border-[#B6F36A] px-3 py-2 disabled:opacity-50" onClick={()=>void run('openai-verify')}>
+          {busy?'Testing OpenAI models…':'Test both OpenAI models (gpt-6-luna & gpt-6.1-terra)'}
+        </button>
+      </div>
       {access.map(item=><p key={item.model}>{item.model} · HTTP {item.http??'unavailable'}</p>)}
       <div className="flex flex-wrap gap-2">
         <select value={selection} onChange={event=>{setSelection(event.target.value);setResults([]);setExpected('');}} aria-label="Benchmark fixture">

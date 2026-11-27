@@ -138,12 +138,15 @@ export function aiOperation(db: SupabaseClient, student: string | null, feature:
     }
     if(selectedProvider==='openai'){
       const canary = override?.provider === 'openai';
-      const canaryAuthorized = canary && isAuthorizedOpenAICanary({
+      const adminVerifyAuthorized = canary && override?.canaryRun === 'admin-verify' &&
+        student === null && feature === 'evaluation' &&
+        openAIStagingProject() && process.env.LOCKDIN_OPENAI_LIVE_APPROVED === 'true' && !!process.env.OPENAI_API_KEY;
+      const canaryAuthorized = adminVerifyAuthorized || (canary && isAuthorizedOpenAICanary({
         student,feature,actor,canaryRun:override.canaryRun,expectedRun:openAIAcademicRun,
         stagingProject:openAIStagingProject(),
         liveApproved:process.env.LOCKDIN_OPENAI_LIVE_APPROVED==='true'&&process.env.LOCKDIN_OPENAI_ACADEMIC_RUN===openAIAcademicRun,
         hasApiKey:!!process.env.OPENAI_API_KEY,
-      });
+      }));
       if (canary && !canaryAuthorized)
         throw new LearningError(403, 'The protected staging academic canary is not authorized.', 'AI_DISABLED');
       if(!canary && !providerStatus().isConfigured) {
