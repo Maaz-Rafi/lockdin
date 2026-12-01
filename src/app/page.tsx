@@ -105,7 +105,7 @@ export default function LandingPage() {
           </div>
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-[#B6F36A]" />
-            <span>AI generation is currently paused</span>
+            <span>Free Launch access active for approved students</span>
           </div>
         </div>
       </section>
@@ -117,29 +117,33 @@ export default function LandingPage() {
             Focus. Revise. Dominate.
           </h2>
           <p className="text-sm text-[#9B9CAA] mt-2">
-            Published course materials, a private Notes Vault, and exam planning in one place.
+            Published course materials, collaborative study rooms, quizzes, and exam prep in one place.
           </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 lg:gap-6">
-          {/* Card 1: Battle Arena status */}
+          {/* Card 1: Battle Arena */}
           <div className="md:col-span-2 p-6 sm:p-8 rounded-2xl bg-[#1D1F26] border border-[#2A2C35] hover:border-[#B6F36A]/50 transition-all flex flex-col justify-between group relative overflow-hidden">
             <div className="absolute top-0 right-0 w-64 h-64 bg-[#B6F36A]/5 rounded-full blur-2xl group-hover:bg-[#B6F36A]/10 transition-colors pointer-events-none" />
             <div>
               <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-[#B6F36A]/10 border border-[#B6F36A]/20 text-[11px] font-bold text-[#B6F36A] mb-4 uppercase">
                 <Swords className="w-3.5 h-3.5" />
-                Validation in progress
+                Live 1v1 &amp; Quiz Arena
               </div>
               <h3 className="text-xl sm:text-2xl font-bold text-[#F1F2F4] mb-2">
                 Battle Arena
               </h3>
               <p className="text-sm text-[#9B9CAA] max-w-lg mb-6">
-                Multiplayer rooms and scoring are not included in the initial release until the complete two-player workflow has been verified.
+                Challenge peers in real-time 1v1 subject duels, climb the verified XP leaderboard, and drill reviewed semester question banks.
               </p>
             </div>
-            <div className="p-4 rounded-xl bg-[#111218] border border-[#2A2C35] text-xs text-[#9B9CAA]" role="status">
-              Not available for the initial release
-            </div>
+            <Link
+              href="/arena"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#B6F36A] hover:text-[#B6F36A]/80 transition-colors"
+            >
+              <span>Enter Battle Arena</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
           </div>
 
           {/* Card 2: The Notes Vault */}
@@ -162,32 +166,44 @@ export default function LandingPage() {
             </Link>
           </div>
 
-          {/* Card 3: AI Study Companion status */}
-          <div className="p-6 rounded-2xl bg-[#1D1F26] border border-[#2A2C35] flex flex-col justify-between">
+          {/* Card 3: AI Study Companion */}
+          <div className="p-6 rounded-2xl bg-[#1D1F26] border border-[#2A2C35] hover:border-[#B6F36A]/50 transition-all flex flex-col justify-between">
             <div>
               <div className="w-10 h-10 rounded-xl bg-[#B6F36A]/10 border border-[#B6F36A]/20 flex items-center justify-center text-[#B6F36A] mb-4">
                 <Sparkles className="w-5 h-5" />
               </div>
-              <h3 className="text-lg font-bold text-[#F1F2F4] mb-2">AI Study Companion — coming soon</h3>
+              <h3 className="text-lg font-bold text-[#F1F2F4] mb-2">AI Study Companion</h3>
               <p className="text-xs text-[#9B9CAA] mb-4 leading-relaxed">
-                AI answers, citations, and generated study tools are paused while student eligibility and safety checks are completed. No student AI generation is available now.
+                Search published course materials and build study packs; live AI answers and generation are unlocked for admin-verified 18+ student accounts.
               </p>
             </div>
-            <span className="text-xs font-semibold text-[#9B9CAA]" role="status">Not available for the initial release</span>
+            <Link
+              href="/study-companion"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#B6F36A] hover:text-[#B6F36A]/80 transition-colors"
+            >
+              <span>Open Companion</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
           </div>
 
-          {/* Card 4: Last-Night Rescue Kit status */}
-          <div className="p-6 rounded-2xl bg-[#1D1F26] border border-[#2A2C35] flex flex-col justify-between">
+          {/* Card 4: Last-Night Rescue Kit */}
+          <div className="p-6 rounded-2xl bg-[#1D1F26] border border-[#2A2C35] hover:border-[#FF826C]/50 transition-all flex flex-col justify-between">
             <div>
               <div className="w-10 h-10 rounded-xl bg-[#FF826C]/10 border border-[#FF826C]/20 flex items-center justify-center text-[#FF826C] mb-4">
                 <LifeBuoy className="w-5 h-5" />
               </div>
-              <h3 className="text-lg font-bold text-[#F1F2F4] mb-2">Last-Night Rescue Kit — validation pending</h3>
+              <h3 className="text-lg font-bold text-[#F1F2F4] mb-2">Last-Night Rescue Kit</h3>
               <p className="text-xs text-[#9B9CAA] mb-4 leading-relaxed">
-                The full save, submission, and grading workflow must pass staging checks before this module is included in the initial release.
+                High-yield checklists, past exam papers, and timed revision runs tailored to your upcoming BBA semester exams.
               </p>
             </div>
-            <span className="text-xs font-semibold text-[#9B9CAA]" role="status">Not available for the initial release</span>
+            <Link
+              href="/rescue-kit"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#FF826C] hover:text-[#FF826C]/80 transition-colors"
+            >
+              <span>Open Rescue Kit</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
           </div>
 
           {/* Card 5: Topper's Corner */}
