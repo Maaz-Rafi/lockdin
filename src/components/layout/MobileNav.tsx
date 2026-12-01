@@ -28,14 +28,14 @@ export function MobileNav({ drawerOpen, setDrawerOpen }: { drawerOpen: boolean; 
   const mainTabs = [
     { title: 'Home', href: '/dashboard', icon: LayoutDashboard },
     { title: 'Subjects', href: '/subjects', icon: BookOpen },
-    { title: 'Battle', href: '/arena', icon: Swords, badge: 'TESTING' },
+    { title: 'Battle', href: '/arena', icon: Swords },
     { title: 'Quiz', href: '/quiz', icon: Brain },
   ];
 
   const drawerLinks = [
     { title: 'The Vault (Notes & Papers)', href: '/vault', icon: Archive },
-    { title: 'AI Study Companion (paused)', href: '/study-companion', icon: Sparkles },
-    { title: 'Rescue Kit (testing)', href: '/rescue-kit', icon: LifeBuoy },
+    { title: 'AI Study Companion', href: '/study-companion', icon: Sparkles },
+    { title: 'Rescue Kit', href: '/rescue-kit', icon: LifeBuoy },
     { title: "Topper's Corner", href: '/toppers', icon: Trophy },
     { title: 'Community', href: '/community', icon: MessageCircleQuestion },
     { title: 'Doubt Drop', href: '/doubts', icon: MessageCircleQuestion },
@@ -94,9 +94,6 @@ export function MobileNav({ drawerOpen, setDrawerOpen }: { drawerOpen: boolean; 
             >
               <div className="relative">
                 <Icon className="w-5 h-5 mb-0.5" />
-                {tab.badge && (
-                  <span className="absolute -top-1 -right-2.5 w-2 h-2 rounded-full bg-[#B6F36A] animate-ping" />
-                )}
               </div>
               <span>{tab.title}</span>
             </Link>

@@ -10,9 +10,17 @@ export function openAIStagingProject() {
     process.env.NEXT_PUBLIC_SUPABASE_URL==='https://hlhjukqalaprooxxqqje.supabase.co';
 }
 
+export function openAIAllowedEnvironment() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  return (
+    (process.env.VERCEL_ENV === 'preview' && url === 'https://hlhjukqalaprooxxqqje.supabase.co') ||
+    (process.env.VERCEL_ENV === 'production' && url === 'https://cbspfkhtjigovxjhfrst.supabase.co')
+  );
+}
+
 export function providerStatus() {
   if (provider()==='openai') {
-    return {isConfigured:openAIStagingProject() && process.env.LOCKDIN_OPENAI_LIVE_APPROVED==='true' && !!process.env.OPENAI_API_KEY,
+    return {isConfigured:openAIAllowedEnvironment() && process.env.LOCKDIN_OPENAI_LIVE_APPROVED==='true' && !!process.env.OPENAI_API_KEY,
       model:'gpt-6-luna'};
   }
   return {isConfigured:provider()==='gemini' && !!process.env.GEMINI_API_KEY &&

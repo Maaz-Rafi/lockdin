@@ -1,6 +1,6 @@
 import { LaunchFeatureStatus } from '@/components/layout/LaunchFeatureStatus';
 
-const REALTIME_BATTLES_RELEASED = false;
+const REALTIME_BATTLES_RELEASED = true;
 
 export default function ArenaLayout({ children }: { children: React.ReactNode }) {
   if (REALTIME_BATTLES_RELEASED) return children;

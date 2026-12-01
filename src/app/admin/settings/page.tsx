@@ -1,6 +1,6 @@
 import IntroductionSettings from '@/components/experience/IntroductionSettings';
 import FreeLaunchSettings from '@/components/billing/FreeLaunchSettings';
-import { openAIStagingProject, provider, providerStatus } from '@/lib/ai/provider';
+import { openAIAllowedEnvironment, provider, providerStatus } from '@/lib/ai/provider';
 import { billingDiagnostics } from '@/lib/billing/server';
 import { documentLimits } from '@/lib/learning/limits.mjs';
 
@@ -17,8 +17,8 @@ export default function AdminSettingsPage() {
       aiStatus.isConfigured
         ? 'Configured & enabled'
         : activeProvider === 'openai'
-          ? !openAIStagingProject()
-            ? 'Blocked (staging Preview target required)'
+          ? !openAIAllowedEnvironment()
+            ? 'Blocked (staging Preview or Production target required)'
             : process.env.LOCKDIN_OPENAI_LIVE_APPROVED !== 'true'
               ? 'Disabled (awaiting live approval flag)'
               : 'API key missing'

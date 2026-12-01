@@ -40,13 +40,13 @@ const NAV_ITEMS: NavItem[] = [
   { title: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
   { title: 'Subjects', href: '/subjects', icon: BookOpen },
   { title: 'The Vault', href: '/vault', icon: Archive },
-  { title: 'AI Study Companion', href: '/study-companion', icon: Sparkles, badge: 'PAUSED' },
-  { title: 'Rescue Kit', href: '/rescue-kit', icon: LifeBuoy, badge: 'TESTING', highlight: true },
+  { title: 'AI Study Companion', href: '/study-companion', icon: Sparkles },
+  { title: 'Rescue Kit', href: '/rescue-kit', icon: LifeBuoy, highlight: true },
   { title: "Topper's Corner", href: '/toppers', icon: Trophy },
   { title: 'Community', href: '/community', icon: MessageCircleQuestion },
   { title: 'Doubt Drop', href: '/doubts', icon: MessageCircleQuestion },
   { title: 'Quiz Arena', href: '/quiz', icon: Brain },
-  { title: 'Battle Arena', href: '/arena', icon: Swords, badge: 'TESTING', highlight: true },
+  { title: 'Battle Arena', href: '/arena', icon: Swords, highlight: true },
   { title: 'Leaderboard', href: '/leaderboard', icon: Medal },
 ];
 

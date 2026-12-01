@@ -1,6 +1,6 @@
 import { LaunchFeatureStatus } from '@/components/layout/LaunchFeatureStatus';
 
-const STUDENT_COMMUNITY_RELEASED = false;
+const STUDENT_COMMUNITY_RELEASED = true;
 
 export default function DoubtsLayout({ children }: { children: React.ReactNode }) {
   if (STUDENT_COMMUNITY_RELEASED) return children;
