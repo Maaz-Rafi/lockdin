@@ -77,6 +77,9 @@ export async function getStudentAIAvailability(db: SupabaseClient, studentId: st
   try {
     const cfg = await readGatewayConfig(db);
     if (cfg.pause) return { enabled: false, pathway, code: 'AI_DISABLED', message: 'This AI tool is temporarily paused.' };
+    if (selectedProvider === 'openai' && (typeof cfg.fx !== 'number' || !Number.isFinite(cfg.fx) || cfg.fx <= 0)) {
+      return { enabled: false, pathway, code: 'AI_NOT_CONFIGURED', message: 'Live AI FX configuration is missing for this environment.' };
+    }
   } catch {
     return { enabled: false, pathway, code: 'AI_DISABLED', message: 'AI controls are temporarily unavailable.' };
   }
@@ -173,7 +176,11 @@ export function aiOperation(db: SupabaseClient, student: string | null, feature:
         throw new LearningError(403, 'The protected staging academic canary is not authorized.', 'AI_DISABLED');
       if(!canary && !providerStatus().isConfigured) {
         console.warn('OpenAI provider not configured for environment', { feature, task, code: 'AI_NOT_CONFIGURED' });
-        throw new LearningError(503,'Live AI generation is not enabled for this Preview.','AI_NOT_CONFIGURED');
+        throw new LearningError(503,'Live AI generation is not enabled for this environment.','AI_NOT_CONFIGURED');
+      }
+      if (typeof cfg.fx !== 'number' || !Number.isFinite(cfg.fx) || cfg.fx <= 0) {
+        console.warn('OpenAI gateway FX rate not configured', { feature, task, code: 'AI_NOT_CONFIGURED' });
+        throw new LearningError(503, 'Live AI FX configuration is missing for this environment.', 'AI_NOT_CONFIGURED');
       }
       const model=(feature==='evaluation'&&student===null?options.evaluationModel:undefined) ??
         (members(openAIModels,route?.model)?route.model:task==='study-advanced'||task==='rescue-grading'?openAIModels[1]:openAIModels[0]);
@@ -199,8 +206,12 @@ export function aiOperation(db: SupabaseClient, student: string | null, feature:
         throw new LearningError(409,'This request is already in progress or saved. Check your recent results.','AI_ALREADY_REQUESTED');
       if(data.error==='size')
         throw new LearningError(422,'This request would exceed its AI cost ceiling. Choose a smaller section or fewer questions.','AI_INPUT_LIMIT');
-      if(data.error)
+      if(data.error) {
+        console.warn('OpenAI reserve rejected request', { feature, task, model, reserveError: data.error });
+        if (data.error === 'unpriced')
+          throw new LearningError(503, 'Live AI model pricing is not configured for this environment.', 'AI_NOT_CONFIGURED');
         throw new LearningError(503,'AI generation is unavailable for this account or request.','AI_DISABLED');
+      }
       const attempt:string=data.attempt;
       try {
         controls.signal.throwIfAborted();

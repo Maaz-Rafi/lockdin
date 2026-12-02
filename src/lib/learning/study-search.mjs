@@ -82,7 +82,7 @@ export function studyGenerationMessage(code, fallback = 'Study generation is una
     AI_DISABLED: 'AI generation is not approved for student accounts yet. Source search and saved study work remain available.',
     AI_ADULT_VERIFICATION_REQUIRED: 'Adult eligibility has not been established for this account. Source search and saved study work remain available.',
     AI_ADULT_ELIGIBILITY_UNAVAILABLE: 'Adult eligibility could not be verified for this account. AI generation remains paused; source search and saved study work remain available.',
-    AI_NOT_CONFIGURED: 'No approved AI provider is configured for this Preview. Source search and saved study work remain available.',
+    AI_NOT_CONFIGURED: 'No approved AI provider is configured for this environment. Source search and saved study work remain available.',
     AI_NO_INDEX: 'The selected materials have no readable index yet. Check their processing status or choose another source.',
     AI_SOURCE_CHANGED: 'A selected source is inaccessible or changed. Refresh the source list and choose an available source.',
     AI_QUOTA_EXCEEDED: 'The AI usage limit has been reached. Saved study work remains available; retry after the reset.',
