@@ -1,6 +1,6 @@
 export const SITE_URL = 'https://tapmi-lockd.in';
 
-export const HOMEPAGE_TITLE = 'LOCKD.IN – TAPMI Bengaluru BBA Study Platform';
+export const HOMEPAGE_TITLE = 'LOCKD.IN';
 export const HOMEPAGE_DESCRIPTION =
   'LOCKD.IN is an independent study workspace for TAPMI Bengaluru BBA students. Explore organised study materials, revision resources, quizzes, collaborative study spaces and exam preparation tools.';
 

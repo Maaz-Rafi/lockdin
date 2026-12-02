@@ -1,11 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
-import { APP_NAME, APP_TAGLINE } from "@/lib/constants";
+import { APP_NAME } from "@/lib/constants";
 import { HOMEPAGE_DESCRIPTION, SITE_KEYWORDS, SITE_URL } from "@/lib/seo";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: `${APP_NAME} — ${APP_TAGLINE}`,
+  title: APP_NAME,
   description: HOMEPAGE_DESCRIPTION,
   applicationName: APP_NAME,
   authors: [{ name: "LOCKD.IN" }],
@@ -15,7 +15,7 @@ export const metadata: Metadata = {
     type: "website",
     url: SITE_URL,
     siteName: APP_NAME,
-    title: `${APP_NAME} — ${APP_TAGLINE}`,
+    title: APP_NAME,
     description: HOMEPAGE_DESCRIPTION,
     locale: "en_IN",
     images: [
@@ -29,7 +29,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary",
-    title: `${APP_NAME} — ${APP_TAGLINE}`,
+    title: APP_NAME,
     description: HOMEPAGE_DESCRIPTION,
     images: ["/lockdin-logo.webp"],
   },

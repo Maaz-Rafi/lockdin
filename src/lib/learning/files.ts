@@ -1,4 +1,5 @@
 import 'server-only';
+import { after } from 'next/server';
 import { previewHeaders, streamPreview } from './preview-stream';
 import { randomUUID } from 'node:crypto';
 import {
@@ -103,7 +104,9 @@ export async function resourceFile(
         .from('resource_jobs')
         .insert({ version_id: next });
       if (je) throw new Error();
-      void triggerProductionWorker();
+      after(async () => {
+        await triggerProductionWorker();
+      });
       await audit(db, actor, 'reprocess', 'resources', id);
       return json({ success: true, indexing_status: 'queued' });
     }
@@ -209,7 +212,9 @@ export async function resourceFile(
           409,
           'The upload could not be queued. Refresh and retry this file.',
         );
-      void triggerProductionWorker();
+      after(async () => {
+        await triggerProductionWorker();
+      });
       return json({
         success: true,
         status,
@@ -250,7 +255,9 @@ export async function resourceFile(
         .from('resource_versions')
         .update({ status: 'queued' })
         .eq('id', versionId);
-      void triggerProductionWorker();
+      after(async () => {
+        await triggerProductionWorker();
+      });
       await audit(db, actor, 'retry', 'resources', id);
       return json({ success: true });
     }
