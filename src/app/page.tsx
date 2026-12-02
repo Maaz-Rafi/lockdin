@@ -239,6 +239,10 @@ export default function LandingPage() {
             <span>{APP_TAGLINE}</span>
           </div>
           <div className="flex items-center gap-4 text-[11px]">
+            <Link href="/privacy" className="text-[#B6F36A] hover:underline">
+              Privacy Policy
+            </Link>
+            <span>·</span>
             <span>Exclusively for TAPMI Bengaluru BBA</span>
           </div>
         </div>

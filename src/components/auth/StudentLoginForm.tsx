@@ -23,7 +23,10 @@ export function StudentLoginForm({ googleEnabled, error }: { googleEnabled: bool
       {message && <p role="alert" className="text-sm text-[#FF826C]">{message}</p>}
       <button onClick={login} disabled={loading || !googleEnabled} className="w-full p-3 rounded-lg bg-white text-black font-bold disabled:opacity-50">{loading ? 'Connecting…' : 'Continue with Google'}</button>
       {!googleEnabled && <p className="text-sm text-[#FBBF24]">Google sign-in has not been configured. Please contact the website administrator.</p>}
-      <Link href="/admin-login" className="block text-sm text-[#A78BFA]">Admin sign-in</Link>
+      <div className="flex items-center justify-between text-sm">
+        <Link href="/admin-login" className="text-[#A78BFA] hover:underline">Admin sign-in</Link>
+        <Link href="/privacy" className="text-[#9B9CAA] hover:text-[#F1F2F4] hover:underline">Privacy Policy</Link>
+      </div>
     </section>
   </main>;
 }

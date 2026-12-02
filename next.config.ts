@@ -38,9 +38,10 @@ const nextConfig = {
       headers: [
         { key: 'X-Frame-Options', value: 'DENY' },
         { key: 'X-Content-Type-Options', value: 'nosniff' },
+        { key: 'X-DNS-Prefetch-Control', value: 'off' },
         { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
         { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
-        { key: 'Content-Security-Policy-Report-Only', value: reportOnlyCsp },
+        { key: 'Content-Security-Policy', value: reportOnlyCsp },
       ],
     },
     {

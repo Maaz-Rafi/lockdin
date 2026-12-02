@@ -9,7 +9,7 @@ test('public landing page has valid metadata and no page exceptions', async ({ p
   });
   const response = await page.goto('/');
   expect(response?.status()).toBe(200);
-  expect(response?.headers()['content-security-policy-report-only']).toContain("frame-ancestors 'none'");
+  expect(response?.headers()['content-security-policy']).toContain("frame-ancestors 'none'");
   await expect(page).toHaveTitle(/LOCKD\.IN/);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   expect(errors).toEqual([]);
