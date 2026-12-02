@@ -84,9 +84,12 @@ export default function LandingPage() {
 
       {/* Main Content */}
       <main className="flex-1 flex flex-col">
-        <div className="mx-auto grid w-full max-w-6xl gap-3 px-5 py-4"><ExamCountdown/><Announcements publicHome/></div>
+        <div className="mx-auto grid w-full max-w-4xl gap-3 px-4 sm:px-6 pt-6 pb-2">
+          <ExamCountdown variant="banner" />
+          <Announcements publicHome />
+        </div>
         {/* Hero Section */}
-        <section className="relative pt-16 pb-20 md:pt-24 md:pb-32 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto text-center flex-1">
+        <section className="relative pt-10 pb-20 md:pt-14 md:pb-28 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto text-center flex-1">
         {/* Subtle background glow */}
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-[#B6F36A]/5 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute top-1/3 left-1/4 w-72 h-72 bg-[#A78BFA]/5 rounded-full blur-3xl pointer-events-none" />
