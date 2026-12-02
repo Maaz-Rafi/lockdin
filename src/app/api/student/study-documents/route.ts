@@ -1,5 +1,6 @@
 import { body, failure, json, LearningError, mutationOrigin, rateLimit, studentContext } from '@/lib/learning/server';
 import { documentFields, originalBucket, originalPath, ownedDocument, privateFormats, removeDocumentObjects } from '@/lib/learning/private-documents';
+import { triggerProductionWorker } from '@/lib/learning/trigger-worker';
 
 export async function GET(request:Request) {
   try {
@@ -38,6 +39,7 @@ export async function POST(request: Request) {
         .eq('id', doc.id).eq('user_id', profile.id).eq('status', 'uploading').select('id').maybeSingle();
       if (queued.error) throw new Error();
       if (!queued.data) throw new LearningError(409, 'The upload state changed. Refresh your sources.');
+      void triggerProductionWorker();
       return json({ id: input.id, status: 'queued' });
     }
     const name = typeof input.name === 'string' ? input.name.trim() : '';

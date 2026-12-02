@@ -48,6 +48,7 @@ type ManagerData = {
   worker_heartbeats: { last_seen_at: string; supported_mimes: string[] }[];
   processing_limits: { maxUploadMb: number }[];
   ai_config: { isConfigured: boolean; model: string }[];
+  worker_dispatch_configured?: boolean;
 };
 type Upload = {
   id: string;
@@ -635,11 +636,38 @@ export function MaterialManager() {
         <div>
           <h1 className="text-2xl font-semibold">Resources &amp; processing</h1>
           <p className={`mt-1 ${muted}`}>
-            Worker {workers.length ? 'online' : 'offline'} · Gemini{' '}
-            {ai?.isConfigured ? 'key configured' : 'not configured'}
+            Worker{' '}
+            {workers.length
+              ? 'online'
+              : data?.worker_dispatch_configured
+                ? 'cloud-ready (auto-starts on upload)'
+                : 'offline'}{' '}
+            · Gemini {ai?.isConfigured ? 'key configured' : 'not configured'}
           </p>
         </div>
         <div className="flex gap-2">
+          {data?.worker_dispatch_configured && (
+            <button
+              className={button}
+              disabled={busy}
+              onClick={() =>
+                void operation(async () => {
+                  const result = (await learningRequest('/api/admin/learning', {
+                    method: 'POST',
+                    body: JSON.stringify({ action: 'process-queue' }),
+                  })) as { dispatched?: boolean };
+                  setMessage(
+                    result.dispatched
+                      ? 'Cloud worker started. Refresh in 30-60 seconds to see processed files.'
+                      : 'Cloud worker dispatch is not configured.',
+                  );
+                  await reload();
+                })
+              }
+            >
+              Process queue now
+            </button>
+          )}
           <button
             className={button}
             disabled={busy}
@@ -982,7 +1010,10 @@ export function MaterialManager() {
                               {pending.status === 'queued' && pending.publish_requested
                                   ? 'Queued for publication'
                                   : `File ${pending.status}`}
-                              {waitingForWorker && ' · Waiting for a compatible worker'}
+                              {waitingForWorker &&
+                                (data?.worker_dispatch_configured
+                                  ? ' · Cloud worker queued'
+                                  : ' · Waiting for a compatible worker')}
                               {ready && ' · Previous file remains available'}
                             </p>
                           )}

@@ -17,6 +17,7 @@ import { canPreview } from './policy.mjs';
 import { documentLimits } from './limits.mjs';
 import { canDownloadProfessor, isMaterialCategory } from './materials.mjs';
 import { storedObjectMatches } from './material-admin';
+import { triggerProductionWorker } from './trigger-worker';
 
 export async function resourceFile(
   request: Request,
@@ -102,6 +103,7 @@ export async function resourceFile(
         .from('resource_jobs')
         .insert({ version_id: next });
       if (je) throw new Error();
+      void triggerProductionWorker();
       await audit(db, actor, 'reprocess', 'resources', id);
       return json({ success: true, indexing_status: 'queued' });
     }
@@ -207,6 +209,7 @@ export async function resourceFile(
           409,
           'The upload could not be queued. Refresh and retry this file.',
         );
+      void triggerProductionWorker();
       return json({
         success: true,
         status,
@@ -247,6 +250,7 @@ export async function resourceFile(
         .from('resource_versions')
         .update({ status: 'queued' })
         .eq('id', versionId);
+      void triggerProductionWorker();
       await audit(db, actor, 'retry', 'resources', id);
       return json({ success: true });
     }

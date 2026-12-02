@@ -1,6 +1,7 @@
 import { getGeminiStatus } from '@/lib/gemini/client';
 import { documentLimits } from '@/lib/learning/limits.mjs';
-import { adminContext, failure, json } from '@/lib/learning/server';
+import { adminContext, body, failure, json, LearningError, mutationOrigin } from '@/lib/learning/server';
+import { triggerProductionWorker, workerDispatchConfigured } from '@/lib/learning/trigger-worker';
 export async function GET(request: Request) {
   try {
     const { db } = await adminContext(request);
@@ -31,7 +32,23 @@ export async function GET(request: Request) {
       })),
       ai_config: [getGeminiStatus()],
       processing_limits: [documentLimits()],
+      worker_dispatch_configured: workerDispatchConfigured(),
     });
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    mutationOrigin(request);
+    await adminContext(request);
+    const { action } = await body(request, 1024);
+    if (action !== 'process-queue') {
+      throw new LearningError(400, 'Unsupported admin learning action.');
+    }
+    const dispatched = await triggerProductionWorker();
+    return json({ success: true, dispatched });
   } catch (error) {
     return failure(error);
   }
