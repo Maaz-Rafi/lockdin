@@ -12,6 +12,7 @@ import {
   ArrowRight,
   RotateCcw,
   Award,
+  Loader2,
 } from 'lucide-react';
 import { ReportIssue } from '@/components/experience/ReportIssue';
 import { PageShell } from '@/components/layout/PageShell';
@@ -283,14 +284,31 @@ function QuizArena() {
               Choose at least {minimum} questions to cover every chapter. {minimum <= 60 && <button type="button" disabled={generating} className="text-[#B6F36A] underline"
                 onClick={() => setQuestionCount(minimum)}>Use {minimum} questions</button>}
             </p>}
-            {!locked && <button
-              disabled={!access || !chapters.length || generating || questionCount < minimum || questionCount > 60}
-              onClick={() => void startQuiz()}
-              className="w-full py-3 rounded-xl bg-[#B6F36A] text-black font-bold text-xs hover:bg-[#B6F36A]/90 transition-all flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(182,243,106,0.3)]"
-            >
-              <Sparkles className="w-4 h-4" />
-              <span>{generating ? 'Generating quiz…' : 'Start Practice Session'}</span>
-            </button>}
+            {!locked && (
+              <div className="space-y-2">
+                <button
+                  disabled={!access || !chapters.length || generating || questionCount < minimum || questionCount > 60}
+                  onClick={() => void startQuiz()}
+                  className={`w-full py-3 rounded-xl font-bold text-xs transition-all flex items-center justify-center gap-2 ${
+                    generating
+                      ? 'bg-[#252832] border border-[#B6F36A]/60 text-[#B6F36A] shadow-[0_0_24px_rgba(182,243,106,0.22)] cursor-wait'
+                      : 'bg-[#B6F36A] text-black hover:bg-[#B6F36A]/90 shadow-[0_0_20px_rgba(182,243,106,0.3)] disabled:opacity-50'
+                  }`}
+                >
+                  {generating ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-4 h-4" />
+                  )}
+                  <span>{generating ? 'Generating quiz…' : 'Start Practice Session'}</span>
+                </button>
+                {generating && (
+                  <div className="h-1 w-full overflow-hidden rounded-full bg-[#111218]" aria-hidden="true">
+                    <div className="h-full w-2/5 rounded-full bg-[#B6F36A] animate-pulse mx-auto" />
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         ) : !completion ? (
           /* Active Question Card */

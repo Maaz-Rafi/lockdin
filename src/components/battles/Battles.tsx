@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
 import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
-import {Check,Clock,Lock,Swords,Trophy} from 'lucide-react';
+import {Check,Clock,Loader2,Lock,Swords,Trophy} from 'lucide-react';
 import {useStudent} from '@/components/auth/StudentProvider';
 import {useLearningCatalog} from '@/components/learning/use-learning';
 import {asText,button,card,field,hubFetch,Label,primary} from '@/components/hub/ui';
@@ -78,7 +78,7 @@ export function BattleLobby(){
       {!data.lobby.length&&<p className={card}>No public rooms yet. Create a room and challenge the community.</p>}
       {data.lobby.map(item=><article key={item.id} className={card+' flex flex-wrap items-center justify-between gap-2'}>
         <RoomInfo item={item}/><div className="flex items-center gap-2"><span className="text-xs text-[#C6AFFF]">{names[item.status]??item.status}</span>
-          {item.status==='waiting'&&<button type="button" className={primary} disabled={joining!==null} onClick={()=>void join(item.id)}>{joining===item.id?'Joining…':'Join battle'}</button>}</div>
+          {item.status==='waiting'&&<button type="button" className={joining===item.id?'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#B6F36A]/60 bg-[#252832] px-4 py-2 text-sm font-semibold text-[#B6F36A] cursor-wait':primary} disabled={joining!==null} onClick={()=>void join(item.id)}>{joining===item.id&&<Loader2 className="h-4 w-4 animate-spin"/>}{joining===item.id?'Joining…':'Join battle'}</button>}</div>
       </article>)}</section>}
     {data&&<section className="grid gap-2"><h2 className="font-semibold">Your battles</h2>
       {!data.history.length&&<p className={card}>No battle history yet.</p>}
@@ -143,7 +143,8 @@ export function CreateBattle({initialSubject='',initialCount='5'}:{initialSubjec
         <Label text="Room visibility"><select className={field} name="visibility" defaultValue="public">
           <option value="public">Public lobby</option><option value="private">Invitation only</option></select></Label>
       </div>
-      <button className={primary+' justify-self-start'} disabled={busy||!subject}>
+      <button className={busy?'justify-self-start inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#B6F36A]/60 bg-[#252832] px-4 py-2 text-sm font-semibold text-[#B6F36A] cursor-wait':'justify-self-start '+primary} disabled={busy||!subject}>
+        {busy&&<Loader2 className="h-4 w-4 animate-spin"/>}
         <span role="status">{busy?'Creating room…':'Create room'}</span>
       </button>
     </form>}
@@ -338,7 +339,10 @@ export function BattleRoom({id,showResults=false}:{id:string;showResults?:boolea
       {state.status==='waiting'&&<section className={card+' grid gap-3'}>
         <h2 className="font-semibold">Waiting room</h2>
         {!state.guest&&<p className="text-sm">Waiting for an opponent.</p>}
-        {state.preparing&&<p role="status" className="text-[#C6AFFF] motion-safe:animate-pulse">Preparing questions…</p>}
+        {state.preparing&&<div role="status" className="grid gap-2 rounded-xl border border-[#A78BFA]/40 bg-[#A78BFA]/10 px-3.5 py-2.5 text-sm font-medium text-[#C6AFFF]">
+          <div className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin text-[#B6F36A]"/><span>Preparing questions…</span></div>
+          <div className="h-1 w-full overflow-hidden rounded-full bg-[#111218]" aria-hidden="true"><div className="h-full w-2/5 mx-auto rounded-full bg-[#B6F36A] animate-pulse"/></div>
+        </div>}
         <ErrorLine text={state.preparation_error??''}/>
         {eligibleToPrepare&&state.mine&&(state.preparation_error||prepareFailed)&&!state.preparing&&<button className={primary+' justify-self-start'}
           disabled={busy} onClick={()=>{setPrepareFailed(false);void action({action:'prepare',retry:true}).then(result=>setPrepareFailed(!result));}}>Retry preparation</button>}

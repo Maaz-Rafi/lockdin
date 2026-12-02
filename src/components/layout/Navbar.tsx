@@ -15,6 +15,10 @@ import {
   Settings,
   ShieldCheck,
   ChevronDown,
+  Crown,
+  CreditCard,
+  Flag,
+  FileText,
 } from 'lucide-react';
 import { useStudent } from '@/components/auth/StudentProvider';
 
@@ -115,12 +119,12 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
           </button>
 
           {isDropdownOpen && (
-            <div className="absolute right-0 mt-2 max-h-[70dvh] w-60 max-w-[calc(100vw-1rem)] overflow-y-auto bg-[#1D1F26] border border-[#2A2C35] rounded-xl shadow-2xl py-2 z-50 text-xs text-[#F1F2F4]">
-              <div className="px-3 py-2 border-b border-[#2A2C35]">
-                <div className="font-bold text-[#F1F2F4]">{studentDisplayName(profile)}</div>
+            <div className="absolute right-0 mt-2 max-h-[70dvh] w-64 max-w-[calc(100vw-1rem)] overflow-y-auto bg-[#1D1F26] border border-[#2A2C35] rounded-xl shadow-2xl py-2 z-50 text-xs text-[#F1F2F4]">
+              <div className="px-3.5 py-2.5 border-b border-[#2A2C35] mb-1.5">
+                <div className="font-bold text-[#F1F2F4] truncate">{studentDisplayName(profile)}</div>
                 <div className="text-[11px] text-[#9B9CAA] truncate">{profile.email}</div>
-                <div className="mt-1 inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-[#4ADE80]/15 text-[#4ADE80] border border-[#4ADE80]/30 font-semibold">
-                  <ShieldCheck className="w-3 h-3" />
+                <div className="mt-1.5 inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-[#4ADE80]/15 text-[#4ADE80] border border-[#4ADE80]/30 font-semibold">
+                  <ShieldCheck className="w-3 h-3 shrink-0" />
                   Verified Student
                 </div>
               </div>
@@ -128,39 +132,62 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
               <Link
                 href="/profile"
                 onClick={() => setIsDropdownOpen(false)}
-                className="flex items-center gap-2.5 px-3 py-2 hover:bg-[#252832] transition-colors"
+                className="mx-1.5 flex items-center gap-2.5 rounded-lg px-3 py-2 font-medium hover:bg-[#252832] transition-colors"
               >
-                <User className="w-4 h-4 text-[#9B9CAA]" />
+                <User className="w-4 h-4 shrink-0 text-[#9B9CAA]" />
                 <span>My Profile & Stats</span>
               </Link>
-              <Link href="/premium" onClick={() => setIsDropdownOpen(false)}
-                className="flex items-center gap-2.5 px-3 py-2 text-[#B6F36A] hover:bg-[#252832]">
-                Subscription Plans
+              <Link
+                href="/premium"
+                onClick={() => setIsDropdownOpen(false)}
+                className="mx-1.5 flex items-center gap-2.5 rounded-lg px-3 py-2 font-medium text-[#B6F36A] hover:bg-[#252832] transition-colors"
+              >
+                <Crown className="w-4 h-4 shrink-0 text-[#B6F36A]" />
+                <span>Subscription Plans</span>
               </Link>
-              <Link href="/my-subscription" onClick={() => setIsDropdownOpen(false)}
-                className="flex items-center gap-2.5 px-3 py-2 hover:bg-[#252832]">
-                My Subscription
+              <Link
+                href="/my-subscription"
+                onClick={() => setIsDropdownOpen(false)}
+                className="mx-1.5 flex items-center gap-2.5 rounded-lg px-3 py-2 font-medium hover:bg-[#252832] transition-colors"
+              >
+                <CreditCard className="w-4 h-4 shrink-0 text-[#9B9CAA]" />
+                <span>My Subscription</span>
               </Link>
               <Link
                 href="/settings"
                 onClick={() => setIsDropdownOpen(false)}
-                className="flex items-center gap-2.5 px-3 py-2 hover:bg-[#252832] transition-colors"
+                className="mx-1.5 flex items-center gap-2.5 rounded-lg px-3 py-2 font-medium hover:bg-[#252832] transition-colors"
               >
-                <Settings className="w-4 h-4 text-[#9B9CAA]" />
+                <Settings className="w-4 h-4 shrink-0 text-[#9B9CAA]" />
                 <span>Account Settings</span>
               </Link>
-              <Link href={'/feedback?new=1&from=' + encodeURIComponent('/' + pathname.split('/')[1])} onClick={() => setIsDropdownOpen(false)}
-                className="flex min-h-11 items-center px-3 hover:bg-[#252832]">Report a Problem</Link>
-              <Link href="/feedback" onClick={() => setIsDropdownOpen(false)}
-                className="flex min-h-11 items-center px-3 hover:bg-[#252832]">My Reports</Link>
 
-              <div className="border-t border-[#2A2C35] my-1" />
+              <div className="border-t border-[#2A2C35] my-1.5" />
+
+              <Link
+                href={'/feedback?new=1&from=' + encodeURIComponent('/' + pathname.split('/')[1])}
+                onClick={() => setIsDropdownOpen(false)}
+                className="mx-1.5 flex items-center gap-2.5 rounded-lg px-3 py-2 font-medium hover:bg-[#252832] transition-colors"
+              >
+                <Flag className="w-4 h-4 shrink-0 text-[#9B9CAA]" />
+                <span>Report a Problem</span>
+              </Link>
+              <Link
+                href="/feedback"
+                onClick={() => setIsDropdownOpen(false)}
+                className="mx-1.5 flex items-center gap-2.5 rounded-lg px-3 py-2 font-medium hover:bg-[#252832] transition-colors"
+              >
+                <FileText className="w-4 h-4 shrink-0 text-[#9B9CAA]" />
+                <span>My Reports</span>
+              </Link>
+
+              <div className="border-t border-[#2A2C35] my-1.5" />
 
               <button
                 onClick={handleLogout}
-                className="w-full flex items-center gap-2.5 px-3 py-2 text-[#F87171] hover:bg-[#252832] transition-colors text-left"
+                className="mx-1.5 w-[calc(100%-0.75rem)] flex items-center gap-2.5 rounded-lg px-3 py-2 font-medium text-[#F87171] hover:bg-[#252832] transition-colors text-left"
               >
-                <LogOut className="w-4 h-4" />
+                <LogOut className="w-4 h-4 shrink-0" />
                 <span>Sign Out</span>
               </button>
             </div>
