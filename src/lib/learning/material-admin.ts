@@ -161,7 +161,7 @@ export async function manageMaterials(request: Request) {
       if (!isMaterialCategory(category))
         throw new LearningError(
           422,
-          'Choose one of the four note categories before uploading.',
+          'Choose one of the three note categories before uploading.',
         );
       const subjectId = replacement
         ? current.subject_id

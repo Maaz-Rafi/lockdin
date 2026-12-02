@@ -103,3 +103,22 @@ test('minor safety filter blocks unsafe prompts and allows normal study prompts'
   assert.equal(checkMinorPromptSafety('Explain break-even analysis from Chapter 2.').safe, true);
   assert.equal(checkMinorPromptSafety('How to hurt myself').safe, false);
 });
+
+test('collegeCohortApproved unlocks approved college students cleanly without manual admin timestamp', () => {
+  const approvedCohort = evaluateStudentAIEligibility({
+    profile: baseStudent,
+    consent: null,
+    collegeCohortApproved: true,
+    nowMs,
+  });
+  assert.equal(approvedCohort.eligible, true);
+  assert.equal(approvedCohort.pathway, 'adult');
+
+  const pendingStudent = evaluateStudentAIEligibility({
+    profile: { ...baseStudent, status: 'pending' },
+    consent: null,
+    collegeCohortApproved: true,
+    nowMs,
+  });
+  assert.equal(pendingStudent.eligible, false);
+});

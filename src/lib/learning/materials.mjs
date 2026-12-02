@@ -1,7 +1,6 @@
 export const materialLabels = {
   professor: 'Professor’s Notes',
-  brief_ai: 'Brief AI Notes',
-  handwritten: 'Premium Handwritten Notes',
+  premium_lockdin: 'Premium LOCKD.IN Notes',
   short_written: 'Short Written Notes',
 };
 
@@ -27,8 +26,8 @@ export function materialGroup(category) {
 
 export function allowedMaterialFormat(category, kind) {
   if (!isMaterialCategory(category)) return false;
-  return category === 'handwritten'
-    ? ['pdf', 'jpeg', 'png'].includes(kind)
+  return category === 'premium_lockdin'
+    ? ['pdf', 'ppt', 'pptx', 'jpeg', 'png'].includes(kind)
     : ['pdf', 'ppt', 'pptx'].includes(kind);
 }
 

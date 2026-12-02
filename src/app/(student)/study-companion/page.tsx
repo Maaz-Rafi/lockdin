@@ -505,10 +505,6 @@ function StudyCompanionContent() {
           </div>
         </div>
         {(sourceError || actionError || (!customNoteModalOpen && privateDocuments.error)) && <p role="alert" className="text-xs text-[#FF826C]">{actionError || sourceError || privateDocuments.error}</p>}
-        <section aria-label="Study Companion availability" className="rounded-xl border border-[#51472B] bg-[#211F18] px-4 py-3 text-xs text-[#E8D6A3]">
-          <p className="font-semibold">AI generation is not approved for student use in this Preview.</p>
-          <p className="mt-1">Adult eligibility has not been established for student AI access, and no student provider route is approved here. Search approved source excerpts and reopen your saved conversations and study packs below. These search excerpts are retrieved from your selected sources; they are not AI-generated answers.</p>
-        </section>
         <StudyWorkspace selectedCount={selectedCount} navigationRef={workspaceNavigation}
           sourceActions={<><button type="button" aria-label="Chat history" title="Chat history" aria-expanded={historyOpen} disabled={historyBusy} onClick={() => void openHistory()}><History size={16} /></button><button onClick={() => setCustomNoteModalOpen(true)} aria-label="Add source" title="Add source"><Plus size={16} /></button></>}
           studioActions={activeArtifact ? <button onClick={() => setActiveArtifact(null)} className="text-[10px]" aria-label="Show all study tools" title="All tools"><ArrowLeft size={15} /></button> : undefined}

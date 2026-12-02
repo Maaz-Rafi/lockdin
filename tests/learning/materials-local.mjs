@@ -330,11 +330,8 @@ try {
       .getByLabel('Choose Professor’s Notes files')
       .setInputFiles([fixture('large.pdf'), fixture('accounting.pdf')]);
     await add
-      .getByLabel('Choose Brief AI Notes files')
-      .setInputFiles(fixture('anthropology.ppt'));
-    await add
-      .getByLabel('Choose Premium Handwritten Notes files')
-      .setInputFiles(fixture('scan.png'));
+      .getByLabel('Choose Premium LOCKD.IN Notes files')
+      .setInputFiles([fixture('anthropology.ppt'), fixture('scan.png')]);
     await add
       .getByLabel('Choose Short Written Notes files')
       .setInputFiles(fixture('anthropology.pptx'));
@@ -391,7 +388,7 @@ try {
     await add.getByLabel('Subject', { exact: true }).selectOption(subject.id);
     await add.getByLabel('Chapter', { exact: true }).selectOption(empty.id);
     await add
-      .getByLabel('Choose Premium Handwritten Notes files')
+      .getByLabel('Choose Premium LOCKD.IN Notes files')
       .setInputFiles(fixture('scan.jpeg'));
     await add.getByRole('button', { name: 'Save as Draft' }).click();
     await expect(
@@ -417,7 +414,7 @@ try {
     assert.equal((await version(single.active_version_id)).status, 'ready');
     const professor = uploaded.find((item) => item.title === 'large');
     const otherProfessor = uploaded.find((item) => item.title === 'accounting');
-    const premium = uploaded.find((item) => item.category === 'brief_ai');
+    const premium = uploaded.find((item) => item.category === 'premium_lockdin');
     const resourceRoute = (item, action) =>
       `/api/student/resources/${item.id}/${action}`;
     const downloadable = await call(resourceRoute(professor, 'download'), {
@@ -490,8 +487,7 @@ try {
     ).toBeVisible();
     for (const [label, group] of [
       ['Professor’s Notes', 'Professor’s Notes'],
-      ['Brief AI Notes', 'Brief AI Notes'],
-      ['Premium Handwritten Notes', 'Premium Handwritten Notes'],
+      ['Premium LOCKD.IN Notes', 'Premium LOCKD.IN Notes'],
       ['Short Written Notes', 'Short Written Notes'],
     ]) {
       await subjectPage
@@ -505,7 +501,7 @@ try {
       );
     }
     await subjectPage.getByRole('button', { name: 'All Notes' }).click();
-    await expect(subjectPage.getByRole('heading', { level: 3 })).toHaveCount(4);
+    await expect(subjectPage.getByRole('heading', { level: 3 })).toHaveCount(3);
     await accordion.click();
     await expect(subjectPage.getByRole('heading', { level: 3 })).toHaveCount(0);
     await subjectPage

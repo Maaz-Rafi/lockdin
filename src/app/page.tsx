@@ -240,9 +240,6 @@ export default function LandingPage() {
           </div>
           <div className="flex items-center gap-4 text-[11px]">
             <span>Exclusively for TAPMI Bengaluru BBA</span>
-            <Link href="/admin" className="text-[#A78BFA] hover:underline font-semibold">
-              Admin Portal
-            </Link>
           </div>
         </div>
       </footer>

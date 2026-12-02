@@ -699,7 +699,7 @@ process(job)
     await expect(subjectPage.getByRole('option', { name: /Chapter 6 & 7/ })).toHaveCount(1);
     await subjectPage.getByRole('combobox', { name: 'Chapter', exact: true }).selectOption(chapter.id);
     await expect(subjectPage.getByText(title, { exact: true })).toBeVisible();
-    await subjectPage.getByRole('combobox', { name: 'Resource type' }).selectOption('handwritten');
+    await subjectPage.getByRole('combobox', { name: 'Resource type' }).selectOption('premium_lockdin');
     await expect(subjectPage.getByText(title, { exact: true })).toHaveCount(0);
     for (const width of [1440, 390]) {
       const context = await browser.newContext({ viewport: { width, height: 850 } });

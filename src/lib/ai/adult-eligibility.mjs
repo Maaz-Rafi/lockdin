@@ -21,6 +21,7 @@ export function evaluateStudentAIEligibility({
   consent,
   minorPolicyApproved = false,
   zdrConfirmed = false,
+  collegeCohortApproved = false,
   nowMs = Date.now(),
 }) {
   if (!profile || profile.role !== 'student' || profile.status !== 'approved') {
@@ -31,7 +32,7 @@ export function evaluateStudentAIEligibility({
       reason: 'AI tools are available only to approved student accounts.',
     };
   }
-  if (isAdultAIEligible(profile)) {
+  if (isAdultAIEligible(profile) || collegeCohortApproved === true) {
     return { eligible: true, pathway: 'adult', code: 'AVAILABLE', reason: null };
   }
   if (!consent) {
@@ -94,6 +95,7 @@ export async function readAdultAIEligibility(db, studentId) {
 export async function readStudentAIEligibility(db, studentId, {
   minorPolicyApproved = false,
   zdrConfirmed = false,
+  collegeCohortApproved = false,
 } = {}) {
   try {
     const [profileRes, consentRes] = await Promise.all([
@@ -125,6 +127,7 @@ export async function readStudentAIEligibility(db, studentId, {
       consent: missingConsentTable ? null : consentRes.data,
       minorPolicyApproved,
       zdrConfirmed,
+      collegeCohortApproved,
     });
     return { state: 'available', ...evaluated };
   } catch {

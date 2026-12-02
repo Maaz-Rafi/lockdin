@@ -168,7 +168,7 @@ export async function testCommunity({admin,owner,other,student,subject,chapter,d
     assert.equal(retired.data.state,'purged');
     const protectedResource='protected-community-fixture-'+run;
     assert.ifError((await db.from('resources').insert({id:protectedResource,subject_id:subject.id,unit_id:chapter.id,
-      category:'handwritten',file_kind:'png',requires_subscription:true,title:'Protected original fixture'})).error);
+      category:'premium_lockdin',file_kind:'png',requires_subscription:true,title:'Protected original fixture'})).error);
     assert.ifError((await db.from('resource_versions').insert({resource_id:protectedResource,original_path:protectedResource+'/scan.png',
       file_name:'scan.png',mime_type:'image/png',file_size:png.length,status:'ready',checksum:createHash('sha256').update(png).digest('hex')})).error);
     await upload('protected.png','image/png',png,1);

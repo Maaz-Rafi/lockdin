@@ -50,6 +50,7 @@ export async function requireStudentAIEligibility(db: SupabaseClient, student: s
   const result = await readStudentAIEligibility(db, student, {
     minorPolicyApproved: process.env.LOCKDIN_OPENAI_MINOR_POLICY_APPROVED === 'true',
     zdrConfirmed: process.env.LOCKDIN_OPENAI_ZDR_CONFIRMED === 'true',
+    collegeCohortApproved: process.env.LOCKDIN_OPENAI_COLLEGE_COHORT_APPROVED === 'true',
   });
   if (result.state === 'unavailable') {
     throw new LearningError(503, result.reason ?? 'Account eligibility could not be verified.', result.code ?? 'AI_ADULT_ELIGIBILITY_UNAVAILABLE');

@@ -64,6 +64,7 @@ export async function getStudentAIAvailability(db: SupabaseClient, studentId: st
   const eligibility = await readStudentAIEligibility(db, studentId, {
     minorPolicyApproved: process.env.LOCKDIN_OPENAI_MINOR_POLICY_APPROVED === 'true',
     zdrConfirmed: process.env.LOCKDIN_OPENAI_ZDR_CONFIRMED === 'true',
+    collegeCohortApproved: process.env.LOCKDIN_OPENAI_COLLEGE_COHORT_APPROVED === 'true',
   });
   const pathway: 'adult' | 'minor' | null =
     eligibility.pathway === 'adult' ? 'adult' : eligibility.pathway === 'minor' ? 'minor' : null;

@@ -18,7 +18,6 @@ import {
   Trophy,
   MessageCircleQuestion,
   Medal,
-  ShieldAlert,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -40,7 +39,6 @@ export function MobileNav({ drawerOpen, setDrawerOpen }: { drawerOpen: boolean; 
     { title: 'Community', href: '/community', icon: MessageCircleQuestion },
     { title: 'Doubt Drop', href: '/doubts', icon: MessageCircleQuestion },
     { title: 'Leaderboard', href: '/leaderboard', icon: Medal },
-    { title: 'Admin Control Center', href: '/admin', icon: ShieldAlert, color: '#A78BFA' },
   ];
 
   return (
@@ -68,7 +66,7 @@ export function MobileNav({ drawerOpen, setDrawerOpen }: { drawerOpen: boolean; 
                     onClick={() => setDrawerOpen(false)}
                     className="flex flex-col gap-1.5 p-3 rounded-xl bg-[#111218] border border-[#2A2C35] hover:border-[#B6F36A] transition-all"
                   >
-                    <Icon className="w-5 h-5" style={{ color: link.color || '#B6F36A' }} />
+                    <Icon className="w-5 h-5" style={{ color: '#B6F36A' }} />
                     <span className="text-xs font-semibold text-[#F1F2F4]">{link.title}</span>
                   </DocumentLink>
                 );

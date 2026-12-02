@@ -18,7 +18,7 @@ BEGIN
      OR (SELECT count(*) FROM public.topics WHERE unit_id=chapter AND NOT chapter_coverage)<>2
   THEN RAISE EXCEPTION 'Republish did not preserve old topics and add whole chapter'; END IF;
   item := jsonb_build_object('subject_id',subject,'unit_id',chapter,'title','First material',
-    'category','handwritten','file_kind','png','file_name','note.png','file_size',100,
+    'category','premium_lockdin','file_kind','png','file_name','note.png','file_size',100,
     'mime_type','image/png','publish_requested',true,'is_ai_enabled',true);
   PERFORM public.stage_chapter_material(file::text,file,item,rights,owner);
   PERFORM public.stage_chapter_material(file::text,file,item,rights,owner);

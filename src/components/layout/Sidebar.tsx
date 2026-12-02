@@ -19,8 +19,6 @@ import {
   Brain,
   Swords,
   Medal,
-  ShieldAlert,
-  ChevronRight,
   Flame,
   PanelLeftClose,
   PanelLeftOpen,
@@ -121,21 +119,6 @@ export function Sidebar() {
             </DocumentLink>
           );
         })}
-
-        {/* Admin Link shortcut */}
-        <div className="pt-4 border-t border-[#2A2C35] mt-4">
-          <Link
-            href="/admin"
-            aria-label="Admin Control Center"
-            className="flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold text-[#A78BFA] hover:bg-[#1D1F26] transition-colors"
-          >
-            <div className="flex items-center gap-2">
-              <ShieldAlert className="w-3.5 h-3.5" />
-              {!collapsed && <span>Admin Control Center</span>}
-            </div>
-            {collapsed ? <span className={styles.tooltip} aria-hidden="true">Admin Control Center</span> : <ChevronRight className="w-3 h-3 text-[#A78BFA]" />}
-          </Link>
-        </div>
       </nav>
 
       <DailyFocus hidden={collapsed} />

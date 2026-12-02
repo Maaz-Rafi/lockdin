@@ -18,7 +18,7 @@ export default function SettingsPage() {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [nickname, setNickname] = useState(profile.nickname || '');
-  const [isPublic, setIsPublic] = useState(profile.is_public);
+  const [isPublic, setIsPublic] = useState(profile.is_public ?? true);
   const [saved, setSaved] = useState(false);
 
   const handleSave = async (e: React.FormEvent) => {

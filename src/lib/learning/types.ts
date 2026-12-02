@@ -1,8 +1,7 @@
 export type Publication = 'draft' | 'published' | 'archived';
 export type MaterialCategory =
   | 'professor'
-  | 'brief_ai'
-  | 'handwritten'
+  | 'premium_lockdin'
   | 'short_written';
 export interface LearningSubject {
   id: string;

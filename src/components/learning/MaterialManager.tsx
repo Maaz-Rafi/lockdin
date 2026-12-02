@@ -704,8 +704,8 @@ export function MaterialManager() {
                   (entry) => entry.category === category,
                 );
                 const accept =
-                  category === 'handwritten'
-                    ? '.pdf,.jpg,.jpeg,.png'
+                  category === 'premium_lockdin'
+                    ? '.pdf,.ppt,.pptx,.jpg,.jpeg,.png'
                     : '.pdf,.ppt,.pptx';
                 return (
                   <section
@@ -716,8 +716,8 @@ export function MaterialManager() {
                       {materialLabels[category]}
                     </h3>
                     <p className={muted}>
-                      {category === 'handwritten'
-                        ? 'PDF, JPEG or PNG'
+                      {category === 'premium_lockdin'
+                        ? 'PDF, PPT, PPTX, JPEG or PNG'
                         : 'PDF, PPT or PPTX'}
                     </p>
                     {entries.map((entry) => (
