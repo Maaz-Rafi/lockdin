@@ -2,15 +2,39 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowLeft, ShieldCheck } from 'lucide-react';
 import { BrandMark } from '@/components/layout/BrandMark';
+import { breadcrumbSchema, SITE_URL } from '@/lib/seo';
 
 export const metadata: Metadata = {
   title: 'Privacy Policy | LOCKD.IN',
   description: 'How LOCKD.IN protects student accounts, private notes, uploaded study materials, and AI interactions.',
+  alternates: { canonical: '/privacy' },
+  robots: { index: true, follow: true },
+  openGraph: {
+    type: 'website',
+    url: `${SITE_URL}/privacy`,
+    siteName: 'LOCKD.IN',
+    title: 'Privacy Policy | LOCKD.IN',
+    description: 'How LOCKD.IN protects student accounts, private notes, uploaded study materials, and AI interactions.',
+  },
+  twitter: {
+    card: 'summary',
+    title: 'Privacy Policy | LOCKD.IN',
+    description: 'How LOCKD.IN protects student accounts, private notes, uploaded study materials, and AI interactions.',
+  },
 };
+
+const privacyBreadcrumbs = breadcrumbSchema([
+  { name: 'Home', path: '/' },
+  { name: 'Privacy Policy', path: '/privacy' },
+]);
 
 export default function PrivacyPolicyPage() {
   return (
     <div className="min-h-screen bg-[#111218] text-[#F1F2F4]">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(privacyBreadcrumbs) }}
+      />
       <header className="border-b border-[#2A2C35] bg-[#1D1F26]/90 backdrop-blur">
         <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-4 sm:px-6">
           <Link href="/" className="flex items-center gap-2.5">

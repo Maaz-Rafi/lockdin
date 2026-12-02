@@ -6,6 +6,17 @@ import { authFetch } from '@/lib/supabase/request';
 
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
+  const host = (request.headers.get('host') || request.nextUrl.hostname || '').split(':')[0].toLowerCase();
+  if (
+    process.env.VERCEL_ENV &&
+    host === 'www.tapmi-lockd.in' &&
+    ['GET', 'HEAD'].includes(request.method) &&
+    !path.startsWith('/api/') &&
+    !path.startsWith('/auth/')
+  ) {
+    return NextResponse.redirect(new URL(`https://tapmi-lockd.in${path}${request.nextUrl.search}`), 308);
+  }
+  const nonCanonicalHost = Boolean(process.env.VERCEL_ENV && host.endsWith('.vercel.app'));
   const adminPage = path === '/admin' || path.startsWith('/admin/');
   const adminApi = path === '/api/admin' || path.startsWith('/api/admin/');
   const studentPage = isStudentPath(path);
@@ -24,6 +35,7 @@ export async function proxy(request: NextRequest) {
     for (const cookie of response.cookies.getAll()) result.cookies.set(cookie);
     for (const [key, value] of Object.entries(cacheHeaders)) result.headers.set(key, value);
     result.headers.set('Cache-Control', 'private, no-store');
+    if (nonCanonicalHost) result.headers.set('X-Robots-Tag', 'noindex, nofollow');
     return result;
   };
   const denyAdmin = (status: 401 | 403) => finish(adminApi
@@ -41,7 +53,10 @@ export async function proxy(request: NextRequest) {
   };
   const config = { email: (process.env.ADMIN_EMAIL || '').trim().toLowerCase(), passwordHash: process.env.ADMIN_PASSWORD_HASH || '', secret: process.env.ADMIN_SESSION_SECRET || '' };
   if (protectedAdmin && verifyPasswordSession(request.cookies.get(ADMIN_COOKIE)?.value, config)) return finish(response);
-  if (!protectedAdmin && !protectedStudent && !sessionPage) return studentPage ? finish(response) : response;
+  if (!protectedAdmin && !protectedStudent && !sessionPage) {
+    if (nonCanonicalHost) response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+    return studentPage ? finish(response) : response;
+  }
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key || url.includes('your-project-id')) {

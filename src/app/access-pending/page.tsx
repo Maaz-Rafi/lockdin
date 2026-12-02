@@ -1,8 +1,14 @@
+import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { BrandMark } from '@/components/layout/BrandMark';
 import { getStudentAccess } from '@/lib/auth/student';
 import { StudentStatusActions } from '@/components/auth/StudentStatusActions';
+
+export const metadata: Metadata = {
+  title: 'Access Pending | LOCKD.IN',
+  robots: { index: false, follow: false },
+};
 
 export default async function AccessPendingPage() {
   const access = await getStudentAccess();

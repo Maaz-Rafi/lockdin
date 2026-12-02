@@ -1,9 +1,15 @@
+import type { Metadata } from 'next';
 import React from 'react';
 import { AdminMobileNav } from '@/components/layout/AdminMobileNav';
 import { AdminSidebar } from '@/components/layout/AdminSidebar';
 import { BrandMark } from '@/components/layout/BrandMark';
 import { requireAdmin } from '@/lib/auth/admin';
 import { AdminLogout } from '@/components/auth/AdminLogout';
+
+export const metadata: Metadata = {
+  title: 'Admin Console | LOCKD.IN',
+  robots: { index: false, follow: false },
+};
 
 export default async function AdminLayout({
   children,

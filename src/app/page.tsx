@@ -13,11 +13,42 @@ import {
   CheckCircle2,
   Zap,
 } from 'lucide-react';
+import type { Metadata } from 'next';
 import { APP_NAME, APP_TAGLINE } from '@/lib/constants';
+import { HOMEPAGE_DESCRIPTION, HOMEPAGE_TITLE, SITE_KEYWORDS, SITE_STRUCTURED_DATA, SITE_URL } from '@/lib/seo';
+
+export const metadata: Metadata = {
+  title: HOMEPAGE_TITLE,
+  description: HOMEPAGE_DESCRIPTION,
+  keywords: SITE_KEYWORDS,
+  alternates: { canonical: '/' },
+  robots: { index: true, follow: true },
+  openGraph: {
+    type: 'website',
+    url: SITE_URL,
+    siteName: APP_NAME,
+    title: HOMEPAGE_TITLE,
+    description: HOMEPAGE_DESCRIPTION,
+    images: [{ url: '/lockdin-logo.webp', width: 512, height: 512, alt: APP_NAME }],
+  },
+  twitter: {
+    card: 'summary',
+    title: HOMEPAGE_TITLE,
+    description: HOMEPAGE_DESCRIPTION,
+    images: ['/lockdin-logo.webp'],
+  },
+};
 
 export default function LandingPage() {
   return (
     <div className="min-h-screen bg-[#111218] text-[#F1F2F4] flex flex-col selection:bg-[#B6F36A] selection:text-black">
+      {SITE_STRUCTURED_DATA.map((schema, index) => (
+        <script
+          key={index}
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
+        />
+      ))}
       {/* Top Navbar */}
       <header className="border-b border-[#2A2C35] bg-[#111218]/80 backdrop-blur-md sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">

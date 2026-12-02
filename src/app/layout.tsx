@@ -1,13 +1,38 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
-import { APP_DESCRIPTION, APP_NAME, APP_TAGLINE } from "@/lib/constants";
+import { APP_NAME, APP_TAGLINE } from "@/lib/constants";
+import { HOMEPAGE_DESCRIPTION, SITE_KEYWORDS, SITE_URL } from "@/lib/seo";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: `${APP_NAME} — ${APP_TAGLINE}`,
-  description: APP_DESCRIPTION,
+  description: HOMEPAGE_DESCRIPTION,
   applicationName: APP_NAME,
-  authors: [{ name: "LOCKD.IN Team" }],
-  keywords: ["TAPMI", "BBA", "Study Platform", "Quiz Arena", "Accounting", "Exam Revision"],
+  authors: [{ name: "LOCKD.IN" }],
+  keywords: SITE_KEYWORDS,
+  robots: { index: true, follow: true },
+  openGraph: {
+    type: "website",
+    url: SITE_URL,
+    siteName: APP_NAME,
+    title: `${APP_NAME} — ${APP_TAGLINE}`,
+    description: HOMEPAGE_DESCRIPTION,
+    locale: "en_IN",
+    images: [
+      {
+        url: "/lockdin-logo.webp",
+        width: 512,
+        height: 512,
+        alt: "LOCKD.IN",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary",
+    title: `${APP_NAME} — ${APP_TAGLINE}`,
+    description: HOMEPAGE_DESCRIPTION,
+    images: ["/lockdin-logo.webp"],
+  },
 };
 
 export const viewport: Viewport = {
