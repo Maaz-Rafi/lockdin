@@ -236,6 +236,8 @@ function StudyCompanionContent() {
   useEffect(() => { if (guideOpen) guideDialog.current?.showModal(); }, [guideOpen]);
   const [flashcardIndex, setFlashcardIndex] = useState(0);
   const [isCardFlipped, setIsCardFlipped] = useState(false);
+  const [savingNote, setSavingNote] = useState(false);
+  const [savedNoteId, setSavedNoteId] = useState<string | null>(null);
 
   // Auto-scroll chat
   useEffect(() => {
@@ -446,13 +448,63 @@ function StudyCompanionContent() {
       chapterId: chapterFilter === 'all' ? undefined : chapterFilter, requestId: crypto.randomUUID() });
   };
 
+  const artifactMarkdown = (artifact: StudioResult) => {
+    if (artifact.tool_type === 'notes') return artifact.content.notes_markdown || '';
+    if (artifact.tool_type === 'revision' && artifact.content.revision_summary) {
+      const r = artifact.content.revision_summary;
+      return [
+        `## Core Focus\n${r.core_concept}`,
+        r.definitions?.length ? `## Essential Definitions\n${r.definitions.map(d => `- **${d.term}**: ${d.definition}`).join('\n')}` : '',
+        r.top_traps?.length ? `## Top Exam Pitfalls\n${r.top_traps.map(t => `- ${t}`).join('\n')}` : '',
+      ].filter(Boolean).join('\n\n');
+    }
+    if (artifact.tool_type === 'explain_simply' && artifact.content.plain_explanation) {
+      const p = artifact.content.plain_explanation;
+      return [
+        `## ${p.headline}`,
+        p.simple_analogy,
+        p.key_takeaways?.length ? `### Key Takeaways\n${p.key_takeaways.map(k => `- ${k}`).join('\n')}` : '',
+        p.common_misconception ? `### Common Misconception\n${p.common_misconception}` : '',
+      ].filter(Boolean).join('\n\n');
+    }
+    return '';
+  };
+
+  const handleSaveArtifactAsNote = async (artifact: StudioResult) => {
+    const content = artifactMarkdown(artifact).trim().slice(0, 20000);
+    if (!content || savingNote || savedNoteId) return;
+    setSavingNote(true);
+    setActionError('');
+    try {
+      const title = (artifact.title || 'Saved Study Note').trim().slice(0, 200);
+      const data = await learningRequest('/api/student/study-notes', {
+        method: 'POST',
+        body: JSON.stringify({ title, content }),
+      });
+      setPersonalSources(previous => [{
+        id: data.note.id,
+        title: data.note.title,
+        subject: 'Your notes',
+        subjectCode: 'MY-NOTES',
+        unit: 'Personal',
+        type: 'notes',
+        fileSize: 'Private',
+        pageCount: 1,
+        author: 'You',
+        description: 'Saved from AI Study Studio',
+        personal: true,
+        selected: selectedCount < 12,
+      }, ...previous]);
+      setSavedNoteId(data.note.id);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'The note could not be saved.');
+    } finally {
+      setSavingNote(false);
+    }
+  };
+
   const handleLaunchStudioTool = async (toolType: StudioToolType, ids = selectedResourceIds) => {
     if (studioRequest.current || studyPack.busy || !ids.length || !availableSelection(ids)) return;
-    if (toolType === 'notes' && new Set(sources.filter(source => ids.includes(source.id) && source.chapterId).map(source => source.chapterId)).size > 1) {
-      workspaceNavigation.current?.openChat();
-      void studyPack.prepare({ question: 'Create notes chapter by chapter for the selected sources.', selectedResourceIds: ids, subjectId });
-      return;
-    }
     const controller = new AbortController();
     studioRequest.current = controller;
     setActiveStudioTool(toolType);
@@ -460,6 +512,7 @@ function StudyCompanionContent() {
     setStudioLoading(true);
     setStudioStatus('Reading indexed passages…');
     setActiveArtifact(null);
+    setSavedNoteId(null);
     setFlashcardIndex(0);
     setIsCardFlipped(false);
     try {
@@ -744,7 +797,16 @@ function StudyCompanionContent() {
                         {activeArtifact.title}
                       </h3>
                     </div>
-
+                    {['notes', 'revision', 'explain_simply'].includes(activeArtifact.tool_type) && (
+                      <button
+                        type="button"
+                        onClick={() => void handleSaveArtifactAsNote(activeArtifact)}
+                        disabled={savingNote || Boolean(savedNoteId)}
+                        className="shrink-0 rounded-lg border border-[#343640] bg-[#111218] px-2.5 py-1 text-[11px] font-semibold text-[#B6F36A] hover:border-[#B6F36A] disabled:opacity-60 transition-colors"
+                      >
+                        {savedNoteId ? 'Saved to My Notes' : savingNote ? 'Saving…' : 'Save to My Notes'}
+                      </button>
+                    )}
                   </div>
 
                   <SourceGaps names={studioGaps} />

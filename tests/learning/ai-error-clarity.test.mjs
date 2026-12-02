@@ -2,7 +2,40 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { isAdultAIEligible } from '../../src/lib/ai/adult-eligibility.mjs';
-import { isAIProviderAllowed } from '../../src/lib/ai/student-runtime-policy.mjs';
+import {
+  isAIProviderAllowed,
+  isHybridGeminiEnabled,
+  resolveStudentHybridChain,
+} from '../../src/lib/ai/student-runtime-policy.mjs';
+
+test('hybrid Gemini router distributes student load across lite/flash/frontier tiers and excludes OpenAI-only grading/derivation tasks', () => {
+  assert.equal(isHybridGeminiEnabled({
+    provider: 'openai',
+    isStudent: true,
+    hybridGeminiApproved: true,
+    hasGeminiKey: true,
+  }), true);
+  assert.equal(isHybridGeminiEnabled({
+    provider: 'openai',
+    isStudent: true,
+    hybridGeminiApproved: false,
+    hasGeminiKey: true,
+  }), false);
+
+  assert.deepEqual(resolveStudentHybridChain({ task: 'rescue-grading' }), []);
+  assert.deepEqual(resolveStudentHybridChain({ task: 'study-advanced' }), []);
+  assert.deepEqual(resolveStudentHybridChain({ task: 'quiz-hard' }), []);
+  assert.deepEqual(resolveStudentHybridChain({ task: 'studio', preferredTier: 'lite' }), [
+    'gemini-3.5-flash-lite',
+    'gemini-3.6-flash',
+    'gemini-3.8-flash',
+  ]);
+  assert.deepEqual(resolveStudentHybridChain({
+    task: 'studio',
+    preferredTier: 'flash',
+    usageByModel: { 'gemini-3.8-flash': 6, 'gemini-3.6-flash': 4 },
+  }), ['gemini-4-hydrogen', 'gemini-3.5-flash-lite']);
+});
 
 test('student AI policy blocks gemini unconditionally and requires OpenAI student policy approval for openai', () => {
   assert.equal(isAIProviderAllowed({

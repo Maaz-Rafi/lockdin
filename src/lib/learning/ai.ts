@@ -31,13 +31,13 @@ const schemas: Record<StudioToolType, string> = {
   flashcards:
     '{"title":"Flashcards","flashcards":[{"id":"1","question":"...","answer":"...","key_principle":"...","citation":"[S1]"}]}',
   notes:
-    '{"title":"Study Notes","notes_markdown":"Concise, original explanatory Markdown notes"}',
+    '{"title":"Study Notes","notes_markdown":"Concise, original explanatory Markdown notes with [S1] citations"}',
   revision:
-    '{"title":"Quick Revision","revision_summary":{"core_concept":"...","definitions":[{"term":"...","definition":"..."}],"top_traps":["..."]}}',
+    '{"title":"Quick Revision","revision_summary":{"core_concept":"Core concept summary with [S1] citation","definitions":[{"term":"...","definition":"Definition with [S1] citation"}],"top_traps":["Exam pitfall with [S1] citation"]}}',
   questions:
     '{"title":"Practice Questions","practice_questions":[{"id":"1","question":"...","scenario":"...","marking_scheme":["..."],"solution":"...","citation":"[S1]"}]}',
   explain_simply:
-    '{"title":"Explain Simply","plain_explanation":{"headline":"...","simple_analogy":"...","key_takeaways":["..."],"common_misconception":"..."}}',
+    '{"title":"Explain Simply","plain_explanation":{"headline":"...","simple_analogy":"Plain analogy with [S1] citation","key_takeaways":["Key takeaway with [S1] citation"],"common_misconception":"Common misconception with [S1] citation"}}',
   problem_solver:
     '{"title":"Problem Solver","problem_solution":{"title":"...","problem_statement":"...","steps":[{"step_number":1,"instruction":"...","rationale":"...","output":"..."}],"final_summary":"..."}}',
 };
@@ -324,13 +324,17 @@ ${question}`;
   if (!publicOnly && usesSyntheticAIActivationGate(provider())) requireSyntheticAI(context.profile.id);
   const operation = aiOperation(context.db, context.profile.id, 'study', requestId);
   const advanced=openAI
-    ? activity==='answer'&&directNumber===null&&(focused.length>1||!!input.rescueAttempt||
+    ? activity==='answer'&&directNumber===null&&(!!input.rescueAttempt||
         /\b(derive|multi.step|work through|step by step|trial balance)\b/i.test(question))
     : activity!=='answer'||focused.length>1||!!input.rescueAttempt;
+  const preferredTier = action === 'guide' ? 'lite'
+    : action === 'studio'
+      ? (tool === 'flashcards' || tool === 'explain_simply' ? 'lite' : tool === 'problem_solver' ? 'openai' : 'flash')
+      : advanced ? 'openai' : 'flash';
   const task = action === 'guide' ? 'source-guide' : action === 'studio' ? tool === 'flashcards' ? 'flashcards' : tool === 'problem_solver' ? 'study-advanced' : 'studio'
     : advanced ? 'study-advanced' : 'study-basic';
   try {
-    result = await operation.generate(task, { prompt,responseSchema,
+    result = await operation.generate(task, { prompt,responseSchema,preferredTier,
       ...(target || activity !== 'answer' ? { maxOutputTokens: outputBudget(target?.words ?? Math.max(500, count * 80)) } : {}) }, { signal, progress: report });
   } catch (error) {
     signal.throwIfAborted();

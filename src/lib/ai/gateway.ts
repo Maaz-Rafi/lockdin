@@ -14,11 +14,16 @@ import { generateOpenAI, openAIRequest, openAITaskLimits } from './openai-respon
 import { openAIStagingProject, provider, providerStatus } from './provider';
 import { openAIAcademicRun } from './openai-academic.mjs';
 import { isAuthorizedOpenAICanary } from './openai-canary-policy.mjs';
-import { isAIProviderAllowed } from './student-runtime-policy.mjs';
+import {
+  isAIProviderAllowed,
+  isHybridGeminiEnabled,
+  resolveStudentHybridChain,
+} from './student-runtime-policy.mjs';
 
 type Options = {
   prompt: string; fallbackPrompt?: string; maxOutputTokens?: number;
   responseSchema?: object; fallback?: string | false; repair?: boolean; evaluationModel?: Model;
+  preferredTier?: 'lite' | 'flash' | 'frontier' | 'openai';
 };
 type Controls = {
   signal: AbortSignal; progress?: (phase: 'answering'|'fallback') => void;
@@ -94,8 +99,9 @@ type AIProviderOverride = { provider: 'openai'; canaryRun: string };
 export function aiOperation(db: SupabaseClient, student: string | null, feature: Feature | 'evaluation', id: string, actor?: string, override?: AIProviderOverride) {
   const selectedProvider = override?.provider ?? provider();
   const owner = student ?? 'admin:' + (actor || 'shared');
-  async function finish(attempt: string, outcome: { usage?: unknown; status: string; http: number|null; latency: number }) {
-    const { error } = await db.rpc(selectedProvider==='openai'?'ai_openai_finish':'ai_gateway_finish', {
+  let activeRequestId = id;
+  async function finish(usedProvider: 'openai' | 'gemini', attempt: string, outcome: { usage?: unknown; status: string; http: number|null; latency: number }) {
+    const { error } = await db.rpc(usedProvider==='openai'?'ai_openai_finish':'ai_gateway_finish', {
       p_attempt: attempt, p_status: outcome.status, p_http: outcome.http,
       p_latency: outcome.latency, p_usage: normalizeUsage(outcome.usage),
     });
@@ -174,6 +180,105 @@ export function aiOperation(db: SupabaseClient, student: string | null, feature:
       }));
       if (canary && !canaryAuthorized)
         throw new LearningError(403, 'The protected staging academic canary is not authorized.', 'AI_DISABLED');
+      const geminiKey = process.env.GEMINI_API_KEY?.trim() || '';
+      const hybridActive = !override && student !== null && isHybridGeminiEnabled({
+        provider: selectedProvider,
+        isStudent: true,
+        hybridGeminiApproved: process.env.LOCKDIN_GEMINI_STUDENT_HYBRID_APPROVED === 'true',
+        hasGeminiKey: Boolean(geminiKey && geminiKey !== 'your-gemini-api-key-here'),
+      });
+      let triedGeminiCascade = false;
+      if (hybridActive) {
+        let usageByModel: Record<string, number> = {};
+        try {
+          const { data: usageData, error: usageError } = await db.rpc('ai_gemini_student_usage', { p_student: student });
+          if (!usageError && usageData && typeof usageData === 'object' && !Array.isArray(usageData)) {
+            usageByModel = usageData as Record<string, number>;
+          }
+        } catch {
+          usageByModel = {};
+        }
+        const geminiChain = resolveStudentHybridChain({
+          task,
+          preferredTier: options.preferredTier,
+          usageByModel,
+          disabledModels: cfg.disabledModels ?? [],
+        });
+        if (geminiChain.length > 0) {
+          triedGeminiCascade = true;
+          const maxOutputTokens = Math.min(cfg.maxOutput, route?.maxOutput ?? Infinity, options.maxOutputTokens ?? 2048);
+          const cap = route?.timeoutMs;
+          const limits = cap ? {
+            first: Math.min(cap, controls.limits?.first ?? 20000),
+            primary: Math.min(cap, controls.limits?.primary ?? 40000),
+            combined: Math.min(cap, controls.limits?.combined ?? 65000),
+          } : controls.limits;
+          for (let idx = 0; idx < geminiChain.length; idx += 1) {
+            controls.signal.throwIfAborted();
+            const modelId = geminiChain[idx];
+            const geminiReqId = stableAIId(`${id}:gemini:${modelId}`);
+            try {
+              const geminiResult = await streamStudyContent({
+                prompt: promptText,
+                fallbackPrompt: fallbackPromptText,
+                responseSchema: undefined,
+                repair: options.repair,
+                apiKey: geminiKey,
+                model: modelId,
+                fallback: false,
+                maxOutputTokens,
+                studio: true,
+                thinkingLevel: route?.thinking,
+                startAttempt: async (draft: { model: string; kind: string; body: string; signal: AbortSignal }) => {
+                  const estimateInput = Buffer.byteLength(draft.body, 'utf8') + 128;
+                  const { data, error } = await db.rpc('ai_gateway_reserve', {
+                    p_student: student,
+                    p_owner: owner,
+                    p_request: geminiReqId,
+                    p_feature: feature,
+                    p_task: task,
+                    p_model: modelId,
+                    p_kind: idx === 0 ? 'primary' : 'fallback',
+                    p_input: estimateInput,
+                    p_output: maxOutputTokens,
+                    p_enforce: false,
+                  });
+                  if (error || !data || data.error) {
+                    throw new LearningError(503, 'Gemini candidate skipped.', data?.error || 'AI_DISABLED');
+                  }
+                  const attempt: string = data.attempt;
+                  try {
+                    draft.signal.throwIfAborted();
+                    const dispatch = await db.rpc('ai_gateway_dispatch', { p_attempt: attempt });
+                    if (dispatch.error || dispatch.data !== true) {
+                      throw new LearningError(503, 'The AI request could not start. Please retry.', 'AI_DISABLED');
+                    }
+                  } catch (problem) {
+                    await finish('gemini', attempt, { status: 'cancelled_before_dispatch', http: null, latency: 0 });
+                    throw problem;
+                  }
+                  return (outcome: { usage?: unknown; status: string; http: number|null; latency: number }) =>
+                    finish('gemini', attempt, outcome);
+                },
+              }, { ...controls, limits, transport: undefined });
+              if (options.responseSchema) {
+                JSON.parse(geminiResult.text);
+              }
+              activeRequestId = geminiReqId;
+              return geminiResult;
+            } catch (geminiError) {
+              if (controls.signal.aborted) throw geminiError;
+              console.warn('Hybrid Gemini candidate failed, cascading', {
+                feature,
+                task,
+                model: modelId,
+                code: geminiError instanceof Error ? geminiError.message.slice(0, 80) : 'unknown',
+              });
+              if (idx === 0) controls.progress?.('fallback');
+            }
+          }
+        }
+      }
       if(!canary && !providerStatus().isConfigured) {
         console.warn('OpenAI provider not configured for environment', { feature, task, code: 'AI_NOT_CONFIGURED' });
         throw new LearningError(503,'Live AI generation is not enabled for this environment.','AI_NOT_CONFIGURED');
@@ -194,9 +299,11 @@ export function aiOperation(db: SupabaseClient, student: string | null, feature:
       if(input>Math.min(inputCap,cfg.maxInput))
         throw new LearningError(422,'This request is too large for its AI budget. Choose a smaller section or fewer questions.','AI_INPUT_LIMIT');
       controls.signal.throwIfAborted();
+      const openAIRequestId = triedGeminiCascade ? stableAIId(`${id}:openai-fallback`) : id;
+      activeRequestId = openAIRequestId;
       const client=new OpenAI({apiKey:process.env.OPENAI_API_KEY,baseURL:'https://api.openai.com/v1',maxRetries:0,logLevel:'off'});
       const {data,error}=await db.rpc('ai_openai_reserve',{
-        p_student:student,p_owner:owner,p_request:id,p_feature:feature,p_task:task,p_model:model,
+        p_student:student,p_owner:owner,p_request:openAIRequestId,p_feature:feature,p_task:task,p_model:model,
         p_kind:options.repair?'repair':'primary',p_input:input,p_output:output,
       });
       if(error||!data) throw new LearningError(503,'AI usage could not be verified.','AI_DISABLED');
@@ -219,12 +326,12 @@ export function aiOperation(db: SupabaseClient, student: string | null, feature:
         if(dispatch.error||dispatch.data!==true)
           throw new LearningError(503,'The AI request could not start. Please retry.','AI_DISABLED');
       }catch(error){
-        await finish(attempt,{status:'cancelled_before_dispatch',http:null,latency:0});
+        await finish('openai', attempt,{status:'cancelled_before_dispatch',http:null,latency:0});
         throw error;
       }
       return generateOpenAI({client,payload,signal:controls.signal,progress:controls.progress,
         timeout:Math.min(route?.timeoutMs??40000,controls.limits?.primary??40000,controls.limits?.combined??40000),
-        onFinish:(outcome:Parameters<typeof finish>[1])=>finish(attempt,outcome)});
+        onFinish:(outcome:{ usage?: unknown; status: string; http: number|null; latency: number })=>finish('openai', attempt,outcome)});
     }
     if(selectedProvider!=='gemini') throw new LearningError(503,'AI is paused.','AI_DISABLED');
     const primary = (feature === 'evaluation' && student === null ? options.evaluationModel : undefined) ?? route?.model ?? (process.env.GEMINI_MODEL?.trim() || models[0]);
@@ -273,15 +380,15 @@ export function aiOperation(db: SupabaseClient, student: string | null, feature:
           const dispatch = await db.rpc('ai_gateway_dispatch', { p_attempt: attempt });
           if (dispatch.error || dispatch.data !== true) throw new LearningError(503, 'The AI request could not start. Please retry.', 'AI_DISABLED');
         } catch (problem) {
-          await finish(attempt, { status: 'cancelled_before_dispatch', http: null, latency: 0 });
+          await finish('gemini', attempt, { status: 'cancelled_before_dispatch', http: null, latency: 0 });
           throw problem;
         }
-        return (outcome: Parameters<typeof finish>[1]) => finish(attempt, outcome);
+        return (outcome: { usage?: unknown; status: string; http: number|null; latency: number }) => finish('gemini', attempt, outcome);
       },
     }, { ...controls, limits, transport: feature === 'evaluation' && student === null ? controls.transport : undefined });
   }
   async function complete() {
-    const { error } = await db.rpc('ai_gateway_complete', { p_owner: owner, p_feature: feature, p_request: id });
+    const { error } = await db.rpc('ai_gateway_complete', { p_owner: owner, p_feature: feature, p_request: activeRequestId });
     if (error) console.warn('AI operation finalization failed', { feature, code: error.code });
   }
   return { generate, complete };

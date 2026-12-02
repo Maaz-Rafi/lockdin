@@ -118,6 +118,8 @@ test('SSE decodes split boundaries and multibyte characters', async () => {
 
 test('overview includes later passages from each source and only validates actual citation labels', () => {
   assert.equal(isOverview('Explain the main concepts in my selected sources.'), true);
+  assert.equal(isOverview('Generate study notes from these chapters.'), true);
+  assert.equal(isOverview('Explain simply for me.'), true);
   const ids = Array.from({ length: 12 }, (_, index) => String(index));
   const passages = ids.flatMap(id => [1, 8, 16, 25].map(page_number => ({
     resource_id: id, page_number, content: 'Example evidence '.repeat(80),

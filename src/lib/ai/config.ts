@@ -1,4 +1,4 @@
-export const geminiModels = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'] as const;
+export const geminiModels = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'] as const;
 export const openAIModels = ['gpt-6-luna', 'gpt-6.1-terra'] as const;
 export const models = [...geminiModels, ...openAIModels] as const;
 export type Model = typeof models[number];

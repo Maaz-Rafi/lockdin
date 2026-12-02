@@ -24,8 +24,9 @@ export function AcademicEvaluation() {
   const [busy,setBusy]=useState(false);
   const [baseline,setBaseline]=useState('');
   const [catalog,setCatalog]=useState<Catalog|null>(null);
-  const [openAI,setOpenAI]=useState<{configured:boolean;liveApproved:boolean;verifyApproved?:boolean}|null>(null);
+  const [openAI,setOpenAI]=useState<{configured:boolean;liveApproved:boolean;verifyApproved?:boolean;hybridGeminiConfigured?:boolean;hybridGeminiApproved?:boolean;geminiModels?:string[]}|null>(null);
   const [access,setAccess]=useState<{model:string;available:boolean;http:number|null}[]>([]);
+  const [geminiProbe,setGeminiProbe]=useState<{model:string;available:boolean;http:number|null;elapsedMs?:number}[]>([]);
   const [expected,setExpected]=useState('');
   useEffect(()=>{
     const controller = new AbortController();
@@ -33,7 +34,9 @@ export function AcademicEvaluation() {
       .then(response=>response.ok?response.json():null)
       .then(data=>{
         if(data?.provider==='openai'){
-          setOpenAI({configured:data.configured,liveApproved:data.liveApproved,verifyApproved:Boolean(data.verifyApproved)});
+          setOpenAI({configured:data.configured,liveApproved:data.liveApproved,verifyApproved:Boolean(data.verifyApproved),
+            hybridGeminiConfigured:Boolean(data.hybridGeminiConfigured),hybridGeminiApproved:Boolean(data.hybridGeminiApproved),
+            geminiModels:Array.isArray(data.geminiModels)?data.geminiModels:[]});
           setFixtures(data.fixtures??[]);setSelection(data.fixtures?.[0]?.id??'');
         }
         else if(data?.fixtures?.length){setFixtures(data.fixtures);setSelection(data.fixtures[0].id);setBaseline(data.baseline);}
@@ -43,9 +46,10 @@ export function AcademicEvaluation() {
   },[]);
   if(!fixtures.length&&!openAI)return null;
   const fixture=fixtures.find(item=>item.id===selection);
-  async function run(mode?:'flash-transport'|'model-catalog'|'candidate'|'academic-suite'|'openai-models'|'openai-benchmark'|'openai-verify',model?:string){
+  async function run(mode?:'flash-transport'|'model-catalog'|'gemini-hybrid-probe'|'candidate'|'academic-suite'|'openai-models'|'openai-benchmark'|'openai-verify',model?:string){
     setBusy(true);setError('');setResults([]);setExpected('');
     if(mode==='model-catalog')setCatalog(null);
+    if(mode==='gemini-hybrid-probe')setGeminiProbe([]);
     try {
       const response=await fetch('/api/admin/ai-management/evaluate',{
         method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({fixture:selection,mode,model}),
@@ -53,6 +57,7 @@ export function AcademicEvaluation() {
       const result=await response.json();
       if(!response.ok)throw new Error(result.error||'Academic comparison failed.');
       if(mode==='model-catalog')setCatalog(result.catalog);
+      else if(mode==='gemini-hybrid-probe')setGeminiProbe(result.models??[]);
       else if(mode==='openai-models')setAccess(result.models);
       else {setResults(result.outputs);setExpected(result.expected??'');}
     }catch(problem){setError(problem instanceof Error?problem.message:'Academic comparison failed.');}
@@ -84,6 +89,25 @@ export function AcademicEvaluation() {
           onClick={()=>void run('openai-benchmark',fixture?.model)}>Run approved fixture</button>
       </div>
       {fixture&&<p>Request ceiling ₹{fixture.ceiling?.toFixed(2)} · {fixture.expected}</p>}
+      <div className="mt-3 border-t border-[#343640] pt-3 space-y-2">
+        <div role="status" className="space-y-0.5 text-xs text-[#D1D2DA]">
+          <p>{openAI.hybridGeminiConfigured ? 'Gemini API key configured.' : 'Gemini API key missing.'} · {openAI.hybridGeminiApproved ? 'Hybrid Student Pool enabled (LOCKDIN_GEMINI_STUDENT_HYBRID_APPROVED=true).' : 'Hybrid Student Pool disabled (LOCKDIN_GEMINI_STUDENT_HYBRID_APPROVED!=true).'}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button disabled={busy||!openAI.hybridGeminiConfigured} className="rounded-lg border border-[#343640] px-3 py-2 disabled:opacity-50" onClick={()=>void run('model-catalog')}>
+            Check Gemini connection and model list
+          </button>
+          <button disabled={busy||!openAI.hybridGeminiConfigured} className="rounded-lg border border-[#B6F36A] px-3 py-2 disabled:opacity-50" onClick={()=>void run('gemini-hybrid-probe')}>
+            {busy?'Probing Gemini models…':'Probe 4 Hybrid Gemini models'}
+          </button>
+        </div>
+        {geminiProbe.map(item=><p key={item.model} className="text-xs text-[#D1D2DA]">{item.model} · HTTP {item.http??'unavailable'}{item.elapsedMs!=null?` · ${item.elapsedMs} ms`:''}</p>)}
+        {catalog&&<p className="mt-1 text-xs text-[#D1D2DA]" role="status">
+          Model catalog HTTP {catalog.http??'unavailable'}
+          {catalog.listed.length>0 ? ' · '+catalog.listed.join(', ') : ''}
+          {catalog.http===200&&!catalog.complete ? ' · partial list' : ''}
+        </p>}
+      </div>
     </div>:<>
     {baseline&&<p className="mt-2">Configured default model {baseline}</p>}
     <label className="mt-3 flex flex-wrap items-center gap-2">Fixture

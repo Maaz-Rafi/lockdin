@@ -153,14 +153,6 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
                 className="flex min-h-11 items-center px-3 hover:bg-[#252832]">Report a Problem</Link>
               <Link href="/feedback" onClick={() => setIsDropdownOpen(false)}
                 className="flex min-h-11 items-center px-3 hover:bg-[#252832]">My Reports</Link>
-              <Link
-                href="/admin"
-                onClick={() => setIsDropdownOpen(false)}
-                className="flex items-center gap-2.5 px-3 py-2 hover:bg-[#252832] text-[#A78BFA] transition-colors"
-              >
-                <ShieldCheck className="w-4 h-4 text-[#A78BFA]" />
-                <span>Admin Console</span>
-              </Link>
 
               <div className="border-t border-[#2A2C35] my-1" />
 

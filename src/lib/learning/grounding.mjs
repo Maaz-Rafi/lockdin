@@ -5,7 +5,7 @@ export const studyModes = {
 };
 
 export function isOverview(question) {
-  return /\b(overviews?|summari[sz]\w*|main (?:concepts|ideas|points|themes)|key (?:concepts|ideas|points|themes)|revision|revise)\b/i.test(question);
+  return /\b(overviews?|summari[sz]\w*|main (?:concepts|ideas|points|themes)|key (?:concepts|ideas|points|themes)|revision|revise|notes?|explain\s+simply|flashcards?|study\s+guide|chapter\s+summary)\b/i.test(question);
 }
 
 /** @param {string} text */

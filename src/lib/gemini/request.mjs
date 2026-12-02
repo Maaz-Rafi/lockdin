@@ -21,7 +21,7 @@ export function buildStudyRequest({ apiKey, model, prompt, studio = false, respo
     maxOutputTokens,
     ...(studio ? { responseMimeType: 'application/json' } : {}),
     ...(responseSchema ? { responseJsonSchema: responseSchema } : {}),
-    ...(['gemini-3.8-flash', 'gemini-3.6-flash'].includes(modelId)
+    ...(['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash'].includes(modelId)
       ? { thinkingConfig: { thinkingLevel: thinkingLevel ?? 'LOW' } }
       : {}),
   };

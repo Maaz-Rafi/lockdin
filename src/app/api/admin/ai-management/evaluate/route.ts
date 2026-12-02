@@ -60,11 +60,24 @@ export async function GET(request:Request) {
         if(closed.error||claimed.error) throw closed.error||claimed.error;
         liveApproved=!closed.data&&!claimed.data;
       }
+      const geminiKey = process.env.GEMINI_API_KEY?.trim() || '';
+      const hasGemini = Boolean(geminiKey && geminiKey !== 'your-gemini-api-key-here');
       return json({provider:'openai',configured:!!process.env.OPENAI_API_KEY,liveApproved,
         verifyApproved:!!process.env.OPENAI_API_KEY && process.env.LOCKDIN_OPENAI_LIVE_APPROVED==='true',
+        hybridGeminiConfigured:hasGemini,
+        hybridGeminiApproved:process.env.LOCKDIN_GEMINI_STUDENT_HYBRID_APPROVED==='true',
+        geminiModels:models,
         fixtures:openAIAcademicFixtures
           .filter(({id})=>openAIAcademicRunFixtures.includes(id))
           .map(({id,title,model,ceiling,expected})=>({id,task:title,model,ceiling,expected}))});
+    }
+    if(provider()==='openai'){
+      const geminiKey = process.env.GEMINI_API_KEY?.trim() || '';
+      const hasGemini = Boolean(geminiKey && geminiKey !== 'your-gemini-api-key-here');
+      return json({provider:'openai',configured:!!process.env.OPENAI_API_KEY,liveApproved:false,verifyApproved:false,
+        hybridGeminiConfigured:hasGemini,
+        hybridGeminiApproved:process.env.LOCKDIN_GEMINI_STUDENT_HYBRID_APPROVED==='true',
+        geminiModels:models,fixtures:[]});
     }
     testSettings();
     const configured=process.env.GEMINI_MODEL?.trim() || models[0];
@@ -80,6 +93,31 @@ export async function POST(request:Request) {
     const {db}=await adminContext(request);
     const input=await body(request,4096);
     const openAICanaryMode=input.mode==='openai-models'||input.mode==='openai-benchmark'||input.mode==='openai-verify';
+    if(provider()==='openai' && (input.mode==='model-catalog' || input.mode==='gemini-hybrid-probe')) {
+      const geminiKey = process.env.GEMINI_API_KEY?.trim() || '';
+      if(!geminiKey || geminiKey==='your-gemini-api-key-here')
+        throw new LearningError(503,'Configure GEMINI_API_KEY first to inspect Gemini models.');
+      if(input.mode==='model-catalog') {
+        await rateLimit(db,'ai-model-catalog',3,60);
+        const response=await lookup(geminiKey,'?pageSize=1000',request.signal);
+        const payload=response?.ok?await response.json().catch(()=>null):null;
+        const listed=(Array.isArray(payload?.models)?payload.models:[]).flatMap((model: {name?:unknown;supportedGenerationMethods?:unknown})=>
+          model && typeof model.name==='string' && /^models\/gemini-[a-z0-9.-]{1,90}$/.test(model.name)
+          && Array.isArray(model.supportedGenerationMethods) && model.supportedGenerationMethods.includes('generateContent')
+            ? [model.name.slice(7)] : []);
+        return json({catalog:{http:response?.status??null,listed,complete:!!payload&&!payload.nextPageToken}});
+      }
+      await rateLimit(db,'ai-gemini-hybrid-probe',3,60);
+      const probed = await Promise.all(models.map(async model => {
+        const started = performance.now();
+        const response = await lookup(geminiKey, '/' + encodeURIComponent(model), request.signal);
+        const elapsedMs = Math.round(performance.now() - started);
+        const metadata = response?.ok ? await response.json().catch(() => null) : null;
+        const available = metadata?.supportedGenerationMethods?.includes('generateContent') === true;
+        return { model, available, http: response?.status ?? null, elapsedMs };
+      }));
+      return json({ models: probed });
+    }
     if(provider()==='openai'||openAICanaryMode){
       const key=process.env.OPENAI_API_KEY;
       if(!openAIStagingProject()||!key) throw new LearningError(503,'Configure the restricted staging OpenAI key first.');
