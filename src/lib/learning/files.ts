@@ -326,7 +326,7 @@ async function viewerContext(id: string, admin: boolean, page?: number) {
   const db = context?.db ?? (await adminContext()).db;
   const [lookup] = await Promise.all([
     db.rpc('course_preview_lookup', { p_id: id, p_page: page ?? null }).maybeSingle(),
-    context ? rateLimit(db, `preview:${context.profile.id}`, 120) : Promise.resolve(),
+    context ? rateLimit(db, `preview:${context.profile.id}`, 360) : Promise.resolve(),
   ]);
   if (lookup.error) throw new LearningError(503, 'Resource access could not be verified.');
   const record = lookup.data as { resource: Record<string, string>; parents_published: boolean;
@@ -403,15 +403,16 @@ export async function previewPage(
             "'": '&apos;',
           })[c]!,
       );
-      const meta = await sharp(image).metadata();
+      const pipeline = sharp(image);
+      const meta = await pipeline.metadata();
       const width = meta.width || 1600,
         height = meta.height || 2000;
       const overlay = Buffer.from(
         `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg"><g fill="#555" opacity="0.16" font-family="sans-serif" font-size="${Math.max(18, Math.round(width / 48))}"><text x="30" y="${height - 30}">${escaped}</text><text x="${width / 6}" y="${height / 2}" transform="rotate(-25 ${width / 2} ${height / 2})">LOCKD.IN · ${escaped}</text></g></svg>`,
       );
-      image = await sharp(image)
+      image = await pipeline
         .composite([{ input: overlay }])
-        .jpeg({ quality: 88 })
+        .jpeg({ quality: 82, progressive: true })
         .toBuffer();
     }
     return new Response(new Uint8Array(image), {

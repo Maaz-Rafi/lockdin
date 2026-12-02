@@ -10,15 +10,42 @@ function dismissKey(trial: Membership['trial'], ended: boolean) {
   return trial ? `lockdin-banner-dismissed:${trial.title}:${trial.expiresAt}` : ended ? 'lockdin-banner-dismissed:ended' : '';
 }
 
+const LAUNCH_CACHE_KEY = 'lockdin-launch-state';
+const LAUNCH_REVALIDATE_MS = 30_000;
+
 export function LaunchBanner() {
-  const [trial, setTrial] = useState<Membership['trial']>(null);
+  const [trial, setTrial] = useState<Membership['trial']>(() => {
+    try {
+      const cached = sessionStorage.getItem(LAUNCH_CACHE_KEY);
+      if (!cached) return null;
+      const parsed = JSON.parse(cached);
+      return parsed?.trial ?? null;
+    } catch {
+      return null;
+    }
+  });
   const [ended, setEnded] = useState(false);
-  const [now, setNow] = useState(0);
-  const [dismissed, setDismissed] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const [dismissed, setDismissed] = useState(() => {
+    try {
+      const cached = sessionStorage.getItem(LAUNCH_CACHE_KEY);
+      if (!cached) return false;
+      const parsed = JSON.parse(cached);
+      const key = dismissKey(parsed?.trial ?? null, false);
+      return Boolean(key && localStorage.getItem(key) === '1');
+    } catch {
+      return false;
+    }
+  });
   useEffect(() => {
     let active = true;
     let controller: AbortController | undefined;
-    async function load() {
+    let lastLoadedAt = 0;
+    async function load(force = false) {
+      if (document.hidden && !force) return;
+      const current = Date.now();
+      if (!force && current - lastLoadedAt < LAUNCH_REVALIDATE_MS) return;
+      lastLoadedAt = current;
       controller?.abort();
       controller = new AbortController();
       try {
@@ -29,6 +56,9 @@ export function LaunchBanner() {
         if (!active) return;
         const stored = Number(sessionStorage.getItem('lockdin-trial-end') ?? 0);
         if (state.trial) sessionStorage.setItem('lockdin-trial-end', String(Date.parse(state.trial.expiresAt)));
+        try {
+          sessionStorage.setItem(LAUNCH_CACHE_KEY, JSON.stringify({ trial: state.trial ?? null, at: current }));
+        } catch { /* Ignore storage restrictions. */ }
         const hasEnded = !state.trial && !state.premium && stored > 0;
         const key = dismissKey(state.trial, hasEnded);
         try {
@@ -41,10 +71,21 @@ export function LaunchBanner() {
         setNow(Date.now());
       } catch { /* Membership remains enforced on protected requests. */ }
     }
-    void load();
-    window.addEventListener('focus', load);
+    try {
+      const cached = sessionStorage.getItem(LAUNCH_CACHE_KEY);
+      const parsed = cached ? JSON.parse(cached) : null;
+      if (parsed?.at && Date.now() - Number(parsed.at) < LAUNCH_REVALIDATE_MS) {
+        lastLoadedAt = Number(parsed.at);
+      } else {
+        void load(true);
+      }
+    } catch {
+      void load(true);
+    }
+    const onFocus = () => void load(false);
+    window.addEventListener('focus', onFocus);
     const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => { active = false; controller?.abort(); clearInterval(timer); window.removeEventListener('focus', load); };
+    return () => { active = false; controller?.abort(); clearInterval(timer); window.removeEventListener('focus', onFocus); };
   }, []);
   if ((!trial && !ended) || dismissed) return null;
   const minutes = trial ? Math.ceil((Date.parse(trial.expiresAt) - now) / 60_000) : 0;

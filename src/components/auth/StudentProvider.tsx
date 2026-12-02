@@ -10,8 +10,12 @@ export function StudentProvider({ profile: initialProfile, children }: { profile
   const [xp, setXp] = useState<number | null>(null);
   useEffect(() => {
     let pending: AbortController | undefined;
-    const refresh = () => {
+    let lastXpAt = 0;
+    const fetchXp = (force = false) => {
       if (document.hidden) return;
+      const now = Date.now();
+      if (!force && now - lastXpAt < 15_000) return;
+      lastXpAt = now;
       pending?.abort();
       const controller = new AbortController();
       pending = controller;
@@ -22,35 +26,48 @@ export function StudentProvider({ profile: initialProfile, children }: { profile
           if (!controller.signal.aborted && Number.isSafeInteger(xp)) setXp(xp);
         }).catch(() => {});
     };
-    refresh();
-    window.addEventListener('focus', refresh);
-    window.addEventListener('student-xp-changed', refresh);
-    document.addEventListener('visibilitychange', refresh);
+    const onFocusOrVisibility = () => fetchXp(false);
+    const onXpChanged = () => fetchXp(true);
+    fetchXp(true);
+    window.addEventListener('focus', onFocusOrVisibility);
+    window.addEventListener('student-xp-changed', onXpChanged);
+    document.addEventListener('visibilitychange', onFocusOrVisibility);
     return () => {
       pending?.abort();
-      window.removeEventListener('focus', refresh);
-      window.removeEventListener('student-xp-changed', refresh);
-      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', onFocusOrVisibility);
+      window.removeEventListener('student-xp-changed', onXpChanged);
+      document.removeEventListener('visibilitychange', onFocusOrVisibility);
     };
   }, [initialProfile.id]);
   useEffect(() => {
     let active = true;
-    const check = async () => {
+    let pending: AbortController | undefined;
+    let lastCheckedAt = Date.now();
+    const check = async (force = false) => {
       if (document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (!force && now - lastCheckedAt < 20_000) return;
+      lastCheckedAt = now;
+      pending?.abort();
+      const controller = new AbortController();
+      pending = controller;
       try {
-        const response = await fetch('/api/student/session', { cache: 'no-store' });
-        if (!active) return;
+        const response = await fetch('/api/student/session', { cache: 'no-store', signal: controller.signal });
+        if (!active || controller.signal.aborted) return;
         if (!response.ok) { window.location.replace(response.status === 401 ? '/login?error=session' : '/access-pending'); return; }
         const data = await response.json();
         if (data.profile.id !== initialProfile.id) { window.location.reload(); return; }
         setProfile(data.profile);
-      } catch { if (active) window.location.replace('/access-pending'); }
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
+        if (active) window.location.replace('/access-pending');
+      }
     };
-    const onFocus = () => { void check(); };
+    const onFocus = () => { void check(false); };
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onFocus);
-    const interval = window.setInterval(onFocus, 60000);
-    return () => { active = false; window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onFocus); window.clearInterval(interval); };
+    const interval = window.setInterval(() => { void check(true); }, 60000);
+    return () => { active = false; pending?.abort(); window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onFocus); window.clearInterval(interval); };
   }, [initialProfile.id]);
   return <StudentContext.Provider value={{ profile, setProfile, xp }}><InboxProvider key={profile.id} owner={profile.id}>{children}</InboxProvider></StudentContext.Provider>;
 }

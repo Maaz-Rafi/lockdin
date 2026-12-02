@@ -648,7 +648,7 @@ export function LearningBrowser({
           <DocumentViewer
             key={viewer}
             resourceId={viewer}
-            activeVersion={data?.resources.find(resource => resource.id === viewer && /^(ppt|pptx)$/.test(resource.file_kind))?.active_version_id ?? undefined}
+            activeVersion={data?.resources.find(resource => resource.id === viewer && resource.file_kind !== 'link')?.active_version_id ?? undefined}
             onClose={() => setViewer(null)}
           />
         )}

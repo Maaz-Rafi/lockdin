@@ -208,11 +208,11 @@ export function aiOperation(db: SupabaseClient, student: string | null, feature:
           triedGeminiCascade = true;
           const maxOutputTokens = Math.min(cfg.maxOutput, route?.maxOutput ?? Infinity, options.maxOutputTokens ?? 2048);
           const cap = route?.timeoutMs;
-          const limits = cap ? {
-            first: Math.min(cap, controls.limits?.first ?? 20000),
-            primary: Math.min(cap, controls.limits?.primary ?? 40000),
-            combined: Math.min(cap, controls.limits?.combined ?? 65000),
-          } : controls.limits;
+          const limits = {
+            first: Math.min(cap ?? 20000, controls.limits?.first ?? 20000, 8000),
+            primary: Math.min(cap ?? 40000, controls.limits?.primary ?? 40000, 18000),
+            combined: Math.min(cap ?? 65000, controls.limits?.combined ?? 65000, 22000),
+          };
           for (let idx = 0; idx < geminiChain.length; idx += 1) {
             controls.signal.throwIfAborted();
             const modelId = geminiChain[idx];

@@ -11,11 +11,11 @@ export async function proxy(request: NextRequest) {
   const studentPage = isStudentPath(path);
   const studentApi = path === '/api/student' || path.startsWith('/api/student/') || path === '/api/study-companion' || path.startsWith('/api/study-companion/');
   const protectedAdmin = adminPage || adminApi;
-  // Student pages are authorized by the server component layout. Keeping the
-  // same remote auth + profile lookup here duplicates that work on every page
-  // navigation. APIs still pass through Proxy because a few handlers rely on
-  // its gate; handlers with their own context checks keep those checks too.
-  const protectedStudent = studentApi;
+  // Both student pages and /api/student/* + /api/study-companion/* handlers verify
+  // studentContext() / hubContext() themselves; skipping duplicate remote auth + profile
+  // queries here cuts two intercontinental round-trips per API request.
+  void studentApi;
+  const protectedStudent = false;
   const pending = path === '/access-pending';
   const sessionPage = pending || path === '/login' || path === '/admin-login';
   let response = NextResponse.next({ request });

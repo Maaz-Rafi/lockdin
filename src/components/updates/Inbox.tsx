@@ -36,8 +36,10 @@ export function InboxProvider({children,owner}:{children:ReactNode;owner:string}
   const [battle,setBattle]=useState(false);
   const known=useRef<Set<string>|null>(null);
   const version=useRef(0);
+  const lastFetchAt=useRef(0);
   const refresh=useCallback(async()=>{
     if(document.hidden)return;
+    lastFetchAt.current=Date.now();
     const request=++version.current;
     try{
       const data=await hubFetch<InboxPage>(api);
@@ -52,14 +54,15 @@ export function InboxProvider({children,owner}:{children:ReactNode;owner:string}
   usePrivateSignal('inbox:'+owner,refresh);
   useEffect(()=>{
     const run=()=>void refresh();
+    const passive=()=>{if(Date.now()-lastFetchAt.current>=15000)void refresh();};
     const phase=(event:Event)=>setBattle((event as CustomEvent<boolean>).detail===true);
     const initial=window.setTimeout(run,0);
     // Realtime is the primary update path; polling is only a bounded fallback.
     const interval=window.setInterval(run,60000);
-    window.addEventListener('focus',run);window.addEventListener('inbox-refresh',run);window.addEventListener('battle-question',phase);
-    document.addEventListener('visibilitychange',run);
-    return()=>{window.clearTimeout(initial);window.clearInterval(interval);window.removeEventListener('focus',run);
-      window.removeEventListener('inbox-refresh',run);window.removeEventListener('battle-question',phase);document.removeEventListener('visibilitychange',run);};
+    window.addEventListener('focus',passive);window.addEventListener('inbox-refresh',run);window.addEventListener('battle-question',phase);
+    document.addEventListener('visibilitychange',passive);
+    return()=>{window.clearTimeout(initial);window.clearInterval(interval);window.removeEventListener('focus',passive);
+      window.removeEventListener('inbox-refresh',run);window.removeEventListener('battle-question',phase);document.removeEventListener('visibilitychange',passive);};
   },[refresh]);
   useEffect(()=>{
     if(battle||toast||!queue.length||document.hidden)return;

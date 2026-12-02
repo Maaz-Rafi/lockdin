@@ -1053,7 +1053,7 @@ function StudyCompanionContent() {
         {previewDoc && (previewDoc.source.personal && !previewDoc.source.documentStatus
           ? <PersonalNotePreview id={previewDoc.source.id} paragraph={previewDoc.citation?.paragraph} onClose={() => setPreviewDoc(null)} />
           : <DocumentViewer key={previewDoc.source.id} resourceId={previewDoc.source.id} privateDocument={Boolean(previewDoc.source.documentStatus)}
-              activeVersion={learning?.resources.find(resource => resource.id === previewDoc.source.id && /^(ppt|pptx)$/.test(resource.file_kind))?.active_version_id ?? undefined} initialPage={previewDoc.citation?.pageNumber ?? undefined}
+              activeVersion={learning?.resources.find(resource => resource.id === previewDoc.source.id && resource.file_kind !== 'link')?.active_version_id ?? (previewDoc.source.documentStatus ? previewDoc.source.id : undefined)} initialPage={previewDoc.citation?.pageNumber ?? undefined}
               expectedVersion={previewDoc.citation?.versionId ?? undefined} onClose={() => setPreviewDoc(null)} />)}
         {/* Modal: Custom Note Source */}
         {customNoteModalOpen && (

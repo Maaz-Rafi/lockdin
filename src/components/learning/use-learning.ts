@@ -1,6 +1,18 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import type { Catalog } from '@/lib/learning/types';
+
+const CACHE_TTL_MS = 30_000;
+const FOCUS_COOLDOWN_MS = 20_000;
+const catalogCache = new Map<string, { data: unknown; fetchedAt: number }>();
+const inflightReads = new Map<string, Promise<unknown>>();
+
+export function invalidateLearningCache(prefix?: string) {
+  for (const key of catalogCache.keys()) {
+    if (!prefix || key.startsWith(prefix)) catalogCache.delete(key);
+  }
+}
+
 export async function learningRequest(url: string, options: RequestInit = {}) {
   const response = await fetch(url, {
     cache: 'no-store',
@@ -9,8 +21,27 @@ export async function learningRequest(url: string, options: RequestInit = {}) {
   });
   const value = await response.json();
   if (!response.ok) throw new Error(value.error || 'Request failed.');
+  if (options.method && options.method.toUpperCase() !== 'GET') {
+    invalidateLearningCache();
+  }
   return value;
 }
+
+function fetchDeduped(url: string, force = false): Promise<unknown> {
+  if (!force) {
+    const existing = inflightReads.get(url);
+    if (existing) return existing;
+  }
+  const request = learningRequest(url).then((value) => {
+    catalogCache.set(url, { data: value, fetchedAt: Date.now() });
+    return value;
+  }).finally(() => {
+    if (inflightReads.get(url) === request) inflightReads.delete(url);
+  });
+  inflightReads.set(url, request);
+  return request;
+}
+
 export function useLearningCatalog(view?: 'vault') {
   return useLearningRead<Catalog>(view ? '/api/student/learning?view=vault' : '/api/student/learning');
 }
@@ -18,39 +49,59 @@ export function useDashboardCatalog() {
   return useLearningRead<Pick<Catalog, 'semesters' | 'semesterSubjects' | 'subjects' | 'chapters' | 'topics' | 'progress'>>('/api/student/learning?view=dashboard');
 }
 function useLearningRead<T>(url: string) {
-  const [data, setData] = useState<T | null>(null),
-    [error, setError] = useState(''),
-    [loading, setLoading] = useState(true);
-  const refresh = useCallback(async () => {
+  const cached = catalogCache.get(url);
+  const [state, setState] = useState<{ url: string; data: T | null; error: string; loading: boolean }>(() => ({
+    url,
+    data: cached ? (cached.data as T) : null,
+    error: '',
+    loading: !cached,
+  }));
+  const refresh = useCallback(async (force = true) => {
     try {
-      const result = await learningRequest(url);
-      setData(result);
-      setError('');
+      const result = (await fetchDeduped(url, force)) as T;
+      setState({ url, data: result, error: '', loading: false });
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Content unavailable.');
-    } finally {
-      setLoading(false);
+      setState((prev) => ({
+        url,
+        data: prev.url === url ? prev.data : (catalogCache.get(url)?.data as T) ?? null,
+        error: error instanceof Error ? error.message : 'Content unavailable.',
+        loading: false,
+      }));
     }
   }, [url]);
   useEffect(() => {
-    const controller = new AbortController();
-    learningRequest(url, { signal: controller.signal })
-      .then((value) => {
-        setData(value);
-        setError('');
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted) setError(error.message);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    const listener = () => void refresh();
+    let active = true;
+    const entry = catalogCache.get(url);
+    const isFresh = Boolean(entry && Date.now() - entry.fetchedAt < CACHE_TTL_MS);
+    if (!isFresh) {
+      void fetchDeduped(url)
+        .then((value) => {
+          if (!active) return;
+          setState({ url, data: value as T, error: '', loading: false });
+        })
+        .catch((error) => {
+          if (!active) return;
+          setState({
+            url,
+            data: (catalogCache.get(url)?.data as T) ?? null,
+            error: error instanceof Error ? error.message : 'Content unavailable.',
+            loading: false,
+          });
+        });
+    }
+    const listener = () => {
+      const current = catalogCache.get(url);
+      if (current && Date.now() - current.fetchedAt < FOCUS_COOLDOWN_MS) return;
+      void refresh(false);
+    };
     window.addEventListener('focus', listener);
     return () => {
-      controller.abort();
+      active = false;
       window.removeEventListener('focus', listener);
     };
   }, [refresh, url]);
-  return { data, error, loading, refresh };
+  const resolvedData = state.url === url ? state.data : ((catalogCache.get(url)?.data as T) ?? null);
+  const resolvedLoading = resolvedData ? false : state.url === url ? state.loading : true;
+  const resolvedError = state.url === url ? state.error : '';
+  return { data: resolvedData, error: resolvedError, loading: resolvedLoading, refresh };
 }

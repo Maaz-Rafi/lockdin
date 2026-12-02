@@ -11,15 +11,21 @@ export function Announcements({publicHome=false}:{publicHome?:boolean}){
   const [slide,setSlide]=useState(0);
   useEffect(()=>{
     const abort=new AbortController();
-    const refresh=()=>{
+    let lastAt=0;
+    const refresh=(force=false)=>{
+      const now=Date.now();
+      if(!force&&now-lastAt<20000)return;
+      lastAt=now;
       void hubFetch<{items:Notice[]}>(publicHome?'/api/announcements':'/api/student/notifications?announcements=1',undefined,abort.signal)
         .then(data=>{if(!abort.signal.aborted)setItems(data.items);}).catch(()=>{if(!abort.signal.aborted)setItems([]);});
     };
-    refresh();
-    const timer=window.setInterval(refresh,60000);
-    window.addEventListener('focus',refresh);window.addEventListener('inbox-updated',refresh);window.addEventListener('inbox-data-changed',refresh);
-    return()=>{abort.abort();window.clearInterval(timer);window.removeEventListener('focus',refresh);window.removeEventListener('inbox-updated',refresh);
-      window.removeEventListener('inbox-data-changed',refresh);};
+    const passive=()=>refresh(false);
+    const forced=()=>refresh(true);
+    forced();
+    const timer=window.setInterval(forced,60000);
+    window.addEventListener('focus',passive);window.addEventListener('inbox-updated',forced);window.addEventListener('inbox-data-changed',forced);
+    return()=>{abort.abort();window.clearInterval(timer);window.removeEventListener('focus',passive);window.removeEventListener('inbox-updated',forced);
+      window.removeEventListener('inbox-data-changed',forced);};
   },[publicHome]);
   const index=Math.min(slide,Math.max(0,items.length-1));
   const item=items[index];

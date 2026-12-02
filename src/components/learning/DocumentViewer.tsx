@@ -21,18 +21,37 @@ type Manifest = {
   attribution: string;
   protected: boolean;
 };
-type Slide = { version: string; controller: AbortController; promise: Promise<string>; url?: string; expires: number };
+const MAX_CACHED_SLIDES = 30;
+type Slide = { version: string; controller: AbortController; promise: Promise<string>; url?: string; ready?: boolean };
+function touchSlide(cache: Map<number, Slide>, number: number, entry: Slide) {
+  cache.delete(number);
+  cache.set(number, entry);
+}
+function evictSlides(cache: Map<number, Slide>, protect: Set<number>) {
+  if (cache.size <= MAX_CACHED_SLIDES) return;
+  for (const [number, entry] of cache) {
+    if (cache.size <= MAX_CACHED_SLIDES) break;
+    if (protect.has(number)) continue;
+    entry.controller.abort();
+    if (entry.url) URL.revokeObjectURL(entry.url);
+    cache.delete(number);
+  }
+}
 function preload(cache: Map<number, Slide>, base: string, version: string, number: number, prefetch = false) {
   const cached = cache.get(number);
-  if (cached && cached.version === version && cached.expires > Date.now()) return cached.promise;
+  if (cached && cached.version === version) {
+    touchSlide(cache, number, cached);
+    return cached.promise;
+  }
   if (cached) {
     cached.controller.abort();
     if (cached.url) URL.revokeObjectURL(cached.url);
+    cache.delete(number);
   }
   const controller = new AbortController();
-  const entry = { version, controller, expires: Infinity, url: '', promise: Promise.resolve('') };
+  const entry: Slide = { version, controller, url: '', promise: Promise.resolve('') };
   entry.promise = (async () => {
-    const response = await fetch(`${base}/pages/${number}?version=${version}`, {
+    const response = await fetch(`${base}/pages/${number}?version=${encodeURIComponent(version)}`, {
       cache: 'no-store', signal: controller.signal, priority: prefetch ? 'low' : 'high',
     });
     if (!response.ok) {
@@ -46,7 +65,7 @@ function preload(cache: Map<number, Slide>, base: string, version: string, numbe
     image.src = entry.url;
     await image.decode();
     controller.signal.throwIfAborted();
-    entry.expires = Date.now() + 15_000;
+    entry.ready = true;
     return entry.url;
   })().catch((error) => {
     if (entry.url) URL.revokeObjectURL(entry.url);
@@ -135,16 +154,17 @@ export function DocumentViewer({
     if (!manifest || manifest.id !== resourceId) return;
     let active = true;
     const cache = images.current;
+    const targets = [page + 1, page + 2, page + 3, page - 1].filter(
+      (n) => n >= 1 && n <= manifest.pageCount,
+    );
+    const protect = new Set([page, ...targets]);
     void preload(cache, base, manifest.version, page).then((url) => {
       if (!active) return;
       setDisplay({ url, page, scope });
-      for (const [number, entry] of cache) {
-        if (number === page || number === page + 1) continue;
-        entry.controller.abort();
-        if (entry.url) URL.revokeObjectURL(entry.url);
-        cache.delete(number);
+      evictSlides(cache, protect);
+      for (const target of targets) {
+        void preload(cache, base, manifest.version, target, true).catch(() => {});
       }
-      if (page < manifest.pageCount) void preload(cache, base, manifest.version, page + 1, true).catch(() => {});
     }).catch((error) => {
       if (!active) return;
       setDisplay(null);
@@ -219,7 +239,7 @@ export function DocumentViewer({
         <div className="flex shrink-0 flex-wrap items-center justify-center gap-1 border-b border-[#2A2C35] p-2 text-xs">
           <button
             aria-label="Previous page"
-            disabled={page <= 1 || loading}
+            disabled={page <= 1}
             onClick={() => navigate(page - 1)}
             className={control}
           >
@@ -247,7 +267,7 @@ export function DocumentViewer({
           </label>
           <button
             aria-label="Next page"
-            disabled={!manifest || page >= manifest.pageCount || loading}
+            disabled={!manifest || page >= manifest.pageCount}
             onClick={() => navigate(page + 1)}
             className={control}
           >

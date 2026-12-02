@@ -23,14 +23,19 @@ export function Tasks({subjects}:{subjects:Subject[]}){
   const [today,setToday]=useState(()=>kolkataDate());
   useEffect(()=>{
     const controller=new AbortController();
-    const refresh=()=>{
+    let lastAt=0;
+    const refresh=(force=false)=>{
+      const now=Date.now();
+      if(!force&&now-lastAt<20000)return;
+      lastAt=now;
       setToday(kolkataDate());
       void hubFetch<{tasks:Task[]}>(api,undefined,controller.signal).then(data=>setTasks(data.tasks))
         .catch(problem=>{if(!controller.signal.aborted)setError(problem.message);});
     };
-    const timer=window.setTimeout(refresh,0);
-    window.addEventListener('focus',refresh);
-    return()=>{window.clearTimeout(timer);window.removeEventListener('focus',refresh);controller.abort();};
+    const passive=()=>refresh(false);
+    const timer=window.setTimeout(()=>refresh(true),0);
+    window.addEventListener('focus',passive);
+    return()=>{window.clearTimeout(timer);window.removeEventListener('focus',passive);controller.abort();};
   },[]);
   const change=async(input:Record<string,unknown>,undoAction?:Undo)=>{
     if(busy)return false;
