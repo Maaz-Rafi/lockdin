@@ -13,16 +13,24 @@ export async function GET(request:Request){
     const status=params.get('status');
     const questions=db.from('battle_bank').select(battleFields).order('created_at',{ascending:false}).limit(100);
     if(status)questions.eq('status',oneOf(status,['draft','approved','retired'],'status'));
-    const [bank,reports,subjects,chapters,topics]=await Promise.all([questions,
+    const [bank,reports,subjects,chapters,topics,approvedRows]=await Promise.all([questions,
       db.from('ranked_battle_reports').select('battle_id,round,reason,created_at').order('created_at',{ascending:false}).limit(50),
       db.from('subjects').select('id,name').eq('status','published').order('sort_order'),
       db.from('units').select('id,name,subject_id').eq('status','published').order('sort_order'),
-      db.from('topics').select('id,name,unit_id').eq('status','published').eq('chapter_coverage',false).order('sort_order')]);
+      db.from('topics').select('id,name,unit_id').eq('status','published').eq('chapter_coverage',false).order('sort_order'),
+      db.from('battle_bank').select('chapter_id,difficulty').eq('status','approved').limit(5000)]);
     const reportRows=value(reports)??[];
     const ids=[...new Set(reportRows.map(row=>row.battle_id))];
     const snapshots=ids.length?value(await db.from('ranked_battle_questions').select('battle_id,round,question_id,snapshot').in('battle_id',ids))??[]:[];
+    const coverage:Record<string,{easy:number;medium:number;hard:number}>={};
+    for(const row of value(approvedRows)??[]){
+      const entry=coverage[row.chapter_id]??={easy:0,medium:0,hard:0};
+      if(row.difficulty==='easy'||row.difficulty==='medium'||row.difficulty==='hard'){
+        entry[row.difficulty as 'easy'|'medium'|'hard']+=1;
+      }
+    }
     return json({bank:value(bank),reports:reportRows.map(row=>({...row,question:snapshots.find(question=>
-      question.battle_id===row.battle_id&&question.round===row.round)})),subjects:value(subjects),chapters:value(chapters),topics:value(topics)});
+      question.battle_id===row.battle_id&&question.round===row.round)})),subjects:value(subjects),chapters:value(chapters),topics:value(topics),coverage});
   }catch(error){return failure(error);}
 }
 export async function POST(request:Request){

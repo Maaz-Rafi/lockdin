@@ -1,4 +1,5 @@
 import 'server-only';
+import { randomInt } from 'node:crypto';
 import { publicAIPermission, requireSyntheticAI, sourceOnlyAI } from '@/lib/billing/ai';
 import { getGeminiStatus } from '@/lib/gemini/client';
 import { aiOperation } from '@/lib/ai/gateway';
@@ -43,12 +44,21 @@ export async function evidence(db: Context['db'], course: Pick<Catalog, 'resourc
 }
 
 
+function shuffle<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = randomInt(i + 1);
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
 export async function approvedQuiz(db: Context['db'], student: string, subject: string,
-  chapters: Catalog['chapters'], sources: Source[][], difficulty: string, count: number, ranked=false): Promise<Result | null> {
+  chapters: Catalog['chapters'], sources: Source[][] = [], difficulty: string, count: number, ranked=false): Promise<Result | null> {
   const [bank, recent] = await Promise.all([
     db.from('battle_bank').select('question,options,correct,explanation,source,evidence_excerpt,chapter_id')
       .eq('subject_id', subject).eq('status','approved').eq('difficulty',difficulty)
-      .in('chapter_id',chapters.map(chapter=>chapter.id)).order('id').limit(300),
+      .in('chapter_id',chapters.map(chapter=>chapter.id)).limit(1000),
     db.from('quiz_arena_requests').select('result').eq('student_id',student).not('result','is',null)
       .order('lease_until',{ascending:false}).limit(20),
   ]);
@@ -56,30 +66,88 @@ export async function approvedQuiz(db: Context['db'], student: string, subject: 
   const fingerprint = (text:string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
   const seen = new Set((recent.data??[]).flatMap(row=>(row.result as Result)?.questions??[]).map(q=>fingerprint(q.question)));
   const normalize = (text:string) => text.toLowerCase().replace(/\s+/g,' ').trim();
-  const rows: Array<{question:string;options:string[];correctIndex:number;explanation:string;citation:string;general:false}> = [];
+
+  type Candidate = {
+    row: { question: string; options: string[]; correctIndex: number; explanation: string; citation: string; general: false };
+    sourceMeta: QuestionSource;
+    excerpt: string;
+    fp: string;
+  };
+
+  const chapterCandidates = chapters.map((chapter, index) => {
+    const unseen: Candidate[] = [];
+    const recycled: Candidate[] = [];
+    for (const item of bank.data) {
+      if (item.chapter_id !== chapter.id) continue;
+      const isUploaded = item.source?.kind === 'uploaded-bank' || item.source?.id === 'uploaded-bank';
+      let label = '';
+      let sourceMeta: QuestionSource | null = null;
+      if (isUploaded) {
+        label = `[BANK-${chapter.id.slice(0, 8)}]`;
+        sourceMeta = {
+          id: 'uploaded-bank',
+          title: typeof item.source?.title === 'string' && item.source.title ? item.source.title : 'Uploaded Question Bank',
+          chapter: chapter.id,
+          version: null,
+          page: null,
+        };
+      } else {
+        if (typeof item.evidence_excerpt !== 'string' || item.evidence_excerpt.trim().length < 20) continue;
+        const source = (sources[index] ?? []).find(candidate=>candidate.id===item.source?.id &&
+          candidate.version===item.source?.version && candidate.page===item.source?.page &&
+          normalize(candidate.text).includes(normalize(item.evidence_excerpt)));
+        if (!source) continue;
+        label = source.label;
+        sourceMeta = { id: source.id, title: source.title, chapter: source.chapter, version: source.version, page: source.page };
+      }
+      const row = {question:item.question,options:item.options,correctIndex:item.correct,explanation:item.explanation,citation:label,general:false as const};
+      if (!readQuiz([row],1)) continue;
+      const fp = fingerprint(item.question);
+      const candidate: Candidate = { row, sourceMeta, excerpt: item.evidence_excerpt || '', fp };
+      if (seen.has(fp)) recycled.push(candidate);
+      else unseen.push(candidate);
+    }
+    return [...shuffle(unseen), ...(ranked ? [] : shuffle(recycled))];
+  });
+
+  const rows: Candidate['row'][] = [];
   const used: Result['sources'] = {};
-  const evidenceQuotes:string[]=[];
-  for (const [index, chapter] of chapters.entries()) {
+  const evidenceQuotes: string[] = [];
+  const pickedStems = new Set<string>();
+  const leftover: Candidate[] = [];
+
+  for (const [index] of chapters.entries()) {
     const required = Math.floor(count / chapters.length) + Number(index < count % chapters.length);
     let selected = 0;
-    for (const item of bank.data) {
-      if (item.chapter_id !== chapter.id || seen.has(fingerprint(item.question)) || typeof item.evidence_excerpt !== 'string'
-        || item.evidence_excerpt.trim().length < 20) continue;
-      const source = sources[index].find(candidate=>candidate.id===item.source?.id &&
-        candidate.version===item.source?.version && candidate.page===item.source?.page &&
-        normalize(candidate.text).includes(normalize(item.evidence_excerpt)));
-      if (!source) continue;
-      const row = {question:item.question,options:item.options,correctIndex:item.correct,explanation:item.explanation,citation:source.label,general:false as const};
-      if (!readQuiz([row],1)) continue;
-      rows.push(row);
-      evidenceQuotes.push(item.evidence_excerpt);
-      used[source.label]={id:source.id,title:source.title,chapter:source.chapter,version:source.version,page:source.page};
-      seen.add(fingerprint(item.question));
-      if (++selected === required) break;
+    for (const candidate of chapterCandidates[index]) {
+      if (pickedStems.has(candidate.fp)) continue;
+      if (selected < required) {
+        pickedStems.add(candidate.fp);
+        rows.push(candidate.row);
+        evidenceQuotes.push(candidate.excerpt);
+        used[candidate.row.citation] = candidate.sourceMeta;
+        selected += 1;
+      } else {
+        leftover.push(candidate);
+      }
     }
-    if (selected !== required) return null;
+    if (ranked && selected !== required) return null;
   }
-  const questions=readQuiz(rows,count);
+
+  if (!ranked && rows.length < count) {
+    for (const candidate of shuffle(leftover)) {
+      if (rows.length >= count) break;
+      if (pickedStems.has(candidate.fp)) continue;
+      pickedStems.add(candidate.fp);
+      rows.push(candidate.row);
+      evidenceQuotes.push(candidate.excerpt);
+      used[candidate.row.citation] = candidate.sourceMeta;
+    }
+  }
+
+  if (rows.length < count) return null;
+  const finalRows = ranked ? rows : shuffle(rows);
+  const questions=readQuiz(finalRows,count);
   return questions?{questions,sources:used,chapterIds:chapters.map(chapter=>chapter.id),...(ranked?{evidenceQuotes}:{})}:null;
 }
 

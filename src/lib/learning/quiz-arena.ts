@@ -20,10 +20,13 @@ function selection(input: Record<string, unknown>) {
 
 function visible(result: Result, course: Catalog) {
   return result.chapterIds.every(id => course.chapters.some(chapter => chapter.id === id)) &&
-    Object.values(result.sources).every(source => source.version
-      ? course.resources.some(resource => resource.id === source.id && resource.active_version_id === source.version &&
-          resource.accessible && resource.is_ai_enabled && resource.unit_id === source.chapter)
-      : course.topics.some(topic => topic.id === source.id && topic.unit_id === source.chapter));
+    Object.values(result.sources).every(source =>
+      source.id === 'uploaded-bank'
+        ? course.chapters.some(chapter => chapter.id === source.chapter)
+        : source.version
+          ? course.resources.some(resource => resource.id === source.id && resource.active_version_id === source.version &&
+              resource.accessible && resource.is_ai_enabled && resource.unit_id === source.chapter)
+          : course.topics.some(topic => topic.id === source.id && topic.unit_id === source.chapter));
 }
 
 function feedback(result: Result, index: number, choice: number) {
@@ -112,15 +115,21 @@ export async function quizArena(context: Context, raw: Record<string, unknown>, 
       throw new LearningError(400, `Choose at least ${chapters.length} questions to cover every published chapter.`);
     if (count > Math.max(15, chapters.length))
       throw new LearningError(400, 'Choose a question count shown in Quiz Arena.');
-    const sources = await evidence(context.db, course, chapters);
-    const missing = chapters.filter((_, index) => !sources[index].length);
-    if (missing.length) throw new LearningError(422,
-      `There is too little readable course material for ${missing.map(chapter => chapter.name).join(', ')}. Choose a different chapter or ask your administrator to publish eligible material.`);
-    const operation = aiOperation(context.db, context.profile.id, 'quiz', requestId);
-    const reusable = await approvedQuiz(context.db,context.profile.id,subjectId,chapters,sources,difficulty,count);
-    if(provider()==='openai'&&reservation.free&&!reusable)
-      throw new LearningError(422,'Reviewed questions are unavailable for this selection. Your free quiz is still available. Try another chapter.');
-    const result = reusable ?? await generate(context.profile.id, operation, AbortSignal.any([signal, AbortSignal.timeout(150000)]), subject.name, chapters, sources, difficulty, count);
+    const reusable = await approvedQuiz(context.db, context.profile.id, subjectId, chapters, [], difficulty, count);
+    let result = reusable;
+    const operation = reusable ? null : aiOperation(context.db, context.profile.id, 'quiz', requestId);
+    if (!result) {
+      const sources = await evidence(context.db, course, chapters);
+      const missing = chapters.filter((_, index) => !sources[index].length);
+      if (missing.length) throw new LearningError(422,
+        `There is too little readable course material or uploaded questions for ${missing.map(chapter => chapter.name).join(', ')}. Upload chapter questions or publish eligible material.`);
+      result = await approvedQuiz(context.db, context.profile.id, subjectId, chapters, sources, difficulty, count);
+      if (provider() === 'openai' && reservation.free && !result)
+        throw new LearningError(422, 'Reviewed questions are unavailable for this selection. Your free quiz is still available. Try another chapter.');
+      if (!result) {
+        result = await generate(context.profile.id, operation!, AbortSignal.any([signal, AbortSignal.timeout(150000)]), subject.name, chapters, sources, difficulty, count);
+      }
+    }
     const current = await studentContext(!reservation.free);
     if (current.profile.id !== context.profile.id || !visible(result, await catalog({ ...current, paid: current.paid && !reservation.free })))
       throw new LearningError(409, 'Course access changed during generation. Retry with an available chapter.');
@@ -128,7 +137,7 @@ export async function quizArena(context: Context, raw: Record<string, unknown>, 
       .eq('student_id', context.profile.id).eq('request_id', requestId).eq('lease_token', reservation.lease_token)
       .gt('lease_until', new Date().toISOString()).select('request_id').maybeSingle();
     if (saved.error || !saved.data) throw new LearningError(503, 'The quiz could not be saved. Retry this request.');
-    if (!reusable) await operation.complete();
+    if (operation && !reusable) await operation.complete();
     return response(requestId, result, difficulty);
   } catch (error) {
     await context.db.from('quiz_arena_requests').delete()
