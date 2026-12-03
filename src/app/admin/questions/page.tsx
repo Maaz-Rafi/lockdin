@@ -74,9 +74,11 @@ export default function BattleQuestions(){
       form.append('difficulty',uploadDifficulty);
       form.append('file',uploadFile);
       const res=await fetch(uploadApi,{method:'POST',body:form});
-      const body=await res.json();
-      if(!res.ok)throw new Error(body?.error||'Could not extract questions from file.');
-      setPreview(body as UploadPreview);
+      const rawText=await res.text();
+      let body:(UploadPreview&{error?:string})|null=null;
+      try{body=rawText?(JSON.parse(rawText) as UploadPreview&{error?:string}):null;}catch{body=null;}
+      if(!res.ok||!body)throw new Error((typeof body?.error==='string'&&body.error)||`Upload failed (HTTP ${res.status}).`);
+      setPreview(body);
       setNotice(`Extracted ${body.questions?.length??0} questions from ${body.fileName}. Review below and confirm to publish.`);
     }catch(problem){
       setError(problem instanceof Error?problem.message:'Could not extract questions from file.');

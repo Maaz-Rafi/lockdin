@@ -45,7 +45,12 @@ export async function POST(request: Request) {
     const contentType = request.headers.get('content-type') || '';
 
     if (contentType.includes('multipart/form-data')) {
-      const form = await request.formData();
+      let form: FormData;
+      try {
+        form = await request.formData();
+      } catch {
+        throw new LearningError(400, 'Could not read uploaded form data. Ensure the file is under 4 MB.');
+      }
       const subjectId = uuid(form.get('subjectId'), 'subject');
       const chapterId = uuid(form.get('chapterId'), 'chapter');
       const difficulty = oneOf(
@@ -108,7 +113,7 @@ export async function POST(request: Request) {
         .eq('difficulty', difficulty)
         .eq('status', 'approved')
         .contains('source', { kind: 'uploaded-bank' });
-      if (retireRes.error) throw retireRes.error;
+      if (retireRes.error) throw new LearningError(503, 'Could not replace existing questions. Please retry.');
     }
 
     const existingApproved = value(
@@ -189,7 +194,7 @@ export async function POST(request: Request) {
       .eq('chapter_id', chapterId)
       .eq('difficulty', difficulty)
       .eq('status', 'approved');
-    if (countRes.error) throw countRes.error;
+    if (countRes.error) throw new LearningError(503, 'Questions were saved, but the updated count could not be read.');
 
     await audit(db, actor, 'upload-question-bank', 'battle_bank', chapterId);
 
