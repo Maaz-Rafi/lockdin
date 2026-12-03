@@ -390,7 +390,7 @@ function QuizArena() {
 
               {/* Rationale / Explanation reveal */}
               {currentFeedback && (
-                <div className="p-4 rounded-xl bg-[#111218] border border-[#2A2C35] space-y-1.5 animate-in fade-in duration-300">
+                <div className="p-4 rounded-xl bg-[#111218] border border-[#2A2C35] space-y-1.5 ">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-[#B6F36A]">
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>Explanation & Pedagogical Rationale</span>

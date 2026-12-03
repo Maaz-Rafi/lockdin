@@ -64,7 +64,7 @@ export function Sidebar() {
               {APP_NAME}
             </span>
             <div className="text-[10px] text-[#9B9CAA] uppercase tracking-widest font-semibold flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#B6F36A] animate-pulse" />
+              <span className="w-1.5 h-1.5 rounded-sm bg-[#B6F36A]" />
               TAPMI BBA &apos;26
             </div>
           </div>}

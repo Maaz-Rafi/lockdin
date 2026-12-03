@@ -713,7 +713,7 @@ export function LearningManager({
                     <h2 id={`chapters-${subject.id}`} className="break-words font-semibold">{subject.name}</h2>
                     <p className="text-xs text-[#9B9CAA]">{subject.code} · Semester {subject.semester}</p>
                   </div>
-                  <span className="rounded-full bg-[#A78BFA]/10 px-2.5 py-1 text-xs text-[#C4B5FD]">
+                  <span className="rounded-md bg-[#A78BFA]/10 px-2.5 py-1 text-xs text-[#C4B5FD]">
                     {search && chapters.length !== total ? `${chapters.length} of ` : ''}{total} {total === 1 ? 'chapter' : 'chapters'}
                   </span>
                 </header>

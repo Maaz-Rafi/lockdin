@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { APP_NAME } from "@/lib/constants";
 import { HOMEPAGE_DESCRIPTION, SITE_KEYWORDS, SITE_URL } from "@/lib/seo";
-import { CursorGlow } from "@/components/ui/CursorGlow";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -69,7 +68,6 @@ export default function RootLayout({
             __html: `(function(){try{var t=localStorage.getItem('lockdin.theme.v1');if(t==='light'||t==='dark'){document.documentElement.dataset.theme=t;document.documentElement.classList.toggle('dark',t==='dark');}}catch(e){}})();`,
           }}
         />
-        <CursorGlow />
         {children}
       </body>
     </html>

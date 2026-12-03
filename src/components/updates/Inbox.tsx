@@ -96,7 +96,7 @@ export function InboxProvider({children,owner}:{children:ReactNode;owner:string}
   const visible=toast&&!battle&&state.items.some(item=>item.key===toast.key&&!item.read_at);
   return <InboxContext.Provider value={{...state,error,refresh,mark}}>
     {children}
-    {visible&&<div className={card+' fixed right-3 top-[4.5rem] z-50 w-[min(23rem,calc(100vw-1.5rem))] shadow-xl motion-safe:animate-in motion-safe:fade-in'} role="status">
+    {visible&&<div className={card+' fixed right-3 top-[4.5rem] z-50 w-[min(23rem,calc(100vw-1.5rem))] shadow-xl '} role="status">
       <div className="flex justify-between gap-3"><span className="flex items-center gap-2 font-semibold text-[#F1F2F4]"><Icon kind={toast.kind}/>{toast.title}</span>
         <button type="button" aria-label="Close notification popup" onClick={()=>setToast(null)}><X size={17}/></button></div>
       <p className="mt-2 line-clamp-2 break-words text-sm text-[#BFC0CC]">{toast.description}</p>
@@ -151,7 +151,7 @@ export function NotificationBell() {
   return <div ref={wrapper}>
     <button type="button" ref={toggle} className={button+' relative min-h-11 min-w-11'} aria-label={'Notifications'+(unread?' ('+unread+' unread)':'')}
       aria-expanded={open} aria-controls="notification-popover" onClick={()=>setOpen(!open)}><Bell size={16}/>
-      {!!unread&&<span className="absolute -right-1 -top-1 rounded-full bg-[#B6F36A] px-1 text-[10px] font-bold text-black">{unread>99?'99+':unread}</span>}</button>
+      {!!unread&&<span className="absolute -right-1 -top-1 rounded-md bg-[#B6F36A] px-1 text-[10px] font-bold text-black">{unread>99?'99+':unread}</span>}</button>
     {open&&<section id="notification-popover" aria-label="Recent notifications"
       className={card+' absolute right-2 top-[3.75rem] z-40 grid max-h-[70dvh] w-[min(24rem,calc(100vw-1rem))] gap-2 overflow-auto shadow-xl sm:right-16'}>
       <div className="flex items-center justify-between gap-2"><h2 className="font-semibold">Notifications</h2>

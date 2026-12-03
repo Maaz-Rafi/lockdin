@@ -513,12 +513,12 @@ export function SemesterManager() {
                           {formatSemesterLabel(semester)}
                         </h2>
                         <span
-                          className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase ${statusBadge[semester.status]}`}
+                          className={`rounded-md border px-2.5 py-0.5 text-[10px] font-bold uppercase ${statusBadge[semester.status]}`}
                         >
                           {semester.status}
                         </span>
                         {semester.is_current && (
-                          <span className="rounded-full border border-[#B6F36A]/40 bg-[#B6F36A]/10 px-2.5 py-0.5 text-[10px] font-bold text-[#B6F36A]">
+                          <span className="rounded-md border border-[#B6F36A]/40 bg-[#B6F36A]/10 px-2.5 py-0.5 text-[10px] font-bold text-[#B6F36A]">
                             Current
                           </span>
                         )}

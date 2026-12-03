@@ -377,7 +377,7 @@ export function BattleRoom({id,showResults=false}:{id:string;showResults?:boolea
       </p>}
       {state.status==='active'&&state.question&&state.round!==null&&<section className={card+' grid gap-3'}>
         <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm">Question {state.round+1} / {state.question_count}</span>
-          <span className={'flex items-center gap-1 rounded-full border px-3 py-1 text-sm tabular-nums '+(seconds<=5?'border-[#FF9B88] text-[#FF9B88]':'border-[#B6F36A]/40 text-[#B6F36A]')} aria-label={seconds+' seconds remaining'}><Clock size={15}/>{seconds}s</span></div>
+          <span className={'flex items-center gap-1 rounded-md border px-3 py-1 text-sm tabular-nums '+(seconds<=5?'border-[#FF9B88] text-[#FF9B88]':'border-[#B6F36A]/40 text-[#B6F36A]')} aria-label={seconds+' seconds remaining'}><Clock size={15}/>{seconds}s</span></div>
         <h2 className="whitespace-pre-wrap break-words font-semibold">{state.question.question}</h2>
         <div className="grid gap-2" role="group" aria-label="Answer options">
           {state.question.options.map((option,index)=><button type="button" key={index} className={button+' flex min-h-12 items-center gap-3 break-words text-left text-sm motion-safe:transition-colors disabled:opacity-100 '+(state.question?.correct===index?
@@ -444,6 +444,6 @@ function PlayerCard({name,you,points,info}:{name:string;you:boolean;points:numbe
     <span aria-hidden="true" className={'grid size-8 place-items-center rounded-full text-xs font-semibold sm:size-10 '+(you?'bg-[#B6F36A]/15 text-[#B6F36A]':'bg-[#A78BFA]/15 text-[#C6AFFF]')}>{initials}</span>
     <div className="min-w-0"><p className="break-words text-sm font-semibold">{name}{you&&<span className="ml-1 text-xs text-[#B6F36A]">You</span>}</p>
       <p className="text-xs text-[#BFC0CC]">{info}</p></div>
-    <strong key={points} className="col-span-2 text-xl tabular-nums motion-safe:animate-in motion-safe:fade-in">{points} <span className="text-xs font-normal text-[#BFC0CC]">pts</span></strong>
+    <strong key={points} className="col-span-2 text-xl tabular-nums ">{points} <span className="text-xs font-normal text-[#BFC0CC]">pts</span></strong>
   </article>;
 }

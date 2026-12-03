@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { BrandMark } from '@/components/layout/BrandMark';
+import { ThemeToggle } from '@/components/layout/ThemeToggle';
 
 export function AdminLoginForm({ passwordEnabled, googleEnabled, error }: { passwordEnabled: boolean; googleEnabled: boolean; error?: string }) {
   const [message, setMessage] = useState(error === 'forbidden' ? 'This Google account does not have admin access.' : error ? 'Google sign-in did not complete. Try again or use your admin password.' : '');
@@ -31,11 +32,14 @@ export function AdminLoginForm({ passwordEnabled, googleEnabled, error }: { pass
   }
   return <main className="min-h-screen flex items-center justify-center px-4 py-12">
     <section className="w-full max-w-md rounded-2xl border border-[#2A2C35] bg-[#1D1F26] p-8 space-y-5">
-      <Link href="/" className="inline-flex items-center gap-2 text-[#B6F36A] font-extrabold"><BrandMark />LOCKD.IN</Link>
-      <h1 className="text-2xl font-bold">Admin sign-in</h1>
+      <div className="flex items-center justify-between">
+        <Link href="/" className="inline-flex items-center gap-2 text-[#B6F36A] font-extrabold"><BrandMark />LOCKD.IN</Link>
+        <ThemeToggle />
+      </div>
+      <h1 className="text-2xl font-bold tracking-[-0.02em]">Admin sign-in</h1>
       <p className="text-sm text-[#9B9CAA]">Use your authorized Google account or your separate admin password.</p>
       {message && <p role="alert" className="text-sm text-[#FF826C]">{message}</p>}
-      <button type="button" onClick={google} disabled={loading || !googleEnabled} className="w-full rounded-lg bg-white text-black p-3 font-semibold disabled:opacity-50">Continue with Google</button>
+      <button type="button" onClick={google} disabled={loading || !googleEnabled} className="w-full rounded-lg border border-[#D9DCE5] bg-white text-black p-3 font-semibold hover:bg-[#F6F7F9] transition-colors disabled:opacity-50">Continue with Google</button>
       {!googleEnabled && <p className="text-xs text-[#9B9CAA]">Google sign-in is not configured yet.</p>}
       <form onSubmit={login} className="space-y-3">
         <label htmlFor="admin-password" className="block text-sm">Admin password</label>

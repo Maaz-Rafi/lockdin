@@ -49,15 +49,14 @@ export default function DashboardPage() {
       <DashboardIntroduction />
       <div className="space-y-6">
         {/* Hero Banner with Personalized Greeting */}
-        <div className="relative rounded-2xl bg-gradient-to-r from-[#1D1F26] via-[#1D1F26] to-[#252832] border border-[#2A2C35] p-6 sm:p-8 overflow-hidden">
-          <div className="absolute top-0 right-0 w-80 h-80 bg-[#B6F36A]/5 rounded-full blur-3xl pointer-events-none" />
-          <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div className="rounded-2xl bg-[#1D1F26] border border-[#2A2C35] p-6 sm:p-8">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div>
               <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-[#B6F36A]/10 border border-[#B6F36A]/20 text-[11px] font-bold text-[#B6F36A] mb-3">
-                <Flame className="w-3.5 h-3.5 text-[#FF826C] animate-pulse" />
-                <span>BBA • Semester {profile.semester}</span>
+                <Flame className="w-3.5 h-3.5 text-[#FF826C]" />
+                <span>BBA · Semester {profile.semester}</span>
               </div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-[#F1F2F4] tracking-tight">
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-[#F1F2F4] tracking-[-0.02em]">
                 Hey {studentDisplayName(profile)}, time to lock in.
               </h1>
               <p className="text-xs sm:text-sm text-[#9B9CAA] mt-1 max-w-xl">

@@ -989,7 +989,7 @@ export function MaterialManager() {
                     <h3 id={headingId} className="break-words font-semibold">{subject?.name ?? 'Subject unavailable'}</h3>
                     {subject && <p className={muted}>{subject.code} · Semester {subject.semester}</p>}
                   </div>
-                  <span className="rounded-full bg-[#A78BFA]/10 px-2.5 py-1 text-xs text-[#C4B5FD]">
+                  <span className="rounded-md bg-[#A78BFA]/10 px-2.5 py-1 text-xs text-[#C4B5FD]">
                     {materials.length} {materials.length === 1 ? 'file' : 'files'}
                   </span>
                 </header>
@@ -1025,7 +1025,7 @@ export function MaterialManager() {
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <h4 className="min-w-0 break-words text-sm font-medium">{resource.title}</h4>
-                            <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${resource.status === 'published' ? 'bg-[#B6F36A]/10 text-[#B6F36A]' : 'bg-[#353743] text-[#E0E0E8]'}`}>
+                            <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${resource.status === 'published' ? 'bg-[#B6F36A]/10 text-[#B6F36A]' : 'bg-[#353743] text-[#E0E0E8]'}`}>
                               {publicationLabels[resource.status]}
                             </span>
                           </div>

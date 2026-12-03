@@ -188,7 +188,7 @@ export function ExamCountdown({
               </span>
               {loaded && !error && event && (
                 <span
-                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                  className={`rounded-md px-2.5 py-0.5 text-[11px] font-semibold ${
                     isUrgent
                       ? 'bg-[#FF826C]/15 text-[#FF826C] border border-[#FF826C]/25'
                       : 'bg-[#B6F36A]/15 text-[#B6F36A] border border-[#B6F36A]/25'

@@ -24,7 +24,7 @@ export default function IntroductionDialog({ steps, onFinish, preview = false }:
   return <Dialog title={preview ? 'Introduction preview' : 'Welcome to LOCKD.IN'} onClose={() => void finish('skipped')}>
     <div className="space-y-4">
       <p aria-live="polite" className="text-sm font-semibold text-[#B6F36A]">{step + 1} of {steps.length}</p>
-      <div key={step} className="space-y-2 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150">
+      <div key={step} className="space-y-2 ">
         <h3 className="break-words text-xl font-bold">{steps[step].heading}</h3>
         <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-[#CACBD4]">{steps[step].description}</p>
       </div>

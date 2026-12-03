@@ -126,7 +126,7 @@ export function Workspace() {
                 aria-current={space?.id===item.id?'true':undefined} onClick={()=>open(item.id)}><Hash size={14} className="shrink-0"/>
                 <span className="min-w-0 flex-1 truncate">{item.name}</span>
                 {item.muted&&<span className="text-xs text-[#BFC0CC]">Muted</span>}
-                {!!item.unread&&!item.muted&&<span aria-label={item.unread+' unread'} className="rounded-full bg-[#B6F36A] px-1.5 text-xs text-[#13151a]">{Math.min(99,item.unread)}</span>}</button>)}
+                {!!item.unread&&!item.muted&&<span aria-label={item.unread+' unread'} className="rounded-md bg-[#B6F36A] px-1.5 text-xs text-[#13151a]">{Math.min(99,item.unread)}</span>}</button>)}
             </details>)}
             {!channels.length&&<p className="text-sm text-[#BFC0CC]">No matching channels.</p>}
             {overview.spaces.some(item=>item.kind==='room'&&item.joined)&&<div>

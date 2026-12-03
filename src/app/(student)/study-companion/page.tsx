@@ -787,7 +787,7 @@ function StudyCompanionContent() {
                   </div>
                 </div>
               ) : activeArtifact ? (
-                <div className="space-y-4 animate-in fade-in duration-300">
+                <div className="space-y-4 ">
                   <div className="flex items-start justify-between gap-2 pb-2 border-b border-[#2A2C35]">
                     <div>
                       <span className="text-[10px] font-bold text-[#A78BFA] uppercase tracking-wider">
@@ -1057,7 +1057,7 @@ function StudyCompanionContent() {
               expectedVersion={previewDoc.citation?.versionId ?? undefined} onClose={() => setPreviewDoc(null)} />)}
         {/* Modal: Custom Note Source */}
         {customNoteModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm ">
             <div className="w-full max-w-md bg-[#1D1F26] border border-[#2A2C35] rounded-2xl overflow-hidden shadow-2xl p-6 space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-[#2A2C35]">
                 <div className="flex items-center gap-2">
