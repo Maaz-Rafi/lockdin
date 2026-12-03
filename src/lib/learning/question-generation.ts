@@ -53,6 +53,18 @@ function shuffle<T>(items: T[]): T[] {
   return copy;
 }
 
+export async function seenQuizQuestions(db: Context['db'], student: string): Promise<string[]> {
+  const { data, error } = await db
+    .from('quiz_arena_requests')
+    .select('result')
+    .eq('student_id', student)
+    .not('result', 'is', null)
+    .order('lease_until', { ascending: false })
+    .limit(1000);
+  if (error || !data?.length) return [];
+  return data.flatMap((row) => ((row.result as Result)?.questions ?? []).map((q) => q.question));
+}
+
 export async function approvedQuiz(db: Context['db'], student: string, subject: string,
   chapters: Catalog['chapters'], sources: Source[][] = [], difficulty: string, count: number, ranked=false): Promise<Result | null> {
   const [bank, recent] = await Promise.all([
@@ -60,7 +72,7 @@ export async function approvedQuiz(db: Context['db'], student: string, subject: 
       .eq('subject_id', subject).eq('status','approved').eq('difficulty',difficulty)
       .in('chapter_id',chapters.map(chapter=>chapter.id)).limit(1000),
     db.from('quiz_arena_requests').select('result').eq('student_id',student).not('result','is',null)
-      .order('lease_until',{ascending:false}).limit(20),
+      .order('lease_until',{ascending:false}).limit(1000),
   ]);
   if (bank.error || recent.error || !bank.data?.length) return null;
   const fingerprint = (text:string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
@@ -76,9 +88,10 @@ export async function approvedQuiz(db: Context['db'], student: string, subject: 
 
   const chapterCandidates = chapters.map((chapter, index) => {
     const unseen: Candidate[] = [];
-    const recycled: Candidate[] = [];
     for (const item of bank.data) {
       if (item.chapter_id !== chapter.id) continue;
+      const fp = fingerprint(item.question);
+      if (seen.has(fp)) continue;
       const isUploaded = item.source?.kind === 'uploaded-bank' || item.source?.id === 'uploaded-bank';
       let label = '';
       let sourceMeta: QuestionSource | null = null;
@@ -102,12 +115,9 @@ export async function approvedQuiz(db: Context['db'], student: string, subject: 
       }
       const row = {question:item.question,options:item.options,correctIndex:item.correct,explanation:item.explanation,citation:label,general:false as const};
       if (!readQuiz([row],1)) continue;
-      const fp = fingerprint(item.question);
-      const candidate: Candidate = { row, sourceMeta, excerpt: item.evidence_excerpt || '', fp };
-      if (seen.has(fp)) recycled.push(candidate);
-      else unseen.push(candidate);
+      unseen.push({ row, sourceMeta, excerpt: item.evidence_excerpt || '', fp });
     }
-    return [...shuffle(unseen), ...(ranked ? [] : shuffle(recycled))];
+    return shuffle(unseen);
   });
 
   const rows: Candidate['row'][] = [];

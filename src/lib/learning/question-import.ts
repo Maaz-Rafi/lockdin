@@ -13,23 +13,23 @@ export type ImportedQuestion = {
 const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const PDF_MIME = 'application/pdf';
-const MODEL_CANDIDATES = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'] as const;
+const MODEL_CANDIDATES = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'] as const;
 
 const RESPONSE_SCHEMA = {
-  type: 'OBJECT',
+  type: 'object',
   properties: {
     questions: {
-      type: 'ARRAY',
+      type: 'array',
       items: {
-        type: 'OBJECT',
+        type: 'object',
         properties: {
-          question: { type: 'STRING' },
+          question: { type: 'string' },
           options: {
-            type: 'ARRAY',
-            items: { type: 'STRING' },
+            type: 'array',
+            items: { type: 'string' },
           },
-          correct: { type: 'INTEGER' },
-          explanation: { type: 'STRING' },
+          correct: { type: 'integer' },
+          explanation: { type: 'string' },
         },
         required: ['question', 'options', 'correct', 'explanation'],
       },
@@ -63,12 +63,12 @@ async function callGeminiExtract(
 ): Promise<{ text: string; finishReason: string | null }> {
   const generationConfig: Record<string, unknown> = {
     responseMimeType: 'application/json',
-    responseSchema: RESPONSE_SCHEMA,
+    responseJsonSchema: RESPONSE_SCHEMA,
     temperature: 0.1,
     maxOutputTokens: 32768,
   };
-  if (modelId.startsWith('gemini-2.5-')) {
-    generationConfig.thinkingConfig = { thinkingBudget: 0 };
+  if (modelId === 'gemini-3.8-flash' || modelId === 'gemini-3.6-flash') {
+    generationConfig.thinkingConfig = { thinkingLevel: 'LOW' };
   }
 
   let res: Response;

@@ -6,6 +6,8 @@ import type {BattleQuestion} from '@/lib/battle-types';
 
 const api='/api/admin/battle-questions';
 const uploadApi='/api/admin/battle-questions/upload';
+type Difficulty='easy'|'medium'|'hard';
+const DIFFICULTIES:readonly Difficulty[]=['easy','medium','hard'];
 type Subject={id:string;name:string};
 type Question=Required<BattleQuestion>&{id:string;difficulty:string;status:string;subject_id:string;chapter_id:string;topic_id:string|null;evidence_excerpt:string;
   source:{id:string;title:string;page:number|null;version:string|null}};
@@ -16,7 +18,7 @@ type PreviewItem={question:string;options:[string,string,string,string];correct:
 type UploadPreview={
   subjectId:string;
   chapterId:string;
-  difficulty:'easy'|'medium'|'hard';
+  difficulty:Difficulty;
   fileName:string;
   questions:PreviewItem[];
   skippedCount:number;
@@ -30,10 +32,10 @@ export default function BattleQuestions(){
   const [chapter,setChapter]=useState('');
   const [uploadSubject,setUploadSubject]=useState('');
   const [uploadChapter,setUploadChapter]=useState('');
-  const [uploadDifficulty,setUploadDifficulty]=useState<'easy'|'medium'|'hard'>('easy');
-  const [uploadFile,setUploadFile]=useState<File|null>(null);
+  const [uploadFiles,setUploadFiles]=useState<Record<Difficulty,File|null>>({easy:null,medium:null,hard:null});
   const [replaceExisting,setReplaceExisting]=useState(false);
-  const [preview,setPreview]=useState<UploadPreview|null>(null);
+  const [previews,setPreviews]=useState<UploadPreview[]>([]);
+  const [progressText,setProgressText]=useState('');
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
   const [busy,setBusy]=useState(false);
@@ -63,47 +65,74 @@ export default function BattleQuestions(){
     event.preventDefault();const form=new FormData(event.currentTarget);
     void change({action:'generate',subject,chapter,topic:asText(form,'topic'),difficulty:asText(form,'difficulty'),count:Number(form.get('count'))});
   };
+  const selectedFilesCount=DIFFICULTIES.filter(d=>Boolean(uploadFiles[d])).length;
   const extractPreview=async(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault();
-    if(busy||!uploadSubject||!uploadChapter||!uploadFile)return;
-    setBusy(true);setError('');setNotice('');setPreview(null);
+    if(busy||!uploadSubject||!uploadChapter||!selectedFilesCount)return;
+    setBusy(true);setError('');setNotice('');setPreviews([]);
+    const extracted:UploadPreview[]=[];
     try{
-      const form=new FormData();
-      form.append('subjectId',uploadSubject);
-      form.append('chapterId',uploadChapter);
-      form.append('difficulty',uploadDifficulty);
-      form.append('file',uploadFile);
-      const res=await fetch(uploadApi,{method:'POST',body:form});
-      const rawText=await res.text();
-      let body:(UploadPreview&{error?:string})|null=null;
-      try{body=rawText?(JSON.parse(rawText) as UploadPreview&{error?:string}):null;}catch{body=null;}
-      if(!res.ok||!body)throw new Error((typeof body?.error==='string'&&body.error)||`Upload failed (HTTP ${res.status}).`);
-      setPreview(body);
-      setNotice(`Extracted ${body.questions?.length??0} questions from ${body.fileName}. Review below and confirm to publish.`);
+      for(const diff of DIFFICULTIES){
+        const file=uploadFiles[diff];
+        if(!file)continue;
+        setProgressText(`Extracting ${diff} questions from ${file.name}…`);
+        const form=new FormData();
+        form.append('subjectId',uploadSubject);
+        form.append('chapterId',uploadChapter);
+        form.append('difficulty',diff);
+        form.append('file',file);
+        const res=await fetch(uploadApi,{method:'POST',body:form});
+        const rawText=await res.text();
+        let body:(UploadPreview&{error?:string})|null=null;
+        try{body=rawText?(JSON.parse(rawText) as UploadPreview&{error?:string}):null;}catch{body=null;}
+        if(!res.ok||!body)throw new Error((typeof body?.error==='string'&&body.error)||`Upload failed for ${file.name} (HTTP ${res.status}).`);
+        extracted.push(body);
+      }
+      setPreviews(extracted);
+      const total=extracted.reduce((sum,item)=>sum+(item.questions?.length??0),0);
+      setNotice(`Extracted ${total} questions across ${extracted.length} file${extracted.length===1?'':'s'}. Review below and click Approve & save all.`);
     }catch(problem){
+      if(extracted.length)setPreviews(extracted);
       setError(problem instanceof Error?problem.message:'Could not extract questions from file.');
-    }finally{setBusy(false);}
+    }finally{
+      setProgressText('');
+      setBusy(false);
+    }
   };
   const confirmImport=async()=>{
-    if(busy||!preview||!preview.questions.length)return;
+    const nonEmpty=previews.filter(p=>p.questions.length>0);
+    if(busy||!nonEmpty.length)return;
     setBusy(true);setError('');setNotice('');
     try{
-      const result=await hubFetch<{insertedCount:number;skippedDuplicates:number;totalApprovedForScope:number}>(uploadApi,{
-        subjectId:preview.subjectId,
-        chapterId:preview.chapterId,
-        difficulty:preview.difficulty,
-        fileName:preview.fileName,
-        replaceExisting,
-        questions:preview.questions,
-      });
-      setPreview(null);
-      setUploadFile(null);
-      setNotice(`Saved ${result.insertedCount} questions (${result.skippedDuplicates} duplicates skipped). Approved in this chapter & difficulty: ${result.totalApprovedForScope}.`);
+      let totalInserted=0;
+      let totalSkipped=0;
+      const summaryParts:string[]=[];
+      for(const item of nonEmpty){
+        setProgressText(`Saving ${item.difficulty} questions…`);
+        const result=await hubFetch<{insertedCount:number;skippedDuplicates:number;totalApprovedForScope:number}>(uploadApi,{
+          subjectId:item.subjectId,
+          chapterId:item.chapterId,
+          difficulty:item.difficulty,
+          fileName:item.fileName,
+          replaceExisting,
+          questions:item.questions,
+        });
+        totalInserted+=result.insertedCount;
+        totalSkipped+=result.skippedDuplicates;
+        summaryParts.push(`${item.difficulty}: ${result.totalApprovedForScope}`);
+      }
+      setPreviews([]);
+      setUploadFiles({easy:null,medium:null,hard:null});
+      setNotice(`Saved ${totalInserted} questions (${totalSkipped} duplicates skipped). Chapter totals → ${summaryParts.join(' · ')}.`);
       await refresh();
     }catch(problem){
       setError(problem instanceof Error?problem.message:'Failed to save uploaded questions.');
-    }finally{setBusy(false);}
+    }finally{
+      setProgressText('');
+      setBusy(false);
+    }
   };
+  const totalPreviewQuestions=previews.reduce((sum,p)=>sum+p.questions.length,0);
   const selectedCoverage=uploadChapter?data?.coverage?.[uploadChapter]??{easy:0,medium:0,hard:0}:null;
   return <section className="grid gap-4">
     <h1 className="text-2xl font-bold">Battle &amp; Quiz question bank</h1>
@@ -112,19 +141,19 @@ export default function BattleQuestions(){
     <form className={card+' grid gap-3'} onSubmit={extractPreview}>
       <div>
         <h2 className="font-semibold">Upload chapter questions (.docx / .pdf)</h2>
-        <p className="text-xs text-[#BFC0CC]">Upload your Easy, Medium, or Hard question file per chapter. Quiz Arena and Battle Arena draw randomly from these approved questions with zero live AI delay.</p>
+        <p className="text-xs text-[#BFC0CC]">Upload 1, 2, or all 3 difficulty files (Easy, Medium, Hard) for a chapter at once. Quiz Arena and Battle Arena draw randomly from these approved questions without repeating attempted questions for a student.</p>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
-        <Label text="Subject"><select className={field} required value={uploadSubject} onChange={event=>{setUploadSubject(event.target.value);setUploadChapter('');setPreview(null);}}>
+        <Label text="Subject"><select className={field} required value={uploadSubject} onChange={event=>{setUploadSubject(event.target.value);setUploadChapter('');setPreviews([]);}}>
           <option value="">Choose a subject</option>{data?.subjects.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></Label>
-        <Label text="Chapter"><select className={field} required value={uploadChapter} disabled={!uploadSubject} onChange={event=>{setUploadChapter(event.target.value);setPreview(null);}}>
+        <Label text="Chapter"><select className={field} required value={uploadChapter} disabled={!uploadSubject} onChange={event=>{setUploadChapter(event.target.value);setPreviews([]);}}>
           <option value="">Choose a chapter</option>{data?.chapters.filter(item=>item.subject_id===uploadSubject).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></Label>
-        <Label text="Difficulty"><select className={field} value={uploadDifficulty} onChange={event=>{setUploadDifficulty(event.target.value as 'easy'|'medium'|'hard');setPreview(null);}}>
-          <option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option></select></Label>
-        <Label text="Question file (.docx or .pdf, max 4 MB)">
+      </div>
+      <div className="grid gap-2 sm:grid-cols-3">
+        {DIFFICULTIES.map(diff=><Label key={diff} text={`${diff.charAt(0).toUpperCase()+diff.slice(1)} file (.docx / .pdf, max 4 MB)`}>
           <input className={field} type="file" accept=".docx,.pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf"
-            onChange={event=>{setUploadFile(event.target.files?.[0]??null);setPreview(null);}}/>
-        </Label>
+            onChange={event=>{const f=event.target.files?.[0]??null;setUploadFiles(prev=>({...prev,[diff]:f}));setPreviews([]);}}/>
+        </Label>)}
       </div>
       {selectedCoverage&&<div className="flex flex-wrap gap-2 text-xs">
         <span className="rounded-md border border-[#333643] bg-[#111218] px-2.5 py-1 text-[#B6F36A]">Easy: {selectedCoverage.easy}</span>
@@ -133,32 +162,39 @@ export default function BattleQuestions(){
       </div>}
       <label className="flex items-center gap-2 text-xs text-[#BFC0CC]">
         <input type="checkbox" checked={replaceExisting} onChange={event=>setReplaceExisting(event.target.checked)}/>
-        <span>Replace previously uploaded questions for this chapter &amp; difficulty</span>
+        <span>Replace previously uploaded questions for the selected difficulty level(s)</span>
       </label>
-      <div className="flex flex-wrap gap-2">
-        <button className={primary} disabled={busy||!uploadSubject||!uploadChapter||!uploadFile}>{busy?'Extracting…':'Extract & preview questions'}</button>
-        {preview&&<button type="button" className={button} disabled={busy} onClick={()=>setPreview(null)}>Cancel preview</button>}
+      <div className="flex flex-wrap items-center gap-2">
+        <button className={primary} disabled={busy||!uploadSubject||!uploadChapter||!selectedFilesCount}>
+          {busy?(progressText||'Extracting…'):`Extract & preview ${selectedFilesCount?`(${selectedFilesCount} file${selectedFilesCount===1?'':'s'})`:'questions'}`}
+        </button>
+        {previews.length>0&&<button type="button" className={button} disabled={busy} onClick={()=>setPreviews([])}>Cancel preview</button>}
       </div>
     </form>
-    {preview&&<section className={card+' grid gap-3 border-[#B6F36A]/40'}>
+    {previews.length>0&&<section className={card+' grid gap-4 border-[#B6F36A]/40'}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="font-semibold text-[#B6F36A]">Preview: {preview.questions.length} extracted questions ({preview.difficulty})</h2>
-          <p className="text-xs text-[#BFC0CC]">{preview.fileName}{preview.skippedCount?` · ${preview.skippedCount} skipped`:''}</p>
+          <h2 className="font-semibold text-[#B6F36A]">Preview: {totalPreviewQuestions} extracted questions across {previews.length} file{previews.length===1?'':'s'}</h2>
+          <p className="text-xs text-[#BFC0CC]">Review extracted questions and click Approve &amp; save all to publish them immediately.</p>
         </div>
-        <button type="button" className={primary} disabled={busy||!preview.questions.length} onClick={()=>void confirmImport()}>
-          {busy?'Saving…':`Approve & save ${preview.questions.length} questions`}
+        <button type="button" className={primary} disabled={busy||!totalPreviewQuestions} onClick={()=>void confirmImport()}>
+          {busy?(progressText||'Saving…'):`Approve & save all ${totalPreviewQuestions} questions`}
         </button>
       </div>
-      {preview.warnings.length>0&&<ul className="list-disc pl-5 text-xs text-[#FBBF24]">{preview.warnings.slice(0,5).map((w,i)=><li key={i}>{w}</li>)}</ul>}
-      <ul className="max-h-96 space-y-2 overflow-y-auto pr-1">{preview.questions.map((item,idx)=><li key={idx} className="rounded-lg border border-[#333643] bg-[#111218]/70 p-3 grid gap-1.5">
-        <div className="flex items-start justify-between gap-2">
-          <p className="text-sm font-semibold">{idx+1}. {item.question}</p>
-          <button type="button" className="text-xs text-[#FF826C] hover:underline shrink-0" onClick={()=>setPreview(prev=>prev?{...prev,questions:prev.questions.filter((_,i)=>i!==idx)}:null)}>Remove</button>
+      {previews.map((group,gIdx)=><div key={`${group.difficulty}-${gIdx}`} className="grid gap-2 rounded-lg border border-[#333643] p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold capitalize text-[#C6AFFF]">{group.difficulty} · {group.fileName} ({group.questions.length} questions{group.skippedCount?`, ${group.skippedCount} skipped`:''})</h3>
         </div>
-        <ol className="space-y-0.5 text-xs">{item.options.map((opt,oIdx)=><li key={oIdx} className={oIdx===item.correct?'text-[#B6F36A] font-semibold':'text-[#BFC0CC]'}>{String.fromCharCode(65+oIdx)}. {opt}</li>)}</ol>
-        <p className="text-xs text-[#9B9CAA]">{item.explanation}</p>
-      </li>)}</ul>
+        {group.warnings.length>0&&<ul className="list-disc pl-5 text-xs text-[#FBBF24]">{group.warnings.slice(0,5).map((w,i)=><li key={i}>{w}</li>)}</ul>}
+        <ul className="max-h-72 space-y-2 overflow-y-auto pr-1">{group.questions.map((item,idx)=><li key={idx} className="rounded-lg border border-[#2A2C35] bg-[#111218]/70 p-3 grid gap-1.5">
+          <div className="flex items-start justify-between gap-2">
+            <p className="text-sm font-semibold">{idx+1}. {item.question}</p>
+            <button type="button" className="text-xs text-[#FF826C] hover:underline shrink-0" onClick={()=>setPreviews(prev=>prev.map((p,pi)=>pi===gIdx?{...p,questions:p.questions.filter((_,qi)=>qi!==idx)}:p))}>Remove</button>
+          </div>
+          <ol className="space-y-0.5 text-xs">{item.options.map((opt,oIdx)=><li key={oIdx} className={oIdx===item.correct?'text-[#B6F36A] font-semibold':'text-[#BFC0CC]'}>{String.fromCharCode(65+oIdx)}. {opt}</li>)}</ol>
+          <p className="text-xs text-[#9B9CAA]">{item.explanation}</p>
+        </li>)}</ul>
+      </div>)}
     </section>}
     <form className={card+' grid gap-2'} onSubmit={generate}>
       <h2 className="font-semibold">Generate AI draft questions for review (optional)</h2>

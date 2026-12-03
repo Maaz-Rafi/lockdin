@@ -1,6 +1,6 @@
 import 'server-only';
 import { aiOperation } from '@/lib/ai/gateway';
-import { approvedQuiz, evidence, generate, type Result } from './question-generation';
+import { approvedQuiz, evidence, generate, seenQuizQuestions, type Result } from './question-generation';
 import { provider } from '@/lib/ai/provider';
 import { catalog, LearningError, rateLimit, studentContext } from './server';
 import { studyUuid } from './study-sources';
@@ -127,7 +127,8 @@ export async function quizArena(context: Context, raw: Record<string, unknown>, 
       if (provider() === 'openai' && reservation.free && !result)
         throw new LearningError(422, 'Reviewed questions are unavailable for this selection. Your free quiz is still available. Try another chapter.');
       if (!result) {
-        result = await generate(context.profile.id, operation!, AbortSignal.any([signal, AbortSignal.timeout(150000)]), subject.name, chapters, sources, difficulty, count);
+        const seenStems = await seenQuizQuestions(context.db, context.profile.id);
+        result = await generate(context.profile.id, operation!, AbortSignal.any([signal, AbortSignal.timeout(150000)]), subject.name, chapters, sources, difficulty, count, seenStems.slice(0, 60));
       }
     }
     const current = await studentContext(!reservation.free);
