@@ -224,6 +224,7 @@ function EditMaterial({
   busy,
   cancel,
   save,
+  addMoreNotes,
 }: {
   resource: LearningResource;
   version?: Version;
@@ -232,6 +233,7 @@ function EditMaterial({
   busy: boolean;
   cancel: () => void;
   save: (value: object) => void;
+  addMoreNotes?: () => void;
 }) {
   const [title, setTitle] = useState(resource.title);
   const [subject, setSubject] = useState(resource.subject_id);
@@ -365,10 +367,39 @@ function EditMaterial({
           </label>
         </div>
       </details>
-      <div className="flex gap-2">
+      {addMoreNotes && (() => {
+        const present = new Set(
+          data.resources
+            .filter(
+              (item) =>
+                item.subject_id === subject &&
+                (item.unit_id || '') === chapter &&
+                item.status !== 'archived',
+            )
+            .map((item) => item.category),
+        );
+        const missing = categories.filter((c) => !present.has(c));
+        return missing.length ? (
+          <p className={muted}>
+            Not yet added in this chapter:{' '}
+            {missing.map((c) => materialLabels[c]).join(', ')}
+          </p>
+        ) : null;
+      })()}
+      <div className="flex flex-wrap gap-2">
         <button className={primary} disabled={busy}>
           {publish ? 'Publish' : 'Save changes'}
         </button>
+        {addMoreNotes && (
+          <button
+            type="button"
+            className={button}
+            disabled={busy}
+            onClick={addMoreNotes}
+          >
+            <Plus size={13} /> Add other notes to this chapter
+          </button>
+        )}
         <button
           type="button"
           className={button}
@@ -427,10 +458,17 @@ export function MaterialManager() {
       setBusy(false);
     }
   }
-  function begin(resource: 'new' | LearningResource) {
+  function begin(
+    resource: 'new' | LearningResource,
+    initial?: { subjectId?: string; chapterId?: string | null },
+  ) {
     setTarget(resource);
-    setSubject(resource === 'new' ? '' : resource.subject_id);
-    setChapter(resource === 'new' ? '' : resource.unit_id || '');
+    setSubject(
+      resource === 'new' ? initial?.subjectId || '' : resource.subject_id,
+    );
+    setChapter(
+      resource === 'new' ? initial?.chapterId || '' : resource.unit_id || '',
+    );
     setUploads([]);
     setIntent(null);
     setError('');
@@ -1208,6 +1246,14 @@ export function MaterialManager() {
                           publish={edit.publish}
                           busy={busy}
                           cancel={() => setEdit(null)}
+                          addMoreNotes={() => {
+                            setEdit(null);
+                            begin('new', {
+                              subjectId: resource.subject_id,
+                              chapterId: resource.unit_id,
+                            });
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
                           save={(value) =>
                             void operation(() => request('PATCH', value)).then(
                               (ok) => {
