@@ -88,11 +88,12 @@ export async function approvedQuiz(db: Context['db'], student: string, subject: 
 
   const chapterCandidates = chapters.map((chapter, index) => {
     const unseen: Candidate[] = [];
+    const rankedFallback: Candidate[] = [];
     for (const item of bank.data) {
       if (item.chapter_id !== chapter.id) continue;
       const fp = fingerprint(item.question);
-      if (seen.has(fp)) continue;
       const isUploaded = item.source?.kind === 'uploaded-bank' || item.source?.id === 'uploaded-bank';
+      if (seen.has(fp) && !(ranked && isUploaded)) continue;
       let label = '';
       let sourceMeta: QuestionSource | null = null;
       if (isUploaded) {
@@ -115,9 +116,11 @@ export async function approvedQuiz(db: Context['db'], student: string, subject: 
       }
       const row = {question:item.question,options:item.options,correctIndex:item.correct,explanation:item.explanation,citation:label,general:false as const};
       if (!readQuiz([row],1)) continue;
-      unseen.push({ row, sourceMeta, excerpt: item.evidence_excerpt || '', fp });
+      const candidate: Candidate = { row, sourceMeta, excerpt: item.evidence_excerpt || '', fp };
+      if (seen.has(fp)) rankedFallback.push(candidate);
+      else unseen.push(candidate);
     }
-    return shuffle(unseen);
+    return [...shuffle(unseen), ...(ranked ? shuffle(rankedFallback) : [])];
   });
 
   const rows: Candidate['row'][] = [];
@@ -141,10 +144,9 @@ export async function approvedQuiz(db: Context['db'], student: string, subject: 
         leftover.push(candidate);
       }
     }
-    if (ranked && selected !== required) return null;
   }
 
-  if (!ranked && rows.length < count) {
+  if (rows.length < count) {
     for (const candidate of shuffle(leftover)) {
       if (rows.length >= count) break;
       if (pickedStems.has(candidate.fp)) continue;

@@ -1,5 +1,7 @@
 import 'server-only';
 
+import OpenAI from 'openai';
+import { openAIModels } from '@/lib/ai/openai-responses.mjs';
 import { LearningError } from './server';
 import { extractDocxText, normalizeImportedQuestions } from './question-import-helpers.mjs';
 
@@ -17,12 +19,14 @@ const MODEL_CANDIDATES = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-fl
 
 const RESPONSE_SCHEMA = {
   type: 'object',
+  additionalProperties: false,
   properties: {
     hasMore: { type: 'boolean' },
     questions: {
       type: 'array',
       items: {
         type: 'object',
+        additionalProperties: false,
         properties: {
           question: { type: 'string' },
           options: {
@@ -38,6 +42,21 @@ const RESPONSE_SCHEMA = {
   },
   required: ['hasMore', 'questions'],
 };
+
+function sleep(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason);
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
 
 function detectKind(file: File, bytes: Buffer): 'docx' | 'pdf' {
   const lower = file.name.toLowerCase();
@@ -123,6 +142,65 @@ async function callGeminiExtract(
   return { text, finishReason };
 }
 
+async function callOpenAIExtract(
+  openAiKey: string,
+  kind: 'docx' | 'pdf',
+  fileName: string,
+  bytes: Buffer,
+  docxText: string,
+  instruction: string,
+  signal: AbortSignal,
+): Promise<{ text: string; finishReason: string | null }> {
+  const client = new OpenAI({ apiKey: openAiKey });
+  const content: Array<
+    | { type: 'input_text'; text: string }
+    | { type: 'input_file'; filename: string; file_data: string }
+  > =
+    kind === 'docx'
+      ? [{ type: 'input_text', text: `${instruction}\n\nDOCUMENT TEXT:\n"""\n${docxText.slice(0, 120_000)}\n"""` }]
+      : [
+          {
+            type: 'input_file',
+            filename: fileName,
+            file_data: `data:application/pdf;base64,${bytes.toString('base64')}`,
+          },
+          { type: 'input_text', text: instruction },
+        ];
+
+  for (const model of [openAIModels[0], 'gpt-4o-mini']) {
+    try {
+      const response = await client.responses.create(
+        {
+          model,
+          input: [{ role: 'user', content }],
+          store: false,
+          max_output_tokens: 16384,
+          text: {
+            format: {
+              type: 'json_schema',
+              name: 'lockdin_question_import',
+              strict: true,
+              schema: RESPONSE_SCHEMA,
+            },
+          },
+        } as never,
+        { signal: AbortSignal.any([signal, AbortSignal.timeout(55_000)]) },
+      );
+      const outputText = (response as { output_text?: string }).output_text || '';
+      if (outputText) {
+        return { text: outputText, finishReason: null };
+      }
+    } catch (error) {
+      console.warn('Question import OpenAI fallback error', {
+        model,
+        msg: error instanceof Error ? error.message.slice(0, 140) : 'unknown',
+      });
+      if (signal.aborted) break;
+    }
+  }
+  throw new LearningError(503, 'Both primary and fallback AI extractors are temporarily busy. Please retry in a moment.');
+}
+
 export async function parseUploadedQuestionFile(
   file: File,
   meta: {
@@ -143,9 +221,10 @@ export async function parseUploadedQuestionFile(
     throw new LearningError(400, 'Upload a .docx or .pdf file up to 4 MB.');
   }
 
-  const apiKey = process.env.GEMINI_API_KEY?.trim() || '';
-  if (!apiKey) {
-    throw new LearningError(503, 'GEMINI_API_KEY is required to extract questions from uploaded files.');
+  const geminiKey = process.env.GEMINI_API_KEY?.trim() || '';
+  const openAiKey = process.env.OPENAI_API_KEY?.trim() || '';
+  if (!geminiKey && !openAiKey) {
+    throw new LearningError(503, 'GEMINI_API_KEY or OPENAI_API_KEY is required to extract questions from uploaded files.');
   }
 
   const batchStart = Math.max(1, Math.floor(meta.batchStart ?? 1));
@@ -174,18 +253,18 @@ For each extracted question:
 
 Return valid JSON matching the schema.`;
 
+  let docxText = '';
   let parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }>;
   if (kind === 'docx') {
-    let text = '';
     try {
-      text = extractDocxText(bytes);
+      docxText = extractDocxText(bytes);
     } catch (error) {
       throw new LearningError(400, error instanceof Error ? error.message : 'Could not read .docx file.');
     }
-    if (text.length < 30) {
+    if (docxText.length < 30) {
       throw new LearningError(400, 'The uploaded Word document contains too little readable text.');
     }
-    parts = [{ text: `${instruction}\n\nDOCUMENT TEXT:\n"""\n${text.slice(0, 120_000)}\n"""` }];
+    parts = [{ text: `${instruction}\n\nDOCUMENT TEXT:\n"""\n${docxText.slice(0, 120_000)}\n"""` }];
   } else {
     parts = [
       {
@@ -201,19 +280,37 @@ Return valid JSON matching the schema.`;
   let extracted: { text: string; finishReason: string | null } | null = null;
   let lastError: LearningError | null = null;
 
-  for (const modelId of MODEL_CANDIDATES) {
-    try {
-      const attemptSignal = AbortSignal.any([signal, AbortSignal.timeout(45_000)]);
-      extracted = await callGeminiExtract(apiKey, modelId, parts, attemptSignal);
-      break;
-    } catch (error) {
-      lastError = error instanceof LearningError
-        ? error
-        : new LearningError(503, 'Question extraction failed unexpectedly. Please retry.');
-      if (lastError.status === 401 || lastError.status === 403 || signal.aborted) {
-        throw lastError;
+  if (geminiKey) {
+    for (let i = 0; i < MODEL_CANDIDATES.length; i += 1) {
+      const modelId = MODEL_CANDIDATES[i];
+      try {
+        const attemptSignal = AbortSignal.any([signal, AbortSignal.timeout(45_000)]);
+        extracted = await callGeminiExtract(geminiKey, modelId, parts, attemptSignal);
+        break;
+      } catch (error) {
+        lastError = error instanceof LearningError
+          ? error
+          : new LearningError(503, 'Question extraction failed unexpectedly. Please retry.');
+        if (lastError.status === 401 || lastError.status === 403 || signal.aborted) {
+          throw lastError;
+        }
+        if ((lastError.status === 503 || lastError.status === 429) && i < MODEL_CANDIDATES.length - 1) {
+          await sleep(1500 * (i + 1), signal).catch(() => {});
+        }
       }
     }
+  }
+
+  if (!extracted && openAiKey && !signal.aborted) {
+    extracted = await callOpenAIExtract(
+      openAiKey,
+      kind,
+      file.name,
+      bytes,
+      docxText,
+      instruction,
+      signal,
+    );
   }
 
   if (!extracted) {
