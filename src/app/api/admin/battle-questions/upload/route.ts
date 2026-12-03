@@ -62,6 +62,10 @@ export async function POST(request: Request) {
       if (!(file instanceof File)) {
         throw new LearningError(400, 'Choose a .docx or .pdf question file.');
       }
+      const rawStart = Number(form.get('batchStart') ?? 1);
+      const rawSize = Number(form.get('batchSize') ?? 25);
+      const batchStart = Number.isFinite(rawStart) && rawStart >= 1 ? Math.floor(rawStart) : 1;
+      const batchSize = Number.isFinite(rawSize) && rawSize >= 5 ? Math.min(30, Math.floor(rawSize)) : 25;
 
       const { subject, chapter } = await resolveScope(db, subjectId, chapterId);
       const parsed = await parseUploadedQuestionFile(
@@ -70,6 +74,8 @@ export async function POST(request: Request) {
           subjectName: subject.name,
           chapterName: chapter.name,
           difficulty,
+          batchStart,
+          batchSize,
         },
         request.signal,
       );

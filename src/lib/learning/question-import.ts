@@ -18,6 +18,7 @@ const MODEL_CANDIDATES = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-fl
 const RESPONSE_SCHEMA = {
   type: 'object',
   properties: {
+    hasMore: { type: 'boolean' },
     questions: {
       type: 'array',
       items: {
@@ -35,7 +36,7 @@ const RESPONSE_SCHEMA = {
       },
     },
   },
-  required: ['questions'],
+  required: ['hasMore', 'questions'],
 };
 
 function detectKind(file: File, bytes: Buffer): 'docx' | 'pdf' {
@@ -65,7 +66,7 @@ async function callGeminiExtract(
     responseMimeType: 'application/json',
     responseJsonSchema: RESPONSE_SCHEMA,
     temperature: 0.1,
-    maxOutputTokens: 32768,
+    maxOutputTokens: 16384,
   };
   if (modelId === 'gemini-3.8-flash' || modelId === 'gemini-3.6-flash') {
     generationConfig.thinkingConfig = { thinkingLevel: 'LOW' };
@@ -94,7 +95,7 @@ async function callGeminiExtract(
     throw new LearningError(
       isAbort ? 504 : 503,
       isAbort
-        ? 'Question extraction timed out. Try a smaller file or retry.'
+        ? 'Question extraction timed out. Please retry.'
         : 'Could not reach the question extraction service. Please retry.',
     );
   }
@@ -124,12 +125,19 @@ async function callGeminiExtract(
 
 export async function parseUploadedQuestionFile(
   file: File,
-  meta: { subjectName: string; chapterName: string; difficulty: 'easy' | 'medium' | 'hard' },
+  meta: {
+    subjectName: string;
+    chapterName: string;
+    difficulty: 'easy' | 'medium' | 'hard';
+    batchStart?: number;
+    batchSize?: number;
+  },
   signal: AbortSignal,
 ): Promise<{
   questions: ImportedQuestion[];
   skippedCount: number;
   warnings: string[];
+  hasMore: boolean;
 }> {
   if (!file || file.size < 1 || file.size > MAX_UPLOAD_BYTES) {
     throw new LearningError(400, 'Upload a .docx or .pdf file up to 4 MB.');
@@ -140,6 +148,10 @@ export async function parseUploadedQuestionFile(
     throw new LearningError(503, 'GEMINI_API_KEY is required to extract questions from uploaded files.');
   }
 
+  const batchStart = Math.max(1, Math.floor(meta.batchStart ?? 1));
+  const batchSize = Math.min(30, Math.max(5, Math.floor(meta.batchSize ?? 25)));
+  const batchEnd = batchStart + batchSize - 1;
+
   const bytes = Buffer.from(await file.arrayBuffer());
   const kind = detectKind(file, bytes);
 
@@ -149,9 +161,12 @@ Chapter: ${meta.chapterName}
 Difficulty: ${meta.difficulty}
 
 TASK:
-Extract EVERY multiple-choice question present in the uploaded document verbatim/faithfully.
+Extract ONLY questions #${batchStart} through #${batchEnd} (in document order, up to ${batchSize} MCQs) verbatim/faithfully from the uploaded document.
 DO NOT invent, rewrite, or add new questions that are not in the document.
-For each question:
+Set "hasMore": true if there are additional MCQs in the document after question #${batchEnd}; otherwise set "hasMore": false.
+If the document has fewer than ${batchStart} questions, return "questions": [] and "hasMore": false.
+
+For each extracted question:
 1. "question": the question text (max 650 chars).
 2. "options": array of EXACTLY 4 option strings in order (strip leading A./B./C./D. labels if present).
 3. "correct": 0-based integer index (0, 1, 2, or 3) matching the answer key given in the document.
@@ -183,13 +198,13 @@ Return valid JSON matching the schema.`;
     ];
   }
 
-  const linkedSignal = AbortSignal.any([signal, AbortSignal.timeout(95_000)]);
   let extracted: { text: string; finishReason: string | null } | null = null;
   let lastError: LearningError | null = null;
 
   for (const modelId of MODEL_CANDIDATES) {
     try {
-      extracted = await callGeminiExtract(apiKey, modelId, parts, linkedSignal);
+      const attemptSignal = AbortSignal.any([signal, AbortSignal.timeout(45_000)]);
+      extracted = await callGeminiExtract(apiKey, modelId, parts, attemptSignal);
       break;
     } catch (error) {
       lastError = error instanceof LearningError
@@ -205,30 +220,35 @@ Return valid JSON matching the schema.`;
     throw lastError ?? new LearningError(503, 'Question extraction failed. Please retry.');
   }
 
-  let parsed: { questions?: unknown[] } | unknown[];
+  let parsed: { questions?: unknown[]; hasMore?: boolean } | unknown[];
   try {
     parsed = JSON.parse(extracted.text);
   } catch {
     throw new LearningError(
       502,
       extracted.finishReason === 'MAX_TOKENS'
-        ? 'This file has too many questions for one extraction pass. Split it into smaller batches and retry.'
+        ? 'Batch output was truncated. Please retry.'
         : 'Could not parse extracted questions from the uploaded file. Try a cleaner format.',
     );
   }
 
   const items = Array.isArray(parsed) ? parsed : parsed?.questions ?? [];
+  const rawHasMore = !Array.isArray(parsed) && parsed?.hasMore === true;
   const normalized = normalizeImportedQuestions(items);
-  if (!normalized.questions.length) {
+
+  if (!normalized.questions.length && batchStart === 1) {
     throw new LearningError(
       422,
       'No valid 4-option MCQs with answers could be extracted from this file. Check that each question has 4 options and an answer key.',
     );
   }
 
-  return normalized as {
-    questions: ImportedQuestion[];
-    skippedCount: number;
-    warnings: string[];
+  const hasMore = Boolean(normalized.questions.length && (rawHasMore || normalized.questions.length >= batchSize));
+
+  return {
+    questions: normalized.questions as ImportedQuestion[],
+    skippedCount: normalized.skippedCount,
+    warnings: normalized.warnings,
+    hasMore,
   };
 }

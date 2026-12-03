@@ -23,6 +23,7 @@ type UploadPreview={
   questions:PreviewItem[];
   skippedCount:number;
   warnings:string[];
+  hasMore?:boolean;
 };
 
 export default function BattleQuestions(){
@@ -71,22 +72,53 @@ export default function BattleQuestions(){
     if(busy||!uploadSubject||!uploadChapter||!selectedFilesCount)return;
     setBusy(true);setError('');setNotice('');setPreviews([]);
     const extracted:UploadPreview[]=[];
+    const batchSize=25;
+    const maxBatches=12;
     try{
       for(const diff of DIFFICULTIES){
         const file=uploadFiles[diff];
         if(!file)continue;
-        setProgressText(`Extracting ${diff} questions from ${file.name}…`);
-        const form=new FormData();
-        form.append('subjectId',uploadSubject);
-        form.append('chapterId',uploadChapter);
-        form.append('difficulty',diff);
-        form.append('file',file);
-        const res=await fetch(uploadApi,{method:'POST',body:form});
-        const rawText=await res.text();
-        let body:(UploadPreview&{error?:string})|null=null;
-        try{body=rawText?(JSON.parse(rawText) as UploadPreview&{error?:string}):null;}catch{body=null;}
-        if(!res.ok||!body)throw new Error((typeof body?.error==='string'&&body.error)||`Upload failed for ${file.name} (HTTP ${res.status}).`);
-        extracted.push(body);
+        const collected:PreviewItem[]=[];
+        const seenStems=new Set<string>();
+        const warnings:string[]=[];
+        let skippedCount=0;
+        let batchStart=1;
+        for(let b=0;b<maxBatches;b+=1){
+          setProgressText(`Extracting ${diff} ${batchStart}–${batchStart+batchSize-1} from ${file.name}${collected.length?` (${collected.length} found)`:''}…`);
+          const form=new FormData();
+          form.append('subjectId',uploadSubject);
+          form.append('chapterId',uploadChapter);
+          form.append('difficulty',diff);
+          form.append('batchStart',String(batchStart));
+          form.append('batchSize',String(batchSize));
+          form.append('file',file);
+          const res=await fetch(uploadApi,{method:'POST',body:form});
+          const rawText=await res.text();
+          let body:(UploadPreview&{error?:string})|null=null;
+          try{body=rawText?(JSON.parse(rawText) as UploadPreview&{error?:string}):null;}catch{body=null;}
+          if(!res.ok||!body)throw new Error((typeof body?.error==='string'&&body.error)||`Upload failed for ${file.name} (HTTP ${res.status}).`);
+          skippedCount+=body.skippedCount??0;
+          if(body.warnings?.length)warnings.push(...body.warnings);
+          let addedInBatch=0;
+          for(const q of body.questions??[]){
+            const stem=q.question.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+            if(!stem||seenStems.has(stem))continue;
+            seenStems.add(stem);
+            collected.push(q);
+            addedInBatch+=1;
+          }
+          if(!body.hasMore||addedInBatch===0)break;
+          batchStart+=batchSize;
+        }
+        extracted.push({
+          subjectId:uploadSubject,
+          chapterId:uploadChapter,
+          difficulty:diff,
+          fileName:file.name,
+          questions:collected,
+          skippedCount,
+          warnings:[...new Set(warnings)],
+        });
       }
       setPreviews(extracted);
       const total=extracted.reduce((sum,item)=>sum+(item.questions?.length??0),0);
@@ -108,18 +140,23 @@ export default function BattleQuestions(){
       let totalSkipped=0;
       const summaryParts:string[]=[];
       for(const item of nonEmpty){
-        setProgressText(`Saving ${item.difficulty} questions…`);
-        const result=await hubFetch<{insertedCount:number;skippedDuplicates:number;totalApprovedForScope:number}>(uploadApi,{
-          subjectId:item.subjectId,
-          chapterId:item.chapterId,
-          difficulty:item.difficulty,
-          fileName:item.fileName,
-          replaceExisting,
-          questions:item.questions,
-        });
-        totalInserted+=result.insertedCount;
-        totalSkipped+=result.skippedDuplicates;
-        summaryParts.push(`${item.difficulty}: ${result.totalApprovedForScope}`);
+        let scopeTotal=0;
+        for(let offset=0;offset<item.questions.length;offset+=100){
+          const chunk=item.questions.slice(offset,offset+100);
+          setProgressText(`Saving ${item.difficulty} (${Math.min(offset+chunk.length,item.questions.length)}/${item.questions.length})…`);
+          const result=await hubFetch<{insertedCount:number;skippedDuplicates:number;totalApprovedForScope:number}>(uploadApi,{
+            subjectId:item.subjectId,
+            chapterId:item.chapterId,
+            difficulty:item.difficulty,
+            fileName:item.fileName,
+            replaceExisting:offset===0&&replaceExisting,
+            questions:chunk,
+          });
+          totalInserted+=result.insertedCount;
+          totalSkipped+=result.skippedDuplicates;
+          scopeTotal=result.totalApprovedForScope;
+        }
+        summaryParts.push(`${item.difficulty}: ${scopeTotal}`);
       }
       setPreviews([]);
       setUploadFiles({easy:null,medium:null,hard:null});
