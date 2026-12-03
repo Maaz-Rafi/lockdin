@@ -7,7 +7,7 @@ export default function CommunityLayout({ children }: { children: React.ReactNod
 
   return (
     <LaunchFeatureStatus
-      title="Community — access checks in progress"
+      title="Community - access checks in progress"
       message="Student community spaces are paused until cross-account access, membership, reporting, and moderation checks pass on staging."
       links={[
         { href: '/subjects', label: 'Browse subjects' },

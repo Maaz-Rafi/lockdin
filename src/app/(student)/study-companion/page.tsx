@@ -762,7 +762,7 @@ function StudyCompanionContent() {
                 AI chat and Studio generation are temporarily unavailable ({aiAvailability.message ?? 'pending administrator approval'}). Source search, course materials, personal notes, and chat history remain available.
               </p>}
               <form onSubmit={(event) => { event.preventDefault(); handleSendMessage(); }}>
-                <textarea rows={1} aria-label="Ask about your sources" placeholder={aiBlocked ? 'AI chat is temporarily unavailable — use Source Search above.' : selectedCount === 0 ? 'Ask a question or choose course sources…' : 'Ask about your sources…'}
+                <textarea rows={1} aria-label="Ask about your sources" placeholder={aiBlocked ? 'AI chat is temporarily unavailable - use Source Search above.' : selectedCount === 0 ? 'Ask a question or choose course sources…' : 'Ask about your sources…'}
                   value={inputQuestion} disabled={historyBusy || isLoading || studyPack.busy || aiBlocked} onChange={(event) => setInputQuestion(event.target.value)}
                   onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); handleSendMessage(); } }} />
                 <button type="submit" aria-label="Send message" disabled={!inputQuestion.trim() || historyBusy || isLoading || studyPack.busy || aiBlocked}><Send size={17} /></button>
@@ -960,7 +960,7 @@ function StudyCompanionContent() {
                           <div className="text-[10px] font-bold text-[#A78BFA] uppercase">Key Takeaways:</div>
                           {activeArtifact.content.plain_explanation.key_takeaways.map((k: string, i: number) => (
                             <div key={i} className="text-[11px] text-[#9B9CAA] flex items-start gap-1.5">
-                              <span className="text-[#B6F36A]">✓</span>
+                              <span className="text-[#B6F36A] text-[10px] font-bold">OK</span>
                               <span>{k}</span>
                             </div>
                           ))}

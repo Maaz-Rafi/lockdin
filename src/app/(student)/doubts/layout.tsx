@@ -7,7 +7,7 @@ export default function DoubtsLayout({ children }: { children: React.ReactNode }
 
   return (
     <LaunchFeatureStatus
-      title="Doubt Drop — access checks in progress"
+      title="Doubt Drop - access checks in progress"
       message="Community questions and answers are paused until student privacy, cross-account access, and moderation checks pass on staging."
       links={[
         { href: '/subjects', label: 'Browse subjects' },

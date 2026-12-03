@@ -32,7 +32,7 @@ export function CommunityMedia({media,url}:{media:Pick<Media,'filename'|'kind'|'
         <button className={button} onClick={()=>setOpen(false)}>Close preview</button>
       </div>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img key={page} src={pageUrl(page)} alt={`Page ${page} of ${media.filename}`} className="mx-auto max-h-[70dvh] w-auto object-contain"
+      <img key={page} loading="lazy" decoding="async" src={pageUrl(page)} alt={`Page ${page} of ${media.filename}`} className="mx-auto max-h-[70dvh] w-auto object-contain"
         onError={()=>{setOpen(false);setUnavailable(true);}} />
       {media.page_count>1 && <div className="mt-3 flex items-center justify-center gap-3 text-xs">
         <button className={button} disabled={page<=1} onClick={()=>setPage(value=>value-1)}>Previous</button>

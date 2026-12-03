@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { unstable_cache } from 'next/cache';
 import { featuredExamTag } from '@/lib/learning/cache-tags';
+import { redisGetJson, redisSetJson } from '@/lib/cache/redis';
 
 const featuredExam = unstable_cache(async (url: string) => {
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -24,8 +25,18 @@ const featuredExam = unstable_cache(async (url: string) => {
 
 export async function GET() {
   try {
+    const cacheKey = `featured-exam:${process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''}`;
+    const cached = await redisGetJson<{ event: unknown }>(cacheKey);
+    if (cached) {
+      return Response.json(cached, {
+        headers: { 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60' },
+      });
+    }
     const event = await featuredExam(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '');
-    return Response.json({ event }, { headers: { 'Cache-Control': 'no-store' } });
+    await redisSetJson(cacheKey, { event }, 30);
+    return Response.json({ event }, {
+      headers: { 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60' },
+    });
   } catch {
     return Response.json(
       { error: 'Exam calendar is temporarily unavailable.' },

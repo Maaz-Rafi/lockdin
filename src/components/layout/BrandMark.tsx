@@ -7,7 +7,6 @@ export function BrandMark({ size = 40 }: { size?: number }) {
       alt=""
       width={size}
       height={size}
-      unoptimized
       loading="eager"
       className="shrink-0 rounded-lg"
     />

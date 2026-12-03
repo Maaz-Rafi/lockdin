@@ -3,6 +3,7 @@ import { studentDisplayName } from '@/lib/auth/display-name';
 import { NotificationBell } from '@/components/updates/Inbox';
 import { GlobalSearch } from './GlobalSearch';
 import { BrandMark } from './BrandMark';
+import { ThemeToggle } from './ThemeToggle';
 
 import React, { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
@@ -79,10 +80,11 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
 
       {/* Right controls */}
       <div className="flex items-center gap-2 sm:gap-4">
-        {/* XP pill */}
-        <div className="hidden min-[390px]:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#1D1F26] border border-[#2A2C35] text-xs">
+        <ThemeToggle />
+        {/* XP badge */}
+        <div className="hidden min-[390px]:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1D1F26] border border-[#2A2C35] text-xs">
           <Zap className="w-3.5 h-3.5 text-[#B6F36A] fill-[#B6F36A]" />
-          <span data-testid="navbar-total-xp" className="font-bold text-[#F1F2F4]">{xp ?? '—'}</span>
+          <span data-testid="navbar-total-xp" className="font-bold text-[#F1F2F4]">{xp ?? '--'}</span>
           <span className="text-[10px] text-[#9B9CAA] font-medium hidden sm:inline">XP</span>
         </div>
 

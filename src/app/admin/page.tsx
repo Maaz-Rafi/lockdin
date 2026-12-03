@@ -148,7 +148,7 @@ export default function AdminOverviewPage() {
         </div>
       </div>
 
-      {/* Error State — explicitly distinguished from zero */}
+      {/* Error State - explicitly distinguished from zero */}
       {error && (
         <div
           role="alert"
@@ -176,7 +176,7 @@ export default function AdminOverviewPage() {
             <Users className="w-4 h-4 text-[#B6F36A]" />
           </div>
           <div className="text-3xl font-black text-[#F1F2F4] tabular-nums">
-            {loading ? '…' : data ? data.students.approvedTotal : '—'}
+            {loading ? '…' : data ? data.students.approvedTotal : '--'}
           </div>
           <div className="text-[11px] text-[#4ADE80] font-semibold">
             {loading
@@ -198,7 +198,7 @@ export default function AdminOverviewPage() {
             <Swords className="w-4 h-4 text-[#A78BFA]" />
           </div>
           <div className="text-3xl font-black text-[#F1F2F4] tabular-nums">
-            {loading ? '…' : data ? data.battles.completed ?? 'Not installed' : '—'}
+            {loading ? '…' : data ? data.battles.completed ?? 'Not installed' : '--'}
           </div>
           <div className="text-[11px] text-[#B6F36A] font-semibold">
             {loading
@@ -218,7 +218,7 @@ export default function AdminOverviewPage() {
             <Brain className="w-4 h-4 text-[#FF826C]" />
           </div>
           <div className="text-3xl font-black text-[#F1F2F4] tabular-nums">
-            {loading ? '…' : data ? data.questionBank.approved ?? 'Not installed' : '—'}
+            {loading ? '…' : data ? data.questionBank.approved ?? 'Not installed' : '--'}
           </div>
           <div className="text-[11px] text-[#FBBF24] font-semibold">
             {loading
@@ -240,7 +240,7 @@ export default function AdminOverviewPage() {
             <FileText className="w-4 h-4 text-[#B6F36A]" />
           </div>
           <div className="text-3xl font-black text-[#F1F2F4] tabular-nums">
-            {loading ? '…' : data ? data.operations.publishedResources : '—'}
+            {loading ? '…' : data ? data.operations.publishedResources : '--'}
           </div>
           <div className="text-[11px] text-[#9B9CAA] font-semibold">
             {loading
@@ -294,7 +294,7 @@ export default function AdminOverviewPage() {
                   <MessageSquareWarning className="w-3.5 h-3.5 text-[#FBBF24]" />
                 </div>
                 <div className="text-2xl font-extrabold text-[#F1F2F4] tabular-nums">
-                  {loading ? '…' : data ? data.operations.openFeedback : '—'}
+                  {loading ? '…' : data ? data.operations.openFeedback : '--'}
                 </div>
                 <div className="text-[10px] text-[#9B9CAA]">New or in-review reports</div>
               </Link>}
@@ -317,7 +317,7 @@ export default function AdminOverviewPage() {
                   <ShieldCheck className="w-3.5 h-3.5 text-[#A78BFA]" />
                 </div>
                 <div className="text-2xl font-extrabold text-[#F1F2F4] tabular-nums">
-                  {loading ? '…' : data ? data.operations.openCommunityReports : '—'}
+                  {loading ? '…' : data ? data.operations.openCommunityReports : '--'}
                 </div>
                 <div className="text-[10px] text-[#9B9CAA]">Open moderation queue</div>
               </Link>}
@@ -340,7 +340,7 @@ export default function AdminOverviewPage() {
                   <Brain className="w-3.5 h-3.5 text-[#FF826C]" />
                 </div>
                 <div className="text-2xl font-extrabold text-[#F1F2F4] tabular-nums">
-                  {loading ? '…' : data ? data.questionBank.draft : '—'}
+                  {loading ? '…' : data ? data.questionBank.draft : '--'}
                 </div>
                 <div className="text-[10px] text-[#9B9CAA]">Awaiting battle bank approval</div>
               </Link>}

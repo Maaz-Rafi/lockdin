@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowLeft, ShieldCheck } from 'lucide-react';
 import { BrandMark } from '@/components/layout/BrandMark';
+import { ThemeToggle } from '@/components/layout/ThemeToggle';
 import { breadcrumbSchema, SITE_URL } from '@/lib/seo';
 
 export const metadata: Metadata = {
@@ -41,13 +42,22 @@ export default function PrivacyPolicyPage() {
             <BrandMark />
             <span className="font-extrabold tracking-tight text-[#F1F2F4]">LOCKD.IN</span>
           </Link>
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#2A2C35] bg-[#111218] px-3 py-1.5 text-xs font-medium text-[#D1D2DA] hover:border-[#B6F36A] hover:text-[#F1F2F4] transition-colors"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Back to home</span>
-          </Link>
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <Link
+              href="/terms"
+              className="inline-flex items-center rounded-lg border border-[#2A2C35] bg-[#111218] px-3 py-1.5 text-xs font-medium text-[#D1D2DA] hover:border-[#B6F36A] hover:text-[#F1F2F4] transition-colors"
+            >
+              Terms
+            </Link>
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#2A2C35] bg-[#111218] px-3 py-1.5 text-xs font-medium text-[#D1D2DA] hover:border-[#B6F36A] hover:text-[#F1F2F4] transition-colors"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Back to home</span>
+            </Link>
+          </div>
         </div>
       </header>
 

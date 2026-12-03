@@ -263,7 +263,7 @@ export function DocumentViewer({
               }
               className="w-12 rounded border border-[#2A2C35] bg-[#1D1F26] px-1 py-1 text-center"
             />{' '}
-            of {manifest?.pageCount || '—'}
+            of {manifest?.pageCount || '--'}
           </label>
           <button
             aria-label="Next page"

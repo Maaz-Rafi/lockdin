@@ -149,28 +149,28 @@ export const ALLOWED_FILE_TYPES = [
 
 // --- Prompt Categories ---
 export const PROMPT_CATEGORIES = [
-  { value: 'explanation', label: 'Beginner Explanations', icon: '💡' },
-  { value: 'notes', label: 'Complete Unit Notes', icon: '📝' },
-  { value: 'revision', label: 'Exam-Focused Revision', icon: '🎯' },
-  { value: 'five_mark', label: '5-Mark Answers', icon: '✋' },
-  { value: 'ten_mark', label: '10-Mark Answers', icon: '🔟' },
-  { value: 'flashcards', label: 'Flashcards', icon: '🃏' },
-  { value: 'practice', label: 'Practice Questions', icon: '✍️' },
-  { value: 'formula', label: 'Formula Explanations', icon: '🧮' },
-  { value: 'case_study', label: 'Case Study Analysis', icon: '📊' },
-  { value: 'doubt', label: 'Doubt Clarification', icon: '❓' },
-  { value: 'last_minute', label: 'Last-Minute Revision', icon: '⏰' },
+  { value: 'explanation', label: 'Beginner Explanations', icon: 'Lightbulb' },
+  { value: 'notes', label: 'Complete Unit Notes', icon: 'FileText' },
+  { value: 'revision', label: 'Exam-Focused Revision', icon: 'Target' },
+  { value: 'five_mark', label: '5-Mark Answers', icon: 'PenLine' },
+  { value: 'ten_mark', label: '10-Mark Answers', icon: 'BookOpen' },
+  { value: 'flashcards', label: 'Flashcards', icon: 'Layers' },
+  { value: 'practice', label: 'Practice Questions', icon: 'HelpCircle' },
+  { value: 'formula', label: 'Formula Explanations', icon: 'Calculator' },
+  { value: 'case_study', label: 'Case Study Analysis', icon: 'BarChart3' },
+  { value: 'doubt', label: 'Doubt Clarification', icon: 'MessageCircleQuestion' },
+  { value: 'last_minute', label: 'Last-Minute Revision', icon: 'Clock' },
 ] as const;
 
 // --- Resource Types ---
 export const RESOURCE_TYPES = [
-  { value: 'notes', label: 'Professor Notes', icon: '📒' },
-  { value: 'presentation', label: 'Lecture Presentations', icon: '📊' },
-  { value: 'pdf', label: 'PDF Readings', icon: '📄' },
-  { value: 'study_guide', label: 'Study Guides', icon: '📖' },
-  { value: 'formula_sheet', label: 'Formula Sheets', icon: '🧮' },
-  { value: 'past_paper', label: 'Previous Year Papers', icon: '📝' },
-  { value: 'reference_link', label: 'Reference Links', icon: '🔗' },
-  { value: 'supplementary', label: 'Supplementary Notes', icon: '📌' },
+  { value: 'notes', label: 'Professor Notes', icon: 'BookOpen' },
+  { value: 'presentation', label: 'Lecture Presentations', icon: 'Presentation' },
+  { value: 'pdf', label: 'PDF Readings', icon: 'FileText' },
+  { value: 'study_guide', label: 'Study Guides', icon: 'Bookmark' },
+  { value: 'formula_sheet', label: 'Formula Sheets', icon: 'Calculator' },
+  { value: 'past_paper', label: 'Previous Year Papers', icon: 'ClipboardList' },
+  { value: 'reference_link', label: 'Reference Links', icon: 'Link2' },
+  { value: 'supplementary', label: 'Supplementary Notes', icon: 'Paperclip' },
 ] as const;
 

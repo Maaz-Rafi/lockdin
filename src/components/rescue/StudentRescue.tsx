@@ -420,7 +420,7 @@ export function WrittenExam({id,subject}:{id:string;subject:string}){
           <h2 className="text-lg font-semibold whitespace-pre-wrap break-words">{current.q.text}</h2>
           {current.q.illustration&&(
             // eslint-disable-next-line @next/next/no-img-element
-            <img className="max-w-full" src={paperUrl(id)+'&file='+current.q.illustration} alt="Question illustration" />
+            <img loading="lazy" decoding="async" className="max-w-full" src={paperUrl(id)+'&file='+current.q.illustration} alt="Question illustration" />
           )}
           {current.section.choose!==null&&<label className="flex gap-2 text-sm"><input type="checkbox" checked={answer.selected}
             disabled={!answer.selected&&current.section.questions.filter(q=>answers[q.id]?.selected).length>=current.section.choose}

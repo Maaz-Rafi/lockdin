@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { APP_NAME } from "@/lib/constants";
 import { HOMEPAGE_DESCRIPTION, SITE_KEYWORDS, SITE_URL } from "@/lib/seo";
+import { CursorGlow } from "@/components/ui/CursorGlow";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -10,6 +11,10 @@ export const metadata: Metadata = {
   applicationName: APP_NAME,
   authors: [{ name: "LOCKD.IN" }],
   keywords: SITE_KEYWORDS,
+  icons: {
+    icon: "/favicon.ico",
+    apple: "/apple-icon.png",
+  },
   robots: { index: true, follow: true },
   openGraph: {
     type: "website",
@@ -59,6 +64,12 @@ export default function RootLayout({
         suppressHydrationWarning
         className="min-h-screen bg-[#111218] text-[#F1F2F4] selection:bg-[#B6F36A] selection:text-black"
       >
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem('lockdin.theme.v1');if(t==='light'||t==='dark'){document.documentElement.dataset.theme=t;document.documentElement.classList.toggle('dark',t==='dark');}}catch(e){}})();`,
+          }}
+        />
+        <CursorGlow />
         {children}
       </body>
     </html>

@@ -43,7 +43,7 @@ function Table({rows, columns}:{rows:Row[];columns:string[]}) {
   return <div className="overflow-x-auto"><table className="w-full border-collapse text-left text-sm">
     <thead><tr>{columns.map(name=><th key={name} className="border-b border-[#343640] p-2 font-medium">{name.replaceAll('_',' ')}</th>)}</tr></thead>
     <tbody>{rows.map((row,index)=><tr key={index} className="border-b border-[#343640]">
-      {columns.map(name=><td key={name} className="whitespace-nowrap p-2">{name==='standard_usd'||name==='usd'?usd(row[name]):String(row[name] ?? '—')}</td>)}
+      {columns.map(name=><td key={name} className="whitespace-nowrap p-2">{name==='standard_usd'||name==='usd'?usd(row[name]):String(row[name] ?? '--')}</td>)}
     </tr>)}</tbody>
   </table></div>;
 }
@@ -116,14 +116,14 @@ export default function AIManagement() {
           'Input tokens':data.totals.input,'Billed output tokens':data.totals.billedOutput,'Estimated-usage calls':data.totals.estimatedCalls,
           'Standard-rate estimate':usd(data.totals.standardUsd),'Configured-tier estimate':usd(data.totals.accountEstimateUsd),
           'Confirmed billed cost':usd(data.totals.confirmedUsd),'Standard-rate INR':data.totals.standardInr==null?'Set exchange rate':'₹'+number(data.totals.standardInr).toFixed(2),
-          'Average standard-rate cost per active student':number(data.totals.students)?usd(number(data.totals.standardUsd)/number(data.totals.students)):'—',
+          'Average standard-rate cost per active student':number(data.totals.students)?usd(number(data.totals.standardUsd)/number(data.totals.students)):'--',
           'Failed calls':data.totals.failed,'Fallback calls':data.totals.fallbacks,'Over target in shadow analysis':data.totals.shadowExceeded,
           ...(data.finance&&draft.paidControls?{'OpenAI estimated INR today':data.finance.inrToday,
             'OpenAI estimated INR this month':data.finance.inrMonth,'OpenAI timeouts this month':data.finance.timeouts,
             'Staging daily budget remaining (INR)':Math.max(0,Math.min(5,draft.paidControls.dailyInr)-data.finance.inrToday).toFixed(2),
             'Monthly budget remaining (INR)':Math.max(0,draft.paidControls.monthlyInr-data.finance.inrMonth).toFixed(2),
           }:{}),
-        }).map(([label,value])=><div key={label} className="rounded-lg bg-[#111218] p-3"><p className="text-xs text-[#B0B1BE]">{label}</p><p>{String(value??'—')}</p></div>)}</div>
+        }).map(([label,value])=><div key={label} className="rounded-lg bg-[#111218] p-3"><p className="text-xs text-[#B0B1BE]">{label}</p><p>{String(value??'--')}</p></div>)}</div>
         {data.config.rules.filter(item=>!item.scope&&!item.feature&&!item.model&&item.window==='month'&&item.usd).map(item=>{
           const percent=Math.round(100*number(data.totals.standardUsd)/item.usd!);
           return <p key="monthly" role="status">Monthly global standard-rate target used {percent}%{data.config.thresholds.some(t=>t<=percent)?' · Warning threshold reached':''}.</p>;

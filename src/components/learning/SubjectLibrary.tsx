@@ -153,7 +153,7 @@ export function SubjectLibrary({
             key={option}
             aria-pressed={filter === option}
             onClick={() => setFilter(option)}
-            className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+            className={`shrink-0 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors active:scale-[0.98] ${
               filter === option
                 ? 'border-[#B6F36A] bg-[#B6F36A] text-[#111218]'
                 : 'border-[#32343e] bg-[#1D1F26] text-[#D8D8E0] hover:border-[#A78BFA]'

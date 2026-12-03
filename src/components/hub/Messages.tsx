@@ -24,7 +24,7 @@ export function ChatMessage({space,message,reply,onReply,onParent,change,highlig
       <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-[#38324A] text-xs font-bold text-[#D5BAFF]">
         {message.author?.avatar?
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={message.author.avatar} alt="" referrerPolicy="no-referrer" className="h-full w-full object-cover" />:
+          <img loading="lazy" decoding="async" src={message.author.avatar} alt="" referrerPolicy="no-referrer" className="h-full w-full object-cover" />:
           message.official?'L':message.author?.name.slice(0,1).toUpperCase()||'S'}
       </span>
       <div className="min-w-0 flex-1">

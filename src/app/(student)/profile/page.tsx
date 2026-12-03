@@ -49,7 +49,7 @@ export default function ProfilePage() {
 
         <div className="p-4 rounded-xl bg-[#1D1F26] border border-[#2A2C35] text-center">
           <Zap className="w-5 h-5 text-[#B6F36A] mx-auto mb-1 fill-[#B6F36A]" />
-          <div data-testid="profile-total-xp" className="text-2xl font-black text-[#F1F2F4]">{xp ?? '—'}</div>
+          <div data-testid="profile-total-xp" className="text-2xl font-black text-[#F1F2F4]">{xp ?? '--'}</div>
           <div className="text-[10px] text-[#9B9CAA] uppercase font-bold">Total Profile XP</div>
         </div>
       </div>

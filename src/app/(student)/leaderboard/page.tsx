@@ -41,7 +41,7 @@ export default function LeaderboardPage() {
           <p className="mt-1 text-sm text-[#9B9CAA]">All-time XP</p></div>
         <div className="rounded-xl border border-[#333643] bg-[#1D1F26] px-4 py-3">
           <p className="text-xs text-[#B4B5C2]">Your XP</p>
-          <p className="text-lg font-bold text-[#B6F36A]">{xp?.toLocaleString('en-IN') ?? '—'}</p>
+          <p className="text-lg font-bold text-[#B6F36A]">{xp?.toLocaleString('en-IN') ?? '--'}</p>
         </div>
       </header>
       {!profile.is_public && <p className="text-sm text-[#B4B5C2]">Your XP is private. <Link href="/settings" className="text-[#B6F36A] underline">Manage visibility</Link></p>}

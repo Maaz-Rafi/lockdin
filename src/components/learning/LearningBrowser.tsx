@@ -544,7 +544,7 @@ export function LearningBrowser({
                         data.subjects.find((s) => s.id === syllabus.subject_id)
                           ?.name
                       }{' '}
-                      — {syllabus.title}
+                      - {syllabus.title}
                     </h2>
                     <p className="mt-1 text-[10px] text-[#9B9CAA]">
                       Last updated{' '}

@@ -140,12 +140,12 @@ export default function MembershipAdmin() {
           Free: data.report.free, 'Active trial': data.report.trialActive, 'Active paid': data.report.paid,
           Expired: data.report.expired, 'Expiring within 7 days': data.report.expiring, 'Payment pending': data.report.pending,
           'Needs payment review': data.report.review, 'Trial reach': data.report.trialReached,
-          'Trial conversion': data.report.trialReached ? Math.round(100 * (data.report.trialConverted ?? 0) / data.report.trialReached) + '%' : '—',
+          'Trial conversion': data.report.trialReached ? Math.round(100 * (data.report.trialConverted ?? 0) / data.report.trialReached) + '%' : '--',
           'Gross captured': formatPrice(data.report.gross ?? 0), 'Refunded': formatPrice(data.report.refunds ?? 0),
-          'Recorded fees': data.report.fees == null ? '—' : formatPrice(data.report.fees),
-          'Net recorded receipts': data.report.net == null ? '—' : formatPrice(data.report.net),
+          'Recorded fees': data.report.fees == null ? '--' : formatPrice(data.report.fees),
+          'Net recorded receipts': data.report.net == null ? '--' : formatPrice(data.report.net),
           ...Object.fromEntries(Object.entries(data.report.byPlan).map(([name, count]) => [name + ' purchases', count])),
-        }).map(([label, value]) => <div key={label} className={panel}><p className="text-sm text-[#B0B1BE]">{label}</p><p className="font-semibold">{value ?? '—'}</p></div>)}
+        }).map(([label, value]) => <div key={label} className={panel}><p className="text-sm text-[#B0B1BE]">{label}</p><p className="font-semibold">{value ?? '--'}</p></div>)}
       </div>
     </>}
     {data && section === 'Plans' && data.plans.map(plan => {

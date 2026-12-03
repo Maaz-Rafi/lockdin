@@ -734,7 +734,7 @@ export function LearningManager({
           <header className="flex flex-wrap justify-between gap-2">
             <div>
               <h2 className="font-medium">
-                {String(revision.title)} — Chapter coverage
+                {String(revision.title)} - Chapter coverage
               </h2>
               <p className="mt-1 text-xs text-[#9B9CAA]">
                 Choose whole chapters or individual topics. Unlisted entries are
@@ -768,7 +768,7 @@ export function LearningManager({
                 <p key={String(i.id)} className="text-sm">
                   {i.included ? 'Included' : 'Excluded'} ·{' '}
                   {coverageLabel(data.topics?.find((t) => t.id === i.topic_id))}{' '}
-                  {i.note ? `— ${i.note}` : ''}
+                  {i.note ? `-- ${i.note}` : ''}
                 </p>
               ))}
               {!items.length && <p>No chapter coverage selected.</p>}
@@ -795,7 +795,7 @@ export function LearningManager({
                       <span>
                         {coverageLabel(topic)}{' '}
                         {topic.status !== 'published'
-                          ? '(draft topic — publish first)'
+                          ? '(draft topic - publish first)'
                           : ''}
                       </span>
                     </label>

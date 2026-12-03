@@ -9,6 +9,7 @@ import { canPreview } from './policy.mjs';
 import { canDownloadProfessor } from './materials.mjs';
 import { isMissingSemesterTableError, sortSemesters } from './semesters.mjs';
 import { publishedCatalogTag } from './cache-tags';
+import { redisRateLimit } from '@/lib/cache/redis';
 import type { AcademicSemester, Catalog, LearningResource, Entitlement, SemesterSubject } from './types';
 import type { Profile } from '@/types';
 import type { Membership } from '@/lib/billing/types';
@@ -390,6 +391,10 @@ export async function rateLimit(
   limit: number,
   seconds = 60,
 ) {
+  const fast = await redisRateLimit(`rl:${key}`, limit, seconds);
+  if (fast === true) return;
+  if (fast === false)
+    throw new LearningError(429, 'Too many requests. Please wait a minute.');
   const { data, error } = await db.rpc('learning_rate_limit', {
     p_key: key,
     p_limit: limit,

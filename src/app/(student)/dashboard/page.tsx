@@ -260,7 +260,7 @@ export default function DashboardPage() {
                 <Trophy className="w-4 h-4 text-[#FBBF24]" />
                 Leaderboard
               </span>
-              <span data-testid="dashboard-total-xp" className="text-xs font-bold text-[#B6F36A]">{xp ?? '—'} XP</span>
+              <span data-testid="dashboard-total-xp" className="text-xs font-bold text-[#B6F36A]">{xp ?? '--'} XP</span>
             </Link>
           </div>
         </div>
