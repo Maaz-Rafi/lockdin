@@ -104,6 +104,20 @@ export async function POST(request:Request) {
       const updated=checked(await db.from('rescue_papers').update({active_version:null,archived:action==='archive',updated_at:new Date().toISOString()})
         .eq('id',id(input.paper)).eq('subject_id',subject).select('id').maybeSingle());
       if(!updated)throw new LearningError(404,'This mock paper is no longer available. Refresh the paper list.');
+    } else if(action==='deletePaper'){
+      if(input.confirmed!==true) invalid('Confirm permanent deletion before removing this mock paper.');
+      const paperId=id(input.paper);
+      const found=checked(await db.from('rescue_papers').select('id').eq('id',paperId).eq('subject_id',subject).maybeSingle());
+      if(!found)throw new LearningError(404,'This mock paper is no longer available.');
+      const {deleteRescuePapersCascade}=await import('@/lib/learning/cascade-delete');
+      await deleteRescuePapersCascade(db,[paperId]);
+    } else if(action==='deleteFile'){
+      if(input.confirmed!==true) invalid('Confirm permanent deletion before removing this file.');
+      const fileId=id(input.file);
+      const found=checked(await db.from('rescue_files').select('id').eq('id',fileId).eq('subject_id',subject).maybeSingle());
+      if(!found)throw new LearningError(404,'This Rescue Kit file is no longer available.');
+      const {deleteRescueFilesCascade}=await import('@/lib/learning/cascade-delete');
+      await deleteRescueFilesCascade(db,[fileId]);
     } else return invalid('Choose a valid Rescue Kit action.');
     await audit(db,actor,'rescue.'+action,'rescue',subject);
     return json({ok:true});

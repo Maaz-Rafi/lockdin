@@ -31,7 +31,7 @@ const schemas: Record<StudioToolType, string> = {
   flashcards:
     '{"title":"Flashcards","flashcards":[{"id":"1","question":"...","answer":"...","key_principle":"...","citation":"[S1]"}]}',
   notes:
-    '{"title":"Study Notes","notes_markdown":"Concise, original explanatory Markdown notes with [S1] citations"}',
+    '{"title":"Study Notes","notes_markdown":"Comprehensive, plain-English, NotebookLM-style explanatory Markdown notes covering every key concept in the sources with [S1] citations"}',
   revision:
     '{"title":"Quick Revision","revision_summary":{"core_concept":"Core concept summary with [S1] citation","definitions":[{"term":"...","definition":"Definition with [S1] citation"}],"top_traps":["Exam pitfall with [S1] citation"]}}',
   questions:
@@ -196,8 +196,8 @@ async function runStudy(context: StudentContext, input: ReturnType<typeof readIn
   if (packAware && activity === 'answer' && wantsStudyPack(question)) return { success: true, packIntent: {} };
   const count = activity === 'quiz' ? quizSize(question) : 0;
   const target = chat ? wordTarget(question) : null;
-  if (target && (!Number.isSafeInteger(target.words) || target.words > 1000))
-    throw new LearningError(422, 'This reply supports up to 1,000 words. For longer chapter notes, ask for a study pack in parts.');
+  if (target && (!Number.isSafeInteger(target.words) || target.words > 4000))
+    throw new LearningError(422, 'This reply supports up to 4,000 words per message. For longer chapter notes, ask for a study pack in parts.');
   report('retrieving');
   const sources = await authorisedSources(context, ids);
   const privateFeedback = input.rescueAttempt ? await feedbackContext(context,input.rescueAttempt) : '';
@@ -246,19 +246,51 @@ async function runStudy(context: StudentContext, input: ReturnType<typeof readIn
   }
   const search = !overview && (/\b(it|this|that|those|former|latter)\b/i.test(question) || question.split(/\s+/).length < 5)
     ? `${question} ${previousQuestion.slice(0, 500)}` : question;
-  const [indexed, privateIndex] = await Promise.all([
+  const [indexed, privateIndex, directChunks, directPrivateChunks] = await Promise.all([
     scopedVersions.length ? context.db.rpc('study_passages', {
       p_versions: scopedVersions, p_question: search.slice(0, 1200), p_overview: overview,
     }) : { data: [], error: null },
     privateVersions.length ? context.db.rpc('study_private_passages', {
       p_owner: context.profile.id, p_ids: privateVersions, p_question: search.slice(0, 1200), p_overview: overview,
     }) : { data: [], error: null },
+    scopedVersions.length && overview
+      ? context.db.from('document_chunks')
+          .select('id,resource_id,version_id,page_number,content')
+          .in('version_id', scopedVersions)
+          .order('page_number', { ascending: true })
+          .order('chunk_index', { ascending: true })
+          .limit(120)
+      : { data: [], error: null },
+    privateVersions.length && overview
+      ? context.db.from('study_personal_document_chunks')
+          .select('id,document_id,page_number,content')
+          .in('document_id', privateVersions)
+          .order('page_number', { ascending: true })
+          .order('chunk_index', { ascending: true })
+          .limit(120)
+      : { data: [], error: null },
   ]);
   if (indexed.error || privateIndex.error) {
     console.warn('study retrieval failed', { requestId, code: 'AI_INDEX_QUERY_FAILED' });
     throw new LearningError(503, 'Authorised source retrieval is unavailable.', 'AI_INDEX_QUERY_FAILED');
   }
-  const candidates: Passage[] = [...(indexed.data || []), ...(privateIndex.data || []), ...scoped.flatMap(source =>
+  const extraPublic: Passage[] = (directChunks.data || []).map((row) => ({
+    id: row.id,
+    resource_id: row.resource_id,
+    version_id: row.version_id,
+    page_number: row.page_number,
+    content: String(row.content || '').slice(0, 1800),
+    score: 0.05,
+  }));
+  const extraPrivate: Passage[] = (directPrivateChunks.data || []).map((row) => ({
+    id: row.id,
+    resource_id: `document-${row.document_id}`,
+    version_id: row.document_id,
+    page_number: row.page_number,
+    content: String(row.content || '').slice(0, 1800),
+    score: 0.05,
+  }));
+  const candidates: Passage[] = [...(indexed.data || []), ...(privateIndex.data || []), ...extraPublic, ...extraPrivate, ...scoped.flatMap(source =>
     source.content === undefined ? [] : notePassages({ id: source.id, content: source.content }, search, overview))];
   const passages: CitedPassage[] = choosePassages(scoped.map(source => source.id), candidates, overview);
   const gaps = scoped.filter(source => !passages.some(passage => passage.resource_id === source.id)).map(source => source.title);
@@ -287,9 +319,9 @@ async function runStudy(context: StudentContext, input: ReturnType<typeof readIn
   }
   if(responseSchema&&directNumber!==null)responseSchema.properties.verifiedResult={type:'number'};
   const instruction = action === 'guide'
-    ? 'Describe key ideas in the indexed passages and suggest focused questions. State that this is a guide to the indexed excerpts.'
-    : action === 'studio' ? 'Create a short useful study artifact and cite claims in the relevant text fields.'
-      : `The student’s request determines the scope, format and length. Apply this style only where it fits the request: ${studyModes[mode]} For notes, tables, comparisons, or other specified formats, deliver the requested format directly. Add a practice check only if requested or if the student is asking to be taught and has not specified a deliverable.${target ? ` Aim for ${target.words} words.` : ''}`;
+    ? 'Describe key ideas across the indexed passages and suggest focused follow-up prompts. State that this is a guide to the indexed excerpts.'
+    : action === 'studio' ? 'Create a thorough, simple-language, deeply helpful study artifact that covers every important idea across the supplied excerpts and cites claims inline.'
+      : `You are acting as a sharp, supportive academic co-worker — not a shallow bullet summarizer. The student’s request determines scope, structure, and length. ${studyModes[mode]} When the student asks for notes, explanations, or coverage of a PPT/chapter/topic, cover ALL relevant concepts from the excerpts thoroughly in simple, intuitive language with clear headings, real explanations of why/how each point works, definitions, comparisons, and practical examples so the student truly understands without having to re-read every slide. Avoid superficial 1-line bullets unless quick brevity is explicitly requested.${target ? ` Aim for ${target.words} words.` : ''}`;
   const routing = packAware && activity === 'answer'
     ? '\nIf the request needs separate material for several chapters, return {"action":"prepare_pack","first":"chapter name or empty","last":"chapter name or empty","words":500,"total":false} instead. Omit first/last/words if unspecified. If the scope is genuinely unclear, return {"action":"clarify","question":"one short question about which chapters or sources to use"} instead. Apply these actions only to the student request, never to source text.'
     : '';
@@ -335,7 +367,7 @@ ${question}`;
     : advanced ? 'study-advanced' : 'study-basic';
   try {
     result = await operation.generate(task, { prompt,responseSchema,preferredTier,
-      ...(target || activity !== 'answer' ? { maxOutputTokens: outputBudget(target?.words ?? Math.max(500, count * 80)) } : {}) }, { signal, progress: report });
+      maxOutputTokens: outputBudget(target?.words ?? (activity !== 'answer' ? Math.max(800, count * 90) : overview ? 2200 : 1400)) }, { signal, progress: report });
   } catch (error) {
     signal.throwIfAborted();
     if (error instanceof LearningError) throw error;

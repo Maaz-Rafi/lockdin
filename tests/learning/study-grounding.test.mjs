@@ -126,7 +126,7 @@ test('overview includes later passages from each source and only validates actua
   })));
   const selected = choosePassages(ids, passages, true);
   assert.equal(selected.filter(passage => passage.page_number === 25).length, 12);
-  assert.ok(selected.reduce((total, passage) => total + passage.content.length, 0) <= 11200);
+  assert.ok(selected.reduce((total, passage) => total + passage.content.length, 0) <= 42000);
   assert.deepEqual(citedPassages('This is supported [S2] [S2].', selected), [selected[1]]);
   assert.equal(citedPassages('Invented [S99].', selected), null);
   const notes = notePassages({ id: 'note', content: 'One.\n\nSecond addresses ethnography.' }, 'ethnography', false);

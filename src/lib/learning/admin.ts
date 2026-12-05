@@ -322,36 +322,37 @@ export async function adminCollection(request: Request, entity: string) {
         );
     }
     if (request.method === 'DELETE') {
-      if (
-        input.confirmed !== true ||
-        !existing ||
-        !(existing.status === 'draft' || entity === 'syllabus-items')
-      )
+      if (input.confirmed !== true || !existing)
         throw new LearningError(
           400,
-          'Only confirmed, unreferenced drafts may be permanently removed. Archive published content instead.',
+          !existing
+            ? 'This record no longer exists.'
+            : 'Confirm permanent deletion before continuing.',
         );
-      if (entity === 'resources') {
-        const { count } = await db
-          .from('resource_versions')
-          .select('id', { count: 'exact', head: true })
-          .eq('resource_id', id);
-        if (count)
+      const {
+        deleteChaptersCascade,
+        deleteResourcesCascade,
+        deleteSubjectCascade,
+        deleteTopicsCascade,
+      } = await import('./cascade-delete');
+      if (entity === 'subjects') {
+        await deleteSubjectCascade(db, id);
+      } else if (entity === 'chapters') {
+        await deleteChaptersCascade(db, [id]);
+      } else if (entity === 'topics') {
+        await deleteTopicsCascade(db, [id]);
+      } else if (entity === 'resources') {
+        await deleteResourcesCascade(db, [id]);
+      } else {
+        const { error } = await db.from(spec.table).delete().eq(primary, id);
+        if (error)
           throw new LearningError(
             409,
-            'This resource has files. Archive it to preserve them.',
+            'This record is referenced by other records and could not be deleted.',
           );
       }
-      const deletion = db.from(spec.table).delete().eq(primary, id);
-      if (entity === 'syllabi') deletion.eq('status', 'draft');
-      const { error } = await (entity === 'syllabi' ? deletion.select(primary).single() : deletion);
-      if (error)
-        throw new LearningError(
-          409,
-          'This draft is referenced by other records. Archive it instead.',
-        );
       invalidateLearningMetadata(entity);
-      await audit(db, actor, 'delete-draft', entity, id);
+      await audit(db, actor, 'delete', entity, id);
       return json({ success: true });
     }
     if (!['POST', 'PATCH'].includes(request.method))

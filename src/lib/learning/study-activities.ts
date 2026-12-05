@@ -36,7 +36,7 @@ function shortText(value: unknown, limit: number): value is string {
   return typeof value === 'string' && Boolean(value.trim()) && value.length <= limit;
 }
 
-const sourceLabel = /^\[S\d+\]$/;
+const sourceLabel = /^\[(?:S\d+|BANK-[a-f0-9]+)\]$/i;
 
 export function readQuiz(value: unknown, count: number): StudyQuizItem[] | null {
   if (!Array.isArray(value) || value.length !== count) return null;

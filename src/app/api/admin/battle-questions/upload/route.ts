@@ -122,14 +122,24 @@ export async function POST(request: Request) {
       if (retireRes.error) throw new LearningError(503, 'Could not replace existing questions. Please retry.');
     }
 
-    const existingApproved = value(
-      await db
-        .from('battle_bank')
-        .select('fingerprint')
-        .eq('subject_id', subjectId)
-        .eq('status', 'approved'),
-    ) ?? [];
-    const approvedStems = new Set(existingApproved.map((row) => row.fingerprint));
+    const fingerprints = [
+      ...new Set(normalized.questions.map((item) => sha256(stemFingerprint(item.question)))),
+    ];
+    const approvedStems = new Set<string>();
+    for (let i = 0; i < fingerprints.length; i += 150) {
+      const slice = fingerprints.slice(i, i + 150);
+      const existingApproved = value(
+        await db
+          .from('battle_bank')
+          .select('fingerprint')
+          .eq('subject_id', subjectId)
+          .eq('status', 'approved')
+          .in('fingerprint', slice),
+      );
+      for (const row of existingApproved ?? []) {
+        approvedStems.add(row.fingerprint);
+      }
+    }
 
     const nowIso = new Date().toISOString();
     const candidates: Array<{
@@ -183,14 +193,15 @@ export async function POST(request: Request) {
     }
 
     let insertedCount = 0;
-    if (candidates.length) {
+    for (let i = 0; i < candidates.length; i += 100) {
+      const batch = candidates.slice(i, i + 100);
       const saved = value(
         await db
           .from('battle_bank')
-          .upsert(candidates, { onConflict: 'subject_id,difficulty,fingerprint' })
+          .upsert(batch, { onConflict: 'subject_id,difficulty,fingerprint' })
           .select('id'),
       );
-      insertedCount = saved?.length ?? 0;
+      insertedCount += saved?.length ?? 0;
     }
 
     const countRes = await db

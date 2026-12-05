@@ -1207,34 +1207,25 @@ export function MaterialManager() {
                               Archive
                             </button>
                           )}
-                          {resource.status === 'draft' &&
-                            !data.resource_versions.some(
-                              (version) => version.resource_id === resource.id,
-                            ) && (
-                              <button
-                                className={button}
-                                disabled={busy}
-                                onClick={() => {
-                                  if (
-                                    window.confirm('Permanently delete this draft?')
-                                  )
-                                    void operation(() =>
-                                      learningRequest(
-                                        '/api/admin/learning/resources',
-                                        {
-                                          method: 'DELETE',
-                                          body: JSON.stringify({
-                                            id: resource.id,
-                                            confirmed: true,
-                                          }),
-                                        },
-                                      ),
-                                    );
-                                }}
-                              >
-                                Delete draft
-                              </button>
-                            )}
+                          <button
+                            className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-[#FF6B6B]/40 bg-[#FF6B6B]/10 px-2.5 py-1 text-xs font-medium text-[#FFB4B4] transition hover:bg-[#FF6B6B]/20 disabled:opacity-50"
+                            disabled={busy}
+                            onClick={() => {
+                              const warning =
+                                resource.status === 'published'
+                                  ? 'This material is LIVE for students. Permanently delete it along with all uploaded files and AI index chunks? This cannot be undone.'
+                                  : 'Permanently delete this material and its uploaded files? This cannot be undone.';
+                              if (window.confirm(warning))
+                                void operation(() =>
+                                  request('DELETE', {
+                                    resourceId: resource.id,
+                                    confirmed: true,
+                                  }),
+                                );
+                            }}
+                          >
+                            Delete
+                          </button>
                         </div>
                       </div>
                       {edit?.id === resource.id && (

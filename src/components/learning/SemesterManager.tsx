@@ -242,6 +242,23 @@ export function SemesterManager() {
     );
   }
 
+  async function deleteSemester(semester: AcademicSemester) {
+    const warning =
+      semester.status === 'published'
+        ? `Permanently delete LIVE semester "${semester.name}"? Assigned subjects will remain intact, but their link to this semester will be removed.`
+        : `Permanently delete semester "${semester.name}"? This cannot be undone.`;
+    if (!window.confirm(warning)) return;
+    await runAction(
+      async () => {
+        await learningRequest('/api/admin/semesters', {
+          method: 'POST',
+          body: JSON.stringify({ action: 'delete', id: semester.id, confirmed: true }),
+        });
+      },
+      `Semester "${semester.name}" permanently deleted.`,
+    );
+  }
+
   async function saveAssignments(semesterId: string) {
     const ok = await runAction(
       async () => {
@@ -585,6 +602,15 @@ export function SemesterManager() {
                           Restore to draft
                         </button>
                       )}
+                      <button
+                        type="button"
+                        className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[#FF6B6B]/40 bg-[#FF6B6B]/10 px-2.5 py-1 text-xs font-medium text-[#FFB4B4] transition hover:bg-[#FF6B6B]/20 disabled:opacity-50"
+                        disabled={busy}
+                        onClick={() => void deleteSemester(semester)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Delete
+                      </button>
                     </div>
                   </div>
 

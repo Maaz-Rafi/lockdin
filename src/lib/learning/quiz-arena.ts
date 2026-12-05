@@ -1,6 +1,13 @@
 import 'server-only';
 import { aiOperation } from '@/lib/ai/gateway';
-import { approvedQuiz, evidence, generate, seenQuizQuestions, type Result } from './question-generation';
+import {
+  approvedQuiz,
+  evidence,
+  generate,
+  mergeQuizResults,
+  seenQuizQuestions,
+  type Result,
+} from './question-generation';
 import { provider } from '@/lib/ai/provider';
 import { catalog, LearningError, rateLimit, studentContext } from './server';
 import { studyUuid } from './study-sources';
@@ -21,7 +28,7 @@ function selection(input: Record<string, unknown>) {
 function visible(result: Result, course: Catalog) {
   return result.chapterIds.every(id => course.chapters.some(chapter => chapter.id === id)) &&
     Object.values(result.sources).every(source =>
-      source.id === 'uploaded-bank'
+      source.kind === 'uploaded-bank' || source.id === 'uploaded-bank' || source.id === source.chapter
         ? course.chapters.some(chapter => chapter.id === source.chapter)
         : source.version
           ? course.resources.some(resource => resource.id === source.id && resource.active_version_id === source.version &&
@@ -111,26 +118,123 @@ export async function quizArena(context: Context, raw: Record<string, unknown>, 
     const subject = course.subjects.find(item => item.id === subjectId);
     const chapters = course.chapters.filter(chapter => chapter.subject_id === subjectId && (chapterId === 'all' || chapter.id === chapterId));
     if (!subject || !chapters.length) throw new LearningError(404, 'Choose a published subject and chapter.');
-    if (chapters.length > count)
-      throw new LearningError(400, `Choose at least ${chapters.length} questions to cover every published chapter.`);
     if (count > Math.max(15, chapters.length))
       throw new LearningError(400, 'Choose a question count shown in Quiz Arena.');
-    const reusable = await approvedQuiz(context.db, context.profile.id, subjectId, chapters, [], difficulty, count);
-    let result = reusable;
-    const operation = reusable ? null : aiOperation(context.db, context.profile.id, 'quiz', requestId);
+
+    const chapterIds = chapters.map((chapter) => chapter.id);
+    const uploadedOnly = await approvedQuiz(
+      context.db,
+      context.profile.id,
+      subjectId,
+      chapters,
+      [],
+      difficulty,
+      count,
+      false,
+      true,
+    );
+    let result: Result | null =
+      uploadedOnly && uploadedOnly.questions.length >= count ? uploadedOnly : null;
+    const neededFull = !result;
+    const operation = neededFull ? aiOperation(context.db, context.profile.id, 'quiz', requestId) : null;
+    let usedAi = false;
+
     if (!result) {
-      const sources = await evidence(context.db, course, chapters);
-      const missing = chapters.filter((_, index) => !sources[index].length);
-      if (missing.length) throw new LearningError(422,
-        `There is too little readable course material or uploaded questions for ${missing.map(chapter => chapter.name).join(', ')}. Upload chapter questions or publish eligible material.`);
-      result = await approvedQuiz(context.db, context.profile.id, subjectId, chapters, sources, difficulty, count);
-      if (provider() === 'openai' && reservation.free && !result)
-        throw new LearningError(422, 'Reviewed questions are unavailable for this selection. Your free quiz is still available. Try another chapter.');
-      if (!result) {
+      const remainingBeforeEvidence = count - (uploadedOnly?.questions.length ?? 0);
+      const targetChapters =
+        chapters.length <= remainingBeforeEvidence
+          ? chapters
+          : Array.from(
+              { length: remainingBeforeEvidence },
+              (_, index) =>
+                chapters[
+                  Math.round(
+                    (index * (chapters.length - 1)) / Math.max(remainingBeforeEvidence - 1, 1),
+                  )
+                ],
+            );
+
+      const sources = await evidence(context.db, course, targetChapters);
+      const usablePairs = targetChapters
+        .map((chapter, index) => ({ chapter, passages: sources[index] }))
+        .filter((entry) => entry.passages.length > 0);
+      if (!usablePairs.length) {
+        throw new LearningError(
+          422,
+          `There is too little readable course material or uploaded questions for ${targetChapters
+            .map((chapter) => chapter.name)
+            .join(', ')}. Upload chapter questions or publish eligible material.`,
+        );
+      }
+
+      const reviewedMore = await approvedQuiz(
+        context.db,
+        context.profile.id,
+        subjectId,
+        usablePairs.map((entry) => entry.chapter),
+        usablePairs.map((entry) => entry.passages),
+        difficulty,
+        remainingBeforeEvidence,
+        false,
+        true,
+        uploadedOnly?.questions.map((q) => q.question) ?? [],
+      );
+      const combined = reviewedMore
+        ? mergeQuizResults(uploadedOnly, reviewedMore, chapterIds)
+        : uploadedOnly;
+
+      if (combined && combined.questions.length >= count) {
+        result = combined;
+      } else {
+        if (provider() === 'openai' && reservation.free && !combined?.questions.length) {
+          throw new LearningError(
+            422,
+            'Reviewed questions are unavailable for this selection. Your free quiz is still available. Try another chapter.',
+          );
+        }
+        const rem = count - (combined?.questions.length ?? 0);
+        const genPairs =
+          usablePairs.length <= rem
+            ? usablePairs
+            : usablePairs.slice(0, rem);
         const seenStems = await seenQuizQuestions(context.db, context.profile.id);
-        result = await generate(context.profile.id, operation!, AbortSignal.any([signal, AbortSignal.timeout(150000)]), subject.name, chapters, sources, difficulty, count, seenStems.slice(0, 60));
+        const excluded = [
+          ...seenStems.slice(0, 60),
+          ...(combined?.questions.map((q) => q.question) ?? []),
+        ];
+        const quizSignal = AbortSignal.any([signal, AbortSignal.timeout(150000)]);
+        const runGen = (repair = false) =>
+          generate(
+            context.profile.id,
+            operation!,
+            quizSignal,
+            subject.name,
+            genPairs.map((entry) => entry.chapter),
+            genPairs.map((entry) => entry.passages),
+            difficulty,
+            rem,
+            excluded,
+            false,
+            repair,
+          );
+        const generated = await runGen(false).catch((err) => {
+          if (
+            !quizSignal.aborted &&
+            err instanceof LearningError &&
+            (['QUESTION_SET_INVALID', 'AI_RESPONSE_INVALID', 'AI_EMPTY_RESPONSE'].includes(
+              err.code ?? '',
+            ) ||
+              err.status >= 500)
+          ) {
+            return runGen(true);
+          }
+          throw err;
+        });
+        usedAi = true;
+        result = mergeQuizResults(combined, generated, chapterIds);
       }
     }
+
     const current = await studentContext(!reservation.free);
     if (current.profile.id !== context.profile.id || !visible(result, await catalog({ ...current, paid: current.paid && !reservation.free })))
       throw new LearningError(409, 'Course access changed during generation. Retry with an available chapter.');
@@ -138,7 +242,7 @@ export async function quizArena(context: Context, raw: Record<string, unknown>, 
       .eq('student_id', context.profile.id).eq('request_id', requestId).eq('lease_token', reservation.lease_token)
       .gt('lease_until', new Date().toISOString()).select('request_id').maybeSingle();
     if (saved.error || !saved.data) throw new LearningError(503, 'The quiz could not be saved. Retry this request.');
-    if (operation && !reusable) await operation.complete();
+    if (operation && usedAi) await operation.complete();
     return response(requestId, result, difficulty);
   } catch (error) {
     await context.db.from('quiz_arena_requests').delete()

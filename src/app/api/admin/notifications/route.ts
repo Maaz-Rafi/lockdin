@@ -31,8 +31,14 @@ export async function POST(request:Request) {
     const {db,actor}=await adminContext(request);
     await rateLimit(db,'announcements:'+actor,25,60);
     const input=await body(request,24000);
-    const action=oneOf(input.action,['draft','schedule','send','cancel','archive','retry'],'notification action');
+    const action=oneOf(input.action,['draft','schedule','send','cancel','archive','retry','delete'],'notification action');
     const id=input.id?uuid(input.id,'announcement'):null;
+    if(action==='delete'){
+      if(!id)throw new LearningError(400,'Choose an announcement.');
+      const removed=value(await db.from('app_announcements').delete().eq('id',id).select('id').maybeSingle());
+      if(!removed)throw new LearningError(404,'That announcement was not found.');
+      return json({id});
+    }
     if(action==='cancel'||action==='archive'||action==='retry'){
       if(!id)throw new LearningError(400,'Choose an announcement.');
       const states=action==='archive'?['draft','sent','failed','cancelled']:[action==='cancel'?'scheduled':'failed'];

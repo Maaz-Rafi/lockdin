@@ -25,7 +25,7 @@ export function wordTarget(question) {
 }
 
 export function outputBudget(words) {
-  return Math.min(6144, Math.max(1024, Math.ceil(words * 3.4 + 1100)));
+  return Math.min(8192, Math.max(2048, Math.ceil(words * 3.5 + 1500)));
 }
 
 export function chapterTargets(words, total, count) {

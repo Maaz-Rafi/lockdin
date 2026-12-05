@@ -1,11 +1,16 @@
 export const studyModes = {
-  learning: 'Teach the idea and why it matters. Use a short worked example when supported, then offer one check for understanding.',
-  quick: 'Give a direct answer in a short paragraph or a few bullets.',
-  exam: 'Organise the material into revision priorities. Explain source-supported distinctions and common mistakes, and include a practice check.',
+  learning:
+    'Act like an expert, thorough academic co-worker and NotebookLM-style tutor. Never reply with shallow one-line bullets. Explain every relevant idea from the material in clear, simple language: core concept, why it works/matters, step-by-step intuition, key terms/formulas, concrete worked examples, and important distinctions so a student truly masters the whole topic.',
+  quick:
+    'Give a clear, well-structured, easy-to-understand explanation with helpful context and the key takeaway for every point, keeping formatting crisp.',
+  exam:
+    'Act as an exhaustive exam-prep co-worker. Organize all concepts across the material into thorough revision notes: simple-English definitions, mechanisms/formulas, comparisons, high-yield exam pitfalls, and worked exam applications.',
 };
 
 export function isOverview(question) {
-  return /\b(overviews?|summari[sz]\w*|main (?:concepts|ideas|points|themes)|key (?:concepts|ideas|points|themes)|revision|revise|notes?|explain\s+simply|flashcards?|study\s+guide|chapter\s+summary)\b/i.test(question);
+  return /\b(overviews?|summari[sz]\w*|main\s+(?:concepts|ideas|points|themes)|key\s+(?:concepts|ideas|points|themes)|revision|revise|notes?|explain\s+simply|flashcards?|study\s+guide|chapter\s+summary|ppt|slides?|presentation|everything|all\s+(?:concepts|topics|slides)|every\s+(?:concept|topic|slide)|cover\s+all|deep\s+dive|comprehensive|detailed)\b/i.test(
+    question,
+  );
 }
 
 /** @param {string} text */
@@ -41,12 +46,14 @@ export function choosePassages(ids, candidates, overview) {
       ? [group[0], group.at(-1), ...group.slice(1, -1)] : group;
   });
   const selected = [];
-  const perPassage = Math.min(1500, Math.floor(11200 / Math.max(ids.length * (overview ? 2 : 1), 1)));
-  let remaining = 11200;
-  for (let round = 0; round < 4 && remaining >= 200; round++) {
+  const budget = 42000;
+  const maxCount = 48;
+  const perPassage = Math.min(2200, Math.floor(budget / Math.max(ids.length * (overview ? 4 : 2), 1)));
+  let remaining = budget;
+  for (let round = 0; round < 16 && remaining >= 200; round++) {
     for (const group of groups) {
       const passage = group[round];
-      if (!passage || remaining < 200 || selected.length === 24) continue;
+      if (!passage || remaining < 200 || selected.length === maxCount) continue;
       const content = passage.content.slice(0, Math.min(perPassage, remaining));
       selected.push({ ...passage, content, label: `S${selected.length + 1}` });
       remaining -= content.length;

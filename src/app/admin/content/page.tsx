@@ -55,6 +55,7 @@ export default function NotificationManagement(){
           {item.status==='scheduled'&&<button className={button} disabled={busy} onClick={()=>void submit({action:'cancel',id:item.id})}>Cancel schedule</button>}
           {item.status==='failed'&&<button className={button} disabled={busy} onClick={()=>void submit({action:'retry',id:item.id})}>Retry delivery</button>}
           {['draft','sent','failed','cancelled'].includes(item.status)&&<button className={button} disabled={busy} onClick={()=>void submit({action:'archive',id:item.id})}>Archive</button>}
+          <button className="inline-flex min-h-8 items-center rounded-lg border border-[#FF6B6B]/40 bg-[#FF6B6B]/10 px-2.5 py-1 text-xs font-medium text-[#FFB4B4] transition hover:bg-[#FF6B6B]/20 disabled:opacity-50" disabled={busy} onClick={()=>{if(window.confirm('Permanently delete this announcement? This cannot be undone.'))void submit({action:'delete',id:item.id});}}>Delete</button>
         </div>
       </li>;
     })}</ul>

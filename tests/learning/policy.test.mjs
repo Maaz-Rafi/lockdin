@@ -114,6 +114,10 @@ test('bulk-copy requests and long source reproductions are rejected', () => {
     extractionRequest('Explain marginal revenue with an example'),
     false,
   );
+  assert.equal(
+    extractionRequest('Make complete notes covering all slides in the presentation in simple language'),
+    false,
+  );
   const source = Array.from({ length: 60 }, (_, i) => `word${i}`).join(' ');
   assert.equal(hasLongCopy(source, source), true);
   assert.equal(hasLongCopy('An original short explanation.', source), false);

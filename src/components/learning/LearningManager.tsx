@@ -413,29 +413,27 @@ export function LearningManager({
               Archive
             </button>
           )}
-          {row.status === 'draft' && (
-            <button
-              className={button}
-              disabled={busy}
-              onClick={() => {
-                if (
-                  confirm(
-                    'Permanently remove this unreferenced draft? Files and referenced content cannot be deleted here.',
-                  )
-                )
-                  void operation(() =>
-                    mutate(
-                      entity,
-                      { id: row.id, confirmed: true },
-                      'DELETE',
-                    ),
-                  );
-              }}
-            >
-              <Trash2 size={13} />
-              Remove draft
-            </button>
-          )}
+          <button
+            className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[#FF6B6B]/40 bg-[#FF6B6B]/10 px-2.5 py-1 text-xs font-medium text-[#FFB4B4] transition hover:bg-[#FF6B6B]/20 disabled:opacity-50"
+            disabled={busy}
+            onClick={() => {
+              const warning =
+                row.status === 'published'
+                  ? 'This item is LIVE for students. Permanently delete it along with all linked chapters, topics, materials, and questions? This cannot be undone.'
+                  : 'Permanently delete this item and all dependent records? This cannot be undone.';
+              if (confirm(warning))
+                void operation(() =>
+                  mutate(
+                    entity,
+                    { id: row.id, confirmed: true },
+                    'DELETE',
+                  ),
+                );
+            }}
+          >
+            <Trash2 size={13} />
+            Delete
+          </button>
           {entity === 'syllabi' && (
             <>
               <button

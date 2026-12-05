@@ -203,6 +203,28 @@ export async function POST(request: Request) {
       });
     }
 
+    if (action === 'delete') {
+      const id = String(input.id ?? '').trim();
+      if (!isUuid(id)) throw new LearningError(400, 'Choose a valid semester.');
+      if (input.confirmed !== true)
+        throw new LearningError(400, 'Confirm permanent deletion before removing this semester.');
+      const { error: assignErr } = await db
+        .from('semester_subjects')
+        .delete()
+        .eq('semester_id', id);
+      if (assignErr) throw new LearningError(503, 'Semester subject links could not be cleared.');
+      const { data, error } = await db
+        .from('academic_semesters')
+        .delete()
+        .eq('id', id)
+        .select('id')
+        .maybeSingle();
+      if (error || !data) throw new LearningError(404, 'Semester was not found.');
+      invalidateLearningMetadata('semesters');
+      await audit(db, actor, 'delete', 'semesters', id);
+      return json({ success: true });
+    }
+
     throw new LearningError(400, 'Unknown semester management action.');
   } catch (error) {
     return failure(error);

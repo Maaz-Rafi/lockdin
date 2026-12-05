@@ -7,7 +7,9 @@ import {
   materialFormats,
 } from './materials.mjs';
 import { documentLimits } from './limits.mjs';
-import { adminContext, body, failure, json, LearningError } from './server';
+import { audit, adminContext, body, failure, json, LearningError } from './server';
+import { invalidateLearningMetadata } from './cache-tags';
+import { deleteResourcesCascade } from './cascade-delete';
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const resourceId = /^[a-zA-Z0-9_-]{1,100}$/;
@@ -154,6 +156,15 @@ export async function manageMaterials(request: Request) {
     if (lookupError) throw saveError(lookupError, 'lookup');
     if ((!stage || explicitId) && !current)
       throw new LearningError(404, 'Resource not found.');
+
+    if (request.method === 'DELETE') {
+      if (input.confirmed !== true)
+        throw new LearningError(400, 'Confirm permanent deletion before removing this material.');
+      await deleteResourcesCascade(db, [id]);
+      invalidateLearningMetadata('resources');
+      await audit(db, actor, 'delete', 'resources', id);
+      return json({ success: true });
+    }
 
     if (stage) {
       const replacement = Boolean(explicitId);

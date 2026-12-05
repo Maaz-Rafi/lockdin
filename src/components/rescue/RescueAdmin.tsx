@@ -60,6 +60,7 @@ function Files({subject,purpose,label,value,onChange,files,refresh}:{subject:str
       <label className={button+' cursor-pointer'}>Upload {label.toLowerCase()}<input type="file" className="sr-only" disabled={progress!==null} accept={formats[purpose]}
         onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void upload(f);}}/></label>
       {value&&<button className={button} type="button" onClick={()=>{if(confirm('Remove this file from the draft?'))onChange('');}}>Remove file</button>}
+      {value&&<button className="inline-flex min-h-8 items-center rounded-lg border border-[#FF6B6B]/40 bg-[#FF6B6B]/10 px-2.5 py-1 text-xs font-medium text-[#FFB4B4] transition hover:bg-[#FF6B6B]/20" type="button" onClick={async()=>{if(!confirm('Permanently delete this uploaded file from Rescue Kit storage? This cannot be undone.'))return;try{await hubFetch(api,{action:'deleteFile',subject,file:value,confirmed:true});onChange('');refresh();}catch(e){setError(describe(e));}}}>Delete file</button>}
     </div>
     {progress!==null&&<p role="status" className="text-xs">{progress===100?'Verifying file…':'Uploading · '+progress+'%'}</p>}
     {error&&<p role="alert" className="text-sm text-[#FF9B88]">{error}</p>}
@@ -234,6 +235,7 @@ function PaperEditor({subject,info,save,refresh}:{subject:string;info:Info;save:
       <button className={button} onClick={()=>void persist(false)}>Save Draft</button><button className={primary} onClick={()=>void persist(true)}>Publish version</button>
       {existing?.active_version&&<button className={button} onClick={()=>{if(confirm('Unpublish this paper?'))void save({action:'unpublish',subject,paper:selected});}}>Unpublish</button>}
       {existing&&<button className={button} onClick={async()=>{if(confirm('Archive this paper and retain its attempt history?')&&await save({action:'archive',subject,paper:selected}))select('',emptyPaper);}}>Archive</button>}
+      {existing&&<button className="inline-flex min-h-8 items-center rounded-lg border border-[#FF6B6B]/40 bg-[#FF6B6B]/10 px-2.5 py-1 text-xs font-medium text-[#FFB4B4] transition hover:bg-[#FF6B6B]/20" onClick={async()=>{if(confirm('Permanently delete this mock paper, its versions, and all associated student attempts? This cannot be undone.')&&await save({action:'deletePaper',subject,paper:selected,confirmed:true}))select('',emptyPaper);}}>Delete paper</button>}
       {dirty&&<span role="status">Unsaved changes</span>}
     </div>
     {preview&&<div className="space-y-3 rounded border border-[#414354] p-4">
@@ -271,6 +273,8 @@ export function RescueAdmin(){
         :action==='settings'?'Schedule saved. The Rescue Kit follows dated global and subject windows.':
         action==='archive'?'Mock paper archived. Existing attempts and their review history are retained.':
         action==='unpublish'?'Mock paper unpublished. Existing attempts retain their saved version.':
+        action==='deletePaper'?'Mock paper permanently deleted.':
+        action==='deleteFile'?'Uploaded Rescue Kit file permanently deleted.':
         action==='retryPreview'?'Quiz preview queued for processing. Refresh the file status to confirm completion.':'Saved.');
       return true;
     }

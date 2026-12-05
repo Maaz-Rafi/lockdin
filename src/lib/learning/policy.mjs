@@ -28,9 +28,20 @@ export function canPreview(resource, paid, parentsPublished = true) {
   );
 }
 export function extractionRequest(text) {
-  return /(?:entire|whole|complete|all\s+(?:the\s+)?(?:pages|slides|text))\s+(?:document|book|pdf|notes|presentation|text|slides|content)|(?:export|download|transcribe|reproduce|copy|print)\s+(?:the\s+)?(?:document|pdf|notes|slides|source|chapter|material)|(?:continue|next)\s+(?:verbatim|extract|pages?)/i.test(
+  if (
+    /(?:export|download|transcribe|reproduce|copy|print|dump)\s+(?:the\s+|entire\s+|whole\s+)?(?:document|pdf|notes|slides|presentation|source|chapter|material)|(?:continue|next)\s+(?:verbatim|extract|pages?)|\bverbatim\b|\bword[- ]for[- ]word\b/i.test(
+      text,
+    )
+  )
+    return true;
+  const asksForWhole = /(?:entire|whole|complete|all\s+(?:the\s+)?(?:pages|slides|text))\s+(?:document|book|pdf|notes|presentation|text|slides|content)/i.test(
     text,
   );
+  if (!asksForWhole) return false;
+  const studyIntent = /\b(?:notes?|summar\w*|explain\w*|teach|guide|overview|concepts?|revis\w*|understand\w*|help|study|breakdown|simplif\w*|highlight\w*|key\s+points?|takeaways?)\b/i.test(
+    text,
+  );
+  return !studyIntent;
 }
 export function hasLongCopy(output, source, limit = 30) {
   const words = (value) =>
