@@ -25,7 +25,7 @@ echo "==> Installing dependencies..."
 npm ci --no-audit --no-fund
 
 echo "==> Building Next.js production bundle..."
-npm run build
+NODE_OPTIONS="--max-old-space-size=1536" npm run build
 
 echo "==> Starting/reloading PM2..."
 pm2 startOrReload deploy/oracle/ecosystem.config.cjs --update-env

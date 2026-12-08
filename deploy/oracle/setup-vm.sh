@@ -10,8 +10,8 @@ sudo apt-get update -y
 sudo apt-get install -y curl git ca-certificates gnupg debian-keyring debian-archive-keyring apt-transport-https build-essential
 
 if [ ! -f /swapfile ]; then
-  echo "==> 2. Creating 2G swapfile..."
-  sudo fallocate -l 2G /swapfile
+  echo "==> 2. Creating 4G swapfile..."
+  sudo fallocate -l 4G /swapfile
   sudo chmod 600 /swapfile
   sudo mkswap /swapfile
   sudo swapon /swapfile
