@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+APP_DIR="/var/www/lockdin"
+cd "${APP_DIR}"
+
+if [ ! -f .env.local ]; then
+  echo "ERROR: ${APP_DIR}/.env.local is missing. Copy your Production env variables from Vercel (including VERCEL_ENV=production) first."
+  exit 1
+fi
+
+set -a
+# shellcheck disable=SC1091
+. ./.env.local
+set +a
+
+export VERCEL_ENV="${VERCEL_ENV:-production}"
+
+echo "==> Pulling latest master..."
+git fetch origin master
+git checkout master
+git pull --ff-only origin master
+
+echo "==> Installing dependencies..."
+npm ci --no-audit --no-fund
+
+echo "==> Building Next.js production bundle..."
+npm run build
+
+echo "==> Starting/reloading PM2..."
+pm2 startOrReload deploy/oracle/ecosystem.config.cjs --update-env
+pm2 save
+
+echo "==> Verifying local health..."
+curl -fsS -o /dev/null -w "HTTP %{http_code}\n" http://127.0.0.1:3000/login
+pm2 status
