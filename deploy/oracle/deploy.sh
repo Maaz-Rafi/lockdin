@@ -31,8 +31,9 @@ npm ci --no-audit --no-fund
 echo "==> Building Next.js production bundle..."
 NODE_OPTIONS="--max-old-space-size=1536" npm run build
 
-echo "==> Starting/reloading PM2..."
-pm2 startOrReload deploy/oracle/ecosystem.config.cjs --update-env
+echo "==> Restarting PM2 with clean environment..."
+pm2 delete lockdin-web >/dev/null 2>&1 || true
+pm2 start deploy/oracle/ecosystem.config.cjs
 pm2 save
 
 echo "==> Verifying local health..."
