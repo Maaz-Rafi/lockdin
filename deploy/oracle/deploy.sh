@@ -9,6 +9,10 @@ if [ ! -f .env.local ]; then
   exit 1
 fi
 
+sed -i '1s/^\xEF\xBB\xBF//' .env.local
+tr -d '\r' < .env.local > .env.local.tmp && mv .env.local.tmp .env.local
+chmod 600 .env.local
+
 set -a
 # shellcheck disable=SC1091
 . ./.env.local
