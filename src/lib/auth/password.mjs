@@ -72,8 +72,51 @@ export function safeAdminDestination(value) {
   return typeof value === 'string' && /^\/admin(?:\/[a-zA-Z0-9_-]+)*$/.test(value) ? value : '/admin';
 }
 
+function normalizeHost(value) {
+  return typeof value === 'string' ? value.split(',')[0].trim().toLowerCase() : '';
+}
+
+function isAllowedForwardedHost(host, url) {
+  if (!host || /[\s/\\@]/.test(host)) return false;
+  if (host === url.host.toLowerCase()) return true;
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL;
+  if (appUrl) {
+    try {
+      const canonical = new URL(appUrl).host.toLowerCase();
+      if (host === canonical || host === `www.${canonical}` || `www.${host}` === canonical) return true;
+    } catch { /* Ignore malformed NEXT_PUBLIC_APP_URL */ }
+  }
+  if (process.env.VERCEL_ENV && /^[a-z0-9-]+\.vercel\.app$/i.test(host)) return true;
+  return false;
+}
+
+export function effectiveOrigin(request) {
+  try {
+    const url = new URL(request.url);
+    const fwdHost = normalizeHost(request.headers.get('x-forwarded-host') || request.headers.get('host'));
+    const fwdProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
+    const proto = fwdProto === 'https' || fwdProto === 'http'
+      ? fwdProto
+      : url.protocol.replace(':', '');
+    if (fwdHost && isAllowedForwardedHost(fwdHost, url)) {
+      return `${proto}://${fwdHost}`;
+    }
+    return url.origin;
+  } catch {
+    return '';
+  }
+}
+
+export function isHttpsRequest(request) {
+  return effectiveOrigin(request).startsWith('https://');
+}
+
 export function sameOrigin(request) {
-  try { return request.headers.get('origin') === new URL(request.url).origin; }
+  try {
+    const origin = request.headers.get('origin');
+    const expected = effectiveOrigin(request);
+    return Boolean(origin && expected && origin === expected);
+  }
   catch { return false; }
 }
 

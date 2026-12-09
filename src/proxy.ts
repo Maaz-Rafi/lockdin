@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
-import { ADMIN_COOKIE, isAllowedGoogleUser, verifyPasswordSession } from '@/lib/auth/password.mjs';
+import { ADMIN_COOKIE, effectiveOrigin, isAllowedGoogleUser, isHttpsRequest, verifyPasswordSession } from '@/lib/auth/password.mjs';
 import { COMMUNITY_INVITE_COOKIE, communityInvite, isStudentPath, studentDecision } from '@/lib/auth/student-policy.mjs';
 import { authFetch } from '@/lib/supabase/request';
 
@@ -38,15 +38,16 @@ export async function proxy(request: NextRequest) {
     if (nonCanonicalHost) result.headers.set('X-Robots-Tag', 'noindex, nofollow');
     return result;
   };
+  const baseOrigin = effectiveOrigin(request) || request.url;
   const denyAdmin = (status: 401 | 403) => finish(adminApi
     ? NextResponse.json({ error: status === 403 ? 'Admin access denied.' : 'Admin sign-in required.' }, { status })
-    : NextResponse.redirect(new URL(status === 403 ? '/admin-login?error=forbidden' : '/admin-login', request.url)));
+    : NextResponse.redirect(new URL(status === 403 ? '/admin-login?error=forbidden' : '/admin-login', baseOrigin)));
   const denyStudent = (status: number) => {
     if (studentApi) return finish(NextResponse.json({ error: 'Approved student access required.' }, { status }));
-    const redirect = finish(NextResponse.redirect(new URL(status === 401 ? '/login?error=session' : '/access-pending', request.url)));
+    const redirect = finish(NextResponse.redirect(new URL(status === 401 ? '/login?error=session' : '/access-pending', baseOrigin)));
     if (status === 401 && path === '/community') {
       const invite = communityInvite(request.nextUrl.searchParams.get('room'), request.nextUrl.searchParams.get('invite'));
-      if (invite) redirect.cookies.set(COMMUNITY_INVITE_COOKIE, invite, {httpOnly:true, sameSite:'lax', secure:request.nextUrl.protocol==='https:', path:'/', maxAge:900});
+      if (invite) redirect.cookies.set(COMMUNITY_INVITE_COOKIE, invite, {httpOnly:true, sameSite:'lax', secure:isHttpsRequest(request), path:'/', maxAge:900});
       redirect.headers.set('Referrer-Policy','no-referrer');
     }
     return redirect;

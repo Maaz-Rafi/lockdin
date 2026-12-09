@@ -3,5 +3,7 @@ tapmi-lockd.in, www.tapmi-lockd.in {
 
   reverse_proxy 127.0.0.1:3000 {
     flush_interval -1
+    header_up X-Forwarded-Proto https
+    header_up X-Forwarded-Host {host}
   }
 }

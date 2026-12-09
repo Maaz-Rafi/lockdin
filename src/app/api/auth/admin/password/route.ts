@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { adminConfig } from '@/lib/auth/admin';
-import { ADMIN_COOKIE, SESSION_SECONDS, checkPassword, createLoginLimiter, issuePasswordSession, passwordConfigured, sameOrigin } from '@/lib/auth/password.mjs';
+import { ADMIN_COOKIE, SESSION_SECONDS, checkPassword, createLoginLimiter, isHttpsRequest, issuePasswordSession, passwordConfigured, sameOrigin } from '@/lib/auth/password.mjs';
 
 const limiter = createLoginLimiter();
 
@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   limiter.reset();
   const response = NextResponse.json({ success: true }, { headers: { 'Cache-Control': 'no-store' } });
   response.cookies.set(ADMIN_COOKIE, issuePasswordSession(config), {
-    httpOnly: true, secure: new URL(request.url).protocol === 'https:', sameSite: 'lax', path: '/', maxAge: SESSION_SECONDS,
+    httpOnly: true, secure: isHttpsRequest(request), sameSite: 'lax', path: '/', maxAge: SESSION_SECONDS,
   });
   return response;
 }

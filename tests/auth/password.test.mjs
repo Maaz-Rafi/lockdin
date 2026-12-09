@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { hashPassword, checkPassword, passwordConfigured, issuePasswordSession, verifyPasswordSession, SESSION_SECONDS, isAllowedGoogleUser, safeAdminDestination, sameOrigin, createLoginLimiter } from '../../src/lib/auth/password.mjs';
+import { hashPassword, checkPassword, passwordConfigured, issuePasswordSession, verifyPasswordSession, SESSION_SECONDS, effectiveOrigin, isAllowedGoogleUser, safeAdminDestination, sameOrigin, createLoginLimiter } from '../../src/lib/auth/password.mjs';
 
 const hash = await hashPassword('a-long-test-password');
 const config = { email: 'maazrafi111@gmail.com', passwordHash: hash, secret: randomBytes(48).toString('hex') };
@@ -57,6 +57,23 @@ test('login and logout reject absent and foreign origins', () => {
   assert.equal(sameOrigin(new Request('http://localhost:3001/api/auth/admin/password', { headers: { origin: 'http://localhost:3001' } })), true);
   assert.equal(sameOrigin(new Request('http://localhost:3001/api/auth/admin/logout')), false);
   assert.equal(sameOrigin(new Request('http://localhost:3001/api/auth/admin/password', { headers: { origin: 'https://evil.example' } })), false);
+  const prevAppUrl = process.env.NEXT_PUBLIC_APP_URL;
+  process.env.NEXT_PUBLIC_APP_URL = 'https://tapmi-lockd.in';
+  try {
+    const proxied = new Request('http://127.0.0.1:3000/api/auth/student/google', {
+      headers: { origin: 'https://tapmi-lockd.in', 'x-forwarded-proto': 'https', 'x-forwarded-host': 'tapmi-lockd.in' },
+    });
+    assert.equal(effectiveOrigin(proxied), 'https://tapmi-lockd.in');
+    assert.equal(sameOrigin(proxied), true);
+    const spoofed = new Request('http://127.0.0.1:3000/api/auth/student/google', {
+      headers: { origin: 'https://evil.example', 'x-forwarded-proto': 'https', 'x-forwarded-host': 'evil.example' },
+    });
+    assert.equal(effectiveOrigin(spoofed), 'http://127.0.0.1:3000');
+    assert.equal(sameOrigin(spoofed), false);
+  } finally {
+    if (prevAppUrl === undefined) delete process.env.NEXT_PUBLIC_APP_URL;
+    else process.env.NEXT_PUBLIC_APP_URL = prevAppUrl;
+  }
 });
 
 test('five attempts per fifteen minutes, then retry-after; window and reset recover', () => {

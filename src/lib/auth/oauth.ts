@@ -1,7 +1,7 @@
 import 'server-only';
 import { NextResponse } from 'next/server';
 import { adminConfig, googleProviderEnabled } from './admin';
-import { sameOrigin } from './password.mjs';
+import { effectiveOrigin, sameOrigin } from './password.mjs';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 
 export async function startGoogleLogin(request: Request, admin: boolean) {
@@ -11,7 +11,7 @@ export async function startGoogleLogin(request: Request, admin: boolean) {
   }
   try {
     const supabase = await createServerSupabaseClient();
-    const callback = `${new URL(request.url).origin}/auth/callback${admin ? '?next=/admin' : ''}`;
+    const callback = `${effectiveOrigin(request) || new URL(request.url).origin}/auth/callback${admin ? '?next=/admin' : ''}`;
     const { data, error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: callback, queryParams: { prompt: 'select_account' } } });
     if (error || !data.url) throw new Error();
     return NextResponse.json({ url: data.url }, { headers: { 'Cache-Control': 'private, no-store' } });

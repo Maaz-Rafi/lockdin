@@ -1,14 +1,15 @@
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { adminConfig, googleConfigured, safeAdminDestination } from '@/lib/auth/admin';
-import { isAllowedGoogleUser } from '@/lib/auth/password.mjs';
+import { effectiveOrigin, isAllowedGoogleUser } from '@/lib/auth/password.mjs';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { COMMUNITY_INVITE_COOKIE, communityInviteDestination, studentDecision } from '@/lib/auth/student-policy.mjs';
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
+  const origin = effectiveOrigin(request) || url.origin;
   const adminFlow = url.searchParams.get('next') !== null;
-  const failed = () => NextResponse.redirect(new URL(adminFlow ? '/admin-login?error=google' : '/login?error=google', url.origin));
+  const failed = () => NextResponse.redirect(new URL(adminFlow ? '/admin-login?error=google' : '/login?error=google', origin));
   const code = url.searchParams.get('code');
   if (!code || url.searchParams.has('error') || !googleConfigured()) return failed();
   try {
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
     if (userError || !user) return failed();
     if (adminFlow && !isAllowedGoogleUser(user, adminConfig().email)) {
       await supabase.auth.signOut({ scope: 'local' });
-      return NextResponse.redirect(new URL('/admin-login?error=forbidden', url.origin));
+      return NextResponse.redirect(new URL('/admin-login?error=forbidden', origin));
     }
     let destination = adminFlow ? safeAdminDestination(url.searchParams.get('next')) : '/dashboard';
     if (!adminFlow) {
@@ -30,7 +31,7 @@ export async function GET(request: Request) {
       if (!decision.authorized) destination = '/access-pending';
       else destination = communityInviteDestination((await cookies()).get(COMMUNITY_INVITE_COOKIE)?.value) ?? destination;
     }
-    const response = NextResponse.redirect(new URL(destination, url.origin));
+    const response = NextResponse.redirect(new URL(destination, origin));
     if (!adminFlow) response.cookies.delete(COMMUNITY_INVITE_COOKIE);
     response.headers.set('Cache-Control', 'no-store');
     response.headers.set('Referrer-Policy', 'no-referrer');
