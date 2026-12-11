@@ -23,7 +23,12 @@ test('hybrid Gemini router distributes student load across lite/flash/frontier t
   }), false);
 
   assert.deepEqual(resolveStudentHybridChain({ task: 'rescue-grading' }), []);
-  assert.deepEqual(resolveStudentHybridChain({ task: 'study-advanced' }), []);
+  assert.deepEqual(resolveStudentHybridChain({ task: 'study-advanced' }), [
+    'gemini-3.8-flash',
+    'gemini-3.6-flash',
+    'gemini-4-hydrogen',
+    'gemini-3.5-flash-lite',
+  ]);
   assert.deepEqual(resolveStudentHybridChain({ task: 'quiz-hard' }), []);
   assert.deepEqual(resolveStudentHybridChain({ task: 'studio', preferredTier: 'lite' }), [
     'gemini-3.5-flash-lite',

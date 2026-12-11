@@ -30,7 +30,6 @@ export const HYBRID_TIER_CHAINS = {
 
 const OPENAI_ONLY_TASKS = new Set([
   'rescue-grading',
-  'study-advanced',
   'quiz',
   'quiz-hard',
   'battle',

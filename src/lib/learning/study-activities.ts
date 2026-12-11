@@ -25,7 +25,7 @@ export function quizSize(question: string) {
   const counts = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
   const count = question.match(/\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)[ -]+(?:(?:easy|medium|hard|difficult|challenging|multiple[ -]choice)[ -]+)*(?:questions?|mcqs?)\b/i)?.[1];
   if (!count) return 5;
-  return Math.min(12, Math.max(1, /^\d+$/.test(count) ? Number(count) : counts.indexOf(count.toLowerCase()) + 1));
+  return Math.min(30, Math.max(1, /^\d+$/.test(count) ? Number(count) : counts.indexOf(count.toLowerCase()) + 1));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -43,8 +43,8 @@ export function readQuiz(value: unknown, count: number): StudyQuizItem[] | null 
   const items: StudyQuizItem[] = [];
   const questions = new Set<string>();
   for (const row of value) {
-    if (!isRecord(row) || !shortText(row.question, 650) || !shortText(row.explanation, 1100)
-        || !Array.isArray(row.options) || row.options.length !== 4 || !row.options.every(option => shortText(option, 350))
+    if (!isRecord(row) || !shortText(row.question, 1500) || !shortText(row.explanation, 3000)
+        || !Array.isArray(row.options) || row.options.length !== 4 || !row.options.every(option => shortText(option, 800))
         || new Set(row.options.map(option => option.trim().toLowerCase())).size !== 4
         || !Number.isInteger(row.correctIndex) || Number(row.correctIndex) < 0 || Number(row.correctIndex) > 3
         || typeof row.citation !== 'string' || typeof row.general !== 'boolean'
@@ -61,12 +61,12 @@ export function readQuiz(value: unknown, count: number): StudyQuizItem[] | null 
 }
 
 export function readPractice(value: unknown): StudyPracticeItem[] | null {
-  if (!Array.isArray(value) || !value.length || value.length > 12) return null;
+  if (!Array.isArray(value) || !value.length || value.length > 30) return null;
   const items: StudyPracticeItem[] = [];
   for (const row of value) {
-    if (!isRecord(row) || !shortText(row.topic, 150) || !shortText(row.reason, 450)
-        || !shortText(row.question, 650) || !shortText(row.answer, 1500)
-        || typeof row.citation !== 'string' || !sourceLabel.test(row.citation)) return null;
+    if (!isRecord(row) || !shortText(row.topic, 300) || !shortText(row.reason, 1500)
+        || !shortText(row.question, 2500) || !shortText(row.answer, 8000)
+        || typeof row.citation !== 'string' || (row.citation !== '' && !sourceLabel.test(row.citation))) return null;
     items.push({ topic: row.topic, reason: row.reason, question: row.question, answer: row.answer, citation: row.citation });
   }
   return items;

@@ -206,12 +206,12 @@ export function aiOperation(db: SupabaseClient, student: string | null, feature:
         });
         if (geminiChain.length > 0) {
           triedGeminiCascade = true;
-          const maxOutputTokens = Math.min(cfg.maxOutput, route?.maxOutput ?? Infinity, options.maxOutputTokens ?? 2048);
+          const maxOutputTokens = Math.min(cfg.maxOutput, route?.maxOutput ?? Infinity, options.maxOutputTokens ?? 8192);
           const cap = route?.timeoutMs;
           const limits = {
-            first: Math.min(cap ?? 20000, controls.limits?.first ?? 20000, 8000),
-            primary: Math.min(cap ?? 40000, controls.limits?.primary ?? 40000, 18000),
-            combined: Math.min(cap ?? 65000, controls.limits?.combined ?? 65000, 22000),
+            first: Math.min(cap ?? 20000, controls.limits?.first ?? 20000, 15000),
+            primary: Math.min(cap ?? 45000, controls.limits?.primary ?? 45000, 45000),
+            combined: Math.min(cap ?? 65000, controls.limits?.combined ?? 65000, 65000),
           };
           for (let idx = 0; idx < geminiChain.length; idx += 1) {
             controls.signal.throwIfAborted();
@@ -292,7 +292,7 @@ export function aiOperation(db: SupabaseClient, student: string | null, feature:
       if(!members(openAIModels,model)||cfg.disabledModels.includes(model))
         throw new LearningError(503,'This AI model is temporarily unavailable.','AI_DISABLED');
       const [inputCap,outputCap]=openAITaskLimits(task,model);
-      const output=Math.min(outputCap,cfg.maxOutput,route?.maxOutput??Infinity,options.maxOutputTokens??2048);
+      const output=Math.min(outputCap,cfg.maxOutput,route?.maxOutput??Infinity,options.maxOutputTokens??8192);
       const payload=openAIRequest({model,prompt:promptText,schema:options.responseSchema,maxOutput:output,
         effort:route?.thinking?.toLowerCase()??(model===openAIModels[1]?'low':'none')});
       const input=Buffer.byteLength(JSON.stringify(payload),'utf8')+384;
@@ -330,7 +330,7 @@ export function aiOperation(db: SupabaseClient, student: string | null, feature:
         throw error;
       }
       return generateOpenAI({client,payload,signal:controls.signal,progress:controls.progress,
-        timeout:Math.min(route?.timeoutMs??40000,controls.limits?.primary??40000,controls.limits?.combined??40000),
+        timeout:Math.min(route?.timeoutMs??65000,controls.limits?.primary??65000,controls.limits?.combined??65000),
         onFinish:(outcome:{ usage?: unknown; status: string; http: number|null; latency: number })=>finish('openai', attempt,outcome)});
     }
     if(selectedProvider!=='gemini') throw new LearningError(503,'AI is paused.','AI_DISABLED');
@@ -340,7 +340,7 @@ export function aiOperation(db: SupabaseClient, student: string | null, feature:
       throw new LearningError(503, 'The configured AI model is temporarily unavailable.', 'AI_DISABLED');
     const fallback = cfg.fallback && members(models, requestedFallback) && !cfg.disabledModels.includes(requestedFallback)
       && (primary !== models[1] || requestedFallback !== models[0] || route?.allowHigherCostFallback === true) ? requestedFallback : false;
-    const maxOutputTokens = Math.min(cfg.maxOutput, route?.maxOutput ?? Infinity, options.maxOutputTokens ?? 2048);
+    const maxOutputTokens = Math.min(cfg.maxOutput, route?.maxOutput ?? Infinity, options.maxOutputTokens ?? 8192);
     const estimateOutput = maxOutputTokens;
     const cap = route?.timeoutMs;
     const limits = cap ? {

@@ -57,10 +57,11 @@ test('Responses request has a strict nested schema and avoids stored output and 
   assert.equal(format.strict,true);
   assert.equal(format.schema.additionalProperties,false);
   assert.deepEqual(format.schema.properties.entries.items.required,['account','amount']);
-  assert.deepEqual(openAITaskLimits('rescue-grading','gpt-6.1-terra'),[7000,1200]);
-  assert.deepEqual(openAITaskLimits('studio','gpt-6-luna'),[18000,2400]);
-  assert.deepEqual(openAITaskLimits('study-basic','gpt-6-luna'),[18000,2400]);
-  assert.deepEqual(openAITaskLimits('study-advanced','gpt-6.1-terra'),[10000,1200]);
+  assert.deepEqual(openAITaskLimits('rescue-grading','gpt-6.1-terra'),[12000,8192]);
+  assert.deepEqual(openAITaskLimits('studio','gpt-6-luna'),[24000,16384]);
+  assert.deepEqual(openAITaskLimits('study-basic','gpt-6-luna'),[24000,16384]);
+  assert.deepEqual(openAITaskLimits('study-advanced','gpt-6.1-terra'),[16000,8192]);
+  assert.deepEqual(openAITaskLimits('study-advanced','gpt-6-luna'),[24000,16384]);
 });
 
 test('Responses settlement separates cached input and reasoning without double counting',async()=>{

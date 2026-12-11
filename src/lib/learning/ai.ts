@@ -367,7 +367,7 @@ ${question}`;
     : advanced ? 'study-advanced' : 'study-basic';
   try {
     result = await operation.generate(task, { prompt,responseSchema,preferredTier,
-      maxOutputTokens: outputBudget(target?.words ?? (activity !== 'answer' ? Math.max(800, count * 90) : overview ? 2200 : 1400)) }, { signal, progress: report });
+      maxOutputTokens: outputBudget(target?.words ?? (activity !== 'answer' ? Math.max(2400, count * 350) : overview ? 4000 : 2500)) }, { signal, progress: report });
   } catch (error) {
     signal.throwIfAborted();
     if (error instanceof LearningError) throw error;
@@ -402,13 +402,14 @@ ${question}`;
     : typeof data.answer !== 'string' || typeof data.insufficientEvidence !== 'boolean')
     throw new LearningError(503, 'The study response was incomplete. Retry this request.', 'AI_INVALID_OUTPUT');
   const quiz = activity === 'quiz' ? readQuiz(data.quiz, count) : undefined;
-  const practice = activity === 'practice' && data.practice !== undefined && !(Array.isArray(data.practice) && !data.practice.length)
+  const rawPractice = activity === 'practice' && data.practice !== undefined && !(Array.isArray(data.practice) && !data.practice.length)
     ? readPractice(data.practice) : undefined;
   const generalAnswer = chat && data.insufficientEvidence === true && typeof data.generalAnswer === 'string'
     ? data.generalAnswer.trim() : '';
-  if (quiz === null || practice === null || (activity === 'practice' && !practice && !generalAnswer))
-    throw new LearningError(503, 'The AI service returned an incomplete study activity. Retry this request.', 'AI_INVALID_OUTPUT');
   const answerText = activity === 'quiz' ? '' : typeof data.answer === 'string' ? data.answer.trim() : '';
+  const practice = rawPractice === null && (answerText || generalAnswer) ? undefined : rawPractice;
+  if (quiz === null || practice === null || (activity === 'practice' && !practice && !generalAnswer && !answerText))
+    throw new LearningError(503, 'The AI service returned an incomplete study activity. Retry this request.', 'AI_INVALID_OUTPUT');
   const generalText = [generalAnswer, ...((quiz ?? []).filter(item => item.general).map(artifactText))].join(' ');
   const evidenceText = action === 'studio' ? artifactText(data)
     : [answerText, artifactText((quiz ?? []).filter(item => !item.general)), artifactText(practice)].join(' ');

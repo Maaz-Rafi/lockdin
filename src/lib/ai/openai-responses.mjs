@@ -3,9 +3,9 @@ import { GeminiRequestError as ProviderError } from '../gemini/request.mjs';
 export const openAIModels = ['gpt-6-luna', 'gpt-6.1-terra'];
 
 export function openAITaskLimits(task, model) {
-  if (model === openAIModels[1]) return task === 'rescue-grading' ? [7000,1200] : [10000,1200];
-  return ['quiz','quiz-hard','battle','battle-hard','admin-questions','study-pack','studio','study-basic','flashcards','source-guide'].includes(task)
-    ? [18000,2400] : [12000,2400];
+  if (model === openAIModels[1]) return task === 'rescue-grading' ? [12000, 8192] : [16000, 8192];
+  return ['quiz','quiz-hard','battle','battle-hard','admin-questions','study-pack','studio','study-basic','study-advanced','flashcards','source-guide'].includes(task)
+    ? [24000, 16384] : [16000, 8192];
 }
 
 export function schemaFromExample(value) {
