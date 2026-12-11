@@ -14,18 +14,18 @@ module.exports = {
         NODE_OPTIONS: '--max-old-space-size=512',
       },
     },
-    // Uncomment if you also want the background document processor running 24/7 on this VM:
-    // {
-    //   name: 'lockdin-worker',
-    //   cwd: '/var/www/lockdin',
-    //   script: 'scripts/run-learning-worker.mjs',
-    //   instances: 1,
-    //   exec_mode: 'fork',
-    //   max_memory_restart: '768M',
-    //   env: {
-    //     NODE_ENV: 'production',
-    //     VERCEL_ENV: 'production',
-    //   },
-    // },
+    {
+      name: 'lockdin-worker',
+      cwd: '/var/www/lockdin',
+      script: '/var/www/lockdin/.venv-worker/bin/python',
+      args: 'worker/oracle_worker.py',
+      interpreter: 'none',
+      instances: 1,
+      exec_mode: 'fork',
+      max_memory_restart: '550M',
+      env: {
+        PYTHONUNBUFFERED: '1',
+      },
+    },
   ],
 };

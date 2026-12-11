@@ -63,6 +63,13 @@ sudo caddy validate --config /etc/caddy/Caddyfile
 sudo systemctl enable caddy
 sudo systemctl restart caddy
 
+echo "==> 8b. Installing document & media worker prerequisites (LibreOffice, OCR, ffmpeg, venv)..."
+sudo apt-get install -y --no-install-recommends libreoffice-impress libreoffice-writer tesseract-ocr ffmpeg python3-venv
+if [ ! -d "${APP_DIR}/.venv-worker" ]; then
+  python3 -m venv "${APP_DIR}/.venv-worker"
+fi
+"${APP_DIR}/.venv-worker/bin/pip" install --disable-pip-version-check --no-cache-dir -q -r "${APP_DIR}/worker/requirements.txt"
+
 echo "==> 9. Configuring PM2 startup on reboot..."
 STARTUP_CMD=$(pm2 startup systemd -u "$USER" --hp "$HOME" | grep -E "sudo " | tail -n 1 || true)
 if [ -n "${STARTUP_CMD}" ]; then

@@ -1,16 +1,60 @@
 import 'server-only';
 
+import { spawn } from 'node:child_process';
+import { existsSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
 const WORKFLOW_DISPATCH_URL =
   'https://api.github.com/repos/Maaz-Rafi/lockdin/actions/workflows/production-document-processor.yml/dispatches';
+const LOCAL_COOLDOWN_MS = 15_000;
+
+function githubToken(): string {
+  const token = process.env.LOCKDIN_GITHUB_DISPATCH_TOKEN?.trim() || '';
+  return token && !token.includes('your-') ? token : '';
+}
+
+function localWorkerPython(): string | null {
+  const python = resolve(
+    process.cwd(),
+    process.platform === 'win32' ? '.venv-worker/Scripts/python.exe' : '.venv-worker/bin/python',
+  );
+  const envFile = resolve(process.cwd(), '.env.worker.local');
+  const script = resolve(process.cwd(), 'worker/oracle_worker.py');
+  return existsSync(python) && existsSync(envFile) && existsSync(script) ? python : null;
+}
 
 export function workerDispatchConfigured(): boolean {
-  const token = process.env.LOCKDIN_GITHUB_DISPATCH_TOKEN?.trim() || '';
-  return Boolean(token && !token.includes('your-'));
+  return Boolean(localWorkerPython() || githubToken());
 }
 
 export async function triggerProductionWorker(): Promise<boolean> {
-  const token = process.env.LOCKDIN_GITHUB_DISPATCH_TOKEN?.trim() || '';
-  if (!token || token.includes('your-')) return false;
+  const python = localWorkerPython();
+  if (python) {
+    try {
+      const lockPath = join(tmpdir(), 'lockdin-worker-wake.lock');
+      if (existsSync(lockPath)) {
+        const ageMs = Date.now() - statSync(lockPath).mtimeMs;
+        if (ageMs < LOCAL_COOLDOWN_MS) return true;
+      }
+      writeFileSync(lockPath, String(Date.now()), 'utf8');
+      const child = spawn(python, ['worker/oracle_worker.py', '--once'], {
+        cwd: process.cwd(),
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+      });
+      child.unref();
+      return true;
+    } catch (error) {
+      console.warn('Local worker trigger failed', {
+        code: error instanceof Error ? error.name : 'unknown',
+      });
+    }
+  }
+
+  const token = githubToken();
+  if (!token) return false;
   try {
     const response = await fetch(WORKFLOW_DISPATCH_URL, {
       method: 'POST',

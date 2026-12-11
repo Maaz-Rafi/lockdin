@@ -1,0 +1,81 @@
+"""Sequential 24/7 document & media worker daemon for Oracle Cloud Always Free VM."""
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parent.parent
+WORKER_DIR = Path(__file__).resolve().parent
+
+
+def run_once(script_name: str, extra_env: dict[str, str] | None = None) -> tuple[bool, bool]:
+    """Run one bounded pass of run.py or community.py. Returns (ok, had_job)."""
+    env = os.environ.copy()
+    if extra_env:
+        env.update(extra_env)
+    result = subprocess.run(
+        [sys.executable, str(WORKER_DIR / script_name), '--once'],
+        cwd=str(ROOT),
+        env=env,
+        timeout=300,
+        capture_output=True,
+        text=True,
+    )
+    out = result.stdout or ''
+    err = result.stderr or ''
+    if out.strip():
+        print(out.strip(), flush=True)
+    if err.strip():
+        print(err.strip(), file=sys.stderr, flush=True)
+    empty_marker = (
+        'No Community media job was available.'
+        if script_name == 'community.py'
+        else 'No document job was available.'
+    )
+    had_job = empty_marker not in out
+    return result.returncode == 0, had_job
+
+
+def drain_all() -> int:
+    """Drain up to 10 queued jobs sequentially across document and media queues."""
+    failed = False
+    for index in range(10):
+        env = {'WORKER_PRIVATE_FIRST': str(index % 2)}
+        doc_ok, doc_job = run_once('run.py', env)
+        media_ok, media_job = run_once('community.py', env)
+        failed |= (not doc_ok) or (not media_ok)
+        if not doc_job and not media_job:
+            break
+    return 1 if failed else 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--once', action='store_true')
+    args = parser.parse_args()
+
+    if args.once:
+        return drain_all()
+
+    print('LOCKD.IN Oracle sequential worker started (docs + Study Companion + Rescue + Community).', flush=True)
+    cycle = 0
+    while True:
+        try:
+            env = {'WORKER_PRIVATE_FIRST': str(cycle % 2)}
+            _, doc_job = run_once('run.py', env)
+            _, media_job = run_once('community.py', env)
+            cycle += 1
+            if doc_job or media_job:
+                continue
+        except KeyboardInterrupt:
+            print('Oracle worker stopped cleanly.', flush=True)
+            return 0
+        except Exception as exc:
+            print(f'Worker cycle error: {type(exc).__name__}', file=sys.stderr, flush=True)
+        time.sleep(8)
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

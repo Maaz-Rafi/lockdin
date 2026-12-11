@@ -676,15 +676,15 @@ export function MaterialManager() {
           <p className={`mt-1 ${muted}`}>
             Worker{' '}
             {workers.length
-              ? 'online'
+              ? 'online (auto-processes uploads)'
               : data?.worker_dispatch_configured
-                ? 'cloud-ready (auto-starts on upload)'
+                ? 'ready (auto-starts on upload)'
                 : 'offline'}{' '}
             · Gemini {ai?.isConfigured ? 'key configured' : 'not configured'}
           </p>
         </div>
         <div className="flex gap-2">
-          {data?.worker_dispatch_configured && (
+          {(data?.worker_dispatch_configured || workers.length > 0) && (
             <button
               className={button}
               disabled={busy}
@@ -696,8 +696,8 @@ export function MaterialManager() {
                   })) as { dispatched?: boolean };
                   setMessage(
                     result.dispatched
-                      ? 'Cloud worker started. Refresh in 30-60 seconds to see processed files.'
-                      : 'Cloud worker dispatch is not configured.',
+                      ? 'Worker processing started. Refresh in 10–20 seconds to see processed files.'
+                      : 'Worker is already polling automatically; refresh in 10–20 seconds.',
                   );
                   await reload();
                 })
@@ -1049,9 +1049,11 @@ export function MaterialManager() {
                                   ? 'Queued for publication'
                                   : `File ${pending.status}`}
                               {waitingForWorker &&
-                                (data?.worker_dispatch_configured
-                                  ? ' · Cloud worker queued'
-                                  : ' · Waiting for a compatible worker')}
+                                (workers.length
+                                  ? ' · Processing automatically'
+                                  : data?.worker_dispatch_configured
+                                    ? ' · Worker queued'
+                                    : ' · Waiting for a compatible worker')}
                               {ready && ' · Previous file remains available'}
                             </p>
                           )}
