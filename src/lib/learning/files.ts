@@ -23,7 +23,7 @@ import {
   applyPreviewWatermarkToImageBuffer,
   serveWatermarkedPdf,
   studentDisplayForWatermark,
-} from './watermarks';
+} from './watermarks-server';
 import { isPdfPayload } from './watermarks.mjs';
 
 export async function resourceFile(

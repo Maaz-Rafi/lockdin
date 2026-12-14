@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   countActivePresenceKeys,
-  deriveOpaquePresenceKey,
   formatPresenceBanner,
   isEligiblePresenceAccount,
   PRESENCE_STALE_MS,
   summarizePresenceSnapshots,
 } from '../../src/lib/presence/logic.mjs';
+import { deriveOpaquePresenceKey } from '../../src/lib/presence/server.mjs';
 
 test('presence eligibility counts approved real students only and excludes admins, unapproved, and test accounts', () => {
   assert.deepEqual(

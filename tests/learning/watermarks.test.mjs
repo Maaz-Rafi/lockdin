@@ -83,7 +83,7 @@ test('document watermarks migration configures private cache bucket and service-
 });
 
 test('download and preview handlers fail closed and never expose clean original PDFs', () => {
-  const watermarkServer = readFileSync('src/lib/learning/watermarks.ts', 'utf8');
+  const watermarkServer = readFileSync('src/lib/learning/watermarks-server.ts', 'utf8');
   assert.match(watermarkServer, /WATERMARK_UNAVAILABLE/);
   assert.match(watermarkServer, /notes_download/);
   assert.match(watermarkServer, /MAX_WATERMARK_PDF_BYTES/);

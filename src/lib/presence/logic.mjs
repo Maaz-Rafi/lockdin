@@ -1,5 +1,3 @@
-import { createHmac } from 'node:crypto';
-
 export const PRESENCE_CHANNEL_TOPIC = 'presence:students';
 export const PRESENCE_PRIVACY_THRESHOLD = 5;
 export const PRESENCE_STALE_MS = 120_000;
@@ -27,17 +25,6 @@ export function isEligiblePresenceAccount(profile) {
     return { eligible: false, reason: 'test_account' };
   }
   return { eligible: true };
-}
-
-export function deriveOpaquePresenceKey(userId, secret) {
-  const keySecret = String(secret || '').trim();
-  if (!keySecret) {
-    throw new Error('Presence key derivation requires a server secret.');
-  }
-  return createHmac('sha256', keySecret)
-    .update(`lockdin:presence:v1:${String(userId)}`)
-    .digest('hex')
-    .slice(0, 32);
 }
 
 export function countActivePresenceKeys(presenceState, nowMs = Date.now()) {

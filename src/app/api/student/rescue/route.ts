@@ -4,7 +4,7 @@ import {
   applyPreviewWatermarkToImageBuffer,
   serveWatermarkedPdf,
   studentDisplayForWatermark,
-} from '@/lib/learning/watermarks';
+} from '@/lib/learning/watermarks-server';
 import { formatIstAccessDate, isPdfPayload } from '@/lib/learning/watermarks.mjs';
 import { checked, deliverFile, gate, requireOpen, rescueBucket, rescueFile, versionFor } from '@/lib/rescue/server';
 import { answersOf, id, int, studentPaper, uuidPattern } from '@/lib/rescue/validation';

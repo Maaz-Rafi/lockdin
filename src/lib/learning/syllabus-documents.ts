@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { adminContext, body, failure, json, LearningError, rateLimit, studentContext } from './server';
 import { logActivity } from './activity-log';
-import { serveWatermarkedPdf } from './watermarks';
+import { serveWatermarkedPdf } from './watermarks-server';
 import { matchesSyllabusFormat } from './syllabus-document-formats.mjs';
 
 const bucket = 'syllabus-documents';

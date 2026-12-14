@@ -1,10 +1,10 @@
 import { body, failure, json, LearningError, mutationOrigin, rateLimit, studentContext } from '@/lib/learning/server';
-import { PRESENCE_STALE_MS } from '@/lib/presence/logic.mjs';
 import {
-  deriveOpaquePresenceKey,
   isEligiblePresenceAccount,
   PRESENCE_CHANNEL_TOPIC,
+  PRESENCE_STALE_MS,
 } from '@/lib/presence/logic.mjs';
+import { deriveOpaquePresenceKey } from '@/lib/presence/server.mjs';
 
 function presenceSecret() {
   return process.env.ADMIN_SESSION_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
