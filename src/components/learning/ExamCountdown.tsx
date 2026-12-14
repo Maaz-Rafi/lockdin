@@ -53,8 +53,10 @@ function splitRemaining(
 
 export function ExamCountdown({
   variant = 'compact',
+  onEventChange,
 }: {
   variant?: 'banner' | 'compact' | 'hero';
+  onEventChange?: (event: ExamEvent | null) => void;
 }) {
   const [event, setEvent] = useState<ExamEvent | null>(null),
     [error, setError] = useState(false),
@@ -83,6 +85,7 @@ export function ExamCountdown({
         const data = await response.json();
         if (live) {
           setEvent(data.event);
+          onEventChange?.(data.event ?? null);
           setError(false);
         }
       } catch {

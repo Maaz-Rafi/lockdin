@@ -1,6 +1,7 @@
 'use client';
 import { createContext, useContext, useEffect, useState } from 'react';
 import { InboxProvider } from '@/components/updates/Inbox';
+import { StudentPresenceProvider } from '@/components/updates/StudentPresence';
 import { useTheme, type ThemePreference } from '@/components/theme/ThemeProvider';
 import type { Profile } from '@/types';
 
@@ -85,7 +86,13 @@ export function StudentProvider({ profile: initialProfile, children }: { profile
     const interval = window.setInterval(() => { void check(true); }, 60000);
     return () => { active = false; pending?.abort(); window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onFocus); window.clearInterval(interval); };
   }, [initialProfile.id]);
-  return <StudentContext.Provider value={{ profile, setProfile, xp }}><InboxProvider key={profile.id} owner={profile.id}>{children}</InboxProvider></StudentContext.Provider>;
+  return (
+    <StudentContext.Provider value={{ profile, setProfile, xp }}>
+      <StudentPresenceProvider key={`presence:${profile.id}`} studentId={profile.id}>
+        <InboxProvider key={profile.id} owner={profile.id}>{children}</InboxProvider>
+      </StudentPresenceProvider>
+    </StudentContext.Provider>
+  );
 }
 
 export function useStudent() {

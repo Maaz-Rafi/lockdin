@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { studentDisplayName } from '@/lib/auth/display-name';
 import { NotificationBell } from '@/components/updates/Inbox';
+import { LivePresencePill } from '@/components/updates/StudentPresence';
 import { GlobalSearch } from './GlobalSearch';
 import { BrandMark } from './BrandMark';
 import { ThemeToggle } from '@/components/theme/ThemeProvider';
@@ -98,6 +99,7 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
 
       {/* Right controls */}
       <div className="flex items-center gap-1.5 sm:gap-3">
+        <LivePresencePill variant="topbar" />
         {/* XP chip (Amber highlight) */}
         <div className="hidden min-[390px]:flex min-h-9 items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--accent-soft)] border border-[var(--accent)] text-xs">
           <Zap size={14} strokeWidth={1.75} className="text-[var(--amber-soft-text)]" aria-hidden="true" />

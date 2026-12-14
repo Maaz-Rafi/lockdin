@@ -61,6 +61,22 @@ interface AdminOverviewData {
     questionBank: 'available' | 'missing_table';
     feedback: 'available' | 'missing_table';
     communityReports: 'available' | 'missing_table';
+    presence?: 'available' | 'missing_table';
+  };
+  presence?: {
+    available: boolean;
+    totalSnapshots: number;
+    peakToday: number | null;
+    latestCount: number | null;
+    latestAt: string | null;
+    liveNow: number | null;
+    hourly: Array<{
+      hourStartIso: string;
+      istLabel: string;
+      peakCount: number;
+      avgCount: number;
+      samples: number;
+    }>;
   };
   provider: string;
 }
@@ -122,7 +138,7 @@ export default function AdminOverviewPage() {
       {/* Overview Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="text-xs font-bold text-[var(--accent)] uppercase tracking-wider mb-1">
+          <div className="text-xs font-bold text-[var(--blue)] uppercase tracking-wider mb-1">
             System Overview
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-[var(--text)] tracking-tight">
@@ -140,7 +156,7 @@ export default function AdminOverviewPage() {
             type="button"
             onClick={() => void refresh()}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--accent)] text-xs font-semibold text-[var(--text)] transition-colors disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--line-strong)] hover:border-[var(--blue)] text-xs font-semibold text-[var(--text)] transition-colors disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>{loading ? 'Refreshing…' : 'Refresh'}</span>
@@ -173,7 +189,7 @@ export default function AdminOverviewPage() {
         <div className="p-5 rounded-2xl bg-[var(--surface)] border border-[var(--line)] space-y-2">
           <div className="flex items-center justify-between text-xs text-[var(--text-2)]">
             <span>Approved Students</span>
-            <Users className="w-4 h-4 text-[var(--accent)]" />
+            <Users className="w-4 h-4 text-[var(--blue)]" />
           </div>
           <div className="text-3xl font-black text-[var(--text)] tabular-nums">
             {loading ? '…' : data ? data.students.approvedTotal : '—'}
@@ -195,12 +211,12 @@ export default function AdminOverviewPage() {
         <div className="p-5 rounded-2xl bg-[var(--surface)] border border-[var(--line)] space-y-2">
           <div className="flex items-center justify-between text-xs text-[var(--text-2)]">
             <span>Completed Battles</span>
-            <Swords className="w-4 h-4 text-[var(--accent)]" />
+            <Swords className="w-4 h-4 text-[var(--blue)]" />
           </div>
           <div className="text-3xl font-black text-[var(--text)] tabular-nums">
             {loading ? '…' : data ? data.battles.completed ?? 'Not installed' : '—'}
           </div>
-          <div className="text-xs text-[var(--accent)] font-semibold">
+          <div className="text-xs text-[var(--blue)] font-semibold">
             {loading
               ? 'Loading…'
               : data
@@ -220,7 +236,7 @@ export default function AdminOverviewPage() {
           <div className="text-3xl font-black text-[var(--text)] tabular-nums">
             {loading ? '…' : data ? data.questionBank.approved ?? 'Not installed' : '—'}
           </div>
-          <div className="text-xs text-[#FBBF24] font-semibold">
+          <div className="text-xs text-[var(--warning-text)] font-semibold">
             {loading
               ? 'Loading…'
               : data
@@ -237,7 +253,7 @@ export default function AdminOverviewPage() {
         <div className="p-5 rounded-2xl bg-[var(--surface)] border border-[var(--line)] space-y-2">
           <div className="flex items-center justify-between text-xs text-[var(--text-2)]">
             <span>Published Materials</span>
-            <FileText className="w-4 h-4 text-[var(--accent)]" />
+            <FileText className="w-4 h-4 text-[var(--blue)]" />
           </div>
           <div className="text-3xl font-black text-[var(--text)] tabular-nums">
             {loading ? '…' : data ? data.operations.publishedResources : '—'}
@@ -249,11 +265,89 @@ export default function AdminOverviewPage() {
                 ? `Across ${data.operations.publishedSubjects} published subjects`
                 : 'Unavailable'}
           </div>
-          <Link href="/admin/resources" className="inline-block text-xs font-bold text-[var(--accent)] hover:underline">
+          <Link href="/admin/resources" className="inline-block text-xs font-bold text-[var(--blue)] hover:underline">
             Manage materials →
           </Link>
         </div>
       </div>
+
+      {/* Live Student Presence & 7-Day Concurrent Chart (Asia/Kolkata) */}
+      <section aria-label="Concurrent student activity" className="p-6 rounded-2xl bg-[var(--surface)] border border-[var(--line)] space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold text-[var(--text)] flex items-center gap-2">
+              <span className="h-2.5 w-2.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />
+              <span>Concurrent Student Activity (Last 7 Days · IST)</span>
+            </h2>
+            <p className="text-xs text-[var(--text-2)]">
+              Aggregate active student counts recorded every 5 minutes in Asia/Kolkata. Zero student identities are stored in snapshots.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-3 text-xs">
+            <div className="rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2">
+              <div className="text-[var(--text-2)]">Live right now</div>
+              <div className="font-mono text-lg font-bold tabular-nums text-[var(--accent-text)]">
+                {loading ? '…' : data?.presence?.liveNow ?? 'Unavailable'}
+              </div>
+            </div>
+            <div className="rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2">
+              <div className="text-[var(--text-2)]">Peak concurrent today (IST)</div>
+              <div className="font-mono text-lg font-bold tabular-nums text-[var(--text)]">
+                {loading ? '…' : data?.presence?.peakToday ?? (data?.presence?.available ? 0 : 'Unavailable')}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {loading ? (
+          <p role="status" className="text-xs text-[var(--text-2)]">Loading concurrent student snapshots…</p>
+        ) : !data?.presence || !data.presence.available ? (
+          <div className="rounded-xl border border-[var(--line)] bg-[var(--bg)] p-4 text-xs text-[var(--text-2)]">
+            {data?.availability?.presence === 'missing_table'
+              ? 'Presence snapshot schema is not installed in this environment yet.'
+              : 'No concurrent student snapshots have been recorded yet. Snapshots populate every 5 minutes once active.'}
+          </div>
+        ) : (
+          (() => {
+            const hourly = data.presence.hourly;
+            const maxPeak = Math.max(1, ...hourly.map((h) => h.peakCount));
+            const nonEmpty = hourly.filter((h) => h.samples > 0);
+            const firstLabel = hourly[0]?.istLabel ?? '';
+            const midLabel = hourly[Math.floor(hourly.length / 2)]?.istLabel ?? '';
+            const lastLabel = hourly[hourly.length - 1]?.istLabel ?? '';
+            return (
+              <div className="space-y-2">
+                <div
+                  className="flex h-28 items-end gap-[2px] rounded-xl border border-[var(--line)] bg-[var(--bg)] p-3"
+                  role="img"
+                  aria-label={`Hourly concurrent student peak chart over the last 7 days (${nonEmpty.length} populated hours)`}
+                >
+                  {hourly.map((slot) => {
+                    const heightPct = slot.peakCount > 0 ? Math.max(6, Math.round((slot.peakCount / maxPeak) * 100)) : 2;
+                    return (
+                      <div
+                        key={slot.hourStartIso}
+                        title={`${slot.istLabel}: peak ${slot.peakCount}, avg ${slot.avgCount} (${slot.samples} samples)`}
+                        className="flex-1 rounded-t-sm transition-opacity hover:opacity-80"
+                        style={{
+                          height: `${heightPct}%`,
+                          backgroundColor: slot.samples > 0 ? 'var(--blue)' : 'var(--line)',
+                          opacity: slot.samples > 0 ? 1 : 0.45,
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+                <div className="flex items-center justify-between text-xs text-[var(--text-2)]">
+                  <span>{firstLabel}</span>
+                  <span>{midLabel}</span>
+                  <span>{lastLabel}</span>
+                </div>
+              </div>
+            );
+          })()
+        )}
+      </section>
 
       {/* 2-Column Bento: Operational Health & Question Breakdown + Quick Shortcuts */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -263,14 +357,14 @@ export default function AdminOverviewPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-base font-bold text-[var(--text)] flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-[#FBBF24]" />
+                  <ShieldCheck className="w-4 h-4 text-[var(--blue)]" />
                   <span>Operational Queues &amp; Student Access</span>
                 </h2>
                 <p className="text-xs text-[var(--text-2)]">
                   Verified Google sign-in activates free access. Review pending queues and student accounts below.
                 </p>
               </div>
-              <Link href="/admin/users" className="text-xs text-[var(--accent)] font-bold hover:underline">
+              <Link href="/admin/users" className="text-xs text-[var(--blue)] font-bold hover:underline">
                 View All Users →
               </Link>
             </div>
@@ -280,18 +374,18 @@ export default function AdminOverviewPage() {
                 <div aria-disabled="true" className="p-4 rounded-xl bg-[var(--bg)] border border-[var(--line)] opacity-70 space-y-1">
                   <div className="flex items-center justify-between text-xs text-[var(--text-2)]">
                     <span>Open Feedback</span>
-                    <MessageSquareWarning className="w-3.5 h-3.5 text-[#FBBF24]" />
+                    <MessageSquareWarning className="w-3.5 h-3.5 text-[var(--warning-text)]" />
                   </div>
                   <div className="text-sm font-semibold text-[var(--text)]">Not installed</div>
                   <div className="text-xs text-[var(--text-2)]">Feedback module schema is unavailable</div>
                 </div>
               ) : <Link
                 href="/admin/student-feedback"
-                className="p-4 rounded-xl bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--accent)] transition-colors space-y-1"
+                className="p-4 rounded-xl bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--blue)] transition-colors space-y-1"
               >
                 <div className="flex items-center justify-between text-xs text-[var(--text-2)]">
                   <span>Open Feedback</span>
-                  <MessageSquareWarning className="w-3.5 h-3.5 text-[#FBBF24]" />
+                  <MessageSquareWarning className="w-3.5 h-3.5 text-[var(--warning-text)]" />
                 </div>
                 <div className="text-2xl font-extrabold text-[var(--text)] tabular-nums">
                   {loading ? '…' : data ? data.operations.openFeedback : '—'}
@@ -303,18 +397,18 @@ export default function AdminOverviewPage() {
                 <div aria-disabled="true" className="p-4 rounded-xl bg-[var(--bg)] border border-[var(--line)] opacity-70 space-y-1">
                   <div className="flex items-center justify-between text-xs text-[var(--text-2)]">
                     <span>Community Reports</span>
-                    <ShieldCheck className="w-3.5 h-3.5 text-[var(--accent)]" />
+                    <ShieldCheck className="w-3.5 h-3.5 text-[var(--blue)]" />
                   </div>
                   <div className="text-sm font-semibold text-[var(--text)]">Not installed</div>
                   <div className="text-xs text-[var(--text-2)]">Community reports schema is unavailable</div>
                 </div>
               ) : <Link
                 href="/admin/community"
-                className="p-4 rounded-xl bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--accent)] transition-colors space-y-1"
+                className="p-4 rounded-xl bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--blue)] transition-colors space-y-1"
               >
                 <div className="flex items-center justify-between text-xs text-[var(--text-2)]">
                   <span>Community Reports</span>
-                  <ShieldCheck className="w-3.5 h-3.5 text-[var(--accent)]" />
+                  <ShieldCheck className="w-3.5 h-3.5 text-[var(--blue)]" />
                 </div>
                 <div className="text-2xl font-extrabold text-[var(--text)] tabular-nums">
                   {loading ? '…' : data ? data.operations.openCommunityReports : '—'}
@@ -360,7 +454,7 @@ export default function AdminOverviewPage() {
                 </p>
               </div>
               {data?.questionBank.available ? (
-                <Link href="/admin/questions" className="text-xs text-[var(--accent)] font-bold hover:underline">
+                <Link href="/admin/questions" className="text-xs text-[var(--blue)] font-bold hover:underline">
                   Review Bank →
                 </Link>
               ) : data?.availability.questionBank === 'missing_table' ? (
@@ -391,7 +485,7 @@ export default function AdminOverviewPage() {
                       <div className="text-xs font-semibold text-[var(--text)] truncate">{subject.name}</div>
                       {subject.code && <div className="text-xs text-[var(--text-2)]">{subject.code}</div>}
                     </div>
-                    <span className="shrink-0 px-2.5 py-1 rounded-lg bg-[var(--surface)] border border-[var(--line)] text-xs font-extrabold text-[var(--accent)] tabular-nums">
+                    <span className="shrink-0 px-2.5 py-1 rounded-lg bg-[var(--surface)] border border-[var(--line)] text-xs font-extrabold text-[var(--blue)] tabular-nums">
                       {subject.approvedCount}
                     </span>
                   </div>
@@ -416,10 +510,10 @@ export default function AdminOverviewPage() {
               ) : (
                 <Link
                   href="/admin/questions"
-                  className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--accent)] flex items-center justify-between text-xs text-[var(--text)] transition-all group"
+                  className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--blue)] flex items-center justify-between text-xs text-[var(--text)] transition-all group"
                 >
                   <div className="flex items-center gap-2.5">
-                    <Brain className="w-4 h-4 text-[var(--accent)]" />
+                    <Brain className="w-4 h-4 text-[var(--blue)]" />
                     <span>Manage AI Questions Bank</span>
                   </div>
                   <ArrowRight className="w-3.5 h-3.5 text-[var(--text-2)] group-hover:translate-x-1 transition-transform" />
@@ -428,10 +522,10 @@ export default function AdminOverviewPage() {
 
               <Link
                 href="/admin/ai-management"
-                className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--accent)] flex items-center justify-between text-xs text-[var(--text)] transition-all group"
+                className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--blue)] flex items-center justify-between text-xs text-[var(--text)] transition-all group"
               >
                 <div className="flex items-center gap-2.5">
-                  <Sparkles className="w-4 h-4 text-[var(--accent)]" />
+                  <Sparkles className="w-4 h-4 text-[var(--blue)]" />
                   <span>AI Management &amp; Budgets</span>
                 </div>
                 <ArrowRight className="w-3.5 h-3.5 text-[var(--text-2)] group-hover:translate-x-1 transition-transform" />
@@ -439,10 +533,10 @@ export default function AdminOverviewPage() {
 
               <Link
                 href="/admin/subjects"
-                className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--accent)] flex items-center justify-between text-xs text-[var(--text)] transition-all group"
+                className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--blue)] flex items-center justify-between text-xs text-[var(--text)] transition-all group"
               >
                 <div className="flex items-center gap-2.5">
-                  <BookOpen className="w-4 h-4 text-[var(--accent)]" />
+                  <BookOpen className="w-4 h-4 text-[var(--blue)]" />
                   <span>Curriculum &amp; Syllabus Editor</span>
                 </div>
                 <ArrowRight className="w-3.5 h-3.5 text-[var(--text-2)] group-hover:translate-x-1 transition-transform" />

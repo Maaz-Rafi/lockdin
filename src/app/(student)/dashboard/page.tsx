@@ -1,13 +1,16 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Trophy } from 'lucide-react';
 import { studentDisplayName } from '@/lib/auth/display-name';
 import { Announcements } from '@/components/updates/Announcements';
+import { LivePresencePill } from '@/components/updates/StudentPresence';
 import { DashboardIntroduction } from '@/components/experience/StudentIntroduction';
 import { Tasks } from '@/components/updates/Tasks';
 import { ExamCountdown } from '@/components/learning/ExamCountdown';
+import { examCountdown } from '@/lib/learning/policy.mjs';
+import type { ExamEvent } from '@/lib/learning/types';
 import { useDashboardCatalog } from '@/components/learning/use-learning';
 import { useStudent } from '@/components/auth/StudentProvider';
 import { PageShell } from '@/components/layout/PageShell';
@@ -44,7 +47,13 @@ function ProgressRing({ percent }: { percent: number }) {
 export default function DashboardPage() {
   const { profile, xp } = useStudent();
   const { data: learning, loading, error, refresh } = useDashboardCatalog();
+  const [featuredExam, setFeaturedExam] = useState<ExamEvent | null>(null);
   const subjects = learning?.subjects || [];
+  const nextExamDays = useMemo(() => {
+    if (!featuredExam) return null;
+    const computed = examCountdown(featuredExam, new Date());
+    return typeof computed?.days === 'number' && computed.days >= 0 ? computed.days : null;
+  }, [featuredExam]);
 
   const { subjectStats, resumeTarget } = useMemo(() => {
     const stats = new Map<string, { chapters: number; topics: number; completed: number }>();
@@ -93,9 +102,12 @@ export default function DashboardPage() {
         <section className={`${card} p-6 sm:p-8`}>
           <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
             <div className="space-y-3">
-              <p className="text-sm font-medium text-[var(--text-2)]">
-                BBA · Semester {profile.semester}
-              </p>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <p className="text-sm font-medium text-[var(--text-2)]">
+                  BBA · Semester {profile.semester}
+                </p>
+                <LivePresencePill variant="hero" nextExamDays={nextExamDays} />
+              </div>
               <h1 className="type-page-title text-[var(--text)]">
                 Hey {studentDisplayName(profile)}, time to lock in.
               </h1>
@@ -110,7 +122,7 @@ export default function DashboardPage() {
               </div>
             </div>
 
-            <ExamCountdown variant="hero" />
+            <ExamCountdown variant="hero" onEventChange={setFeaturedExam} />
           </div>
         </section>
 

@@ -6,6 +6,7 @@ import {
   rollingIstWindowStart,
   summarizeQuestionBank,
 } from '@/lib/admin/overview.mjs';
+import { PRESENCE_STALE_MS, summarizePresenceSnapshots } from '@/lib/presence/logic.mjs';
 
 export async function GET(request: Request) {
   try {
@@ -38,7 +39,8 @@ export async function GET(request: Request) {
       db.from('resources').select('id', { count: 'exact', head: true }).eq('status', 'published'),
     ]);
 
-    const [battleResults, questionResults, feedbackResults, communityResults] = await Promise.all([
+    const presenceCutoffIso = new Date(now.getTime() - PRESENCE_STALE_MS).toISOString();
+    const [battleResults, questionResults, feedbackResults, communityResults, presenceResults, liveSessionResult] = await Promise.all([
       Promise.all([
         db.from('ranked_battles').select('id', { count: 'exact', head: true }).eq('status', 'completed'),
         db.from('ranked_battles').select('id', { count: 'exact', head: true }).eq('status', 'forfeited'),
@@ -56,6 +58,19 @@ export async function GET(request: Request) {
       Promise.all([
         db.from('hub_reports').select('id', { count: 'exact', head: true }).eq('status', 'open'),
       ]),
+      Promise.all([
+        db
+          .from('presence_snapshots')
+          .select('snapshot_at,active_count')
+          .gte('snapshot_at', windowStartIso)
+          .order('snapshot_at', { ascending: true })
+          .limit(3000),
+      ]),
+      db
+        .from('student_presence_sessions')
+        .select('presence_key', { count: 'exact', head: true })
+        .eq('is_active', true)
+        .gte('last_seen_at', presenceCutoffIso),
     ]);
 
     const coreChecks = [
@@ -78,6 +93,7 @@ export async function GET(request: Request) {
       questionBank: optionalTableQueryState(questionResults, 'battle_bank'),
       feedback: optionalTableQueryState(feedbackResults, 'student_feedback'),
       communityReports: optionalTableQueryState(communityResults, 'hub_reports'),
+      presence: optionalTableQueryState(presenceResults, 'presence_snapshots'),
     };
     if (Object.values(availability).some((state) => state === 'error')) {
       throw new LearningError(503, 'Admin overview statistics could not be loaded from the database.');
@@ -87,6 +103,22 @@ export async function GET(request: Request) {
     const [approvedQuestionsCount, draftQuestionsCount, retiredQuestionsCount, approvedQuestionSubjects] = questionResults;
     const [openFeedback] = feedbackResults;
     const [openCommunityReports] = communityResults;
+    const [snapshotRows] = presenceResults;
+    const presenceSummary =
+      availability.presence === 'available'
+        ? {
+            ...summarizePresenceSnapshots(snapshotRows.data ?? [], now),
+            liveNow: liveSessionResult.error ? null : Number(liveSessionResult.count ?? 0),
+          }
+        : {
+            available: false,
+            totalSnapshots: 0,
+            peakToday: null,
+            latestCount: null,
+            latestAt: null,
+            liveNow: null,
+            hourly: [],
+          };
 
     const questionBank = summarizeQuestionBank({
       approved: approvedQuestionsCount.count ?? 0,
@@ -123,7 +155,7 @@ export async function GET(request: Request) {
       providerName: provider(),
     });
 
-    return json(overview);
+    return json({ ...overview, presence: presenceSummary });
   } catch (error) {
     return failure(error);
   }
