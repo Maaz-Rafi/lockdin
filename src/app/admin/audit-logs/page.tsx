@@ -44,11 +44,11 @@ const CATEGORY_LABELS: Record<string, string> = {
 };
 
 const CATEGORY_COLORS: Record<string, string> = {
-  learning: 'text-[#B6F36A] border-[#B6F36A]/30 bg-[#B6F36A]/10',
+  learning: 'text-[var(--accent)] border-[var(--accent)] bg-[var(--accent-soft)]',
   membership: 'text-[#FBBF24] border-[#FBBF24]/30 bg-[#FBBF24]/10',
-  ai: 'text-[#A78BFA] border-[#A78BFA]/30 bg-[#A78BFA]/10',
+  ai: 'text-[var(--accent)] border-[var(--accent)] bg-[var(--accent-soft)]',
   community: 'text-[#60A5FA] border-[#60A5FA]/30 bg-[#60A5FA]/10',
-  feedback: 'text-[#FF826C] border-[#FF826C]/30 bg-[#FF826C]/10',
+  feedback: 'text-[var(--danger)] border-[var(--danger)] bg-[var(--surface-3)]',
 };
 
 function formatIstTimestamp(iso: string) {
@@ -154,14 +154,14 @@ export default function AdminAuditLogsPage() {
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="text-xs font-bold text-[#FF826C] uppercase tracking-wider mb-1 flex items-center gap-1.5">
+          <div className="text-xs font-bold text-[var(--danger)] uppercase tracking-wider mb-1 flex items-center gap-1.5">
             <ScrollText className="w-3.5 h-3.5" />
             <span>Security Compliance &amp; Governance</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#F1F2F4] tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-[var(--text)] tracking-tight">
             Admin Audit Logs
           </h1>
-          <p className="text-xs sm:text-sm text-[#9B9CAA] mt-1">
+          <p className="text-xs sm:text-sm text-[var(--text-2)] mt-1">
             Live read-only audit records aggregated across learning, membership, AI gateway, community, and feedback tables.
           </p>
         </div>
@@ -169,7 +169,7 @@ export default function AdminAuditLogsPage() {
           type="button"
           onClick={triggerReload}
           disabled={loading}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#1D1F26] border border-[#2A2C35] hover:border-[#B6F36A] text-xs font-semibold text-[#F1F2F4] transition-colors disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--accent)] text-xs font-semibold text-[var(--text)] transition-colors disabled:opacity-50"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           <span>{loading ? 'Refreshing…' : 'Refresh'}</span>
@@ -177,20 +177,20 @@ export default function AdminAuditLogsPage() {
       </div>
 
       {/* Security Banner */}
-      <div className="p-4 rounded-xl bg-[#111218] border border-[#2A2C35] flex flex-wrap items-center justify-between gap-2 text-xs text-[#9B9CAA]">
+      <div className="p-4 rounded-xl bg-[var(--bg)] border border-[var(--line)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-2)]">
         <div className="flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 shrink-0 text-[#4ADE80]" />
           <span>Authorized admin view only. Personal student content, private notes, and raw credentials are excluded.</span>
         </div>
-        <span className="text-[10px] text-[#A78BFA] font-bold">Read-Only Audit Trail</span>
+        <span className="text-xs text-[var(--accent)] font-bold">Read-Only Audit Trail</span>
       </div>
 
       {/* Filters */}
       <form
         onSubmit={handleSearchSubmit}
-        className="p-4 rounded-2xl bg-[#1D1F26] border border-[#2A2C35] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end"
+        className="p-4 rounded-2xl bg-[var(--surface)] border border-[var(--line)] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end"
       >
-        <label className="grid gap-1 text-xs text-[#9B9CAA]">
+        <label className="grid gap-1 text-xs text-[var(--text-2)]">
           <span>Category</span>
           <select
             aria-label="Audit category"
@@ -199,7 +199,7 @@ export default function AdminAuditLogsPage() {
               setCategory(event.target.value);
               setPage(1);
             }}
-            className="w-full rounded-lg border border-[#343640] bg-[#111218] px-3 py-2 text-xs text-[#F1F2F4]"
+            className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)]"
           >
             {Object.entries(CATEGORY_LABELS).map(([key, label]) => (
               <option key={key} value={key}>
@@ -209,7 +209,7 @@ export default function AdminAuditLogsPage() {
           </select>
         </label>
 
-        <label className="grid gap-1 text-xs text-[#9B9CAA]">
+        <label className="grid gap-1 text-xs text-[var(--text-2)]">
           <span>From date (IST)</span>
           <input
             aria-label="From date (IST)"
@@ -219,11 +219,11 @@ export default function AdminAuditLogsPage() {
               setFrom(event.target.value);
               setPage(1);
             }}
-            className="w-full rounded-lg border border-[#343640] bg-[#111218] px-3 py-2 text-xs text-[#F1F2F4]"
+            className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)]"
           />
         </label>
 
-        <label className="grid gap-1 text-xs text-[#9B9CAA]">
+        <label className="grid gap-1 text-xs text-[var(--text-2)]">
           <span>To date (IST)</span>
           <input
             aria-label="To date (IST)"
@@ -233,14 +233,14 @@ export default function AdminAuditLogsPage() {
               setTo(event.target.value);
               setPage(1);
             }}
-            className="w-full rounded-lg border border-[#343640] bg-[#111218] px-3 py-2 text-xs text-[#F1F2F4]"
+            className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)]"
           />
         </label>
 
-        <label className="grid gap-1 text-xs text-[#9B9CAA]">
+        <label className="grid gap-1 text-xs text-[var(--text-2)]">
           <span>Search action, actor, or ID</span>
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-[#9B9CAA] absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+            <Search className="w-3.5 h-3.5 text-[var(--text-2)] absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
             <input
               aria-label="Search audit logs"
               type="text"
@@ -248,7 +248,7 @@ export default function AdminAuditLogsPage() {
               value={searchInput}
               onChange={(event) => setSearchInput(event.target.value)}
               placeholder="e.g. publish, grant, configuration"
-              className="w-full rounded-lg border border-[#343640] bg-[#111218] pl-8 pr-3 py-2 text-xs text-[#F1F2F4] placeholder:text-[#6B6C7A]"
+              className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] pl-8 pr-3 py-2 text-xs text-[var(--text)] placeholder:text-[var(--text-3)]"
             />
           </div>
         </label>
@@ -257,7 +257,7 @@ export default function AdminAuditLogsPage() {
           <button
             type="submit"
             disabled={loading}
-            className="flex-1 rounded-lg bg-[#B6F36A] px-3 py-2 text-xs font-bold text-[#111218] hover:bg-[#B6F36A]/90 disabled:opacity-50"
+            className="flex-1 rounded-lg bg-[var(--accent)] px-3 py-2 text-xs font-bold text-[var(--on-accent)] hover:bg-[var(--accent)]/90 disabled:opacity-50"
           >
             Apply
           </button>
@@ -265,7 +265,7 @@ export default function AdminAuditLogsPage() {
             <button
               type="button"
               onClick={resetFilters}
-              className="rounded-lg border border-[#343640] px-3 py-2 text-xs text-[#F1F2F4] hover:border-[#A78BFA]"
+              className="rounded-lg border border-[var(--line)] px-3 py-2 text-xs text-[var(--text)] hover:border-[var(--accent)]"
             >
               Reset
             </button>
@@ -277,16 +277,16 @@ export default function AdminAuditLogsPage() {
       {error && (
         <div
           role="alert"
-          className="p-4 rounded-2xl bg-[#1D1F26] border border-[#FF826C]/50 flex flex-wrap items-center justify-between gap-3 text-xs text-[#FF9B88]"
+          className="p-4 rounded-2xl bg-[var(--surface)] border border-[var(--danger)] flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--danger)]"
         >
           <div className="flex items-center gap-2.5">
-            <AlertTriangle className="w-4 h-4 shrink-0 text-[#FF826C]" />
+            <AlertTriangle className="w-4 h-4 shrink-0 text-[var(--danger)]" />
             <span>{error}</span>
           </div>
           <button
             type="button"
             onClick={triggerReload}
-            className="px-3 py-1.5 rounded-lg bg-[#111218] border border-[#FF826C]/40 text-[#F1F2F4] font-semibold hover:border-[#FF826C]"
+            className="px-3 py-1.5 rounded-lg bg-[var(--bg)] border border-[var(--danger)] text-[var(--text)] font-semibold hover:border-[var(--danger)]"
           >
             Try again
           </button>
@@ -294,17 +294,17 @@ export default function AdminAuditLogsPage() {
       )}
 
       {/* Results Container */}
-      <div className="p-4 sm:p-6 rounded-2xl bg-[#1D1F26] border border-[#2A2C35] space-y-4 shadow-xl">
+      <div className="p-4 sm:p-6 rounded-2xl bg-[var(--surface)] border border-[var(--line)] space-y-4 shadow-xl">
         {loading && (
-          <p role="status" className="text-xs text-[#9B9CAA] py-6 text-center">
+          <p role="status" className="text-xs text-[var(--text-2)] py-6 text-center">
             Loading audit records…
           </p>
         )}
 
         {!loading && !error && data && data.items.length === 0 && (
           <div className="py-10 text-center space-y-2">
-            <p className="text-sm font-semibold text-[#F1F2F4]">No audit events found</p>
-            <p className="text-xs text-[#9B9CAA]">
+            <p className="text-sm font-semibold text-[var(--text)]">No audit events found</p>
+            <p className="text-xs text-[var(--text-2)]">
               {hasFilters
                 ? 'No audit records match the selected category, date range, or search term.'
                 : 'No administrative audit events have been recorded yet.'}
@@ -318,7 +318,7 @@ export default function AdminAuditLogsPage() {
             <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-[#2A2C35] text-[10px] text-[#9B9CAA] uppercase tracking-wider">
+                  <tr className="border-b border-[var(--line)] text-xs text-[var(--text-2)] uppercase tracking-wider">
                     <th className="pb-3 px-3">Timestamp</th>
                     <th className="pb-3 px-3">Category</th>
                     <th className="pb-3 px-3">Action</th>
@@ -326,30 +326,30 @@ export default function AdminAuditLogsPage() {
                     <th className="pb-3 px-3">Summary</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#2A2C35]/60 text-[11px]">
+                <tbody className="divide-y divide-[var(--line)] text-xs">
                   {data.items.map((log) => (
-                    <tr key={log.id} className="hover:bg-[#111218]/50">
-                      <td className="py-3 px-3 font-mono text-[#9B9CAA] whitespace-nowrap">
+                    <tr key={log.id} className="hover:bg-[var(--bg)]">
+                      <td className="py-3 px-3 font-mono text-[var(--text-2)] whitespace-nowrap">
                         {formatIstTimestamp(log.createdAt)}
                       </td>
                       <td className="py-3 px-3 whitespace-nowrap">
                         <span
-                          className={`inline-block px-2 py-0.5 rounded border text-[10px] font-semibold ${
-                            CATEGORY_COLORS[log.category] ?? 'text-[#9B9CAA] border-[#343640]'
+                          className={`inline-block px-2 py-0.5 rounded border text-xs font-semibold ${
+                            CATEGORY_COLORS[log.category] ?? 'text-[var(--text-2)] border-[var(--line)]'
                           }`}
                         >
                           {CATEGORY_LABELS[log.category] ?? log.category}
                         </span>
                       </td>
                       <td className="py-3 px-3 font-mono">
-                        <span className="font-bold text-[#F1F2F4] px-2 py-0.5 rounded bg-[#111218] border border-[#2A2C35]">
+                        <span className="font-bold text-[var(--text)] px-2 py-0.5 rounded bg-[var(--bg)] border border-[var(--line)]">
                           {log.action}
                         </span>
                       </td>
-                      <td className="py-3 px-3 text-[#F1F2F4] font-semibold break-all max-w-[12rem]">
+                      <td className="py-3 px-3 text-[var(--text)] font-semibold break-all max-w-[12rem]">
                         {log.actor}
                       </td>
-                      <td className="py-3 px-3 text-[#9B9CAA] max-w-md break-words">
+                      <td className="py-3 px-3 text-[var(--text-2)] max-w-md break-words">
                         {log.summary}
                       </td>
                     </tr>
@@ -363,29 +363,29 @@ export default function AdminAuditLogsPage() {
               {data.items.map((log) => (
                 <article
                   key={log.id}
-                  className="p-3.5 rounded-xl bg-[#111218] border border-[#2A2C35] space-y-2 text-xs"
+                  className="p-3.5 rounded-xl bg-[var(--bg)] border border-[var(--line)] space-y-2 text-xs"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span
-                      className={`inline-block px-2 py-0.5 rounded border text-[10px] font-semibold ${
-                        CATEGORY_COLORS[log.category] ?? 'text-[#9B9CAA] border-[#343640]'
+                      className={`inline-block px-2 py-0.5 rounded border text-xs font-semibold ${
+                        CATEGORY_COLORS[log.category] ?? 'text-[var(--text-2)] border-[var(--line)]'
                       }`}
                     >
                       {CATEGORY_LABELS[log.category] ?? log.category}
                     </span>
-                    <span className="font-mono text-[10px] text-[#9B9CAA]">
+                    <span className="font-mono text-xs text-[var(--text-2)]">
                       {formatIstTimestamp(log.createdAt)}
                     </span>
                   </div>
-                  <div className="font-mono font-bold text-[#B6F36A] break-all">{log.action}</div>
-                  <div className="text-[#F1F2F4] font-semibold break-all">Actor: {log.actor}</div>
-                  <div className="text-[#9B9CAA] break-words">{log.summary}</div>
+                  <div className="font-mono font-bold text-[var(--accent)] break-all">{log.action}</div>
+                  <div className="text-[var(--text)] font-semibold break-all">Actor: {log.actor}</div>
+                  <div className="text-[var(--text-2)] break-words">{log.summary}</div>
                 </article>
               ))}
             </div>
 
             {/* Pagination Footer */}
-            <div className="pt-3 border-t border-[#2A2C35] flex flex-wrap items-center justify-between gap-3 text-xs text-[#9B9CAA]">
+            <div className="pt-3 border-t border-[var(--line)] flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--text-2)]">
               <span>
                 Showing {data.items.length} of {data.pagination.total} matching events · Page{' '}
                 {data.pagination.page} of {data.pagination.totalPages}
@@ -395,7 +395,7 @@ export default function AdminAuditLogsPage() {
                   type="button"
                   disabled={!data.pagination.hasPrev || loading}
                   onClick={() => setPage((prev) => Math.max(1, prev - 1))}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#343640] text-[#F1F2F4] hover:border-[#B6F36A] disabled:opacity-40"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[var(--line)] text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-40"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                   <span>Previous</span>
@@ -404,7 +404,7 @@ export default function AdminAuditLogsPage() {
                   type="button"
                   disabled={!data.pagination.hasNext || loading}
                   onClick={() => setPage((prev) => prev + 1)}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#343640] text-[#F1F2F4] hover:border-[#B6F36A] disabled:opacity-40"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[var(--line)] text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-40"
                 >
                   <span>Next</span>
                   <ChevronRight className="w-3.5 h-3.5" />

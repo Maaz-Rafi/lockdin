@@ -32,15 +32,15 @@ export function Announcements({publicHome=false}:{publicHome?:boolean}){
   if(!item)return null;
   return <section className={card+' grid gap-2'} aria-label="Announcements">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="flex items-center gap-2 text-sm font-semibold"><Megaphone size={16} className="text-[#C6AFFF]"/> What’s new</h2>
+      <h2 className="flex items-center gap-2 text-sm font-semibold"><Megaphone size={16} className="text-[var(--accent)]"/> What’s new</h2>
       {items.length>1&&<div className="flex items-center gap-2"><button type="button" className={button} aria-label="Previous announcement"
         onClick={()=>setSlide((index+items.length-1)%items.length)}><ChevronLeft size={14}/></button>
         <span className="text-xs" aria-live="polite">{index+1} / {items.length}</span>
         <button type="button" className={button} aria-label="Next announcement" onClick={()=>setSlide((index+1)%items.length)}><ChevronRight size={14}/></button></div>}
     </div>
     <article className="min-w-0 text-sm"><h3 className="break-words font-semibold">{item.title}</h3>
-      <p className="mt-1 whitespace-pre-wrap break-words text-[#BFC0CC]">{item.body}</p>
-      <time dateTime={item.sent_at} className="mr-3 text-xs text-[#A9AABB]">{new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeZone:'Asia/Kolkata'}).format(new Date(item.sent_at))}</time>
-      {item.destination&&<DocumentLink className="text-xs text-[#B6F36A]" href={item.destination}>Open announcement link</DocumentLink>}</article>
+      <p className="mt-1 whitespace-pre-wrap break-words text-[var(--text-2)]">{item.body}</p>
+      <time dateTime={item.sent_at} className="mr-3 text-xs text-[var(--text-3)]">{new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeZone:'Asia/Kolkata'}).format(new Date(item.sent_at))}</time>
+      {item.destination&&<DocumentLink className="text-xs text-[var(--accent)]" href={item.destination}>Open announcement link</DocumentLink>}</article>
   </section>;
 }

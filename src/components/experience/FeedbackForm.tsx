@@ -37,7 +37,7 @@ export default function FeedbackForm({ context, onClose }: { context?: ReportCon
   return <form onSubmit={submit} className="space-y-4">
     {saved ? <>
       <p role="status">Report submitted. Report ID <span className="break-all font-mono text-xs">{saved.id}</span></p>
-      {saved.contextAttached === false && <p className="text-sm text-[#B0B1BE]">The original context was unavailable. Your report was saved without it.</p>}
+      {saved.contextAttached === false && <p className="text-sm text-[var(--text-2)]">The original context was unavailable. Your report was saved without it.</p>}
       {uploaded && <p role="status" className="text-sm">Screenshot attached.</p>}
       <Link className={buttonClass} href={'/feedback?id=' + saved.id}>Open report</Link>
     </> : <>

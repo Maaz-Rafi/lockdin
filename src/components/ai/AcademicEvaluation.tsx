@@ -63,7 +63,7 @@ export function AcademicEvaluation() {
     }catch(problem){setError(problem instanceof Error?problem.message:'Academic comparison failed.');}
     finally{setBusy(false);}
   }
-  return <details className="rounded-lg border border-[#343640] p-3 text-sm">
+  return <details className="rounded-lg border border-[var(--line)] p-3 text-sm">
     <summary className="cursor-pointer font-semibold">Synthetic academic comparisons</summary>
     {openAI?<div className="space-y-2">
       <div role="status" className="space-y-0.5 text-xs text-[#D1D2DA]">
@@ -72,10 +72,10 @@ export function AcademicEvaluation() {
         <p>{openAI.liveApproved?'Academic benchmark fixture authorized.':'Academic benchmark fixture disabled (requires LOCKDIN_OPENAI_ACADEMIC_RUN=luna-pdf-retest-20261118).'}</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <button disabled={busy||!openAI.configured} className="rounded-lg border border-[#343640] px-3 py-2 disabled:opacity-50" onClick={()=>void run('openai-models')}>
+        <button disabled={busy||!openAI.configured} className="rounded-lg border border-[var(--line)] px-3 py-2 disabled:opacity-50" onClick={()=>void run('openai-models')}>
           Verify model access
         </button>
-        <button disabled={busy||!openAI.configured||!openAI.verifyApproved} className="rounded-lg border border-[#B6F36A] px-3 py-2 disabled:opacity-50" onClick={()=>void run('openai-verify')}>
+        <button disabled={busy||!openAI.configured||!openAI.verifyApproved} className="rounded-lg border border-[var(--accent)] px-3 py-2 disabled:opacity-50" onClick={()=>void run('openai-verify')}>
           {busy?'Testing OpenAI models…':'Test both OpenAI models (gpt-6-luna & gpt-6.1-terra)'}
         </button>
       </div>
@@ -85,19 +85,19 @@ export function AcademicEvaluation() {
           {fixtures.map(item=><option key={item.id} value={item.id}>{item.task}</option>)}
         </select>
         <button disabled={busy||!openAI.configured||!openAI.liveApproved||!fixture?.model}
-          className="rounded-lg border border-[#343640] px-3 py-2 disabled:opacity-50"
+          className="rounded-lg border border-[var(--line)] px-3 py-2 disabled:opacity-50"
           onClick={()=>void run('openai-benchmark',fixture?.model)}>Run approved fixture</button>
       </div>
       {fixture&&<p>Request ceiling ₹{fixture.ceiling?.toFixed(2)} · {fixture.expected}</p>}
-      <div className="mt-3 border-t border-[#343640] pt-3 space-y-2">
+      <div className="mt-3 border-t border-[var(--line)] pt-3 space-y-2">
         <div role="status" className="space-y-0.5 text-xs text-[#D1D2DA]">
           <p>{openAI.hybridGeminiConfigured ? 'Gemini API key configured.' : 'Gemini API key missing.'} · {openAI.hybridGeminiApproved ? 'Hybrid Student Pool enabled (LOCKDIN_GEMINI_STUDENT_HYBRID_APPROVED=true).' : 'Hybrid Student Pool disabled (LOCKDIN_GEMINI_STUDENT_HYBRID_APPROVED!=true).'}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button disabled={busy||!openAI.hybridGeminiConfigured} className="rounded-lg border border-[#343640] px-3 py-2 disabled:opacity-50" onClick={()=>void run('model-catalog')}>
+          <button disabled={busy||!openAI.hybridGeminiConfigured} className="rounded-lg border border-[var(--line)] px-3 py-2 disabled:opacity-50" onClick={()=>void run('model-catalog')}>
             Check Gemini connection and model list
           </button>
-          <button disabled={busy||!openAI.hybridGeminiConfigured} className="rounded-lg border border-[#B6F36A] px-3 py-2 disabled:opacity-50" onClick={()=>void run('gemini-hybrid-probe')}>
+          <button disabled={busy||!openAI.hybridGeminiConfigured} className="rounded-lg border border-[var(--accent)] px-3 py-2 disabled:opacity-50" onClick={()=>void run('gemini-hybrid-probe')}>
             {busy?'Probing Gemini models…':'Probe 4 Hybrid Gemini models'}
           </button>
         </div>
@@ -111,28 +111,28 @@ export function AcademicEvaluation() {
     </div>:<>
     {baseline&&<p className="mt-2">Configured default model {baseline}</p>}
     <label className="mt-3 flex flex-wrap items-center gap-2">Fixture
-      <select disabled={busy} value={selection} className="rounded-lg bg-[#111218] p-2" onChange={event=>{setSelection(event.target.value);setResults([]);setError('');}}>
+      <select disabled={busy} value={selection} className="rounded-lg bg-[var(--bg)] p-2" onChange={event=>{setSelection(event.target.value);setResults([]);setError('');}}>
         {fixtures.map(item=><option key={item.id} value={item.id}>{item.id.replaceAll('-',' ')}</option>)}
       </select>
     </label>
     <p className="my-2">Expected result: {fixture?.expected}</p>
-    <button disabled={busy} className="rounded-lg border border-[#B6F36A] px-3 py-2 disabled:opacity-50" onClick={()=>void run()}>
+    <button disabled={busy} className="rounded-lg border border-[var(--accent)] px-3 py-2 disabled:opacity-50" onClick={()=>void run()}>
       {busy?'Comparing models…':'Compare both models'}
     </button>
-    <button disabled={busy} className="ml-2 rounded-lg border border-[#343640] px-3 py-2 disabled:opacity-50" onClick={()=>void run('flash-transport')}>
+    <button disabled={busy} className="ml-2 rounded-lg border border-[var(--line)] px-3 py-2 disabled:opacity-50" onClick={()=>void run('flash-transport')}>
       Compare Flash streaming and non-streaming
     </button>
     <div className="mt-2 flex flex-wrap gap-2">
-      <button disabled={busy} className="rounded-lg border border-[#343640] px-3 py-2 disabled:opacity-50" onClick={()=>void run('model-catalog')}>
+      <button disabled={busy} className="rounded-lg border border-[var(--line)] px-3 py-2 disabled:opacity-50" onClick={()=>void run('model-catalog')}>
         Check Gemini connection and model list
       </button>
-      <button disabled={busy} className="rounded-lg border border-[#343640] px-3 py-2 disabled:opacity-50" onClick={()=>void run('candidate')}>
+      <button disabled={busy} className="rounded-lg border border-[var(--line)] px-3 py-2 disabled:opacity-50" onClick={()=>void run('candidate')}>
         Test Gemini 3.6 Flash once
       </button>
-      <button disabled={busy} className="rounded-lg border border-[#343640] px-3 py-2 disabled:opacity-50" onClick={()=>void run('academic-suite','gemini-3.6-flash')}>
+      <button disabled={busy} className="rounded-lg border border-[var(--line)] px-3 py-2 disabled:opacity-50" onClick={()=>void run('academic-suite','gemini-3.6-flash')}>
         Academic suite · 3.6 Flash
       </button>
-      <button disabled={busy} className="rounded-lg border border-[#343640] px-3 py-2 disabled:opacity-50" onClick={()=>void run('academic-suite','gemini-3.5-flash-lite')}>
+      <button disabled={busy} className="rounded-lg border border-[var(--line)] px-3 py-2 disabled:opacity-50" onClick={()=>void run('academic-suite','gemini-3.5-flash-lite')}>
         Academic suite · 3.5 Flash-Lite
       </button>
     </div>
@@ -146,13 +146,13 @@ export function AcademicEvaluation() {
     {results.some(item=>item.transport&&!item.suite)&&<p className="mt-2">Fixed accounting check. Expected ending cash ₹740 and zero change in total assets.</p>}
     {error&&<p role="alert" className="mt-2 text-red-300">{error}</p>}
     <div aria-live="polite" className="mt-3 grid gap-2 lg:grid-cols-2">
-      {results.map(item=><div className="min-w-0 rounded-lg bg-[#111218] p-3" key={item.model+(item.transport??'')}>
+      {results.map(item=><div className="min-w-0 rounded-lg bg-[var(--bg)] p-3" key={item.model+(item.transport??'')}>
         <h3 className="font-semibold">{item.model}{item.transport==='stream'?' · Streaming':item.transport==='unary'?' · Non-streaming':''}</h3>
         {item.probe&&<p>Model lookup HTTP {item.probe.http??'unavailable'} · {item.probe.elapsedMs} ms</p>}
         <p>{!item.available?'Model unavailable to the configured key.':item.diagnostics?.timeoutPhase
           ? timeoutLabels[item.diagnostics.timeoutPhase] ?? item.error
           : item.error??(item.formatValid?'Valid JSON. Check against the answer key.':'Invalid JSON')}{item.providerCode?' · '+item.providerCode:''}{item.firstMs!=null?' · '+item.firstMs+' ms to response':''}</p>
-        {item.diagnostics&&<div className="mt-1 text-[#B0B1BE]">
+        {item.diagnostics&&<div className="mt-1 text-[var(--text-2)]">
           <p>{item.diagnostics.latency} ms total · HTTP {item.diagnostics.http??'unavailable'}
             {item.diagnostics.headersMs!=null?' · headers at '+item.diagnostics.headersMs+' ms':''}
             {item.diagnostics.firstEventMs!=null?' · first '+(item.transport==='unary'?'JSON response':'stream event')+' at '+item.diagnostics.firstEventMs+' ms':''}

@@ -6,14 +6,14 @@ export function SubscriptionRequired({
   message?: string;
 }) {
   return (
-    <div className="mx-auto max-w-lg rounded-2xl border border-[#2A2C35] bg-[#1D1F26] p-6 sm:p-10 text-center space-y-4">
-      <LockKeyhole className="mx-auto h-8 w-8 text-[#A78BFA]" />
+    <div className="mx-auto max-w-lg rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-10 text-center space-y-4">
+      <LockKeyhole className="mx-auto h-8 w-8 text-[var(--accent)]" />
       <h1 className="text-xl font-semibold">Subscription required</h1>
-      <p className="text-sm leading-relaxed text-[#9B9CAA]">{message}</p>
-      <p className="text-xs text-[#9B9CAA]">View prepaid plans or check your current membership.</p>
+      <p className="text-sm leading-relaxed text-[var(--text-2)]">{message}</p>
+      <p className="text-xs text-[var(--text-2)]">View prepaid plans or check your current membership.</p>
       <Link
         href="/premium"
-        className="inline-block rounded-lg bg-[#B6F36A] px-4 py-2 text-sm font-medium text-black"
+        className="inline-block rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)]"
       >
         Explore Premium Plans
       </Link>

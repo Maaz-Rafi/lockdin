@@ -44,14 +44,14 @@ export function EmojiMenu({label,onSelect,disabled=false}:{label:string;onSelect
     <button type="button" className={button} disabled={disabled} aria-haspopup="dialog" aria-expanded={open}
       onClick={()=>{setError(false);setLoading(true);setOpen(true);}}>{label}</button>
     {open&&<dialog ref={dialog} aria-label="Choose an emoji" onCancel={event=>{event.preventDefault();setOpen(false);}}
-      className="m-auto w-[min(calc(100vw-1rem),22rem)] overflow-hidden rounded-xl border border-[#414354] bg-[#1D1F26] text-[#F1F2F4] backdrop:bg-black/65">
-      <div className="flex items-center justify-between gap-2 border-b border-[#333643] px-3 py-2">
+      className="m-auto w-[min(calc(100vw-1rem),22rem)] overflow-hidden rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--text)] backdrop:bg-black/65">
+      <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-3 py-2">
         <span className="text-sm font-semibold">Choose an emoji</span>
         <button type="button" className={button} aria-label="Close emoji picker" onClick={()=>setOpen(false)}>Close</button>
       </div>
       <div className="relative h-[min(23rem,calc(100dvh-5rem))]">
         {error&&<p role="alert" className="p-3 text-sm">The emoji picker could not load. Close it and try again.</p>}
-        {loading&&<p role="status" className="absolute p-3 text-sm text-[#BFC0CC]">Loading emojis…</p>}
+        {loading&&<p role="status" className="absolute p-3 text-sm text-[var(--text-2)]">Loading emojis…</p>}
         <div ref={mount} className="h-full" />
       </div>
     </dialog>}

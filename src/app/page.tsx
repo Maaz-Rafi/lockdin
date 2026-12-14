@@ -1,8 +1,6 @@
-import { Announcements } from '@/components/updates/Announcements';
-import { ExamCountdown } from '@/components/learning/ExamCountdown';
-import { BrandMark } from '@/components/layout/BrandMark';
 import React from 'react';
 import Link from 'next/link';
+import type { Metadata } from 'next';
 import {
   Sparkles,
   Swords,
@@ -11,9 +9,13 @@ import {
   Trophy,
   ArrowRight,
   CheckCircle2,
-  Zap,
+  ListChecks,
+  Medal,
 } from 'lucide-react';
-import type { Metadata } from 'next';
+import { Announcements } from '@/components/updates/Announcements';
+import { ExamCountdown } from '@/components/learning/ExamCountdown';
+import { BrandMark } from '@/components/layout/BrandMark';
+import { ThemeToggle } from '@/components/theme/ThemeProvider';
 import { APP_NAME, APP_TAGLINE } from '@/lib/constants';
 import { HOMEPAGE_DESCRIPTION, HOMEPAGE_TITLE, SITE_KEYWORDS, SITE_STRUCTURED_DATA, SITE_URL } from '@/lib/seo';
 
@@ -39,9 +41,62 @@ export const metadata: Metadata = {
   },
 };
 
+const FEATURES = [
+  {
+    href: '/arena',
+    cta: 'Enter Battle Arena',
+    title: 'Battle Arena',
+    description:
+      'Challenge peers in real-time 1v1 subject duels, climb the verified XP leaderboard, and drill reviewed semester question banks.',
+    Icon: Swords,
+    previewTitle: '1v1 Subject Duel',
+    previewMeta: 'Reviewed question banks · Real-time XP',
+  },
+  {
+    href: '/vault',
+    cta: 'Explore Vault',
+    title: 'The Notes Vault',
+    description:
+      'Organized by subject, unit, and exam weightage. Access authorized PPTs, study guides, and past mid-term question papers with signed downloads.',
+    Icon: Archive,
+    previewTitle: 'Course Materials & Past Papers',
+    previewMeta: 'Filter by semester, subject, type & chapter',
+  },
+  {
+    href: '/study-companion',
+    cta: 'Open Companion',
+    title: 'AI Study Companion',
+    description:
+      'Search published course materials and build study packs; live AI answers and generation are unlocked for admin-verified 18+ student accounts.',
+    Icon: Sparkles,
+    previewTitle: 'Source-Grounded Answers',
+    previewMeta: 'Cited [S#] notes · Studio study tools',
+  },
+  {
+    href: '/rescue-kit',
+    cta: 'Open Rescue Kit',
+    title: 'Last-Night Rescue Kit',
+    description:
+      'High-yield checklists, past exam papers, and timed revision runs tailored to your upcoming BBA semester exams.',
+    Icon: LifeBuoy,
+    previewTitle: 'Exam-Window Revision',
+    previewMeta: 'Short cards · Traps · Checklist',
+  },
+  {
+    href: '/toppers',
+    cta: 'Read Insights',
+    title: "Topper's Corner",
+    description:
+      'Practical exam strategies, study habits, and preparation tips for BBA students.',
+    Icon: Trophy,
+    previewTitle: 'Peer Study Insights',
+    previewMeta: 'Curated advice from TAPMI students',
+  },
+];
+
 export default function LandingPage() {
   return (
-    <div className="min-h-screen bg-[#111218] text-[#F1F2F4] flex flex-col selection:bg-[#B6F36A] selection:text-black">
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] flex flex-col">
       {SITE_STRUCTURED_DATA.map((schema, index) => (
         <script
           key={index}
@@ -49,231 +104,224 @@ export default function LandingPage() {
           dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
         />
       ))}
-      {/* Top Navbar */}
-      <header className="border-b border-[#2A2C35] bg-[#111218]/80 backdrop-blur-md sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <BrandMark />
-            <div>
-              <span className="font-extrabold text-base tracking-tight text-[#F1F2F4]">
-                {APP_NAME}
-              </span>
-              <span className="ml-2 text-[10px] text-[#A78BFA] font-bold px-2 py-0.5 rounded-full bg-[#A78BFA]/10 border border-[#A78BFA]/20">
-                TAPMI BBA &apos;26
-              </span>
-            </div>
+
+      {/* Floating pill navbar */}
+      <header className="sticky top-3 z-50 px-4 sm:px-6 lg:px-8">
+        <div className="glass-bar mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 rounded-full border border-[var(--line)] px-4 sm:px-6 shadow-sm">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <BrandMark size={32} />
+            <span className="font-display font-extrabold text-base tracking-tight text-[var(--text)]">
+              {APP_NAME}
+            </span>
+            <span className="hidden sm:inline rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent)]">
+              TAPMI BBA &apos;26
+            </span>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <ThemeToggle compact />
             <Link
               href="/login"
-              className="text-xs font-semibold text-[#9B9CAA] hover:text-[#F1F2F4] px-3 py-1.5 transition-colors"
+              className="inline-flex min-h-11 items-center rounded-full px-3 text-sm font-medium text-[var(--text-2)] hover:text-[var(--text)] transition-colors"
             >
-              Sign In
+              Sign in
             </Link>
             <Link
               href="/dashboard"
-              className="px-4 py-2 rounded-lg bg-[#B6F36A] hover:bg-[#B6F36A]/90 text-black text-xs font-bold transition-all shadow-[0_0_15px_rgba(182,243,106,0.3)] flex items-center gap-1.5"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--on-accent)] hover:opacity-90 transition-opacity"
             >
               <span>Enter Study Zone</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
             </Link>
           </div>
         </div>
       </header>
 
-      {/* Main Content */}
       <main className="flex-1 flex flex-col">
-        <div className="mx-auto grid w-full max-w-4xl gap-3 px-4 sm:px-6 pt-6 pb-2">
-          <ExamCountdown variant="banner" />
+        <div className="mx-auto grid w-full max-w-4xl gap-3 px-4 sm:px-6 pt-8 pb-2">
           <Announcements publicHome />
         </div>
+
         {/* Hero Section */}
-        <section className="relative pt-10 pb-20 md:pt-14 md:pb-28 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto text-center flex-1">
-        {/* Subtle background glow */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-[#B6F36A]/5 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute top-1/3 left-1/4 w-72 h-72 bg-[#A78BFA]/5 rounded-full blur-3xl pointer-events-none" />
+        <section className="relative mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 pt-10 pb-20 md:pt-16 md:pb-24 text-center">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute left-1/2 top-2/3 -translate-x-1/2 -translate-y-1/2 h-80 w-[min(90vw,42rem)] rounded-full bg-[var(--accent-soft)] blur-3xl"
+          />
 
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#1D1F26] border border-[#2A2C35] text-xs font-medium text-[#B6F36A] mb-6 animate-in fade-in slide-in-from-bottom-2 duration-500">
-          <Zap className="w-3.5 h-3.5 fill-[#B6F36A]" />
-          <span>No more digging through 400 WhatsApp messages.</span>
-        </div>
+          <div className="relative z-10 mx-auto max-w-5xl space-y-6">
+            <p className="text-sm font-medium text-[var(--text-2)]">
+              No more digging through 400 WhatsApp messages.
+            </p>
 
-        <h1 className="text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight text-[#F1F2F4] max-w-4xl mx-auto leading-[1.1] mb-6">
-          Your semester. <br />
-          Your study zone. <br />
-          <span className="text-[#B6F36A] underline decoration-[#B6F36A]/40 decoration-wavy underline-offset-8">
-            Lock in.
-          </span>
-        </h1>
+            <h1 className="type-hero text-[var(--text)]">
+              Your semester. Your study zone.{' '}
+              <span className="text-[var(--accent)]">Lock in.</span>
+            </h1>
 
-        <p className="text-base sm:text-lg text-[#9B9CAA] max-w-2xl mx-auto mb-10 leading-relaxed">
-          A focused academic workspace for first-year BBA students at TAPMI Bengaluru.
-          Find published course materials, keep your study notes together, and plan around your exam schedule.
-        </p>
-
-        {/* CTA Group */}
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 max-w-md mx-auto">
-          <Link
-            href="/dashboard"
-            className="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-[#B6F36A] hover:bg-[#B6F36A]/90 text-black text-sm font-bold transition-all shadow-[0_0_25px_rgba(182,243,106,0.35)] flex items-center justify-center gap-2 group"
-          >
-            <span>Launch Dashboard</span>
-            <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-          </Link>
-        </div>
-
-        {/* Trust Badges */}
-        <div className="mt-14 pt-8 border-t border-[#2A2C35]/60 flex flex-wrap items-center justify-center gap-6 sm:gap-12 text-xs text-[#9B9CAA]">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-[#B6F36A]" />
-            <span>Course materials organized by subject</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-[#B6F36A]" />
-            <span>Verified Student Access</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-[#B6F36A]" />
-            <span>Private study areas require approved student access</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-[#B6F36A]" />
-            <span>Free Launch access active for approved students</span>
-          </div>
-        </div>
-      </section>
-
-      {/* Bento Grid Feature Preview */}
-      <section className="py-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
-        <div className="text-center mb-12">
-          <h2 className="text-2xl sm:text-3xl font-extrabold text-[#F1F2F4] tracking-tight">
-            Focus. Revise. Dominate.
-          </h2>
-          <p className="text-sm text-[#9B9CAA] mt-2">
-            Published course materials, collaborative study rooms, quizzes, and exam prep in one place.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 lg:gap-6">
-          {/* Card 1: Battle Arena */}
-          <div className="md:col-span-2 p-6 sm:p-8 rounded-2xl bg-[#1D1F26] border border-[#2A2C35] hover:border-[#B6F36A]/50 transition-all flex flex-col justify-between group relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-64 h-64 bg-[#B6F36A]/5 rounded-full blur-2xl group-hover:bg-[#B6F36A]/10 transition-colors pointer-events-none" />
-            <div>
-              <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-[#B6F36A]/10 border border-[#B6F36A]/20 text-[11px] font-bold text-[#B6F36A] mb-4 uppercase">
-                <Swords className="w-3.5 h-3.5" />
-                Live 1v1 &amp; Quiz Arena
-              </div>
-              <h3 className="text-xl sm:text-2xl font-bold text-[#F1F2F4] mb-2">
-                Battle Arena
-              </h3>
-              <p className="text-sm text-[#9B9CAA] max-w-lg mb-6">
-                Challenge peers in real-time 1v1 subject duels, climb the verified XP leaderboard, and drill reviewed semester question banks.
-              </p>
+            {/* Small pill under heading showing actual next exam if permitted data exists */}
+            <div className="flex justify-center">
+              <ExamCountdown variant="compact" />
             </div>
-            <Link
-              href="/arena"
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#B6F36A] hover:text-[#B6F36A]/80 transition-colors"
-            >
-              <span>Enter Battle Arena</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
+
+            <p className="mx-auto max-w-2xl text-base sm:text-lg text-[var(--text-2)] leading-relaxed">
+              A focused academic workspace for first-year BBA students at TAPMI Bengaluru.
+              Find published course materials, keep your study notes together, and plan around your exam schedule.
+            </p>
+
+            <div className="flex justify-center">
+              <Link
+                href="/dashboard"
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-5 py-2.5 text-sm font-semibold text-[var(--text)] hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] transition-colors"
+              >
+                <span>Launch Dashboard</span>
+                <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
+              </Link>
+            </div>
+
+            {/* Sticker-style product collage: 3 slightly rotated cards (up to 3deg) */}
+            <div className="pt-8 grid grid-cols-1 gap-4 sm:grid-cols-3 max-w-4xl mx-auto text-left">
+              <Link
+                href="/arena"
+                className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-md transition-transform hover:-translate-y-0.5 sm:-rotate-2 motion-reduce:transform-none"
+              >
+                <div className="flex items-center justify-between text-xs font-semibold text-[var(--accent)]">
+                  <span>Battle Arena XP</span>
+                  <Swords size={16} strokeWidth={1.5} aria-hidden="true" />
+                </div>
+                <p className="mt-2 font-display text-lg font-bold text-[var(--text)]">
+                  1v1 Subject Duels
+                </p>
+                <p className="mt-1 text-sm text-[var(--text-2)]">
+                  Head-to-head rounds built from reviewed semester question banks.
+                </p>
+              </Link>
+
+              <Link
+                href="/rescue-kit"
+                className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-md transition-transform hover:-translate-y-0.5 sm:rotate-1 motion-reduce:transform-none"
+              >
+                <div className="flex items-center justify-between text-xs font-semibold text-[var(--accent)]">
+                  <span>Rescue Kit checklist</span>
+                  <ListChecks size={16} strokeWidth={1.5} aria-hidden="true" />
+                </div>
+                <p className="mt-2 font-display text-lg font-bold text-[var(--text)]">
+                  Last-Night Revision
+                </p>
+                <p className="mt-1 text-sm text-[var(--text-2)]">
+                  Short cards, high-yield traps, and trackable exam checklists.
+                </p>
+              </Link>
+
+              <Link
+                href="/leaderboard"
+                className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-md transition-transform hover:-translate-y-0.5 sm:rotate-2 motion-reduce:transform-none"
+              >
+                <div className="flex items-center justify-between text-xs font-semibold text-[var(--accent)]">
+                  <span>Leaderboard preview</span>
+                  <Medal size={16} strokeWidth={1.5} aria-hidden="true" />
+                </div>
+                <p className="mt-2 font-display text-lg font-bold text-[var(--text)]">
+                  Cohort XP Standings
+                </p>
+                <p className="mt-1 text-sm text-[var(--text-2)]">
+                  Opt-in rankings across quizzes, battles, and chapter progress.
+                </p>
+              </Link>
+            </div>
+
+            {/* Trust Badges */}
+            <div className="mt-12 pt-8 border-t border-[var(--line)] flex flex-wrap items-center justify-center gap-6 sm:gap-10 text-xs text-[var(--text-2)]">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 size={16} strokeWidth={1.75} className="text-[var(--success)]" aria-hidden="true" />
+                <span>Course materials organized by subject</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <CheckCircle2 size={16} strokeWidth={1.75} className="text-[var(--success)]" aria-hidden="true" />
+                <span>Verified Student Access</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <CheckCircle2 size={16} strokeWidth={1.75} className="text-[var(--success)]" aria-hidden="true" />
+                <span>Private study areas require approved student access</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <CheckCircle2 size={16} strokeWidth={1.75} className="text-[var(--success)]" aria-hidden="true" />
+                <span>Free Launch access active for approved students</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Five features as alternating wide rows */}
+        <section className="py-12 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto w-full space-y-10">
+          <div className="text-center space-y-2">
+            <h2 className="type-page-title text-[var(--text)]">Focus. Revise. Dominate.</h2>
+            <p className="text-base text-[var(--text-2)]">
+              Published course materials, collaborative study rooms, quizzes, and exam prep in one place.
+            </p>
           </div>
 
-          {/* Card 2: The Notes Vault */}
-          <div className="p-6 rounded-2xl bg-[#1D1F26] border border-[#2A2C35] hover:border-[#A78BFA]/50 transition-all flex flex-col justify-between">
-            <div>
-              <div className="w-10 h-10 rounded-xl bg-[#A78BFA]/10 border border-[#A78BFA]/20 flex items-center justify-center text-[#A78BFA] mb-4">
-                <Archive className="w-5 h-5" />
-              </div>
-              <h3 className="text-lg font-bold text-[#F1F2F4] mb-2">The Notes Vault</h3>
-              <p className="text-xs text-[#9B9CAA] mb-4 leading-relaxed">
-                Organized by subject, unit, and exam weightage. Access authorized PPTs, study guides, and past mid-term question papers with signed downloads.
-              </p>
-            </div>
-            <Link
-              href="/vault"
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#A78BFA] hover:text-[#A78BFA]/80 transition-colors"
-            >
-              <span>Explore Vault</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
+          <div className="space-y-6">
+            {FEATURES.map((feature, index) => {
+              const Icon = feature.Icon;
+              const reversed = index % 2 === 1;
+              return (
+                <article
+                  key={feature.href}
+                  className={`grid grid-cols-1 gap-6 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-8 md:grid-cols-12 md:items-center`}
+                >
+                  <div className={`space-y-3 md:col-span-7 ${reversed ? 'md:order-2' : ''}`}>
+                    <div className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--accent)]">
+                      <Icon size={18} strokeWidth={1.5} aria-hidden="true" />
+                      <span>{feature.title}</span>
+                    </div>
+                    <h3 className="type-section-title text-[var(--text)]">{feature.title}</h3>
+                    <p className="text-base text-[var(--text-2)] leading-relaxed">
+                      {feature.description}
+                    </p>
+                    <div className="pt-1">
+                      <Link
+                        href={feature.href}
+                        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-[var(--accent)] hover:underline"
+                      >
+                        <span>{feature.cta}</span>
+                        <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
+                      </Link>
+                    </div>
+                  </div>
 
-          {/* Card 3: AI Study Companion */}
-          <div className="p-6 rounded-2xl bg-[#1D1F26] border border-[#2A2C35] hover:border-[#B6F36A]/50 transition-all flex flex-col justify-between">
-            <div>
-              <div className="w-10 h-10 rounded-xl bg-[#B6F36A]/10 border border-[#B6F36A]/20 flex items-center justify-center text-[#B6F36A] mb-4">
-                <Sparkles className="w-5 h-5" />
-              </div>
-              <h3 className="text-lg font-bold text-[#F1F2F4] mb-2">AI Study Companion</h3>
-              <p className="text-xs text-[#9B9CAA] mb-4 leading-relaxed">
-                Search published course materials and build study packs; live AI answers and generation are unlocked for admin-verified 18+ student accounts.
-              </p>
-            </div>
-            <Link
-              href="/study-companion"
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#B6F36A] hover:text-[#B6F36A]/80 transition-colors"
-            >
-              <span>Open Companion</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
+                  <div
+                    className={`rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-5 md:col-span-5 ${
+                      reversed ? 'md:order-1' : ''
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-xs font-medium text-[var(--text-3)]">
+                      <span>{APP_NAME}</span>
+                      <Icon size={16} strokeWidth={1.5} className="text-[var(--accent)]" aria-hidden="true" />
+                    </div>
+                    <p className="mt-3 font-display text-lg font-bold text-[var(--text)]">
+                      {feature.previewTitle}
+                    </p>
+                    <p className="mt-1 text-sm text-[var(--text-2)]">{feature.previewMeta}</p>
+                  </div>
+                </article>
+              );
+            })}
           </div>
-
-          {/* Card 4: Last-Night Rescue Kit */}
-          <div className="p-6 rounded-2xl bg-[#1D1F26] border border-[#2A2C35] hover:border-[#FF826C]/50 transition-all flex flex-col justify-between">
-            <div>
-              <div className="w-10 h-10 rounded-xl bg-[#FF826C]/10 border border-[#FF826C]/20 flex items-center justify-center text-[#FF826C] mb-4">
-                <LifeBuoy className="w-5 h-5" />
-              </div>
-              <h3 className="text-lg font-bold text-[#F1F2F4] mb-2">Last-Night Rescue Kit</h3>
-              <p className="text-xs text-[#9B9CAA] mb-4 leading-relaxed">
-                High-yield checklists, past exam papers, and timed revision runs tailored to your upcoming BBA semester exams.
-              </p>
-            </div>
-            <Link
-              href="/rescue-kit"
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#FF826C] hover:text-[#FF826C]/80 transition-colors"
-            >
-              <span>Open Rescue Kit</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-
-          {/* Card 5: Topper's Corner */}
-          <div className="p-6 rounded-2xl bg-[#1D1F26] border border-[#2A2C35] hover:border-[#FBBF24]/50 transition-all flex flex-col justify-between">
-            <div>
-              <div className="w-10 h-10 rounded-xl bg-[#FBBF24]/10 border border-[#FBBF24]/20 flex items-center justify-center text-[#FBBF24] mb-4">
-                <Trophy className="w-5 h-5" />
-              </div>
-              <h3 className="text-lg font-bold text-[#F1F2F4] mb-2">Topper&apos;s Corner</h3>
-              <p className="text-xs text-[#9B9CAA] mb-4 leading-relaxed">
-                Practical exam strategies, study habits, and preparation tips for BBA students.
-              </p>
-            </div>
-            <Link
-              href="/toppers"
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#FBBF24] hover:text-[#FBBF24]/80 transition-colors"
-            >
-              <span>Read Insights</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-        </div>
-      </section>
+        </section>
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-[#2A2C35] bg-[#111218] py-8 px-4 text-center text-xs text-[#9B9CAA]">
+      <footer className="border-t border-[var(--line)] bg-[var(--surface)] py-8 px-4 text-xs text-[var(--text-2)]">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <BrandMark size={28} />
-            <span className="font-bold text-[#F1F2F4]">{APP_NAME}</span>
+            <span className="font-display font-bold text-[var(--text)]">{APP_NAME}</span>
             <span>—</span>
             <span>{APP_TAGLINE}</span>
           </div>
-          <div className="flex items-center gap-4 text-[11px]">
-            <Link href="/privacy" className="text-[#B6F36A] hover:underline">
+          <div className="flex items-center gap-4 text-xs">
+            <Link href="/privacy" className="font-medium text-[var(--accent)] hover:underline">
               Privacy Policy
             </Link>
             <span>·</span>

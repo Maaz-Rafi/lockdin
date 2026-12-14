@@ -1,271 +1,261 @@
 'use client';
 
-import { studentDisplayName } from '@/lib/auth/display-name';
 import { useMemo } from 'react';
+import Link from 'next/link';
+import { ArrowRight, Trophy } from 'lucide-react';
+import { studentDisplayName } from '@/lib/auth/display-name';
 import { Announcements } from '@/components/updates/Announcements';
 import { DashboardIntroduction } from '@/components/experience/StudentIntroduction';
 import { Tasks } from '@/components/updates/Tasks';
 import { ExamCountdown } from '@/components/learning/ExamCountdown';
 import { useDashboardCatalog } from '@/components/learning/use-learning';
-import Link from 'next/link';
-import {
-  Sparkles,
-  Swords,
-  Archive,
-  LifeBuoy,
-  Trophy,
-  ArrowRight,
-  Flame,
-} from 'lucide-react';
 import { useStudent } from '@/components/auth/StudentProvider';
 import { PageShell } from '@/components/layout/PageShell';
+import { button, card, primary } from '@/components/hub/ui';
+
+function ProgressRing({ percent }: { percent: number }) {
+  const radius = 16;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference - (percent / 100) * circumference;
+
+  return (
+    <div className="relative flex h-10 w-10 shrink-0 items-center justify-center">
+      <svg width="40" height="40" viewBox="0 0 40 40" className="-rotate-90" aria-hidden="true">
+        <circle cx="20" cy="20" r={radius} fill="none" stroke="var(--line)" strokeWidth="3.5" />
+        <circle
+          cx="20"
+          cy="20"
+          r={radius}
+          fill="none"
+          stroke="var(--progress)"
+          strokeWidth="3.5"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+        />
+      </svg>
+      <span className="font-mono text-xs font-medium tabular-nums text-[var(--text)] sr-only">
+        {percent}%
+      </span>
+    </div>
+  );
+}
 
 export default function DashboardPage() {
   const { profile, xp } = useStudent();
-  const { data: learning } = useDashboardCatalog();
+  const { data: learning, loading, error, refresh } = useDashboardCatalog();
   const subjects = learning?.subjects || [];
-  const subjectStats = useMemo(() => {
+
+  const { subjectStats, resumeTarget } = useMemo(() => {
     const stats = new Map<string, { chapters: number; topics: number; completed: number }>();
-    if (!learning) return stats;
-    const subjectByChapter = new Map<string, string>();
+    if (!learning) return { subjectStats: stats, resumeTarget: null };
+
+    const subjectById = new Map(learning.subjects.map((s) => [s.id, s]));
+    const chapterById = new Map(learning.chapters.map((c) => [c.id, c]));
     const completed = new Set(learning.progress);
-    for (const subject of learning.subjects) stats.set(subject.id, { chapters: 0, topics: 0, completed: 0 });
+
+    for (const subject of learning.subjects) {
+      stats.set(subject.id, { chapters: 0, topics: 0, completed: 0 });
+    }
     for (const chapter of learning.chapters) {
-      subjectByChapter.set(chapter.id, chapter.subject_id);
       const entry = stats.get(chapter.subject_id);
       if (entry) entry.chapters += 1;
     }
+
+    let nextIncomplete: { href: string; label: string; detail: string } | null = null;
     for (const topic of learning.topics) {
-      const entry = stats.get(subjectByChapter.get(topic.unit_id) ?? '');
-      if (!entry) continue;
-      entry.topics += 1;
-      if (completed.has(topic.id)) entry.completed += 1;
+      const chapter = chapterById.get(topic.unit_id);
+      const subject = chapter ? subjectById.get(chapter.subject_id) : undefined;
+      const entry = subject ? stats.get(subject.id) : undefined;
+      if (entry) {
+        entry.topics += 1;
+        if (completed.has(topic.id)) entry.completed += 1;
+        else if (!nextIncomplete && subject && chapter) {
+          nextIncomplete = {
+            href: `/subjects/${subject.slug}/chapters/${chapter.id}`,
+            label: chapter.name,
+            detail: `${subject.name} · ${topic.name}`,
+          };
+        }
+      }
     }
-    return stats;
+
+    return { subjectStats: stats, resumeTarget: nextIncomplete };
   }, [learning]);
+
+  const lockInHref = resumeTarget?.href ?? '/subjects';
 
   return (
     <PageShell>
       <DashboardIntroduction />
-      <div className="space-y-6">
-        {/* Hero Banner with Personalized Greeting */}
-        <div className="relative rounded-2xl bg-gradient-to-r from-[#1D1F26] via-[#1D1F26] to-[#252832] border border-[#2A2C35] p-6 sm:p-8 overflow-hidden">
-          <div className="absolute top-0 right-0 w-80 h-80 bg-[#B6F36A]/5 rounded-full blur-3xl pointer-events-none" />
-          <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div>
-              <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-[#B6F36A]/10 border border-[#B6F36A]/20 text-[11px] font-bold text-[#B6F36A] mb-3">
-                <Flame className="w-3.5 h-3.5 text-[#FF826C] animate-pulse" />
-                <span>BBA • Semester {profile.semester}</span>
-              </div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-[#F1F2F4] tracking-tight">
+      <div className="space-y-8">
+        {/* 1 & 2 & 3: Personal greeting + Exam countdown hero + Single primary Lock in button */}
+        <section className={`${card} p-6 sm:p-8`}>
+          <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+            <div className="space-y-3">
+              <p className="text-sm font-medium text-[var(--text-2)]">
+                BBA · Semester {profile.semester}
+              </p>
+              <h1 className="type-page-title text-[var(--text)]">
                 Hey {studentDisplayName(profile)}, time to lock in.
               </h1>
-              <p className="text-xs sm:text-sm text-[#9B9CAA] mt-1 max-w-xl">
+              <p className="text-base text-[var(--text-2)] max-w-xl">
                 Browse your subjects, review course material, and plan your study tasks.
               </p>
+              <div className="pt-2">
+                <Link href={lockInHref} className={primary}>
+                  <span>Lock in</span>
+                  <ArrowRight size={18} strokeWidth={1.75} aria-hidden="true" />
+                </Link>
+              </div>
             </div>
 
-            <ExamCountdown />
+            <ExamCountdown variant="hero" />
           </div>
-        </div>
+        </section>
 
-        <Announcements/>
+        <Announcements />
 
-        {/* Quick Launchpad Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {/* Quick Battle */}
-          <Link
-            href="/arena"
-            className="p-5 rounded-xl bg-[#1D1F26] border border-[#2A2C35] hover:border-[#B6F36A] transition-all group relative overflow-hidden"
-          >
-            <div className="flex items-center justify-between mb-3">
-              <div className="w-10 h-10 rounded-lg bg-[#B6F36A]/10 border border-[#B6F36A]/20 flex items-center justify-center text-[#B6F36A] group-hover:scale-105 transition-transform">
-                <Swords className="w-5 h-5" />
-              </div>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#B6F36A]/20 text-[#B6F36A]">
-                LIVE 1v1
-              </span>
-            </div>
-            <div className="font-bold text-sm text-[#F1F2F4] group-hover:text-[#B6F36A] transition-colors">
-              Battle Arena
-            </div>
-            <div className="text-[11px] text-[#9B9CAA] mt-1">
-              Challenge classmates in reviewed syllabus battles.
-            </div>
+        {/* 4: Pick up where you left off */}
+        <section className={`${card} flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between`}>
+          <div className="min-w-0">
+            <h2 className="type-card-title text-[var(--text)]">Pick up where you left off</h2>
+            <p className="text-sm text-[var(--text-2)] truncate">
+              {resumeTarget
+                ? `${resumeTarget.label} — ${resumeTarget.detail}`
+                : 'Continue through your semester chapters and notes.'}
+            </p>
+          </div>
+          <Link href={lockInHref} className={`${button} shrink-0`}>
+            <span>Continue</span>
+            <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
           </Link>
+        </section>
 
-          {/* Quick Quiz */}
-          <Link
-            href="/quiz"
-            className="p-5 rounded-xl bg-[#1D1F26] border border-[#2A2C35] hover:border-[#A78BFA] transition-all group"
-          >
-            <div className="flex items-center justify-between mb-3">
-              <div className="w-10 h-10 rounded-lg bg-[#A78BFA]/10 border border-[#A78BFA]/20 flex items-center justify-center text-[#A78BFA] group-hover:scale-105 transition-transform">
-                <Sparkles className="w-5 h-5" />
-              </div>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#A78BFA]/20 text-[#A78BFA]">
-                SOLO
-              </span>
-            </div>
-            <div className="font-bold text-sm text-[#F1F2F4] group-hover:text-[#A78BFA] transition-colors">
-              Solo Quiz Arena
-            </div>
-            <div className="text-[11px] text-[#9B9CAA] mt-1">
-              Practice 5, 10, or 15 questions by topic.
-            </div>
-          </Link>
+        {/* 5: My Tasks as a plain list with inline add field */}
+        <Tasks subjects={subjects} />
 
-          {/* The Notes Vault */}
-          <Link
-            href="/vault"
-            className="p-5 rounded-xl bg-[#1D1F26] border border-[#2A2C35] hover:border-[#FF826C] transition-all group"
-          >
-            <div className="flex items-center justify-between mb-3">
-              <div className="w-10 h-10 rounded-lg bg-[#FF826C]/10 border border-[#FF826C]/20 flex items-center justify-center text-[#FF826C] group-hover:scale-105 transition-transform">
-                <Archive className="w-5 h-5" />
-              </div>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#FF826C]/20 text-[#FF826C]">
-                VAULT
-              </span>
-            </div>
-            <div className="font-bold text-sm text-[#F1F2F4] group-hover:text-[#FF826C] transition-colors">
-              The Notes Vault
-            </div>
-            <div className="text-[11px] text-[#9B9CAA] mt-1">
-              Professor PPTs, formula sheets, past papers.
-            </div>
-          </Link>
-
-          {/* Rescue Kit */}
-          <Link
-            href="/rescue-kit"
-            className="p-5 rounded-xl bg-[#1D1F26] border border-[#2A2C35] hover:border-[#4ADE80] transition-all group"
-          >
-            <div className="flex items-center justify-between mb-3">
-              <div className="w-10 h-10 rounded-lg bg-[#4ADE80]/10 border border-[#4ADE80]/20 flex items-center justify-center text-[#4ADE80] group-hover:scale-105 transition-transform">
-                <LifeBuoy className="w-5 h-5" />
-              </div>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#4ADE80]/20 text-[#4ADE80]">
-                URGENT
-              </span>
-            </div>
-            <div className="font-bold text-sm text-[#F1F2F4] group-hover:text-[#4ADE80] transition-colors">
-              Last-Night Rescue Kit
-            </div>
-            <div className="text-[11px] text-[#9B9CAA] mt-1">
-              Cheat sheets, definitions, and high-yield traps.
-            </div>
-          </Link>
-        </div>
-
-        <Tasks subjects={subjects}/>
-
-        {/* Main Content 2-Column Bento */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Left 2 Cols: Subject Progress Overview */}
-          <div className="lg:col-span-2 space-y-4">
-            <div className="flex items-center justify-between">
+        {/* 6: Four quick actions (no icon tiles, no LIVE/SOLO/VAULT/URGENT tags) */}
+        <section aria-label="Quick actions" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            { href: '/arena', title: 'Battle Arena', desc: 'Challenge classmates in reviewed syllabus battles.' },
+            { href: '/quiz', title: 'Solo Quiz Arena', desc: 'Practice 5, 10, or 15 questions by topic.' },
+            { href: '/vault', title: 'The Notes Vault', desc: 'Professor PPTs, formula sheets, past papers.' },
+            { href: '/rescue-kit', title: 'Last-Night Rescue Kit', desc: 'Short cards, the traps, and a checklist.' },
+          ].map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="flex flex-col justify-between gap-2 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--surface-2)]"
+            >
               <div>
-                <h2 className="text-base font-bold text-[#F1F2F4]">Subject Command Center</h2>
-                <p className="text-xs text-[#9B9CAA]">
+                <div className="type-card-title text-[var(--text)]">{item.title}</div>
+                <p className="mt-1 text-sm text-[var(--text-2)]">{item.desc}</p>
+              </div>
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent)]">
+                Open <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" />
+              </span>
+            </Link>
+          ))}
+        </section>
+
+        {/* 7 & 8: Subject Command Center + Leaderboard Preview */}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <section className="lg:col-span-2 space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="type-section-title text-[var(--text)]">Subject Command Center</h2>
+                <p className="text-sm text-[var(--text-2)]">
                   {learning?.semesters?.find((item) => item.is_current)?.name
                     ? `${learning.semesters.find((item) => item.is_current)!.name} Curriculum Progress`
                     : `Semester ${profile.semester} Curriculum Progress`}
                 </p>
               </div>
-              <Link
-                href="/subjects"
-                className="text-xs font-semibold text-[#B6F36A] hover:underline flex items-center gap-1"
-              >
-                <span>View All {subjects.length > 0 ? `${subjects.length} ` : ''}Subjects</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+              <Link href="/subjects" className={`${button} shrink-0`}>
+                <span>All subjects</span>
+                <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
               </Link>
             </div>
 
-            <div className="space-y-3">
-              {subjects.map((subj) => {
-                const stats = subjectStats.get(subj.id);
-                const percent = stats?.topics ? Math.round(100 * stats.completed / stats.topics) : 0;
-                return (
-                <Link
-                  key={subj.id}
-                  href={`/subjects/${subj.slug}`}
-                  className="p-4 rounded-xl bg-[#1D1F26] border border-[#2A2C35] hover:border-[#3A3C45] transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 group"
-                >
-                  <div className="flex items-center gap-3.5">
-                    <div className="w-10 h-10 rounded-lg bg-[#111218] border border-[#2A2C35] flex items-center justify-center font-bold text-xs text-[#B6F36A] group-hover:border-[#B6F36A] transition-colors">
-                      {subj.code.replace('BBA', '')}
-                    </div>
-                    <div>
-                      <div className="font-bold text-sm text-[#F1F2F4] group-hover:text-[#B6F36A] transition-colors">
-                        {subj.name}
+            {loading && !learning ? (
+              <div className={`${card} space-y-3`} role="status">
+                <div className="h-5 w-1/2 rounded bg-[var(--surface-3)]" />
+                <div className="h-5 w-2/3 rounded bg-[var(--surface-3)]" />
+                <div className="h-5 w-1/3 rounded bg-[var(--surface-3)]" />
+              </div>
+            ) : error && !learning ? (
+              <div className={`${card} flex flex-wrap items-center justify-between gap-3`} role="alert">
+                <p className="text-sm text-[var(--text-2)]">That didn&apos;t load. Try again?</p>
+                <button type="button" onClick={() => void refresh(true)} className={button}>
+                  Try again
+                </button>
+              </div>
+            ) : subjects.length === 0 ? (
+              <div className={card}>
+                <p className="text-sm text-[var(--text-2)]">No subjects published for this semester yet.</p>
+              </div>
+            ) : (
+              <div className="divide-y divide-[var(--line)] rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
+                {subjects.map((subj) => {
+                  const stats = subjectStats.get(subj.id);
+                  const percent = stats?.topics ? Math.round((100 * stats.completed) / stats.topics) : 0;
+                  return (
+                    <Link
+                      key={subj.id}
+                      href={`/subjects/${subj.slug}`}
+                      className="flex min-h-11 items-center justify-between gap-4 px-4 py-3.5 transition-colors hover:bg-[var(--surface-3)] first:rounded-t-2xl last:rounded-b-2xl"
+                    >
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <ProgressRing percent={percent} />
+                        <div className="min-w-0">
+                          <div className="text-base font-semibold text-[var(--text)] truncate">{subj.name}</div>
+                          <div className="text-xs text-[var(--text-2)] tabular-nums">
+                            {subj.code} · {stats?.chapters ?? 0} Chapters
+                          </div>
+                        </div>
                       </div>
-                      <div className="text-[11px] text-[#9B9CAA] flex items-center gap-2">
-                        <span>{subj.code}</span>
-                        <span>•</span>
-                        <span>{stats?.chapters ?? 0} Chapters</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-4 sm:w-48 shrink-0">
-                    <div className="flex-1">
-                      <div className="flex justify-between text-[11px] mb-1">
-                        <span className="text-[#9B9CAA]">Progress</span>
-                        <span className="font-semibold text-[#F1F2F4]">
+                      <div className="flex items-center gap-3 shrink-0">
+                        <span className="font-mono text-sm font-medium tabular-nums text-[var(--text)]">
                           {percent}%
                         </span>
+                        <ArrowRight size={16} strokeWidth={1.5} className="text-[var(--text-2)]" aria-hidden="true" />
                       </div>
-                      <div className="w-full h-1.5 bg-[#111218] rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-[#B6F36A] rounded-full"
-                          style={{ width: `${percent}%` }}
-                        />
-                      </div>
-                    </div>
-                    <ArrowRight className="w-4 h-4 text-[#9B9CAA] group-hover:text-[#F1F2F4] group-hover:translate-x-1 transition-all" />
-                  </div>
-                </Link>
-                );
-              })}
-            </div>
-
-          </div>
-
-          {/* Right Col: Rescue Kit Card & Gamification Stats */}
-          <div className="space-y-4">
-            {/* Featured Rescue Kit Widget */}
-            <div className="p-5 rounded-2xl bg-[#1D1F26] border border-[#2A2C35] space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-[#FF826C] uppercase tracking-wider flex items-center gap-1.5">
-                  <LifeBuoy className="w-3.5 h-3.5" />
-                  Featured Rescue Pack
-                </span>
-                <span className="text-[10px] text-[#9B9CAA]">Sem {learning?.semesters?.find((item) => item.is_current)?.semester_number ?? profile.semester}</span>
+                    </Link>
+                  );
+                })}
               </div>
-              <h3 className="font-bold text-sm text-[#F1F2F4]">Last-Night Rescue Kit</h3>
-              <p className="text-xs text-[#9B9CAA]">Subject revision and written mock exams during scheduled exam windows.</p>
+            )}
+          </section>
 
-              <Link
-                href="/rescue-kit"
-                className="w-full mt-2 py-2 rounded-lg bg-[#FF826C]/10 border border-[#FF826C]/30 hover:bg-[#FF826C]/20 text-[#FF826C] text-xs font-bold transition-colors flex items-center justify-center gap-1.5"
-              >
-                <span>Open Full Rescue Kit</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-
-            <Link href="/leaderboard" className="flex items-center justify-between rounded-2xl border border-[#2A2C35] bg-[#1D1F26] p-5">
-              <span className="flex items-center gap-2 text-xs font-bold text-[#F1F2F4]">
-                <Trophy className="w-4 h-4 text-[#FBBF24]" />
-                Leaderboard
-              </span>
-              <span data-testid="dashboard-total-xp" className="text-xs font-bold text-[#B6F36A]">{xp ?? '—'} XP</span>
-            </Link>
-          </div>
+          <aside className="space-y-4">
+            <section className={`${card} space-y-3`}>
+              <div className="flex items-center justify-between">
+                <h2 className="type-card-title flex items-center gap-2 text-[var(--text)]">
+                  <Trophy size={18} strokeWidth={1.5} className="text-[var(--accent)]" aria-hidden="true" />
+                  Leaderboard
+                </h2>
+                <Link href="/leaderboard" className="text-xs font-semibold text-[var(--accent)] hover:underline">
+                  Full board
+                </Link>
+              </div>
+              <div className="divide-y divide-[var(--line)] text-sm">
+                <div className="flex items-center justify-between py-2 text-[var(--text-2)]">
+                  <span>Top 3 cohort leaders</span>
+                  <Link href="/leaderboard" className="text-xs font-medium text-[var(--accent)] hover:underline">
+                    View ranks
+                  </Link>
+                </div>
+                <div className="flex items-center justify-between rounded-lg bg-[var(--accent-soft)] px-2.5 py-2 font-medium text-[var(--text)]">
+                  <span>You ({studentDisplayName(profile)})</span>
+                  <span data-testid="dashboard-total-xp" className="font-mono tabular-nums text-[var(--accent)]">
+                    {xp ?? '—'} XP
+                  </span>
+                </div>
+              </div>
+            </section>
+          </aside>
         </div>
       </div>
     </PageShell>
   );
 }
-

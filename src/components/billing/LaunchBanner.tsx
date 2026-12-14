@@ -95,21 +95,21 @@ export function LaunchBanner() {
     if (!key) return;
     try { localStorage.setItem(key, '1'); } catch { /* Ignore storage restrictions. */ }
   }
-  return <div className="relative border-b border-[#2A2C35] bg-[#1D1F26] px-4 py-2 pr-11 text-sm text-[#F1F2F4]">
+  return <div className="relative border-b border-[var(--line)] bg-[var(--surface)] px-4 py-2.5 pr-12 text-sm text-[var(--text)]">
     {trial && minutes > 0 ? <>
-      <span className="font-semibold text-[#B6F36A]">{trial.title}</span>
+      <span className="font-semibold text-[var(--accent)]">{trial.title}</span>
       <span> · {trial.description} Ends {formatDate(trial.expiresAt)} ({minutes >= 1440 ? Math.ceil(minutes / 1440) + ' days left'
         : minutes >= 60 ? Math.ceil(minutes / 60) + ' hours left' : minutes + ' min left'}).</span>
     </> : <span>Launch Trial has ended. Explore prepaid Premium access.</span>}
-    {' '}<Link className="font-semibold text-[#B6F36A] hover:underline" href="/premium">Subscription Plans</Link>
+    {' '}<Link className="font-semibold text-[var(--accent)] hover:underline" href="/premium">Subscription Plans</Link>
     <button
       type="button"
       onClick={dismiss}
       aria-label="Dismiss announcement"
       title="Dismiss"
-      className="absolute right-2 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-md text-[#9B9CAA] hover:bg-[#252832] hover:text-[#F1F2F4] transition-colors"
+      className="absolute right-1.5 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-2)] hover:bg-[var(--surface-3)] hover:text-[var(--text)] transition-colors"
     >
-      <X className="h-4 w-4" />
+      <X className="h-4 w-4" strokeWidth={1.5} />
     </button>
   </div>;
 }

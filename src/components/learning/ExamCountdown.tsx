@@ -54,7 +54,7 @@ function splitRemaining(
 export function ExamCountdown({
   variant = 'compact',
 }: {
-  variant?: 'banner' | 'compact';
+  variant?: 'banner' | 'compact' | 'hero';
 }) {
   const [event, setEvent] = useState<ExamEvent | null>(null),
     [error, setError] = useState(false),
@@ -147,6 +147,31 @@ export function ExamCountdown({
   const remaining = !error && loaded ? splitRemaining(event, now) : null;
   const isUrgent = countdown.days !== null && countdown.days <= 7;
 
+  if (variant === 'hero') {
+    const heroDays = remaining?.days ?? (countdown.days !== null ? String(countdown.days).padStart(2, '0') : '—');
+    return (
+      <div data-testid="exam-countdown" className="flex flex-col gap-2 sm:items-end sm:text-right">
+        {!loaded ? (
+          <p className="text-sm text-[var(--text-2)]">Loading exam schedule...</p>
+        ) : error ? (
+          <p className="text-sm text-[var(--text-2)]">That didn&apos;t load. Try again?</p>
+        ) : !event ? (
+          <p className="text-sm text-[var(--text-2)]">No exams yet. Enjoy it.</p>
+        ) : (
+          <>
+            <div className="type-countdown text-[var(--text)]">{heroDays}</div>
+            <div className="text-sm font-medium text-[var(--text-2)]">
+              days to <span className="font-semibold text-[var(--text)]">{event.name}</span>
+            </div>
+            <div className="text-xs text-[var(--text-3)] tabular-nums">
+              {formatExamDate(event.start_date, event.start_time)}
+            </div>
+          </>
+        )}
+      </div>
+    );
+  }
+
   if (variant === 'banner') {
     const units = remaining
       ? [
@@ -159,16 +184,16 @@ export function ExamCountdown({
 
     return (
       <div
-        className={`relative overflow-hidden rounded-2xl border bg-gradient-to-br from-[#1D1F26]/90 via-[#171920]/95 to-[#111218] px-5 py-4 sm:px-6 sm:py-5 transition-colors ${
+        className={`relative overflow-hidden rounded-2xl border bg-[var(--surface)] px-5 py-4 sm:px-6 sm:py-5 transition-colors ${
           isUrgent
-            ? 'border-[#FF826C]/30 shadow-[0_0_35px_rgba(255,130,108,0.08)]'
-            : 'border-[#2A2C35]'
+            ? 'border-[var(--danger)] shadow-[0_0_35px_rgba(255,130,108,0.08)]'
+            : 'border-[var(--line)]'
         }`}
         data-testid="exam-countdown"
       >
         <div
           className={`pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full blur-3xl ${
-            isUrgent ? 'bg-[#FF826C]/10' : 'bg-[#B6F36A]/10'
+            isUrgent ? 'bg-[var(--surface-3)]' : 'bg-[var(--accent-soft)]'
           }`}
         />
         <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -179,19 +204,19 @@ export function ExamCountdown({
                   !loaded || error || !event
                     ? 'bg-[#6B6C7A]'
                     : isUrgent
-                      ? 'bg-[#FF826C] animate-pulse'
-                      : 'bg-[#B6F36A]'
+                      ? 'bg-[var(--warning)] animate-pulse'
+                      : 'bg-[var(--accent)]'
                 }`}
               />
-              <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#9B9CAA]">
+              <span className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-2)]">
                 Next examination
               </span>
               {loaded && !error && event && (
                 <span
-                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                     isUrgent
-                      ? 'bg-[#FF826C]/15 text-[#FF826C] border border-[#FF826C]/25'
-                      : 'bg-[#B6F36A]/15 text-[#B6F36A] border border-[#B6F36A]/25'
+                      ? 'bg-[var(--surface-3)] text-[var(--danger)] border border-[var(--danger)]'
+                      : 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent)]'
                   }`}
                 >
                   {countdown.label}
@@ -200,29 +225,29 @@ export function ExamCountdown({
             </div>
 
             {!loaded ? (
-              <p className="text-base font-semibold text-[#9B9CAA]">
-                Loading exam schedule…
+              <p className="text-base font-semibold text-[var(--text-2)]">
+                Loading exam schedule...
               </p>
             ) : error ? (
-              <p className="text-base font-semibold text-[#9B9CAA]">
-                Calendar unavailable
+              <p className="text-base font-semibold text-[var(--text-2)]">
+                That didn&apos;t load. Try again?
               </p>
             ) : !event ? (
-              <p className="text-base font-semibold text-[#F1F2F4]">
-                No examination scheduled
+              <p className="text-base font-semibold text-[var(--text)]">
+                No exams yet. Enjoy it.
               </p>
             ) : (
               <>
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-base sm:text-lg font-bold tracking-tight text-[#F1F2F4]">
+                  <p className="text-base sm:text-lg font-bold tracking-tight text-[var(--text)]">
                     {event.name}
                   </p>
-                  <span className="rounded-md border border-[#A78BFA]/25 bg-[#A78BFA]/10 px-2 py-0.5 text-[11px] font-semibold text-[#C6AFFF]">
+                  <span className="rounded-md border border-[var(--accent)] bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--accent)]">
                     Semester {event.semester}
                   </span>
                 </div>
-                <p className="flex items-center gap-1.5 text-xs text-[#9B9CAA]">
-                  <CalendarClock className="h-3.5 w-3.5 text-[#9B9CAA]" />
+                <p className="flex items-center gap-1.5 text-xs text-[var(--text-2)]">
+                  <CalendarClock className="h-3.5 w-3.5 text-[var(--text-2)]" />
                   <span>{formatExamDate(event.start_date, event.start_time)}</span>
                 </p>
               </>
@@ -237,26 +262,26 @@ export function ExamCountdown({
               {units.map((unit) => (
                 <div
                   key={unit.label}
-                  className={`flex flex-col items-center justify-center rounded-xl border px-3 py-2 min-w-[56px] sm:min-w-[62px] bg-[#111218]/90 ${
+                  className={`flex flex-col items-center justify-center rounded-xl border px-3 py-2 min-w-[56px] sm:min-w-[62px] bg-[var(--bg)] ${
                     unit.highlight
                       ? isUrgent
-                        ? 'border-[#FF826C]/35'
-                        : 'border-[#B6F36A]/35'
-                      : 'border-[#2A2C35]'
+                        ? 'border-[var(--danger)]'
+                        : 'border-[var(--accent)]'
+                      : 'border-[var(--line)]'
                   }`}
                 >
                   <span
                     className={`font-mono text-xl sm:text-2xl font-extrabold tabular-nums leading-none ${
                       unit.highlight
                         ? isUrgent
-                          ? 'text-[#FF826C]'
-                          : 'text-[#B6F36A]'
-                        : 'text-[#F1F2F4]'
+                          ? 'text-[var(--danger)]'
+                          : 'text-[var(--accent)]'
+                        : 'text-[var(--text)]'
                     }`}
                   >
                     {unit.value}
                   </span>
-                  <span className="mt-1 text-[10px] font-semibold uppercase tracking-wider text-[#9B9CAA]">
+                  <span className="mt-1 text-xs font-semibold uppercase tracking-wider text-[var(--text-2)]">
                     {unit.label}
                   </span>
                 </div>
@@ -270,37 +295,39 @@ export function ExamCountdown({
 
   return (
     <div
-      className={`flex items-center gap-3.5 rounded-xl border bg-[#111218]/90 px-4 py-3.5 ${
-        isUrgent ? 'border-[#FF826C]/30' : 'border-[#2A2C35]'
+      className={`flex items-center gap-3.5 rounded-xl border bg-[var(--bg)] px-4 py-3.5 ${
+        isUrgent ? 'border-[var(--danger)]' : 'border-[var(--line)]'
       }`}
       data-testid="exam-countdown"
     >
       <div
         className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border ${
           isUrgent
-            ? 'border-[#FF826C]/25 bg-[#FF826C]/10 text-[#FF826C]'
-            : 'border-[#B6F36A]/25 bg-[#B6F36A]/10 text-[#B6F36A]'
+            ? 'border-[var(--danger)] bg-[var(--surface-3)] text-[var(--danger)]'
+            : 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
         }`}
       >
         <CalendarClock className="h-5 w-5" />
       </div>
       <div className="min-w-0">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#9B9CAA]">
+        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-2)]">
           Next examination
         </p>
-        <p className="text-lg font-bold tracking-tight text-[#F1F2F4] tabular-nums">
+        <p className="text-lg font-bold tracking-tight text-[var(--text)] tabular-nums">
           {!loaded
-            ? 'Loading calendar…'
+            ? 'Loading exam schedule...'
             : error
-              ? 'Calendar unavailable'
-              : countdown.label}
+              ? "That didn't load. Try again?"
+              : event
+                ? countdown.label
+                : 'No exams yet. Enjoy it.'}
         </p>
         {event && !error && (
           <>
-            <p className="truncate text-xs font-medium text-[#FF826C]">
+            <p className="truncate text-xs font-medium text-[var(--danger)]">
               {event.name} · Semester {event.semester}
             </p>
-            <p className="mt-0.5 text-[11px] text-[#9B9CAA]">
+            <p className="mt-0.5 text-xs text-[var(--text-2)]">
               {formatExamDate(event.start_date, event.start_time)}
             </p>
           </>

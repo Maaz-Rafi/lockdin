@@ -50,11 +50,11 @@ export default function AdminSettingsPage() {
   return (
     <section className="max-w-2xl space-y-4">
       <h1 className="text-2xl font-bold">System &amp; AI Configuration</h1>
-      <p className="text-sm text-[#9B9CAA]">These non-secret status indicators are read from the active server environment.</p>
-      <dl className="divide-y divide-[#2A2C35] rounded-xl border border-[#2A2C35] bg-[#1D1F26] px-4">
+      <p className="text-sm text-[var(--text-2)]">These non-secret status indicators are read from the active server environment.</p>
+      <dl className="divide-y divide-[var(--line)] rounded-xl border border-[var(--line)] bg-[var(--surface)] px-4">
         {settings.map(([label, value]) => (
           <div key={label} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
-            <dt className="text-[#9B9CAA]">{label}</dt>
+            <dt className="text-[var(--text-2)]">{label}</dt>
             <dd className="font-semibold">{value}</dd>
           </div>
         ))}

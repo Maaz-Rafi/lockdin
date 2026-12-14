@@ -82,17 +82,17 @@ export function SubscriptionManager({ users }: { users: Profile[] }) {
     }
   }
   const field =
-    'w-full rounded-lg border border-[#2A2C35] bg-[#111218] p-2 text-sm';
+    'w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] p-2 text-sm';
   return (
-    <section className="rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-5 space-y-4">
+    <section className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-5 space-y-4">
       <h2 className="text-lg font-medium">Subscription access</h2>
-      <p className="text-xs text-[#9B9CAA]">
+      <p className="text-xs text-[var(--text-2)]">
         Manual, time-limited access to all premium subjects and AI tools.
         Approval alone does not grant paid access. No payment or checkout is
         simulated.
       </p>
       {error && (
-        <p role="alert" className="text-sm text-[#FF826C]">
+        <p role="alert" className="text-sm text-[var(--danger)]">
           {error}
         </p>
       )}
@@ -103,7 +103,7 @@ export function SubscriptionManager({ users }: { users: Profile[] }) {
         }}
         className="grid gap-4 sm:grid-cols-2"
       >
-        <label className="text-xs text-[#9B9CAA]">
+        <label className="text-xs text-[var(--text-2)]">
           Student
           <select
             aria-label="Subscription student"
@@ -122,7 +122,7 @@ export function SubscriptionManager({ users }: { users: Profile[] }) {
               ))}
           </select>
         </label>
-        <label className="text-xs text-[#9B9CAA]">
+        <label className="text-xs text-[var(--text-2)]">
           Access note
           <input
             aria-label="Subscription note"
@@ -131,7 +131,7 @@ export function SubscriptionManager({ users }: { users: Profile[] }) {
             onChange={(e) => setNote(e.target.value)}
           />
         </label>
-        <label className="text-xs text-[#9B9CAA]">
+        <label className="text-xs text-[var(--text-2)]">
           Starts · Asia/Kolkata
           <input
             aria-label="Subscription starts"
@@ -142,7 +142,7 @@ export function SubscriptionManager({ users }: { users: Profile[] }) {
             onChange={(e) => setStart(e.target.value)}
           />
         </label>
-        <label className="text-xs text-[#9B9CAA]">
+        <label className="text-xs text-[var(--text-2)]">
           Expires · Asia/Kolkata
           <input
             aria-label="Subscription expires"
@@ -156,7 +156,7 @@ export function SubscriptionManager({ users }: { users: Profile[] }) {
         <div className="flex flex-wrap gap-2 sm:col-span-2">
           <button
             disabled={busy}
-            className="rounded-lg bg-[#B6F36A] px-3 py-2 text-xs text-black disabled:opacity-40"
+            className="rounded-lg bg-[var(--accent)] px-3 py-2 text-xs text-[var(--on-accent)] disabled:opacity-40"
           >
             {busy ? 'Saving…' : 'Grant / renew access'}
           </button>
@@ -166,7 +166,7 @@ export function SubscriptionManager({ users }: { users: Profile[] }) {
               busy || !student || !grants.some((g) => g.student_id === student)
             }
             onClick={() => void save(true)}
-            className="rounded-lg border border-[#2A2C35] px-3 py-2 text-xs disabled:opacity-40"
+            className="rounded-lg border border-[var(--line)] px-3 py-2 text-xs disabled:opacity-40"
           >
             Revoke subscription
           </button>
@@ -176,7 +176,7 @@ export function SubscriptionManager({ users }: { users: Profile[] }) {
         {grants.map((grant) => (
           <div
             key={grant.student_id}
-            className="flex flex-wrap justify-between gap-2 border-t border-[#2A2C35] py-2 text-xs"
+            className="flex flex-wrap justify-between gap-2 border-t border-[var(--line)] py-2 text-xs"
           >
             <span>
               {users.find((u) => u.id === grant.student_id)?.email ||
@@ -185,8 +185,8 @@ export function SubscriptionManager({ users }: { users: Profile[] }) {
             <span
               className={
                 activeEntitlement(grant, clock)
-                  ? 'text-[#B6F36A]'
-                  : 'text-[#9B9CAA]'
+                  ? 'text-[var(--accent)]'
+                  : 'text-[var(--text-2)]'
               }
             >
               {activeEntitlement(grant, clock)

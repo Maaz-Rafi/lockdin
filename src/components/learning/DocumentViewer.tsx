@@ -188,18 +188,18 @@ export function DocumentViewer({
     }
   };
   const control =
-    'grid min-h-11 min-w-11 place-items-center rounded-lg p-2 hover:bg-[#2A2C35] disabled:opacity-30 disabled:cursor-not-allowed';
+    'grid min-h-11 min-w-11 place-items-center rounded-lg p-2 hover:bg-[var(--surface-3)] disabled:opacity-30 disabled:cursor-not-allowed';
   return (
     <dialog
       ref={dialog}
       aria-label="Document preview"
       onCancel={onClose}
       onClose={onClose}
-      className="m-auto h-[90dvh] w-[calc(100%-16px)] max-w-6xl rounded-xl border border-[#3A3D4A] bg-[#111218] p-0 text-[#F1F2F4] backdrop:bg-black/80"
+      className="m-auto h-[90dvh] w-[calc(100%-16px)] max-w-6xl rounded-xl border border-[#3A3D4A] bg-[var(--bg)] p-0 text-[var(--text)] backdrop:bg-black/80"
     >
       <div
         ref={area}
-        className="flex h-full min-h-0 flex-col bg-[#111218]"
+        className="flex h-full min-h-0 flex-col bg-[var(--bg)]"
         onKeyDown={(event) => {
           if (event.target instanceof HTMLInputElement) return;
           if (event.key === 'ArrowRight' && manifest) {
@@ -212,12 +212,12 @@ export function DocumentViewer({
           }
         }}
       >
-        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[#2A2C35] p-3">
+        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] p-3">
           <div className="min-w-0">
             <h2 className="truncate text-sm font-medium">
               {manifest?.title || 'Document preview'}
             </h2>
-            <p className="text-[10px] text-[#9B9CAA]">
+            <p className="text-xs text-[var(--text-2)]">
               View only
               {manifest?.attribution ? ` · ${manifest.attribution}` : ''}
               {manifest?.protected ? ' · Personalised watermark' : ''}
@@ -232,11 +232,11 @@ export function DocumentViewer({
           </button>
         </header>
         {manifest && expectedVersion && manifest.version !== expectedVersion && (
-          <p role="status" className="px-3 py-2 text-xs text-[#B2B5C2]">
+          <p role="status" className="px-3 py-2 text-xs text-[var(--text-2)]">
             This source has a newer version. The viewer is showing the current file.
           </p>
         )}
-        <div className="flex shrink-0 flex-wrap items-center justify-center gap-1 border-b border-[#2A2C35] p-2 text-xs">
+        <div className="flex shrink-0 flex-wrap items-center justify-center gap-1 border-b border-[var(--line)] p-2 text-xs">
           <button
             aria-label="Previous page"
             disabled={page <= 1}
@@ -261,7 +261,7 @@ export function DocumentViewer({
                   ),
                 )
               }
-              className="w-12 rounded border border-[#2A2C35] bg-[#1D1F26] px-1 py-1 text-center"
+              className="w-12 rounded border border-[var(--line)] bg-[var(--surface)] px-1 py-1 text-center"
             />{' '}
             of {manifest?.pageCount || '—'}
           </label>
@@ -305,7 +305,7 @@ export function DocumentViewer({
           {loading && (
             <p
               role="status"
-              className={`${displayed ? "p-1" : "p-10"} text-center text-sm text-[#9B9CAA]`}
+              className={`${displayed ? "p-1" : "p-10"} text-center text-sm text-[var(--text-2)]`}
             >
               Loading preview…
             </p>
@@ -317,7 +317,7 @@ export function DocumentViewer({
             >
               <p>{error}</p>
               <button
-                className="inline-flex items-center gap-2 rounded border border-[#2A2C35] p-2"
+                className="inline-flex items-center gap-2 rounded border border-[var(--line)] p-2"
                 onClick={() => {
                   setError('');
                   setReload((v) => v + 1);

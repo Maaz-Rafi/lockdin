@@ -9,7 +9,7 @@ const FeedbackDialog = dynamic(() => import('./FeedbackDialog'), { loading: () =
 export function ReportIssue({ context }: { context: ReportContext }) {
   const [open, setOpen] = useState(false);
   return <>
-    <button type="button" className="min-h-11 px-2 text-xs font-medium text-[#C4C6D0] underline underline-offset-4 hover:text-[#F1F2F4]"
+    <button type="button" className="min-h-11 px-2 text-xs font-medium text-[#C4C6D0] underline underline-offset-4 hover:text-[var(--text)]"
       onClick={() => setOpen(true)}>Report an Issue</button>
     {open && <FeedbackDialog context={context} onClose={() => setOpen(false)} />}
   </>;

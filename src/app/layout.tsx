@@ -1,7 +1,30 @@
 import type { Metadata, Viewport } from "next";
+import { Bricolage_Grotesque, Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { APP_NAME } from "@/lib/constants";
 import { HOMEPAGE_DESCRIPTION, SITE_KEYWORDS, SITE_URL } from "@/lib/seo";
+import { THEME_INIT_SCRIPT, ThemeProvider } from "@/components/theme/ThemeProvider";
+
+const bricolage = Bricolage_Grotesque({
+  subsets: ["latin"],
+  weight: ["700", "800"],
+  variable: "--font-display",
+  display: "swap",
+});
+
+const geist = Geist({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-sans",
+  display: "swap",
+});
+
+const geistMono = Geist_Mono({
+  subsets: ["latin"],
+  weight: ["500"],
+  variable: "--font-mono",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -38,10 +61,13 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  viewportFit: 'cover',
-  interactiveWidget: 'resizes-content',
+  viewportFit: "cover",
+  interactiveWidget: "resizes-content",
   maximumScale: 5,
-  themeColor: "#111218",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#FBF6EA" },
+    { media: "(prefers-color-scheme: dark)", color: "#0B1514" },
+  ],
 };
 
 export default function RootLayout({
@@ -52,14 +78,18 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      data-theme="dark"
       suppressHydrationWarning
-      className="dark antialiased"
+      className={`${bricolage.variable} ${geist.variable} ${geistMono.variable} antialiased`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body
         suppressHydrationWarning
-        className="min-h-screen bg-[#111218] text-[#F1F2F4] selection:bg-[#B6F36A] selection:text-black"
+        className="min-h-screen bg-[var(--bg)] text-[var(--text)] selection:bg-[var(--accent)] selection:text-[var(--on-accent)]"
       >
-        {children}
+        <ThemeProvider>{children}</ThemeProvider>
       </body>
     </html>
   );

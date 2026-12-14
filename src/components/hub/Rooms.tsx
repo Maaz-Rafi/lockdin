@@ -43,11 +43,11 @@ export function Rooms({spaces,mayCreate,open,change}:{spaces:Space[];mayCreate:b
     </div>
     <Label text="Filter rooms by subject"><select className={field} value={subject} onChange={event=>setSubject(event.target.value)}><option value="">All subjects</option>
       {data?.subjects.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></Label>
-    {visible.length===0&&<p className="text-sm text-[#BFC0CC]">No rooms in this view.</p>}
+    {visible.length===0&&<p className="text-sm text-[var(--text-2)]">No rooms in this view.</p>}
     {visible.map(room=><article key={room.id} className={card}>
       <h3 className="break-words font-semibold">{room.name}</h3>
-      <p className="mt-1 break-words text-xs text-[#C6AFFF]">{data?.subjects.find(item=>item.id===room.subject_id)?.name}{room.chapter_id&&data?.chapters.find(item=>item.id===room.chapter_id)?' · '+data.chapters.find(item=>item.id===room.chapter_id)?.name:''}</p>
-      <p className="mt-1 break-words text-xs text-[#BFC0CC]">{room.description}</p>
+      <p className="mt-1 break-words text-xs text-[var(--accent)]">{data?.subjects.find(item=>item.id===room.subject_id)?.name}{room.chapter_id&&data?.chapters.find(item=>item.id===room.chapter_id)?' · '+data.chapters.find(item=>item.id===room.chapter_id)?.name:''}</p>
+      <p className="mt-1 break-words text-xs text-[var(--text-2)]">{room.description}</p>
       <div className="mt-2 flex flex-wrap items-center gap-2"><span className="text-xs">{room.members}/{room.capacity} members</span>
         <button className={button} disabled={busy||(!room.joined&&room.members>=(room.capacity??0))} onClick={async()=>{
           if(room.joined){open(room.id);return;}
@@ -103,15 +103,15 @@ export function RoomControls({space,discussion,change}:{space:Space;discussion:D
     }
     finally{setBusy(false);}
   };
-  return <section className="grid gap-3 border-t border-[#333643] pt-3">
+  return <section className="grid gap-3 border-t border-[var(--line)] pt-3">
     <h2 className="font-semibold">Room controls</h2>
-    <section className="grid gap-2 rounded-lg border border-[#414354] p-3" aria-label="Shared study timer">
+    <section className="grid gap-2 rounded-lg border border-[var(--line-strong)] p-3" aria-label="Shared study timer">
       <h3 className="font-medium">Shared study timer</h3>
-      {!serverTimer?<p className="text-sm text-[#BFC0CC]">{discussion.roomTimerStatus==='migration-required'
+      {!serverTimer?<p className="text-sm text-[var(--text-2)]">{discussion.roomTimerStatus==='migration-required'
         ?'The shared timer needs the Study Room timer database migration before it can be used.'
         :'The shared timer is temporarily unavailable. Room messages remain available; refresh to retry.'}</p>:<>
         <p role="timer" className="font-mono text-2xl" aria-label="Remaining study time">{String(Math.floor(seconds/60)).padStart(2,'0')}:{String(seconds%60).padStart(2,'0')}</p>
-        <p className="text-xs text-[#BFC0CC]">{serverTimer.state==='running'&&seconds===0?'Complete':serverTimer.state[0].toUpperCase()+serverTimer.state.slice(1)} · synchronized from the server</p>
+        <p className="text-xs text-[var(--text-2)]">{serverTimer.state==='running'&&seconds===0?'Complete':serverTimer.state[0].toUpperCase()+serverTimer.state.slice(1)} · synchronized from the server</p>
         {space.own&&<div className="flex flex-wrap items-center gap-2">
           {serverTimer.state==='idle'||serverTimer.state==='completed'?<>
             <Label text="Duration"><select className={field} value={duration} onChange={event=>setDuration(Number(event.target.value))}>
@@ -159,7 +159,7 @@ export function RoomControls({space,discussion,change}:{space:Space;discussion:D
         <button className={button} disabled={busy||!member} onClick={()=>window.confirm('Transfer room ownership to this member?')&&void run('transfer',{student:member})}>Transfer ownership</button>
         <button className={button} disabled={busy} onClick={()=>window.confirm('Archive this room and close access for members?')&&void run('archive')}>Archive room</button>
       </div>
-      <p className="text-xs text-[#BFC0CC]">To leave, transfer ownership or archive the room.</p>
+      <p className="text-xs text-[var(--text-2)]">To leave, transfer ownership or archive the room.</p>
     </details>:<button className={button} disabled={busy} onClick={()=>window.confirm('Leave this room?')&&void run('leave')}>Leave room</button>}
     <button className={button} onClick={()=>setReport(!report)}>Report room</button>
     {report&&<ReportForm busy={busy} onCancel={()=>setReport(false)} onSend={async(reason,details)=>{

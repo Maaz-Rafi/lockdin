@@ -1,14 +1,10 @@
 'use client';
-import { studentDisplayName } from '@/lib/auth/display-name';
-import { NotificationBell } from '@/components/updates/Inbox';
-import { GlobalSearch } from './GlobalSearch';
-import { BrandMark } from './BrandMark';
 
 import React, { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import {
-  Sparkles,
+  Swords,
   Zap,
   User,
   LogOut,
@@ -19,7 +15,14 @@ import {
   CreditCard,
   Flag,
   FileText,
+  Menu,
 } from 'lucide-react';
+import { studentDisplayName } from '@/lib/auth/display-name';
+import { NotificationBell } from '@/components/updates/Inbox';
+import { GlobalSearch } from './GlobalSearch';
+import { BrandMark } from './BrandMark';
+import { ThemeToggle } from '@/components/theme/ThemeProvider';
+import { useMembershipTier } from '@/components/billing/MembershipIdentity';
 import { useStudent } from '@/components/auth/StudentProvider';
 
 interface NavbarProps {
@@ -29,19 +32,30 @@ interface NavbarProps {
 export function Navbar({ onMobileMenuOpen }: NavbarProps) {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const { profile, xp } = useStudent();
+  const { tier } = useMembershipTier();
   const pathname = usePathname();
   const account = useRef<HTMLDivElement>(null);
   const accountButton = useRef<HTMLButtonElement>(null);
+
   useEffect(() => {
     if (!isDropdownOpen) return;
-    const outside = (event: PointerEvent) => { if (!account.current?.contains(event.target as Node)) setIsDropdownOpen(false); };
+    const outside = (event: PointerEvent) => {
+      if (!account.current?.contains(event.target as Node)) setIsDropdownOpen(false);
+    };
     const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { setIsDropdownOpen(false); accountButton.current?.focus(); }
+      if (event.key === 'Escape') {
+        setIsDropdownOpen(false);
+        accountButton.current?.focus();
+      }
     };
     document.addEventListener('pointerdown', outside);
     document.addEventListener('keydown', escape);
-    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
   }, [isDropdownOpen]);
+
   const [logoutError, setLogoutError] = useState(false);
 
   const handleLogout = async () => {
@@ -49,82 +63,119 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
       const response = await fetch('/api/auth/logout', { method: 'POST' });
       if (!response.ok) throw new Error();
       window.location.replace('/login');
-    } catch { setLogoutError(true); }
+    } catch {
+      setLogoutError(true);
+    }
   };
 
   return (
-    <header className="sticky top-0 z-30 h-16 bg-[#111218]/90 backdrop-blur-md border-b border-[#2A2C35] px-2 sm:px-4 lg:px-8 flex items-center justify-between gap-1">
-      {logoutError && <p role="alert" className="text-xs text-[#FF826C]">Sign-out failed. Please retry.</p>}
-      {/* Mobile brand & toggle */}
-      <div className="flex shrink-0 items-center gap-1 sm:gap-3 lg:hidden">
+    <header className="glass-bar sticky top-0 z-30 h-16 border-b border-[var(--line)] px-3 sm:px-4 md:px-6 lg:px-8 flex items-center justify-between gap-2">
+      {logoutError && (
+        <p role="alert" className="text-xs text-[var(--danger)]">
+          Sign-out failed. Please retry.
+        </p>
+      )}
+
+      {/* Mobile menu toggle & brand */}
+      <div className="flex shrink-0 items-center gap-2 md:hidden">
         <button
+          type="button"
           onClick={onMobileMenuOpen}
           aria-label="Open navigation menu"
-          className="grid min-h-11 min-w-11 place-items-center rounded-lg bg-[#1D1F26] border border-[#2A2C35] text-[#F1F2F4]"
+          className="grid min-h-11 min-w-11 place-items-center rounded-xl border border-[var(--line)] bg-[var(--surface-2)] text-[var(--text)] transition-colors hover:border-[var(--line-strong)]"
         >
-          <span className="sr-only">Toggle menu</span>
-          <div className="w-5 h-4 flex flex-col justify-between">
-            <span className="w-full h-0.5 bg-[#F1F2F4] rounded" />
-            <span className="w-full h-0.5 bg-[#F1F2F4] rounded" />
-            <span className="w-full h-0.5 bg-[#F1F2F4] rounded" />
-          </div>
+          <Menu size={20} strokeWidth={1.5} aria-hidden="true" />
         </button>
-        <Link href="/dashboard" className="flex items-center gap-2">
+        <Link href="/dashboard" className="flex items-center gap-2 min-h-11">
           <BrandMark size={32} />
-          <span className="hidden min-[390px]:inline font-extrabold text-sm tracking-tight text-[#F1F2F4]">LOCKD.IN</span>
+          <span className="hidden min-[390px]:inline font-display font-extrabold text-sm tracking-tight text-[var(--text)]">
+            LOCKD.IN
+          </span>
         </Link>
       </div>
 
       <GlobalSearch />
 
       {/* Right controls */}
-      <div className="flex items-center gap-2 sm:gap-4">
-        {/* XP pill */}
-        <div className="hidden min-[390px]:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#1D1F26] border border-[#2A2C35] text-xs">
-          <Zap className="w-3.5 h-3.5 text-[#B6F36A] fill-[#B6F36A]" />
-          <span data-testid="navbar-total-xp" className="font-bold text-[#F1F2F4]">{xp ?? '—'}</span>
-          <span className="text-[10px] text-[#9B9CAA] font-medium hidden sm:inline">XP</span>
+      <div className="flex items-center gap-1.5 sm:gap-3">
+        {/* XP chip */}
+        <div className="hidden min-[390px]:flex min-h-9 items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--surface-2)] border border-[var(--line)] text-xs">
+          <Zap size={14} strokeWidth={1.75} className="text-[var(--accent)]" aria-hidden="true" />
+          <span data-testid="navbar-total-xp" className="font-mono font-medium tabular-nums text-[var(--text)]">
+            {xp ?? '—'}
+          </span>
+          <span className="text-xs text-[var(--text-2)] font-medium hidden sm:inline">XP</span>
         </div>
 
-        {/* Quick Battle CTA */}
+        {/* Outlined New battle button */}
         <Link
           href="/arena/create"
-          className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#B6F36A] hover:bg-[#B6F36A]/90 text-black text-xs font-bold transition-all shadow-[0_0_12px_rgba(182,243,106,0.2)]"
+          className="hidden md:inline-flex min-h-11 items-center gap-1.5 px-3.5 rounded-xl border border-[var(--line-strong)] bg-transparent text-[var(--text)] text-xs font-semibold transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]"
         >
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>New Battle</span>
+          <Swords size={16} strokeWidth={1.5} aria-hidden="true" />
+          <span>New battle</span>
         </Link>
 
-        <NotificationBell/>
+        <NotificationBell />
+
+        <ThemeToggle compact />
 
         {/* Profile Dropdown */}
         <div className="relative" ref={account}>
           <button
             ref={accountButton}
+            type="button"
             aria-label="Account menu"
             onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-            className="flex min-h-11 min-w-11 items-center justify-center gap-2 p-1 rounded-lg hover:bg-[#1D1F26] transition-colors"
+            className="flex min-h-11 min-w-11 items-center justify-center gap-2 px-1.5 rounded-xl hover:bg-[var(--surface-3)] transition-colors"
             aria-expanded={isDropdownOpen}
           >
-            <div className="w-8 h-8 rounded-full bg-[#A78BFA]/20 border border-[#A78BFA]/40 flex items-center justify-center font-bold text-xs text-[#A78BFA]">
-              {studentDisplayName(profile)[0]}
+            <div
+              className={
+                tier !== 'free'
+                  ? 'w-9 h-9 rounded-full p-[2px] flex items-center justify-center'
+                  : 'w-8 h-8 rounded-full bg-[var(--accent-soft)] border border-[var(--line-strong)] flex items-center justify-center font-semibold text-xs text-[var(--accent)]'
+              }
+              style={tier !== 'free' ? { background: 'var(--gold-foil)' } : undefined}
+            >
+              <div
+                className={
+                  tier !== 'free'
+                    ? 'w-full h-full rounded-full bg-[var(--surface)] flex items-center justify-center font-semibold text-xs text-[var(--gold)]'
+                    : ''
+                }
+              >
+                {studentDisplayName(profile)[0]}
+              </div>
             </div>
             <div className="hidden lg:block text-left">
-              <div className="text-xs font-semibold text-[#F1F2F4] leading-none">
-                {studentDisplayName(profile)}
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text)] leading-none">
+                <span>{studentDisplayName(profile)}</span>
+                {tier !== 'free' && (
+                  <span
+                    style={{ background: 'var(--gold-bg)', color: 'var(--gold)' }}
+                    className="rounded-full px-1.5 py-0.5 text-xs font-bold leading-none"
+                  >
+                    LOCKD+
+                  </span>
+                )}
               </div>
-              <div className="text-[10px] text-[#9B9CAA] leading-tight">Sem 1 • BBA</div>
+              <div className="text-xs text-[var(--text-2)] leading-tight">
+                Sem {profile.semester} · BBA
+              </div>
             </div>
-            <ChevronDown className="w-3 h-3 text-[#9B9CAA] hidden lg:block" />
+            <ChevronDown size={14} strokeWidth={1.5} className="text-[var(--text-2)] hidden lg:block" aria-hidden="true" />
           </button>
 
           {isDropdownOpen && (
-            <div className="absolute right-0 mt-2 max-h-[70dvh] w-64 max-w-[calc(100vw-1rem)] overflow-y-auto bg-[#1D1F26] border border-[#2A2C35] rounded-xl shadow-2xl py-2 z-50 text-xs text-[#F1F2F4]">
-              <div className="px-3.5 py-2.5 border-b border-[#2A2C35] mb-1.5">
-                <div className="font-bold text-[#F1F2F4] truncate">{studentDisplayName(profile)}</div>
-                <div className="text-[11px] text-[#9B9CAA] truncate">{profile.email}</div>
-                <div className="mt-1.5 inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-[#4ADE80]/15 text-[#4ADE80] border border-[#4ADE80]/30 font-semibold">
-                  <ShieldCheck className="w-3 h-3 shrink-0" />
+            <div className="absolute right-0 mt-2 max-h-[70dvh] w-64 max-w-[calc(100vw-1rem)] overflow-y-auto bg-[var(--surface-2)] border border-[var(--line)] rounded-2xl shadow-xl py-2 z-50 text-sm text-[var(--text)]">
+              <div className="px-3.5 py-2.5 border-b border-[var(--line)] mb-1.5">
+                <div className="font-semibold text-sm text-[var(--text)] truncate">
+                  {studentDisplayName(profile)}
+                </div>
+                <div className="text-xs text-[var(--text-2)] truncate">{profile.email}</div>
+                <div className="mt-1.5 inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--success)] font-medium">
+                  <ShieldCheck size={14} strokeWidth={1.5} className="shrink-0" aria-hidden="true" />
                   Verified Student
                 </div>
               </div>
@@ -132,62 +183,63 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
               <Link
                 href="/profile"
                 onClick={() => setIsDropdownOpen(false)}
-                className="mx-1.5 flex items-center gap-2.5 rounded-lg px-3 py-2 font-medium hover:bg-[#252832] transition-colors"
+                className="mx-1.5 flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium hover:bg-[var(--surface-3)] transition-colors"
               >
-                <User className="w-4 h-4 shrink-0 text-[#9B9CAA]" />
-                <span>My Profile & Stats</span>
+                <User size={18} strokeWidth={1.5} className="shrink-0 text-[var(--text-2)]" aria-hidden="true" />
+                <span>My Profile &amp; Stats</span>
               </Link>
               <Link
                 href="/premium"
                 onClick={() => setIsDropdownOpen(false)}
-                className="mx-1.5 flex items-center gap-2.5 rounded-lg px-3 py-2 font-medium text-[#B6F36A] hover:bg-[#252832] transition-colors"
+                className="mx-1.5 flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-[var(--accent)] hover:bg-[var(--surface-3)] transition-colors"
               >
-                <Crown className="w-4 h-4 shrink-0 text-[#B6F36A]" />
+                <Crown size={18} strokeWidth={1.5} className="shrink-0 text-[var(--accent)]" aria-hidden="true" />
                 <span>Subscription Plans</span>
               </Link>
               <Link
                 href="/my-subscription"
                 onClick={() => setIsDropdownOpen(false)}
-                className="mx-1.5 flex items-center gap-2.5 rounded-lg px-3 py-2 font-medium hover:bg-[#252832] transition-colors"
+                className="mx-1.5 flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium hover:bg-[var(--surface-3)] transition-colors"
               >
-                <CreditCard className="w-4 h-4 shrink-0 text-[#9B9CAA]" />
+                <CreditCard size={18} strokeWidth={1.5} className="shrink-0 text-[var(--text-2)]" aria-hidden="true" />
                 <span>My Subscription</span>
               </Link>
               <Link
                 href="/settings"
                 onClick={() => setIsDropdownOpen(false)}
-                className="mx-1.5 flex items-center gap-2.5 rounded-lg px-3 py-2 font-medium hover:bg-[#252832] transition-colors"
+                className="mx-1.5 flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium hover:bg-[var(--surface-3)] transition-colors"
               >
-                <Settings className="w-4 h-4 shrink-0 text-[#9B9CAA]" />
+                <Settings size={18} strokeWidth={1.5} className="shrink-0 text-[var(--text-2)]" aria-hidden="true" />
                 <span>Account Settings</span>
               </Link>
 
-              <div className="border-t border-[#2A2C35] my-1.5" />
+              <div className="border-t border-[var(--line)] my-1.5" />
 
               <Link
                 href={'/feedback?new=1&from=' + encodeURIComponent('/' + pathname.split('/')[1])}
                 onClick={() => setIsDropdownOpen(false)}
-                className="mx-1.5 flex items-center gap-2.5 rounded-lg px-3 py-2 font-medium hover:bg-[#252832] transition-colors"
+                className="mx-1.5 flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium hover:bg-[var(--surface-3)] transition-colors"
               >
-                <Flag className="w-4 h-4 shrink-0 text-[#9B9CAA]" />
+                <Flag size={18} strokeWidth={1.5} className="shrink-0 text-[var(--text-2)]" aria-hidden="true" />
                 <span>Report a Problem</span>
               </Link>
               <Link
                 href="/feedback"
                 onClick={() => setIsDropdownOpen(false)}
-                className="mx-1.5 flex items-center gap-2.5 rounded-lg px-3 py-2 font-medium hover:bg-[#252832] transition-colors"
+                className="mx-1.5 flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium hover:bg-[var(--surface-3)] transition-colors"
               >
-                <FileText className="w-4 h-4 shrink-0 text-[#9B9CAA]" />
+                <FileText size={18} strokeWidth={1.5} className="shrink-0 text-[var(--text-2)]" aria-hidden="true" />
                 <span>My Reports</span>
               </Link>
 
-              <div className="border-t border-[#2A2C35] my-1.5" />
+              <div className="border-t border-[var(--line)] my-1.5" />
 
               <button
+                type="button"
                 onClick={handleLogout}
-                className="mx-1.5 w-[calc(100%-0.75rem)] flex items-center gap-2.5 rounded-lg px-3 py-2 font-medium text-[#F87171] hover:bg-[#252832] transition-colors text-left"
+                className="mx-1.5 w-[calc(100%-0.75rem)] flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-[var(--danger)] hover:bg-[var(--surface-3)] transition-colors text-left"
               >
-                <LogOut className="w-4 h-4 shrink-0" />
+                <LogOut size={18} strokeWidth={1.5} className="shrink-0" aria-hidden="true" />
                 <span>Sign Out</span>
               </button>
             </div>
@@ -197,4 +249,3 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
     </header>
   );
 }
-

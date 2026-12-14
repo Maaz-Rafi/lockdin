@@ -40,16 +40,16 @@ export default function AdminUsersPage() {
   }
   return <div className="space-y-6">
     <h1 className="text-2xl font-bold">Student Access</h1>
-    <p className="text-sm text-[#9B9CAA]">Verified Google accounts get free access immediately. Suspend an account to block access or restore a suspended account.</p>
-    <button onClick={() => { setLoading(true); setError(''); void load(); }} disabled={loading || saving !== null} className="p-2 rounded border border-[#2A2C35]">Refresh students</button>
-    {error && <p role="alert" className="text-sm text-[#FF826C]">{error}</p>}
+    <p className="text-sm text-[var(--text-2)]">Verified Google accounts get free access immediately. Suspend an account to block access or restore a suspended account.</p>
+    <button onClick={() => { setLoading(true); setError(''); void load(); }} disabled={loading || saving !== null} className="p-2 rounded border border-[var(--line)]">Refresh students</button>
+    {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
     {loading ? <p role="status">Loading students…</p> : !error && !users.length ? <p>No students have signed in yet.</p> : null}
     {!!users.length && <div className="overflow-x-auto"><table className="w-full text-left text-sm">
       <thead><tr><th className="p-3">Student</th><th className="p-3">Status</th><th className="p-3">Action</th></tr></thead>
-      <tbody>{users.map(user => <tr key={user.id} className="border-t border-[#2A2C35]">
-        <td className="p-3"><div>{user.full_name || user.email}</div><div className="text-xs text-[#9B9CAA]">{user.email}</div></td>
+      <tbody>{users.map(user => <tr key={user.id} className="border-t border-[var(--line)]">
+        <td className="p-3"><div>{user.full_name || user.email}</div><div className="text-xs text-[var(--text-2)]">{user.email}</div></td>
         <td className="p-3">{user.status}</td>
-        <td className="p-3">{user.role === 'student' && ['suspended', 'approved'].includes(user.status) && <button disabled={saving !== null || loading} onClick={() => change(user)} className="p-2 rounded bg-[#B6F36A] text-black disabled:opacity-50">{saving === user.id ? 'Saving…' : user.status === 'approved' ? 'Suspend' : 'Restore'}</button>}</td>
+        <td className="p-3">{user.role === 'student' && ['suspended', 'approved'].includes(user.status) && <button disabled={saving !== null || loading} onClick={() => change(user)} className="p-2 rounded bg-[var(--accent)] text-[var(--on-accent)] disabled:opacity-50">{saving === user.id ? 'Saving…' : user.status === 'approved' ? 'Suspend' : 'Restore'}</button>}</td>
       </tr>)}</tbody>
     </table></div>}
     <SubscriptionManager users={users}/>

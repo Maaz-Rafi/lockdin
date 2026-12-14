@@ -25,7 +25,7 @@ export function Composer({space,reply,clearReply,onSend,onTyping}:{space:Space;r
     }).catch(()=>{});
     return()=>controller.abort();
   },[space.id]);
-  if(space.posting==='staff') return <p className="border-t border-[#333643] p-3 text-sm text-[#BFC0CC]">Only staff can post announcements here.</p>;
+  if(space.posting==='staff') return <p className="border-t border-[var(--line)] p-3 text-sm text-[var(--text-2)]">Only staff can post announcements here.</p>;
 
   async function remove(file:Media) {
     try {
@@ -62,14 +62,14 @@ export function Composer({space,reply,clearReply,onSend,onTyping}:{space:Space;r
     };
     await deliver();
   }
-  return <form className="grid gap-2 border-t border-[#333643] p-3" onSubmit={event=>{event.preventDefault();void send();}}>
-    {reply&&<div className="flex items-center gap-2 text-xs text-[#C6AFFF]">
+  return <form className="grid gap-2 border-t border-[var(--line)] p-3" onSubmit={event=>{event.preventDefault();void send();}}>
+    {reply&&<div className="flex items-center gap-2 text-xs text-[var(--accent)]">
       <span className="min-w-0 truncate">Replying to {reply.author?.name||'a message'} · {reply.body}</span>
       <button type="button" className={button} onClick={clearReply}>Cancel reply</button>
     </div>}
     {error&&<p role="alert" className="text-xs text-[#FFB2A5]">{error}</p>}
     {files.length>0&&<ul className="flex flex-wrap gap-2 text-xs">
-      {files.map(file=><li key={file.id} className="flex items-center gap-2 rounded-lg bg-[#252832] px-2 py-1">
+      {files.map(file=><li key={file.id} className="flex items-center gap-2 rounded-lg bg-[var(--surface-3)] px-2 py-1">
         <span className="max-w-40 truncate">{file.filename}</span>
         <span>Unsent attachment</span>
         <button type="button" className={button} disabled={busy} aria-label={`Remove ${file.filename}`} onClick={()=>void remove(file)}>Remove</button>

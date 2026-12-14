@@ -10,9 +10,9 @@ import { learningRequest, useLearningCatalog } from './use-learning';
 type Post = { id: string; title: string; content: string; subject_id: string | null; display_name: string;
   own: boolean; liked: boolean; likes: number; resolved: boolean; accepted_id: string | null; tags: string[] };
 type Reply = { id: string; parent_id: string | null; display_name: string; content: string | null; own: boolean };
-const field = 'w-full rounded-xl border border-[#333643] bg-[#111218] p-2.5 text-sm';
-const action = 'rounded-lg border border-[#393b46] px-3 py-2 text-xs hover:border-[#B6F36A] disabled:opacity-50';
-const primary = 'rounded-lg bg-[#B6F36A] px-4 py-2 text-sm font-bold text-black disabled:opacity-50';
+const field = 'w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] p-2.5 text-sm';
+const action = 'rounded-lg border border-[#393b46] px-3 py-2 text-xs hover:border-[var(--accent)] disabled:opacity-50';
+const primary = 'rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-bold text-[var(--on-accent)] disabled:opacity-50';
 
 export function CommunityFeed({ kind }: { kind: 'topper' | 'doubt' }) {
   const linkedId = useSearchParams().get('id');
@@ -117,9 +117,9 @@ function CommunityFeedView({ kind, linkedId }: { kind: 'topper' | 'doubt'; linke
 
   function renderReply(post: Post, reply: Reply) {
     return <div className="space-y-2 rounded-lg bg-[#14151B] p-3">
-      {reply.content === null ? <p className="text-xs text-[#9B9CAA]">Comment deleted</p> : <>
+      {reply.content === null ? <p className="text-xs text-[var(--text-2)]">Comment deleted</p> : <>
         <p className="text-xs font-semibold">{reply.display_name}
-          {post.accepted_id === reply.id && <span className="ml-2 text-[#B6F36A]">Accepted answer</span>}
+          {post.accepted_id === reply.id && <span className="ml-2 text-[var(--accent)]">Accepted answer</span>}
         </p>
         <p className="whitespace-pre-wrap break-words text-sm">{reply.content}</p>
         <div className="flex flex-wrap gap-2">
@@ -140,9 +140,9 @@ function CommunityFeedView({ kind, linkedId }: { kind: 'topper' | 'doubt'; linke
           {topper ? 'Topper’s Corner' : 'Doubt Drop'}</h1>
         <button className={primary} onClick={() => { setEditing(null); setWriting(current => editing ? true : !current); }}><Plus className="mr-1 inline" size={15} />{topper ? 'Submit advice' : 'Ask a doubt'}</button>
       </header>
-      {(error || (writing && catalogError)) && <p role="alert" className="text-sm text-[#FF826C]">{error || catalogError}</p>}
-      {notice && <p role="status" className="text-sm text-[#B6F36A]">{notice}</p>}
-      {writing && <form ref={editor} key={editing?.id ?? 'new'} onSubmit={savePost} className="space-y-3 rounded-xl border border-[#333643] bg-[#1D1F26] p-4">
+      {(error || (writing && catalogError)) && <p role="alert" className="text-sm text-[var(--danger)]">{error || catalogError}</p>}
+      {notice && <p role="status" className="text-sm text-[var(--accent)]">{notice}</p>}
+      {writing && <form ref={editor} key={editing?.id ?? 'new'} onSubmit={savePost} className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
         <label className="block space-y-1"><span className="text-sm">Subject</span>
           <select className={field} name="subjectId" required defaultValue={editing?.subject_id ?? ''}>
             <option value="" disabled>Choose a subject</option>
@@ -167,15 +167,15 @@ function CommunityFeedView({ kind, linkedId }: { kind: 'topper' | 'doubt'; linke
             onClick={() => { setFilter(value); setPage(0); setActive(null); }}>{label}</button>)}</div>
       </div>}
       {loading && !posts.length && <p role="status">Loading {topper ? 'advice' : 'doubts'}…</p>}
-      {!loading && !posts.length && !error && <p className="text-sm text-[#9B9CAA]">{topper ? 'No advice has been published.' : 'No doubts match this view.'}</p>}
-      {posts.map(post => <article key={post.id} className="space-y-3 rounded-xl border border-[#333643] bg-[#1D1F26] p-4 sm:p-5">
-        <p className="flex flex-wrap gap-2 text-xs text-[#A78BFA]">
+      {!loading && !posts.length && !error && <p className="text-sm text-[var(--text-2)]">{topper ? 'No advice has been published.' : 'No doubts match this view.'}</p>}
+      {posts.map(post => <article key={post.id} className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5">
+        <p className="flex flex-wrap gap-2 text-xs text-[var(--accent)]">
           <span>{catalog?.subjects.find(subject => subject.id === post.subject_id)?.name}</span>
-          <span>{post.display_name}</span>{!topper && post.resolved && <span className="text-[#B6F36A]">Resolved</span>}
+          <span>{post.display_name}</span>{!topper && post.resolved && <span className="text-[var(--accent)]">Resolved</span>}
         </p>
         <h2 className="text-lg font-semibold">{post.title}</h2>
         <p className="whitespace-pre-wrap break-words text-sm text-[#D1D2DA]">{post.content}</p>
-        {!!post.tags.length && <p className="text-xs text-[#9B9CAA]">{post.tags.join(' · ')}</p>}
+        {!!post.tags.length && <p className="text-xs text-[var(--text-2)]">{post.tags.join(' · ')}</p>}
         <div className="flex flex-wrap gap-2">
           <button className={action} aria-label={post.liked ? 'Unlike' : 'Like'} aria-pressed={post.liked} disabled={busy}
             onClick={() => void mutate({ action:'like', id:post.id, liked:!post.liked })}>
@@ -195,8 +195,8 @@ function CommunityFeedView({ kind, linkedId }: { kind: 'topper' | 'doubt'; linke
             finally { setBusy(false); }
           }}>{aiBlocked ? 'AI Hint Unavailable' : 'AI Study Hint'}</button>}
         </div>
-        {!topper && aiBlocked && <p className="text-xs text-[#FFB99D]">{aiAvailability.message ?? 'AI Study Hint is temporarily unavailable.'}</p>}
-        {!topper && hints[post.id] && <p className="rounded-lg border border-[#333643] bg-[#16171f] p-3 text-xs text-[#E3E4E8]"><strong>AI Study Hint:</strong> {hints[post.id]}</p>}
+        {!topper && aiBlocked && <p className="text-xs text-[var(--warning)]">{aiAvailability.message ?? 'AI Study Hint is temporarily unavailable.'}</p>}
+        {!topper && hints[post.id] && <p className="rounded-lg border border-[var(--line)] bg-[var(--surface)] p-3 text-xs text-[#E3E4E8]"><strong>AI Study Hint:</strong> {hints[post.id]}</p>}
         {!topper && post.own && <div className="flex gap-2">
           <button type="button" className={action} disabled={busy || !catalog} onClick={() => {
             setEditing(post); setWriting(true);
@@ -204,11 +204,11 @@ function CommunityFeedView({ kind, linkedId }: { kind: 'topper' | 'doubt'; linke
           }}>Edit doubt</button>
           <button type="button" className={action + ' text-[#FF9B8A]'} disabled={busy} onClick={() => void deleteDoubt(post)}>Delete doubt</button>
         </div>}
-        {active === post.id && <div className="space-y-3 border-t border-[#333643] pt-4">
+        {active === post.id && <div className="space-y-3 border-t border-[var(--line)] pt-4">
           {loadedThread !== post.id ? <p role="status">Loading discussion…</p> :
             replies.filter(reply => !reply.parent_id).map(reply => <div className="space-y-2" key={reply.id}>
               {renderReply(post, reply)}
-              {replies.filter(child => child.parent_id === reply.id).map(child => <div key={child.id} className="ml-5 border-l border-[#333643] pl-3">{renderReply(post, child)}</div>)}
+              {replies.filter(child => child.parent_id === reply.id).map(child => <div key={child.id} className="ml-5 border-l border-[var(--line)] pl-3">{renderReply(post, child)}</div>)}
             </div>)}
           <form className="space-y-2" onSubmit={async event => {
             event.preventDefault();

@@ -15,7 +15,7 @@ export default function Dialog({ title, children, onClose }: { title: string; ch
     };
   }, []);
   return <dialog ref={ref} aria-labelledby={heading} onCancel={event => { event.preventDefault(); onClose(); }}
-    className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-y-auto overscroll-contain rounded-2xl border border-[#424451] bg-[#1D1F26] p-4 text-[#F1F2F4] shadow-2xl backdrop:bg-black/75 sm:p-6">
+    className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-y-auto overscroll-contain rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] p-4 text-[var(--text)] shadow-2xl backdrop:bg-black/75 sm:p-6">
     <h2 id={heading} className="mb-4 break-words text-xl font-bold">{title}</h2>
     {children}
   </dialog>;

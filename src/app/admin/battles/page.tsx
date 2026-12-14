@@ -22,11 +22,11 @@ export default function AdminBattles(){
     <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-bold">Battle rooms</h1>
       <div className="flex gap-2"><button className={button} onClick={()=>void refresh()}>Refresh</button>
         <Link className={button} href="/admin/questions">Review questions</Link></div></div>
-    {error&&<p role="alert" className="text-sm text-[#FF9B88]">{error}</p>}
+    {error&&<p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
     {rooms?.length===0&&<p className={card}>No saved battles yet.</p>}
     {rooms?.map(room=><article key={room.id} className={card+' grid gap-1'}>
       <h2 className="font-semibold">{room.subjects?.name??'Subject'}</h2>
-      <p className="text-sm capitalize text-[#BFC0CC]">{room.status} · {room.visibility} · {room.difficulty} · {room.question_count} questions · {room.timer}s</p>
+      <p className="text-sm capitalize text-[var(--text-2)]">{room.status} · {room.visibility} · {room.difficulty} · {room.question_count} questions · {room.timer}s</p>
       {room.host_score!==null&&<p className="text-xs">Final score {room.host_score} – {room.guest_score??0}</p>}
     </article>)}
   </section>;

@@ -30,20 +30,20 @@ export function AdminLoginForm({ passwordEnabled, googleEnabled, error }: { pass
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Sign-in failed.'); setLoading(false); }
   }
   return <main className="min-h-screen flex items-center justify-center px-4 py-12">
-    <section className="w-full max-w-md rounded-2xl border border-[#2A2C35] bg-[#1D1F26] p-8 space-y-5">
-      <Link href="/" className="inline-flex items-center gap-2 text-[#B6F36A] font-extrabold"><BrandMark />LOCKD.IN</Link>
+    <section className="w-full max-w-md rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-8 space-y-5">
+      <Link href="/" className="inline-flex items-center gap-2 text-[var(--accent)] font-extrabold"><BrandMark />LOCKD.IN</Link>
       <h1 className="text-2xl font-bold">Admin sign-in</h1>
-      <p className="text-sm text-[#9B9CAA]">Use your authorized Google account or your separate admin password.</p>
-      {message && <p role="alert" className="text-sm text-[#FF826C]">{message}</p>}
-      <button type="button" onClick={google} disabled={loading || !googleEnabled} className="w-full rounded-lg bg-white text-black p-3 font-semibold disabled:opacity-50">Continue with Google</button>
-      {!googleEnabled && <p className="text-xs text-[#9B9CAA]">Google sign-in is not configured yet.</p>}
+      <p className="text-sm text-[var(--text-2)]">Use your authorized Google account or your separate admin password.</p>
+      {message && <p role="alert" className="text-sm text-[var(--danger)]">{message}</p>}
+      <button type="button" onClick={google} disabled={loading || !googleEnabled} className="w-full rounded-lg bg-white text-[var(--on-accent)] p-3 font-semibold disabled:opacity-50">Continue with Google</button>
+      {!googleEnabled && <p className="text-xs text-[var(--text-2)]">Google sign-in is not configured yet.</p>}
       <form onSubmit={login} className="space-y-3">
         <label htmlFor="admin-password" className="block text-sm">Admin password</label>
-        <input id="admin-password" name="password" type="password" autoComplete="current-password" required maxLength={256} disabled={!passwordEnabled || loading} className="w-full rounded-lg border border-[#2A2C35] bg-[#111218] p-3" />
-        <button disabled={loading || !passwordEnabled} className="w-full rounded-lg bg-[#B6F36A] text-black p-3 font-bold disabled:opacity-50">{loading ? 'Signing in…' : 'Unlock admin panel'}</button>
+        <input id="admin-password" name="password" type="password" autoComplete="current-password" required maxLength={256} disabled={!passwordEnabled || loading} className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] p-3" />
+        <button disabled={loading || !passwordEnabled} className="w-full rounded-lg bg-[var(--accent)] text-[var(--on-accent)] p-3 font-bold disabled:opacity-50">{loading ? 'Signing in…' : 'Unlock admin panel'}</button>
       </form>
-      {!passwordEnabled && <p className="text-sm text-[#9B9CAA]">The admin password has not been set. The website owner must run <code>npm run admin:password</code> in the local project terminal.</p>}
-      <Link href="/login" className="block text-sm text-[#A78BFA]">Student sign-in</Link>
+      {!passwordEnabled && <p className="text-sm text-[var(--text-2)]">The admin password has not been set. The website owner must run <code>npm run admin:password</code> in the local project terminal.</p>}
+      <Link href="/login" className="block text-sm text-[var(--accent)]">Student sign-in</Link>
     </section>
   </main>;
 }

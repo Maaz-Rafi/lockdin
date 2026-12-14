@@ -172,9 +172,9 @@ const definitions: Record<string, Definition> = {
   },
 };
 const input =
-  'w-full rounded-lg border border-[#2A2C35] bg-[#111218] px-3 py-2 text-sm text-[#F1F2F4]';
+  'w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)]';
 const button =
-  'inline-flex items-center justify-center gap-2 rounded-lg border border-[#2A2C35] px-3 py-2 text-xs hover:bg-[#252832] disabled:opacity-40';
+  'inline-flex items-center justify-center gap-2 rounded-lg border border-[var(--line)] px-3 py-2 text-xs hover:bg-[var(--surface-3)] disabled:opacity-40';
 
 export function LearningManager({
   section = 'subjects',
@@ -341,14 +341,14 @@ export function LearningManager({
   const renderRecord = (row: Row) => (
     <article
       key={String(row.id)}
-      className="rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-4"
+      className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <RecordHeading className="break-words text-sm font-medium">
             {String(row.name || row.title)}
           </RecordHeading>
-          <p className="mt-1 text-[11px] text-[#9B9CAA]">
+          <p className="mt-1 text-xs text-[var(--text-2)]">
             {String(row.status || '')} {row.code ? `· ${row.code}` : ''}{' '}
             {row.semester ? `· Semester ${row.semester}` : ''}
             {!showChapters && row.subject_id
@@ -359,12 +359,12 @@ export function LearningManager({
               : ''}
           </p>
           {entity === 'chapters' && (
-            <p className="mt-1 text-xs text-[#9B9CAA]">
+            <p className="mt-1 text-xs text-[var(--text-2)]">
               Chapter {String(row.display_label || '').trim() || row.unit_number} · Order {row.sort_order}
             </p>
           )}
           {entity === 'exam-events' && (
-            <p className="mt-2 text-xs text-[#9B9CAA]">
+            <p className="mt-2 text-xs text-[var(--text-2)]">
               {row.start_date}
               {row.start_time
                 ? ` at ${row.start_time} IST`
@@ -462,7 +462,7 @@ export function LearningManager({
               </button>
               {row.status === 'draft' && (
                 <button
-                  className={`${button} text-[#B6F36A]`}
+                  className={`${button} text-[var(--accent)]`}
                   disabled={busy}
                   onClick={() =>
                     void operation(() =>
@@ -483,7 +483,7 @@ export function LearningManager({
             row.status === 'published' &&
             row.active && (
               <button
-                className={`${button} text-[#B6F36A]`}
+                className={`${button} text-[var(--accent)]`}
                 disabled={busy}
                 onClick={() =>
                   void operation(() =>
@@ -506,11 +506,11 @@ export function LearningManager({
     <div className="space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="mb-1 text-[10px] uppercase tracking-wider text-[#A78BFA]">
+          <p className="mb-1 text-xs uppercase tracking-wider text-[var(--accent)]">
             Admin Control Center
           </p>
           <h1 className="text-2xl font-semibold">{spec.title}</h1>
-          <p className="mt-2 text-xs text-[#9B9CAA]">
+          <p className="mt-2 text-xs text-[var(--text-2)]">
             Changes are saved to Supabase. Published content updates without a
             deployment.
           </p>
@@ -525,7 +525,7 @@ export function LearningManager({
             Refresh
           </button>
           <button
-            className={`${button} bg-[#B6F36A] text-black`}
+            className={`${button} bg-[var(--accent)] text-[var(--on-accent)]`}
             onClick={() => begin()}
             disabled={busy}
           >
@@ -548,7 +548,7 @@ export function LearningManager({
             <button
               key={name}
               aria-pressed={entity === name}
-              className={`${button} ${entity === name ? 'text-[#B6F36A]' : ''}`}
+              className={`${button} ${entity === name ? 'text-[var(--accent)]' : ''}`}
               onClick={() => {
                 setEntity(name);
                 setForm(null);
@@ -563,7 +563,7 @@ export function LearningManager({
       {error && (
         <p
           role="alert"
-          className="rounded-lg border border-[#FF826C]/30 p-3 text-sm text-[#FF826C]"
+          className="rounded-lg border border-[var(--danger)] p-3 text-sm text-[var(--danger)]"
         >
           {error}
         </p>
@@ -572,7 +572,7 @@ export function LearningManager({
       {form && (
         <form
           onSubmit={save}
-          className="rounded-xl border border-[#A78BFA]/40 bg-[#1D1F26] p-5 space-y-4"
+          className="rounded-xl border border-[var(--accent)] bg-[var(--surface)] p-5 space-y-4"
         >
           <h2 className="font-medium">
             {editing ? 'Edit' : 'Create'} {entity}
@@ -594,7 +594,7 @@ export function LearningManager({
               return (
                 <label
                   key={field.key}
-                  className={`block text-xs text-[#9B9CAA] ${field.kind === 'textarea' ? 'sm:col-span-2' : ''}`}
+                  className={`block text-xs text-[var(--text-2)] ${field.kind === 'textarea' ? 'sm:col-span-2' : ''}`}
                 >
                   <span className="mb-1.5 block">
                     {field.label}
@@ -608,7 +608,7 @@ export function LearningManager({
                       onChange={(e) =>
                         setForm({ ...form, [field.key]: e.target.checked })
                       }
-                      className="h-4 w-4 accent-[#B6F36A]"
+                      className="h-4 w-4 accent-[var(--accent)]"
                     />
                   ) : field.kind === 'textarea' ? (
                     <textarea
@@ -680,7 +680,7 @@ export function LearningManager({
           <div className="flex gap-2">
             <button
               disabled={busy}
-              className={`${button} bg-[#B6F36A] text-black`}
+              className={`${button} bg-[var(--accent)] text-[var(--on-accent)]`}
             >
               <Save size={14} />
               {busy ? 'Saving…' : 'Save'}
@@ -705,13 +705,13 @@ export function LearningManager({
       <div className="space-y-3">
         {showChapters
           ? chapterGroups.map(({ subject, total, chapters }) => (
-              <section key={String(subject.id)} aria-labelledby={`chapters-${subject.id}`} className="space-y-3 rounded-xl border border-[#2A2C35] bg-[#111218] p-3 sm:p-4">
+              <section key={String(subject.id)} aria-labelledby={`chapters-${subject.id}`} className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--bg)] p-3 sm:p-4">
                 <header className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <h2 id={`chapters-${subject.id}`} className="break-words font-semibold">{subject.name}</h2>
-                    <p className="text-xs text-[#9B9CAA]">{subject.code} · Semester {subject.semester}</p>
+                    <p className="text-xs text-[var(--text-2)]">{subject.code} · Semester {subject.semester}</p>
                   </div>
-                  <span className="rounded-full bg-[#A78BFA]/10 px-2.5 py-1 text-xs text-[#C4B5FD]">
+                  <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-xs text-[#C4B5FD]">
                     {search && chapters.length !== total ? `${chapters.length} of ` : ''}{total} {total === 1 ? 'chapter' : 'chapters'}
                   </span>
                 </header>
@@ -720,7 +720,7 @@ export function LearningManager({
             ))
           : records.map(renderRecord)}
         {!loading && !(showChapters ? chapterGroups.length : records.length) && (
-          <p role="status" className="text-sm text-[#9B9CAA]">
+          <p role="status" className="text-sm text-[var(--text-2)]">
             {showChapters
               ? search ? 'No chapters match your search.' : 'No chapters yet. Add one above.'
               : 'No records yet. Add one above.'}
@@ -728,13 +728,13 @@ export function LearningManager({
         )}
       </div>
       {entity === 'syllabi' && revision && (
-        <section className="rounded-xl border border-[#A78BFA]/30 bg-[#1D1F26] p-5 space-y-4">
+        <section className="rounded-xl border border-[var(--accent)] bg-[var(--surface)] p-5 space-y-4">
           <header className="flex flex-wrap justify-between gap-2">
             <div>
               <h2 className="font-medium">
                 {String(revision.title)} — Chapter coverage
               </h2>
-              <p className="mt-1 text-xs text-[#9B9CAA]">
+              <p className="mt-1 text-xs text-[var(--text-2)]">
                 Choose whole chapters or individual topics. Unlisted entries are
                 not assumed included. Published coverage is read-only; create a
                 draft revision to change it.
@@ -778,12 +778,12 @@ export function LearningManager({
                 return (
                   <div
                     key={String(topic.id)}
-                    className="rounded-lg bg-[#111218] p-3 text-xs space-y-2"
+                    className="rounded-lg bg-[var(--bg)] p-3 text-xs space-y-2"
                   >
                     <label className="flex items-center gap-3">
                       <input
                         type="checkbox"
-                        className="accent-[#B6F36A]"
+                        className="accent-[var(--accent)]"
                         checked={Boolean(item?.included)}
                         disabled={busy || revision.status !== 'draft'}
                         onChange={(e) =>
@@ -845,7 +845,7 @@ export function LearningManager({
                 );
               })}
               {!syllabusTopics.length && (
-                <p className="text-sm text-[#9B9CAA]">
+                <p className="text-sm text-[var(--text-2)]">
                   Publish a chapter in this subject to add chapter coverage.
                 </p>
               )}

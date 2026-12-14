@@ -50,27 +50,27 @@ export function Management({admin}:{admin:boolean}) {
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">{admin?'Community Management':'Community Moderation'}</h1>
       <button className={button} disabled={busy} onClick={()=>{setError('');void refresh();}}>Refresh</button></div>
-    {error&&<p role="alert" className="text-sm text-[#FF9B88]">{error}</p>}
-    {status&&<p role="status" className="text-sm text-[#B6F36A]">{status}</p>}
+    {error&&<p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
+    {status&&<p role="status" className="text-sm text-[var(--accent)]">{status}</p>}
     {!info&&!error&&<p role="status">Loading Community Management…</p>}
     {info&&<>
       {info.usage&&<dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
         {Object.entries({'Channels':info.usage.channels,'Study Rooms':info.usage.rooms,'Messages':info.usage.messages,
           'Media stored':(info.usage.bytes/1048576).toFixed(1)+' MB','Pending jobs':info.usage.pending,'Failed jobs':info.usage.failed,'Open reports':info.usage.open_reports}).map(([label,value])=>
-          <div className={card+' p-3'} key={label}><dt className="text-xs text-[#BFC0CC]">{label}</dt><dd className="mt-1 text-lg font-semibold">{value}</dd></div>)}
+          <div className={card+' p-3'} key={label}><dt className="text-xs text-[var(--text-2)]">{label}</dt><dd className="mt-1 text-lg font-semibold">{value}</dd></div>)}
       </dl>}
       {info.mediaQueue&&<section className={card+' grid gap-1 text-sm'} aria-label="Media processing">
         <h2 className="font-semibold">Media processing</h2>
         <p>Oldest waiting upload: {info.mediaQueue.oldest?new Date(info.mediaQueue.oldest).toLocaleString('en-IN'):'None'}</p>
         <p>{info.mediaQueue.worker?`Worker last checked in ${new Date(info.mediaQueue.worker.last_seen_at).toLocaleString('en-IN')} · Voice ${info.mediaQueue.worker.supported_mimes.includes('audio/mp4')?'supported':'unavailable'}`:'No Community worker check-in yet.'}</p>
-        <p className="text-xs text-[#BFC0CC]">Run the LOCKD.IN Document Processor in GitHub Actions to process the staging queue, then refresh this page.</p>
+        <p className="text-xs text-[var(--text-2)]">Run the LOCKD.IN Document Processor in GitHub Actions to process the staging queue, then refresh this page.</p>
       </section>}
       {admin&&<nav className="flex flex-wrap gap-1" aria-label="Community management sections">{tabs.map(item=>
-        <button className={button+' '+(tab===item?'border-[#B6F36A] text-[#B6F36A]':'')} key={item} aria-pressed={tab===item} onClick={()=>setTab(item)}>{item}</button>)}</nav>}
+        <button className={button+' '+(tab===item?'border-[var(--accent)] text-[var(--accent)]':'')} key={item} aria-pressed={tab===item} onClick={()=>setTab(item)}>{item}</button>)}</nav>}
       {tab==='Reports'&&<section className="grid items-start gap-3 lg:grid-cols-[minmax(12rem,22rem)_1fr]">
         <div className={card+' grid gap-2'}><h2 className="font-semibold">Reports</h2>
           <label className="text-xs"><input type="checkbox" checked={includeClosed} onChange={event=>setIncludeClosed(event.target.checked)}/> Include closed reports</label>
-          {!reports.length&&<p className="text-sm text-[#BFC0CC]">No {includeClosed?'':'open '}reports.</p>}
+          {!reports.length&&<p className="text-sm text-[var(--text-2)]">No {includeClosed?'':'open '}reports.</p>}
           {reports.map(item=><button className={button+' text-left'} key={item.id} aria-pressed={reportId===item.id} onClick={()=>setReportId(item.id)}>
             {info.spaces.find(space=>space.id===item.space_id)?.name??'Archived discussion'} · {item.reason} · {item.status}</button>)}
         </div>
@@ -81,7 +81,7 @@ export function Management({admin}:{admin:boolean}) {
       {tab==='Access and media'&&info.settings&&<Configuration settings={info.settings} busy={busy} save={save}/>}
       {tab==='Moderators and restrictions'&&<StudentManagement info={info} busy={busy} save={save}/>}
       {tab==='Audit'&&<section className={card+' space-y-2'}><h2 className="font-semibold">Moderation audit</h2>
-        {!info.audit?.length&&<p className="text-sm text-[#BFC0CC]">No moderation activity.</p>}
+        {!info.audit?.length&&<p className="text-sm text-[var(--text-2)]">No moderation activity.</p>}
         {info.audit?.map(item=><p key={item.id} className="break-all text-xs"><time>{new Date(item.created_at).toLocaleString()}</time> · {item.actor} · {item.action} · {item.target}</p>)}
       </section>}
     </>}
@@ -105,11 +105,11 @@ function ReportPanel({id,api,info,busy,save,onClose}:{id:string;api:string;info:
   };
   return <article className={card+' min-w-0 space-y-3'}>
     <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{space?.name??'Reported item'}</h2><button className={button} onClick={onClose}>Close report</button></div>
-    {error&&<p role="alert" className="text-sm text-[#FF9B88]">{error}</p>}
+    {error&&<p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
     {!report&&!error&&<p>Loading report…</p>}
     {report&&<>
       <p className="text-sm">{space?.kind==='room'?(space.visibility==='private'?'Private Study Room':'Public Study Room'):'Channel'} · {report.reason} · {report.status}</p>
-      {report.details&&<p className="whitespace-pre-wrap break-words text-sm text-[#BFC0CC]">{report.details}</p>}
+      {report.details&&<p className="whitespace-pre-wrap break-words text-sm text-[var(--text-2)]">{report.details}</p>}
       {report.snapshot.message&&<blockquote className="whitespace-pre-wrap break-words rounded-md bg-[#13151a] p-3 text-sm">{report.snapshot.message.body||'Attachment or Vault reference'}</blockquote>}
       {report.snapshot.media&&<CommunityMedia media={{...report.snapshot.media,page_count:report.media_pages??1}} url={api+'?report='+id+'&media=1'}/>}
       <div className="flex flex-wrap gap-2">
@@ -155,7 +155,7 @@ function Configuration({settings:s,busy,save}:{settings:Settings;busy:boolean;sa
       <Choice label="Community access" name="access" value={s.access} options={accessOptions}/>
       <Choice label="Room creation" name="roomCreation" value={s.room_creation} options={[...accessOptions,['disabled','Disabled']]}/>
     </div>
-    <fieldset className="flex flex-wrap gap-3 text-sm"><legend className="mb-1 text-xs text-[#BFC0CC]">Eligible roles</legend>
+    <fieldset className="flex flex-wrap gap-3 text-sm"><legend className="mb-1 text-xs text-[var(--text-2)]">Eligible roles</legend>
       {['student','moderator','admin'].map(role=><label key={role}><input type="checkbox" name="roles" value={role} defaultChecked={s.eligible_roles.includes(role)}/> {role}</label>)}</fieldset>
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{limits.map(([name,label,min,max,value])=>
       <Label key={name} text={label}><input type="number" className={field} name={name} min={min} max={max} defaultValue={value} required/></Label>)}</div>
@@ -250,7 +250,7 @@ function OfficialChannel({channel,api,save,busy}:{channel:ManagedSpace;api:strin
       <button className={primary+' justify-self-start'} disabled={busy}>Publish announcement</button>
     </form>
     <h3 className="text-sm font-semibold">Recent messages and pins</h3>
-    {error&&<p className="text-sm text-[#FF9B88]" role="alert">{error}</p>}
+    {error&&<p className="text-sm text-[var(--danger)]" role="alert">{error}</p>}
     {messages.map(item=><div className="flex items-center gap-2" key={item.id}>
       <p className="min-w-0 flex-1 truncate text-sm">{item.body||'Attachment or Vault reference'}</p>
       <Action disabled={busy} run={async()=>{if(await save({action:'pins',space:channel.id,message:item.id,pinned:!item.pinned}))void load();}}>{item.pinned?'Unpin':'Pin'}</Action>
@@ -261,13 +261,13 @@ function OfficialChannel({channel,api,save,busy}:{channel:ManagedSpace;api:strin
 function RoomManagement({spaces,busy,save}:{spaces:ManagedSpace[];busy:boolean;save:Save}) {
   const rooms=spaces.filter(item=>item.kind==='room');
   return <section className="grid gap-3"><h2 className="font-semibold">Study Rooms</h2>
-    {!rooms.length&&<p className="text-sm text-[#BFC0CC]">No Study Rooms.</p>}
+    {!rooms.length&&<p className="text-sm text-[var(--text-2)]">No Study Rooms.</p>}
     {rooms.map(room=><form className={card+' grid gap-2'} key={room.id} onSubmit={event=>{
       event.preventDefault();const f=new FormData(event.currentTarget);
       void save({action:'room',space:room.id,visibility:asText(f,'visibility'),capacity:Number(f.get('capacity'))});
     }}>
       <h3 className="break-words font-semibold">{room.name}{room.archived_at?' (archived)':''}</h3>
-      <p className="break-words text-sm text-[#BFC0CC]">{room.description}</p>
+      <p className="break-words text-sm text-[var(--text-2)]">{room.description}</p>
       {!room.archived_at&&<>
         <div className="grid max-w-md grid-cols-2 gap-2"><Choice label="Visibility" name="visibility" value={room.visibility} options={roomOptions}/>
           <Label text="Capacity"><input className={field} type="number" name="capacity" min={2} max={30} required defaultValue={room.capacity??8}/></Label></div>
@@ -300,7 +300,7 @@ function StudentManagement({info,busy,save}:{info:Info;busy:boolean;save:Save}) 
       }}>
         <label className="text-sm"><input name="blocked" type="checkbox" defaultChecked={restriction?.blocked}/> Block Community access</label>
         {restriction?.muted_until&&
-          <p className="text-xs text-[#BFC0CC]">Mute expiry: {new Date(restriction.muted_until).toLocaleString()}.</p>}
+          <p className="text-xs text-[var(--text-2)]">Mute expiry: {new Date(restriction.muted_until).toLocaleString()}.</p>}
         <Label text="Mute hours (0 clears the mute)"><input className={field} name="hours" type="number" min={0} max={168} defaultValue={0} required/></Label>
         <Label text="Reason"><textarea className={field} name="reason" maxLength={500} defaultValue={restriction?.reason}/></Label>
         <button className={primary} disabled={busy}>Save restrictions</button>

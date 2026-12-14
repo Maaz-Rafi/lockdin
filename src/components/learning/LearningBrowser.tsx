@@ -12,6 +12,7 @@ import {
   Swords,
 } from 'lucide-react';
 import { useStudent } from '@/components/auth/StudentProvider';
+import { useMembershipTier } from '@/components/billing/MembershipIdentity';
 import { useLayoutPreference } from '@/components/layout/use-layout-preference';
 import { PageShell } from '@/components/layout/PageShell';
 import { DocumentViewer } from './LazyDocumentViewer';
@@ -32,9 +33,9 @@ const validSaved = (value: unknown): value is string[] =>
   Array.isArray(value) &&
   value.length <= 5000 &&
   value.every((id) => typeof id === 'string');
-const box = 'rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-4 sm:p-5';
+const box = 'rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5';
 const link =
-  'inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#2A2C35] bg-[#111218] px-3 py-2 text-xs hover:border-[#B6F36A]';
+  'inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-3 py-2 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--accent)] hover:bg-[var(--surface-3)]';
 export function LearningBrowser({
   mode,
   slug,
@@ -53,6 +54,7 @@ export function LearningBrowser({
     if (data && initialItem) document.getElementById(`resource-${initialItem}`)?.scrollIntoView({ block: 'center' });
   }, [data, initialItem]);
   const { profile } = useStudent();
+  const { tier } = useMembershipTier();
   const [saved, setSaved] = useLayoutPreference(
     `lockdin.resource-bookmarks.v1.${profile.id}`,
     emptySaved,
@@ -124,19 +126,19 @@ export function LearningBrowser({
         items.map((t) => (
           <label
             key={t.id}
-            className="flex items-start gap-3 rounded-lg bg-[#111218] p-3 text-sm"
+            className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl bg-[var(--surface-2)] p-3 text-sm"
           >
             <input
               type="checkbox"
-              className="mt-1 accent-[#B6F36A]"
+              className="mt-1 h-4 w-4 accent-[var(--accent)]"
               checked={progress.has(t.id)}
               disabled={saving !== null}
               onChange={() => void saveProgress(t.id, 'topic', !progress.has(t.id))}
             />
             <span>
-              <span>{t.chapter_coverage ? 'Whole chapter' : t.name}</span>
+              <span className="text-[var(--text)]">{t.chapter_coverage ? 'Whole chapter' : t.name}</span>
               {t.description && (
-                <span className="mt-1 block text-xs leading-relaxed text-[#9B9CAA]">
+                <span className="mt-1 block text-xs leading-relaxed text-[var(--text-2)]">
                   {t.description}
                 </span>
               )}
@@ -144,60 +146,69 @@ export function LearningBrowser({
           </label>
         ))
       ) : (
-        <p className="text-xs text-[#9B9CAA]">
+        <p className="text-xs text-[var(--text-2)]">
           Topics have not been published yet.
         </p>
       )}
     </div>
   );
   const resources = (items: LearningResource[]) => (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-      {items.length ? (
-        items.map((r) => (
+    items.length ? (
+      <div className="divide-y divide-[var(--line)] rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
+        {items.map((r) => (
           <article
-            key={r.id} id={`resource-${r.id}`}
-            className="flex min-w-0 flex-col rounded-xl border border-[#2A2C35] bg-[#111218] p-4"
+            key={r.id}
+            id={`resource-${r.id}`}
+            className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
           >
-            <div className="mb-3 flex items-center gap-2 text-[10px] uppercase tracking-wide text-[#A78BFA]">
-              <FileText size={14} />
-              {r.file_kind}
-              {r.downloadable ? ' · Download available' : ' · View only'}
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[var(--accent)]">
+                <FileText size={14} strokeWidth={1.5} aria-hidden="true" />
+                <span>{r.file_kind.toUpperCase()}</span>
+                <span className="text-[var(--text-3)]">·</span>
+                <span className="text-[var(--text-2)]">{r.downloadable ? 'Download available' : 'View only'}</span>
+                {tier !== 'free' && r.accessible && r.category === 'premium_lockdin' && (
+                  <span
+                    aria-label="Unlocked LOCKD+ material"
+                    title="Unlocked LOCKD+ material"
+                    style={{ backgroundColor: 'var(--gold)' }}
+                    className="inline-block h-2 w-2 rounded-full"
+                  />
+                )}
+              </div>
+              <h3 className="break-words text-base font-semibold text-[var(--text)]">{r.title}</h3>
+              {r.description && (
+                <p className={`line-clamp-3 text-sm text-[var(--text-2)] ${!r.accessible ? 'blur-[5px] opacity-70 select-none' : ''}`}>
+                  {r.description}
+                </p>
+              )}
+              {r.source_attribution && (
+                <p className="text-xs text-[var(--text-3)]">{r.source_attribution}</p>
+              )}
             </div>
-            <h3 className="break-words text-sm font-medium">{r.title}</h3>
-            {r.description && (
-              <p className="mt-2 line-clamp-3 text-xs leading-relaxed text-[#9B9CAA]">
-                {r.description}
-              </p>
-            )}
-            <p className="mt-2 text-[10px] text-[#9B9CAA]">
-              {r.source_attribution}
-            </p>
-            <div className="mt-auto pt-4">
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               {mode === 'vault' && (
-                <div className="mb-3 flex gap-2">
-                  <button
-                    aria-label={`Save ${r.title}`}
-                    aria-pressed={saved.includes(r.id)}
-                    title="Save in this browser"
-                    className={link}
-                    onClick={() =>
-                      setSaved((previous) =>
-                        previous.includes(r.id)
-                          ? previous.filter((id) => id !== r.id)
-                          : [...previous, r.id],
-                      )
-                    }
-                  >
-                    <Bookmark
-                      size={13}
-                      className={
-                        saved.includes(r.id)
-                          ? 'fill-[#B6F36A] text-[#B6F36A]'
-                          : ''
-                      }
-                    />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  aria-label={`Save ${r.title}`}
+                  aria-pressed={saved.includes(r.id)}
+                  title="Save in this browser"
+                  className={link}
+                  onClick={() =>
+                    setSaved((previous) =>
+                      previous.includes(r.id)
+                        ? previous.filter((id) => id !== r.id)
+                        : [...previous, r.id],
+                    )
+                  }
+                >
+                  <Bookmark
+                    size={14}
+                    strokeWidth={1.5}
+                    className={saved.includes(r.id) ? 'fill-[var(--accent)] text-[var(--accent)]' : ''}
+                  />
+                </button>
               )}
               {r.accessible ? (
                 r.file_kind === 'link' ? (
@@ -210,38 +221,45 @@ export function LearningBrowser({
                     Open study link
                   </a>
                 ) : (
-                  <button onClick={() => setViewer(r.id)} className={link}>
-                    Preview {r.file_kind.toUpperCase()}
+                  <button type="button" onClick={() => setViewer(r.id)} className={link}>
+                    Preview
                   </button>
                 )
               ) : (
-                <Link className={link} href="/subscription-required">
-                  <LockKeyhole size={13} />
-                  {!data?.paid
-                    ? 'Subscription required'
-                    : 'Preview unavailable'}
+                <Link className={link} href="/premium">
+                  <LockKeyhole size={14} strokeWidth={1.5} aria-hidden="true" />
+                  <span>{!data?.paid ? 'Unlock' : 'Preview unavailable'}</span>
                 </Link>
               )}
               {r.downloadable && (
                 <a
-                  className={`${link} ml-2`}
+                  className={link}
                   href={`/api/student/resources/${encodeURIComponent(r.id)}/download`}
                 >
                   Download
                 </a>
               )}
-              {mode === 'vault' && r.accessible && <ReportIssue context={{ page: '/vault', category: 'material', reference: r.id }} />}
+              {mode === 'vault' && r.accessible && (
+                <details className="relative">
+                  <summary className={`${link} cursor-pointer list-none`}>More</summary>
+                  <div className="mt-1 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-2 shadow-lg">
+                    <ReportIssue context={{ page: '/vault', category: 'material', reference: r.id }} />
+                  </div>
+                </details>
+              )}
             </div>
           </article>
-        ))
-      ) : (
-        <p className="text-xs text-[#9B9CAA]">
+        ))}
+      </div>
+    ) : (
+      <div className={box}>
+        <p className="text-sm text-[var(--text-2)]">
           {savedOnly
             ? 'No saved notes yet. Use the bookmark button on a note to save it here.'
             : 'No materials have been published in this section yet.'}
         </p>
-      )}
-    </div>
+      </div>
+    )
   );
   const savedIds = new Set(saved);
   const vaultResources = (data?.resources || []).filter(
@@ -259,7 +277,7 @@ export function LearningBrowser({
         {(mode === 'subject' || mode === 'chapter') && (
           <Link
             href={mode === 'chapter' ? `/subjects/${slug}` : '/subjects'}
-            className="inline-flex items-center gap-2 text-xs text-[#9B9CAA]"
+            className="inline-flex items-center gap-2 text-xs text-[var(--text-2)]"
           >
             <ArrowLeft size={14} />
             {mode === 'chapter' ? 'Back to subject' : 'All subjects'}
@@ -267,7 +285,7 @@ export function LearningBrowser({
         )}
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="mb-1 text-[10px] uppercase tracking-wider text-[#B6F36A]">
+            <p className="mb-1 text-xs uppercase tracking-wider text-[var(--accent)]">
               Curriculum hub
             </p>
             <h1 className="text-2xl font-semibold">
@@ -281,7 +299,7 @@ export function LearningBrowser({
                       ? subject?.name || 'Subject'
                       : 'Subjects'}
             </h1>
-            <p className="mt-2 text-xs text-[#9B9CAA]">
+            <p className="mt-2 text-xs text-[var(--text-2)]">
               {subject
                 ? `${subject.code} · Semester ${subject.semester}`
                 : mode === 'vault'
@@ -297,7 +315,7 @@ export function LearningBrowser({
               <button
                 type="button"
                 aria-pressed={savedOnly}
-                className={`${link} ${savedOnly ? 'text-[#B6F36A]' : ''}`}
+                className={`${link} ${savedOnly ? 'text-[var(--accent)]' : ''}`}
                 onClick={() => setSavedOnly(value => !value)}
               >
                 <Bookmark size={14} aria-hidden="true" className={savedOnly ? 'fill-current' : ''} />
@@ -333,12 +351,12 @@ export function LearningBrowser({
           </div>
         </header>
         {loading && (
-          <p role="status" className="text-sm text-[#9B9CAA]">
+          <p role="status" className="text-sm text-[var(--text-2)]">
             Loading learning content…
           </p>
         )}
         {error && (
-          <p role="alert" className="text-sm text-[#FF826C]">
+          <p role="alert" className="text-sm text-[var(--danger)]">
             {error}{' '}
             <button className="underline" onClick={() => void refresh()}>
               Retry
@@ -346,7 +364,7 @@ export function LearningBrowser({
           </p>
         )}
         {saveError && (
-          <p role="alert" className="text-sm text-[#FF826C]">
+          <p role="alert" className="text-sm text-[var(--danger)]">
             {saveError}
           </p>
         )}
@@ -438,47 +456,54 @@ export function LearningBrowser({
           </div>
         )}
         {data && mode === 'subjects' && (
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {subjects
-              .filter((s) =>
-                `${s.name} ${s.code}`
-                  .toLowerCase()
-                  .includes(search.toLowerCase()),
-              )
-              .map((s) => {
-                const list = data.chapters.filter((c) => c.subject_id === s.id);
-                return (
-                  <article key={s.id} className={`${box} space-y-4`}>
-                    <div className="flex justify-between text-xs">
-                      <span className="text-[#B6F36A]">{s.code}</span>
-                      <span className="text-[#9B9CAA]">
-                        {subjectSemesterLabel(s, managedSemesters, semesterLinks)}
-                      </span>
-                    </div>
+          subjects.length ? (
+            <div className="divide-y divide-[var(--line)] rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
+              {subjects
+                .filter((s) =>
+                  `${s.name} ${s.code}`.toLowerCase().includes(search.toLowerCase()),
+                )
+                .map((s) => {
+                  const list = data.chapters.filter((c) => c.subject_id === s.id);
+                  const doneCount = list.filter((c) => completedChapters.has(c.id)).length;
+                  const pct = list.length ? Math.round((doneCount * 100) / list.length) : 0;
+                  const radius = 16;
+                  const circ = 2 * Math.PI * radius;
+                  const offset = circ - (pct / 100) * circ;
+                  return (
                     <Link
+                      key={s.id}
                       href={`/subjects/${s.slug}`}
-                      className="block text-lg font-medium"
+                      className="flex min-h-11 flex-col gap-3 p-4 transition-colors hover:bg-[var(--surface-3)] first:rounded-t-2xl last:rounded-b-2xl sm:flex-row sm:items-center sm:justify-between"
                     >
-                      {s.name}
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <svg width="40" height="40" viewBox="0 0 40 40" className="-rotate-90 shrink-0" aria-hidden="true">
+                          <circle cx="20" cy="20" r={radius} fill="none" stroke="var(--line)" strokeWidth="3.5" />
+                          <circle cx="20" cy="20" r={radius} fill="none" stroke="var(--progress)" strokeWidth="3.5" strokeLinecap="round" strokeDasharray={circ} strokeDashoffset={offset} />
+                        </svg>
+                        <div className="min-w-0">
+                          <div className="text-xs font-medium text-[var(--accent)]">
+                            {s.code} · {subjectSemesterLabel(s, managedSemesters, semesterLinks)}
+                          </div>
+                          <div className="text-base font-semibold text-[var(--text)] truncate">{s.name}</div>
+                          {s.description && (
+                            <p className="text-sm text-[var(--text-2)] line-clamp-1">{s.description}</p>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3 shrink-0 pl-13 sm:pl-0">
+                        <span className="font-mono text-xs font-medium tabular-nums text-[var(--text-2)]">
+                          {doneCount}/{list.length} chapters · {pct}%
+                        </span>
+                      </div>
                     </Link>
-                    <p className="text-xs leading-relaxed text-[#9B9CAA]">
-                      {s.description}
-                    </p>
-                    <p className="text-xs text-[#9B9CAA]">
-                      {list.filter((c) => completedChapters.has(c.id)).length}/{list.length} chapters completed
-                    </p>
-                    <Link className={link} href={`/subjects/${s.slug}`}>
-                      Open subject
-                    </Link>
-                  </article>
-                );
-              })}
-            {!subjects.length && (
-              <p className="text-sm text-[#9B9CAA]">
-                No subjects have been published.
-              </p>
-            )}
-          </div>
+                  );
+                })}
+            </div>
+          ) : (
+            <div className={box}>
+              <p className="text-sm text-[var(--text-2)]">No subjects have been published.</p>
+            </div>
+          )
         )}
         {data &&
           mode === 'subject' &&
@@ -506,8 +531,8 @@ export function LearningBrowser({
             <>
               <section className={box}>
                 <div className="mb-4 flex items-center gap-2">
-                  <CheckCircle2 size={17} className="text-[#B6F36A]" />
-                  <h2 className="font-medium">Chapter syllabus & completion</h2>
+                  <CheckCircle2 size={18} strokeWidth={1.5} className="text-[var(--accent)]" />
+                  <h2 className="type-card-title text-[var(--text)]">Chapter syllabus & completion</h2>
                 </div>
                 {topicList(topics(chapter.id))}
               </section>
@@ -546,7 +571,7 @@ export function LearningBrowser({
                       }{' '}
                       — {syllabus.title}
                     </h2>
-                    <p className="mt-1 text-[10px] text-[#9B9CAA]">
+                    <p className="mt-1 text-xs text-[var(--text-2)]">
                       Last updated{' '}
                       {new Date(syllabus.updated_at).toLocaleDateString(
                         'en-IN',
@@ -559,7 +584,7 @@ export function LearningBrowser({
                       <a className={link} href={`/api/student/syllabus/${syllabus.id}/download`} download>
                         <FileText size={14} aria-hidden="true" /> Download teacher’s syllabus
                       </a>
-                      <span className="max-w-full break-words text-xs text-[#9B9CAA]">
+                      <span className="max-w-full break-words text-xs text-[var(--text-2)]">
                         {syllabus.document.file_name} · {syllabus.document.file_size >= 1024 * 1024
                           ? `${(syllabus.document.file_size / (1024 * 1024)).toFixed(1)} MB`
                           : `${Math.max(1, Math.ceil(syllabus.document.file_size / 1024))} KB`}
@@ -567,7 +592,7 @@ export function LearningBrowser({
                     </div>
                   )}
                   {syllabus.instructions && (
-                    <p className="whitespace-pre-wrap text-xs leading-relaxed text-[#9B9CAA]">
+                    <p className="whitespace-pre-wrap text-xs leading-relaxed text-[var(--text-2)]">
                       {syllabus.instructions}
                     </p>
                   )}
@@ -582,7 +607,7 @@ export function LearningBrowser({
                       return entries.length ? (
                         <div
                           key={chapter.id}
-                          className="space-y-3 border-t border-[#2A2C35] pt-4"
+                          className="space-y-3 border-t border-[var(--line)] pt-4"
                         >
                           <h3 className="text-sm font-medium">
                             Chapter {chapter.display_label?.trim() || chapter.unit_number}: {chapter.name}
@@ -604,14 +629,14 @@ export function LearningBrowser({
                                       i.included && progress.has(topic.id)
                                     }
                                     onChange={() => void saveProgress(topic.id, 'topic', !progress.has(topic.id))}
-                                    className="accent-[#B6F36A]"
+                                    className="accent-[var(--accent)]"
                                   />
                                   <span>
                                     {topic.chapter_coverage
                                       ? 'Whole chapter'
                                       : topic.name}
                                     {i.note && (
-                                      <span className="mt-1 block text-[#9B9CAA]">
+                                      <span className="mt-1 block text-[var(--text-2)]">
                                         {i.note}
                                       </span>
                                     )}
@@ -620,8 +645,8 @@ export function LearningBrowser({
                                 <span
                                   className={
                                     i.included
-                                      ? 'text-[#B6F36A]'
-                                      : 'text-[#9B9CAA]'
+                                      ? 'text-[var(--accent)]'
+                                      : 'text-[var(--text-2)]'
                                   }
                                 >
                                   {i.included ? 'Included' : 'Excluded'}
@@ -637,7 +662,7 @@ export function LearningBrowser({
             {!data.syllabi.some(
               (s) => subjectIds.has(s.subject_id) && s.exam_type === exam,
             ) && (
-              <p className="text-sm text-[#9B9CAA]">
+              <p className="text-sm text-[var(--text-2)]">
                 The administrator has not published a syllabus for this
                 selection. No exam coverage is assumed.
               </p>

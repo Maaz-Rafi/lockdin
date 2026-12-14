@@ -42,7 +42,7 @@ function UpdateReport({ detail, onSave }: { detail: Detail; onSave: () => void }
   return <div className="space-y-4">
     <article className={panelClass}>
       <h2 className="break-words text-lg font-semibold">{report.title}</h2>
-      <p className="text-sm text-[#B0B1BE]">{nameFor(report)} · {feedbackCategories[report.category]} · {displayDate(report.created_at)} IST</p>
+      <p className="text-sm text-[var(--text-2)]">{nameFor(report)} · {feedbackCategories[report.category]} · {displayDate(report.created_at)} IST</p>
       <p className="break-all font-mono text-xs">{report.id}</p>
       <p className="whitespace-pre-wrap break-words">{report.description}</p>
       {report.extra_reference && <p className="break-words text-sm">Submitted reference · {report.extra_reference}</p>}
@@ -60,14 +60,14 @@ function UpdateReport({ detail, onSave }: { detail: Detail; onSave: () => void }
       <Field label="Private internal note"><textarea className={controlClass} name="note" rows={3} maxLength={2000} /></Field>
       <Field label="Internal resolution summary"><textarea className={controlClass} name="resolution" rows={3} maxLength={2000} /></Field>
       <Field label="Response to the student (optional)"><textarea className={controlClass} name="response" rows={3} maxLength={2000} /></Field>
-      <p className="text-sm text-[#B0B1BE]">A response on a resolved or closed report sends a private notification to the student.</p>
+      <p className="text-sm text-[var(--text-2)]">A response on a resolved or closed report sends a private notification to the student.</p>
       <ErrorMessage text={error} />
       <button className={primaryClass} disabled={busy}>{busy ? 'Saving…' : 'Save update'}</button>
     </form>
     <section className={panelClass}>
       <h2 className="font-semibold">Update history</h2>
-      {history.length === 0 && <p className="text-sm text-[#B0B1BE]">No updates yet.</p>}
-      {history.map(change => <article key={change.id} className="space-y-2 border-t border-[#343640] pt-3 text-sm">
+      {history.length === 0 && <p className="text-sm text-[var(--text-2)]">No updates yet.</p>}
+      {history.map(change => <article key={change.id} className="space-y-2 border-t border-[var(--line)] pt-3 text-sm">
         <p className="break-words font-medium">{feedbackStatuses[change.status]} · {displayDate(change.created_at)} IST · {change.actor}</p>
         {change.note && <p className="whitespace-pre-wrap break-words">Private note · {change.note}</p>}
         {change.resolution && <p className="whitespace-pre-wrap break-words">Resolution · {change.resolution}</p>}
@@ -139,7 +139,7 @@ export default function StudentFeedbackAdmin() {
       {counts && <section className={panelClass} aria-label="Feedback totals">
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {([['Total', counts.total], ['New', counts.new], ['Under Review', counts.review], ['Resolved', counts.resolved]] as const).map(([label, value]) =>
-            <div key={label}><dt className="text-sm text-[#B0B1BE]">{label}</dt><dd className="text-lg font-semibold">{value}</dd></div>)}
+            <div key={label}><dt className="text-sm text-[var(--text-2)]">{label}</dt><dd className="text-lg font-semibold">{value}</dd></div>)}
         </dl>
         {Object.keys(counts.categories).length > 0 && <p className="break-words text-sm">Most reported · {Object.entries(counts.categories).map(([key, count]) => feedbackCategories[key as FeedbackCategory] + ' (' + count + ')').join(' · ')}</p>}
       </section>}
@@ -159,10 +159,10 @@ export default function StudentFeedbackAdmin() {
       </form>
       {!listing && !error && <p role="status">Loading feedback…</p>}
       {listing?.reports.length === 0 && <p>No reports match the selected filters.</p>}
-      {!!listing?.reports.length && <div className="max-w-full overflow-x-auto rounded-xl border border-[#343640]" tabIndex={0} role="region" aria-label="Feedback reports">
+      {!!listing?.reports.length && <div className="max-w-full overflow-x-auto rounded-xl border border-[var(--line)]" tabIndex={0} role="region" aria-label="Feedback reports">
         <table className="w-full min-w-[64rem] text-left text-sm">
-          <thead className="bg-[#1D1F26]"><tr>{['Feedback ID','Received (IST)','Student','Category','Subject','Feature','Status','Updated (IST)'].map(label => <th key={label} scope="col" className="p-3">{label}</th>)}</tr></thead>
-          <tbody>{listing.reports.map(report => <tr key={report.id} className="border-t border-[#343640]">
+          <thead className="bg-[var(--surface)]"><tr>{['Feedback ID','Received (IST)','Student','Category','Subject','Feature','Status','Updated (IST)'].map(label => <th key={label} scope="col" className="p-3">{label}</th>)}</tr></thead>
+          <tbody>{listing.reports.map(report => <tr key={report.id} className="border-t border-[var(--line)]">
             <td className="p-3"><button className={buttonClass + ' font-mono'} title={report.id} onClick={() => open(report.id)}>{report.id.slice(0, 8)}</button></td>
             <td className="p-3">{displayDate(report.created_at)}</td><td className="p-3">{nameFor(report)}</td>
             <td className="p-3">{feedbackCategories[report.category]}</td><td className="max-w-56 break-words p-3">{report.title}</td>

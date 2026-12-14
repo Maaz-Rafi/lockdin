@@ -102,35 +102,35 @@ export function Workspace() {
         <button className={button+' flex items-center gap-1'} onClick={()=>showActivity('preferences')}><Settings2 size={14}/> Preferences</button>
       </div>}
     </header>
-    {error&&<div className="flex flex-wrap items-center gap-2 text-sm text-[#FF9B88]" role="alert">{error}
+    {error&&<div className="flex flex-wrap items-center gap-2 text-sm text-[var(--danger)]" role="alert">{error}
       <button className={button} onClick={()=>{setError('');void refresh();}}>Refresh Community</button></div>}
     {blocked&&<section className={card}><p>{blocked.message}</p>
       <div className="mt-3 flex gap-2">{/subscri/i.test(blocked.message)&&<Link href="/subscription-required" className={primary}>View subscription access</Link>}
         <button className={button} onClick={()=>void refresh()}>Check access</button></div>
     </section>}
-    {!overview&&!blocked&&!error&&<p role="status" className="text-sm text-[#BFC0CC]">Loading Community…</p>}
+    {!overview&&!blocked&&!error&&<p role="status" className="text-sm text-[var(--text-2)]">Loading Community…</p>}
     {overview&&<>
       <nav className="grid grid-cols-3 gap-1 xl:hidden" aria-label="Community panels">
         {views.map(([view,label,Icon])=><button className={button+' flex items-center justify-center gap-1'} key={view} aria-pressed={mobile===view} onClick={()=>setMobile(view)}><Icon size={14}/>{label}</button>)}
       </nav>
       <div className="flex min-w-0 gap-2 xl:h-[calc(100dvh-10rem)] xl:min-h-[32rem]">
-        <aside className={(mobile==='channels'?'block':'hidden')+' w-full rounded-xl border border-[#333643] bg-[#1D1F26] xl:block xl:shrink-0 '+(left?'xl:w-56':'xl:w-11')}>
+        <aside className={(mobile==='channels'?'block':'hidden')+' w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] xl:block xl:shrink-0 '+(left?'xl:w-56':'xl:w-11')}>
           <button type="button" className="m-2 hidden rounded-md p-2 hover:bg-[#333643] xl:inline-flex" title={left?'Collapse channels':'Expand channels'} aria-label={left?'Collapse channels':'Expand channels'} aria-expanded={left} onClick={()=>setLeft(!left)}><PanelLeft size={17}/></button>
           <div className={'space-y-3 overflow-auto p-3 xl:max-h-[calc(100%-3rem)] '+(!left?'xl:hidden':'')}>
             <button className={primary+' w-full'} onClick={()=>showActivity('rooms')}>Browse Study Rooms</button>
             <Label text="Find a channel"><input className={field} value={filter} onChange={event=>setFilter(event.target.value)} placeholder="Channel or category"/></Label>
             {[...new Set(channels.map(item=>item.category))].map(category=><details key={category} open>
-              <summary className="mb-1 cursor-pointer text-xs font-semibold uppercase tracking-wide text-[#BFC0CC]">{category}</summary>
+              <summary className="mb-1 cursor-pointer text-xs font-semibold uppercase tracking-wide text-[var(--text-2)]">{category}</summary>
               {channels.filter(item=>item.category===category).map(item=><button key={item.id}
                 className={'flex w-full items-center gap-1.5 rounded-md px-2 py-2 text-left text-sm hover:bg-[#333643] '+(space?.id===item.id?'bg-[#333643] text-[#C6F982]':'')}
                 aria-current={space?.id===item.id?'true':undefined} onClick={()=>open(item.id)}><Hash size={14} className="shrink-0"/>
                 <span className="min-w-0 flex-1 truncate">{item.name}</span>
-                {item.muted&&<span className="text-xs text-[#BFC0CC]">Muted</span>}
-                {!!item.unread&&!item.muted&&<span aria-label={item.unread+' unread'} className="rounded-full bg-[#B6F36A] px-1.5 text-xs text-[#13151a]">{Math.min(99,item.unread)}</span>}</button>)}
+                {item.muted&&<span className="text-xs text-[var(--text-2)]">Muted</span>}
+                {!!item.unread&&!item.muted&&<span aria-label={item.unread+' unread'} className="rounded-full bg-[var(--accent)] px-1.5 text-xs text-[var(--on-accent)]">{Math.min(99,item.unread)}</span>}</button>)}
             </details>)}
-            {!channels.length&&<p className="text-sm text-[#BFC0CC]">No matching channels.</p>}
+            {!channels.length&&<p className="text-sm text-[var(--text-2)]">No matching channels.</p>}
             {overview.spaces.some(item=>item.kind==='room'&&item.joined)&&<div>
-              <h2 className="mb-1 text-xs font-semibold uppercase text-[#BFC0CC]">Joined rooms</h2>
+              <h2 className="mb-1 text-xs font-semibold uppercase text-[var(--text-2)]">Joined rooms</h2>
               {overview.spaces.filter(item=>item.kind==='room'&&item.joined).map(item=><button key={item.id}
                 className="block w-full truncate rounded-md px-2 py-2 text-left text-sm hover:bg-[#333643]" aria-current={space?.id===item.id?'true':undefined} onClick={()=>open(item.id)}>{item.name}{item.unread&&!item.muted?' ('+item.unread+')':''}</button>)}
             </div>}
@@ -141,11 +141,11 @@ export function Workspace() {
           target={target?.space===space.id?target.id:null} setTarget={setTarget}/>:<>
           <section className={(mobile==='chat'?'block':'hidden')+' min-w-0 flex-1 self-start '+card+' xl:block'}>
             {roomRequest&&token?<><h2 className="font-semibold">Private Study Room invitation</h2>
-              <p className="my-3 text-sm text-[#BFC0CC]">Redeem the invitation with your signed-in account.</p>
+              <p className="my-3 text-sm text-[var(--text-2)]">Redeem the invitation with your signed-in account.</p>
               <button className={primary} disabled={joining} onClick={()=>void tryJoin(roomRequest,token)}>{joining?'Joining…':'Join Study Room'}</button></>:
               current?.kind==='room'?<><h2 className="font-semibold">{current.name}</h2><p className="my-3 break-words text-sm">{current.description}</p>
                 <button className={primary} disabled={joining} onClick={()=>void tryJoin(current.id)}>Join Study Room</button></>:
-                <p className="text-sm text-[#BFC0CC]">Choose a channel or browse Study Rooms.</p>}
+                <p className="text-sm text-[var(--text-2)]">Choose a channel or browse Study Rooms.</p>}
             {!!spaceId&&<button className={button+' ml-2'} onClick={()=>open(fallback?.id??'')}>Back to channels</button>}
           </section>
           <ActivityPanel mobile={mobile} right={right} setRight={setRight} activity={activity} showActivity={showActivity} overview={overview}
@@ -300,8 +300,8 @@ function DiscussionPanel({space,overview,change,refresh,markRead,activity,mobile
     return Boolean(result);
   };
   return <>
-    <section aria-label={space.name+' discussion'} className={(mobile==='chat'?'flex':'hidden')+' min-h-[63dvh] min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-[#333643] bg-[#1D1F26] xl:flex xl:min-h-0'}>
-      <header className="grid gap-2 border-b border-[#333643] p-3">
+    <section aria-label={space.name+' discussion'} className={(mobile==='chat'?'flex':'hidden')+' min-h-[63dvh] min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)] xl:flex xl:min-h-0'}>
+      <header className="grid gap-2 border-b border-[var(--line)] p-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="min-w-0 break-words font-semibold">{space.kind==='channel'?'# ':''}{space.name}</h2>
           <button className={button} onClick={()=>void change({action:'mute',space:space.id,muted:!space.muted})}>{space.muted?'Unmute':'Mute notifications'}</button></div>
         <form className="flex gap-1" role="search" onSubmit={event=>{event.preventDefault();clearTarget();setQuery(search.trim());}}>
@@ -311,25 +311,25 @@ function DiscussionPanel({space,overview,change,refresh,markRead,activity,mobile
         </form>
         {anchor&&<button className={button+' justify-self-start'} onClick={clearTarget}>Back to latest messages</button>}
       </header>
-      <p className="px-3 pt-2 text-xs text-[#BFC0CC]" role="status" aria-live="polite">
+      <p className="px-3 pt-2 text-xs text-[var(--text-2)]" role="status" aria-live="polite">
         {realtimeStatus==='connected'?'Live updates connected':realtimeStatus==='reconnecting'?'Live updates reconnecting; server refresh is active':realtimeStatus==='unavailable'?'Live updates unavailable; server refresh is active':'Connecting to live updates…'}
       </p>
-      {error&&<p className="px-3 pt-2 text-sm text-[#FF9B88]" role="alert">{error}</p>}
+      {error&&<p className="px-3 pt-2 text-sm text-[var(--danger)]" role="alert">{error}</p>}
       <ul ref={list} className="min-h-[14rem] flex-1 space-y-1 overflow-y-auto p-3 max-xl:max-h-[58dvh]" aria-label="Messages">
         {(olderCursor??discussion?.cursor)&&<li><button className={button} disabled={loadingMore} onClick={()=>void more()}>{loadingMore?'Loading…':'Load earlier messages'}</button></li>}
-        {!discussion&&!error&&<li className="text-sm text-[#BFC0CC]">Loading messages…</li>}
-        {discussion&&messages.length===0&&<li className="text-sm text-[#BFC0CC]">{query?'No messages match your search.':anchor?'This message is unavailable.':'No messages here yet.'}</li>}
+        {!discussion&&!error&&<li className="text-sm text-[var(--text-2)]">Loading messages…</li>}
+        {discussion&&messages.length===0&&<li className="text-sm text-[var(--text-2)]">{query?'No messages match your search.':anchor?'This message is unavailable.':'No messages here yet.'}</li>}
         {messages.map(message=><ChatMessage key={message.id} space={space} message={message}
           reply={messages.find(item=>item.id===message.parent_id)} highlight={message.id===anchor} onReply={()=>setReply(message)}
           onParent={()=>jumpTo(message.parent_id??message.id)} change={changeMessage}/>)}
         {outbox.filter(entry=>!messages.some(message=>message.request_id===entry.id)).map(entry=><li key={entry.id} className="ml-auto max-w-[85%] rounded-md bg-[#242631] p-2 text-sm">
           <p className="whitespace-pre-wrap break-words">{entry.body}</p>
-          <span role="status" className="text-xs text-[#BFC0CC]">{entry.state==='sending'?'Sending…':'Could not send'}</span>
+          <span role="status" className="text-xs text-[var(--text-2)]">{entry.state==='sending'?'Sending…':'Could not send'}</span>
           {entry.retry&&<button type="button" className={button+' ml-2'} onClick={entry.retry}>Retry</button>}
         </li>)}
       </ul>
       {!accessLost&&discussion&&<>
-        {discussion.people.some(person=>person.typing)&&<p className="px-3 pb-2 text-xs text-[#BFC0CC]">{discussion.people.filter(person=>person.typing).map(person=>person.name).join(', ')} typing…</p>}
+        {discussion.people.some(person=>person.typing)&&<p className="px-3 pb-2 text-xs text-[var(--text-2)]">{discussion.people.filter(person=>person.typing).map(person=>person.name).join(', ')} typing…</p>}
         <Composer space={space} reply={reply} clearReply={()=>setReply(null)} onTyping={()=>heartbeat(true)}
           onSend={updateOutbox}/>
       </>}
@@ -343,7 +343,7 @@ function ActivityPanel({mobile,right,setRight,activity,showActivity,overview,spa
   mobile:View;right:boolean;setRight:(value:boolean)=>void;activity:Activity;showActivity:(view:Activity)=>void;overview:Overview;
   space?:Space;discussion?:Discussion;open:(id:string)=>void;change:Change;setTarget:(item:{space:string;id:string})=>void;openThread?:(id:string)=>void;
 }) {
-  return <aside className={(mobile==='activity'?'block':'hidden')+' w-full rounded-xl border border-[#333643] bg-[#1D1F26] xl:block xl:shrink-0 '+(right?'xl:w-[19rem]':'xl:w-11')}>
+  return <aside className={(mobile==='activity'?'block':'hidden')+' w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] xl:block xl:shrink-0 '+(right?'xl:w-[19rem]':'xl:w-11')}>
     <button type="button" className="m-2 hidden rounded-md p-2 hover:bg-[#333643] xl:inline-flex" aria-label={right?'Collapse activity':'Expand activity'} aria-expanded={right} onClick={()=>setRight(!right)}><PanelRight size={17}/></button>
     <div className={'grid gap-3 overflow-auto p-3 xl:max-h-[calc(100%-3rem)] '+(!right?'xl:hidden':'')}>
       <div className="flex flex-wrap gap-1">
@@ -353,7 +353,7 @@ function ActivityPanel({mobile,right,setRight,activity,showActivity,overview,spa
       {activity==='rooms'&&<Rooms spaces={overview.spaces} mayCreate={overview.mayCreate} open={open} change={change}/>}
       {activity==='preferences'&&<Preferences preference={overview.preference} change={change}/>}
       {activity==='notifications'&&<section className="grid gap-2"><h2 className="font-semibold">Replies and mentions</h2>
-        {!overview.notifications.length&&<p className="text-sm text-[#BFC0CC]">No new notifications.</p>}
+        {!overview.notifications.length&&<p className="text-sm text-[var(--text-2)]">No new notifications.</p>}
         {overview.notifications.map(item=><button className={button+' text-left'} key={item.message_id+'-'+item.kind} onClick={()=>{
           open(item.space_id);setTarget({space:item.space_id,id:item.message_id});
           void hubFetch('/api/student/notifications',{action:'read',key:'c:'+item.message_id}).then(()=>{
@@ -363,16 +363,16 @@ function ActivityPanel({mobile,right,setRight,activity,showActivity,overview,spa
       </section>}
       {activity==='details'&&<section className="grid gap-3">
         {space?<><div><h2 className="break-words font-semibold">{space.name}</h2>
-          {space.description&&<p className="mt-1 whitespace-pre-wrap break-words text-sm text-[#BFC0CC]">{space.description}</p>}</div>
+          {space.description&&<p className="mt-1 whitespace-pre-wrap break-words text-sm text-[var(--text-2)]">{space.description}</p>}</div>
           <div className="grid gap-1"><h3 className="text-sm font-semibold">Pinned messages</h3>
-            {!discussion?.pins.length&&<p className="text-xs text-[#BFC0CC]">No pinned messages.</p>}
+            {!discussion?.pins.length&&<p className="text-xs text-[var(--text-2)]">No pinned messages.</p>}
             {discussion?.pins.map(item=><button key={item.id} className={button+' break-words text-left'} onClick={()=>{openThread?.(item.id);open(space.id);}}>{item.body.slice(0,150)||'Pinned attachment'}</button>)}</div>
           <div className="grid gap-1"><h3 className="text-sm font-semibold">Shared presence</h3>
-            {!discussion?.people.length&&<p className="text-xs text-[#BFC0CC]">No visible members right now.</p>}
+            {!discussion?.people.length&&<p className="text-xs text-[var(--text-2)]">No visible members right now.</p>}
             {discussion?.people.map(item=><p key={item.id} className="break-words text-xs">{item.name} {item.handle?'@'+item.handle:''} · {item.status==='dnd'?'Do Not Disturb':item.status==='away'?'Away':'Online'}</p>)}</div>
           {space.kind==='room'&&discussion&&<RoomControls space={space} discussion={discussion} change={change}/>}
           <DiscussionAISummary spaceId={space.id} />
-        </>:<p className="text-sm text-[#BFC0CC]">Choose a discussion to see its details.</p>}
+        </>:<p className="text-sm text-[var(--text-2)]">Choose a discussion to see its details.</p>}
       </section>}
     </div>
   </aside>;
@@ -394,9 +394,9 @@ function DiscussionAISummary({ spaceId }: { spaceId: string }) {
       } catch (problem) { setError(problem instanceof Error ? problem.message : 'AI summary unavailable.'); }
       finally { setBusy(false); }
     }}>{busy ? 'Summarizing…' : blocked ? 'AI Summary Unavailable' : 'Summarize Discussion (AI)'}</button>
-    {blocked && <p className="text-xs text-[#FFB99D]">{ai.message ?? 'AI summary is temporarily unavailable.'}</p>}
-    {error && <p role="alert" className="text-xs text-[#FF9B88]">{error}</p>}
-    {summary && <p className="whitespace-pre-wrap rounded-lg border border-[#383a46] bg-[#14151b] p-2.5 text-xs text-[#E3E4E8]">{summary}</p>}
+    {blocked && <p className="text-xs text-[var(--warning)]">{ai.message ?? 'AI summary is temporarily unavailable.'}</p>}
+    {error && <p role="alert" className="text-xs text-[var(--danger)]">{error}</p>}
+    {summary && <p className="whitespace-pre-wrap rounded-lg border border-[#383a46] bg-[var(--surface-2)] p-2.5 text-xs text-[#E3E4E8]">{summary}</p>}
   </div>;
 }
 
@@ -425,8 +425,8 @@ function Preferences({preference,change}:{preference:Overview['preference'];chan
       {status&&<p className="text-xs" role="status">{status}</p>}
     </form>
     <h3 className="text-sm font-semibold">Hidden students</h3>
-    {error&&<p className="text-xs text-[#FF9B88]" role="alert">{error}</p>}
-    {hidden?.length===0&&<p className="text-xs text-[#BFC0CC]">You haven’t hidden anyone.</p>}
+    {error&&<p className="text-xs text-[var(--danger)]" role="alert">{error}</p>}
+    {hidden?.length===0&&<p className="text-xs text-[var(--text-2)]">You haven’t hidden anyone.</p>}
     {hidden?.map(person=><div key={person.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">{person.name}
       <button className={button} onClick={async()=>{if(await change({action:'hide',student:person.id,hidden:false}))setHidden(items=>items?.filter(item=>item.id!==person.id)??[]);}}>Unhide</button></div>)}
   </section>;

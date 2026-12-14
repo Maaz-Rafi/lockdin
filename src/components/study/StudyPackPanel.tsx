@@ -144,12 +144,12 @@ export function StudyPackPanel({ state, renderNotes }: {
   const chapters = pack?.chapters ?? draft?.chapters ?? [];
   const readable = chapters.filter(chapter => chapter.parts.length);
   const ready = readable.filter(chapter => chapter.parts.every((_, index) => pack?.results[`${chapter.id}:${index + 1}`])).length;
-  const button = 'rounded-md border border-[#494D5D] px-3 py-2 text-sm disabled:opacity-50 hover:border-[#B6F36A]';
+  const button = 'rounded-md border border-[#494D5D] px-3 py-2 text-sm disabled:opacity-50 hover:border-[var(--accent)]';
   return (
     <section className="my-3 min-w-0 space-y-3 rounded-xl border border-[#343745] p-3" aria-label="Study pack">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-semibold">{pack?.subject ?? draft?.subject ?? 'Study pack'}</h2>
-        {pack && <p className="text-xs text-[#B2B5C2]">{ready} of {readable.length} readable chapters ready</p>}
+        {pack && <p className="text-xs text-[var(--text-2)]">{ready} of {readable.length} readable chapters ready</p>}
       </div>
       {subjects && input && (
         <div className="flex flex-wrap gap-2">
@@ -161,7 +161,7 @@ export function StudyPackPanel({ state, renderNotes }: {
       {chapters.map((chapter, index) => (
         <details key={chapter.id} open={index === 0} className="min-w-0 rounded-md border border-[#343745] px-3 py-2">
           <summary className="cursor-pointer break-words text-sm font-medium">Chapter {chapter.number} · {chapter.title} · {chapter.words ? `${chapter.words.toLocaleString()} words` : 'No readable sources'}</summary>
-          <ul className="my-2 space-y-1 text-xs text-[#B2B5C2]">
+          <ul className="my-2 space-y-1 text-xs text-[var(--text-2)]">
             {chapter.files.map(file => <li key={file.id} className="break-words">{file.title} · {file.indexedPages ? `${file.indexedPages}${file.pages ? ` of ${file.pages}` : ''} indexed pages` : 'No readable index'}</li>)}
             {!chapter.files.length && <li>No selected course file for this chapter.</li>}
           </ul>
@@ -169,9 +169,9 @@ export function StudyPackPanel({ state, renderNotes }: {
             const result = pack?.results[`${chapter.id}:${index + 1}`];
             return result && <div key={index} className="my-2 min-w-0">
               {chapter.parts.length > 1 && <h3 className="text-sm font-semibold">Part {index + 1}</h3>}
-              {result.words > 0 && <p className="text-xs text-[#B2B5C2]">{result.words.toLocaleString()} words generated · target {chapter.parts[index].toLocaleString()}</p>}
+              {result.words > 0 && <p className="text-xs text-[var(--text-2)]">{result.words.toLocaleString()} words generated · target {chapter.parts[index].toLocaleString()}</p>}
               {result.text ? renderNotes(result.text, result.citations) : <p className="text-sm">No readable material for this part.</p>}
-              {result.coverage.map((gap, i) => <p key={i} className="mt-1 text-xs text-[#B2B5C2]">{gap}</p>)}
+              {result.coverage.map((gap, i) => <p key={i} className="mt-1 text-xs text-[var(--text-2)]">{gap}</p>)}
               {result.words > 0 && chapter.parts[index] >= 20 && result.words < chapter.parts[index] && (
                 <button className={`${button} mt-2`} disabled={busy} onClick={() => void state.expand(chapter.id, index + 1)}>
                   {chapter.parts.length > 1 ? 'Expand this part' : 'Expand chapter'}
@@ -181,7 +181,7 @@ export function StudyPackPanel({ state, renderNotes }: {
           })}
         </details>
       ))}
-      {status && <p role="status" className="text-sm text-[#B2B5C2]">{status}</p>}
+      {status && <p role="status" className="text-sm text-[var(--text-2)]">{status}</p>}
       <div className="flex flex-wrap gap-2">
         {busy && <button className={button} onClick={state.stop}>Stop</button>}
         {!busy && draft && input && draft.requiresScope && <>

@@ -14,7 +14,7 @@ export function CommunityMedia({media,url}:{media:Pick<Media,'filename'|'kind'|'
     node?.showModal();
     return ()=>{ if (node?.open) node.close(); };
   },[open]);
-  if (unavailable) return <p className="text-xs text-[#FF9B88]">This preview is unavailable.</p>;
+  if (unavailable) return <p className="text-xs text-[var(--danger)]">This preview is unavailable.</p>;
   if (media.kind==='voice') return <audio controls controlsList="nodownload" preload="metadata" aria-label={media.filename}
     className="max-w-full" src={url} onError={()=>setUnavailable(true)} />;
   const pageUrl = (number:number) => url+(url.includes('?')?'&':'?')+`page=${number}`;
@@ -26,7 +26,7 @@ export function CommunityMedia({media,url}:{media:Pick<Media,'filename'|'kind'|'
       {media.kind==='pdf' && <span className="shrink-0 text-[#A6A7B6]">{media.page_count} pages</span>}
     </button>
     {open && <dialog ref={dialog} onCancel={event=>{event.preventDefault();setOpen(false);}}
-      aria-label={media.filename} className="m-auto max-h-[90dvh] w-[min(95vw,58rem)] rounded-xl border border-[#414354] bg-[#1D1F26] p-4 text-white backdrop:bg-black/80">
+      aria-label={media.filename} className="m-auto max-h-[90dvh] w-[min(95vw,58rem)] rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] p-4 text-white backdrop:bg-black/80">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <p className="max-w-full break-all text-sm font-semibold">{media.filename}</p>
         <button className={button} onClick={()=>setOpen(false)}>Close preview</button>

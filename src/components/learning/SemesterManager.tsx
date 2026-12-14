@@ -53,16 +53,16 @@ const emptyForm: FormState = {
 };
 
 const inputClass =
-  'w-full rounded-lg border border-[#2A2C35] bg-[#111218] px-3 py-2 text-sm text-[#F1F2F4] focus:border-[#B6F36A] focus:outline-none';
+  'w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--accent)] focus:outline-none';
 const buttonClass =
-  'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-[#2A2C35] bg-[#111218] px-3 py-2 text-xs font-semibold text-[#F1F2F4] hover:border-[#B6F36A] hover:bg-[#252832] disabled:opacity-40';
+  'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)] hover:bg-[var(--surface-3)] disabled:opacity-40';
 const primaryClass =
-  'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-transparent bg-[#B6F36A] px-3.5 py-2 text-xs font-bold text-[#111218] hover:bg-[#C8FC92] disabled:opacity-40';
+  'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-transparent bg-[var(--accent)] px-3.5 py-2 text-xs font-bold text-[var(--on-accent)] hover:opacity-90 disabled:opacity-40';
 
 const statusBadge: Record<Publication, string> = {
-  published: 'bg-[#B6F36A]/15 text-[#B6F36A] border-[#B6F36A]/30',
-  draft: 'bg-[#A78BFA]/15 text-[#A78BFA] border-[#A78BFA]/30',
-  archived: 'bg-[#2A2C35] text-[#9B9CAA] border-[#3A3C48]',
+  published: 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent)]',
+  draft: 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent)]',
+  archived: 'bg-[var(--surface-3)] text-[var(--text-2)] border-[var(--line-strong)]',
 };
 
 export function SemesterManager() {
@@ -284,12 +284,12 @@ export function SemesterManager() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#A78BFA]">
+          <p className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
             <Calendar className="h-3.5 w-3.5" />
             Curriculum Organization
           </p>
-          <h1 className="text-2xl font-bold text-[#F1F2F4]">Academic Semesters</h1>
-          <p className="mt-1 max-w-2xl text-sm text-[#9B9CAA]">
+          <h1 className="text-2xl font-bold text-[var(--text)]">Academic Semesters</h1>
+          <p className="mt-1 max-w-2xl text-sm text-[var(--text-2)]">
             Create and publish semesters across academic years, assign or reuse existing subjects without copying notes, and control display order for students.
           </p>
         </div>
@@ -311,12 +311,12 @@ export function SemesterManager() {
       </header>
 
       {error && (
-        <p role="alert" className="rounded-xl border border-[#FF826C]/40 bg-[#FF826C]/10 px-4 py-3 text-sm text-[#FF826C]">
+        <p role="alert" className="rounded-xl border border-[var(--danger)] bg-[var(--surface-3)] px-4 py-3 text-sm text-[var(--danger)]">
           {error}
         </p>
       )}
       {notice && (
-        <p role="status" className="rounded-xl border border-[#B6F36A]/40 bg-[#B6F36A]/10 px-4 py-3 text-sm text-[#B6F36A]">
+        <p role="status" className="rounded-xl border border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-3 text-sm text-[var(--accent)]">
           {notice}
         </p>
       )}
@@ -325,34 +325,34 @@ export function SemesterManager() {
         <section className="rounded-xl border border-[#FBBF24]/40 bg-[#FBBF24]/10 p-4 text-sm text-[#FDE68A]">
           <h2 className="font-bold">Database migration required on this environment</h2>
           <p className="mt-1 text-xs leading-relaxed">
-            The <code className="rounded bg-[#111218] px-1.5 py-0.5">academic_semesters</code> migration has not been applied to the connected Supabase database yet. Existing subjects and notes continue working safely via legacy semester numbers until the migration is applied.
+            The <code className="rounded bg-[var(--bg)] px-1.5 py-0.5">academic_semesters</code> migration has not been applied to the connected Supabase database yet. Existing subjects and notes continue working safely via legacy semester numbers until the migration is applied.
           </p>
         </section>
       )}
 
-      {loading && <p role="status" className="text-sm text-[#9B9CAA]">Loading academic semesters…</p>}
+      {loading && <p role="status" className="text-sm text-[var(--text-2)]">Loading academic semesters…</p>}
 
       {data && (
         <>
           <section className="grid grid-cols-2 gap-3 lg:grid-cols-5" aria-label="Semester summary">
-            <div className="rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-4">
-              <div className="text-[11px] font-semibold text-[#9B9CAA]">Total Semesters</div>
+            <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
+              <div className="text-xs font-semibold text-[var(--text-2)]">Total Semesters</div>
               <div className="mt-1 text-2xl font-bold">{data.semesters.length}</div>
             </div>
-            <div className="rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-4">
-              <div className="text-[11px] font-semibold text-[#9B9CAA]">Published</div>
-              <div className="mt-1 text-2xl font-bold text-[#B6F36A]">{publishedCount}</div>
+            <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
+              <div className="text-xs font-semibold text-[var(--text-2)]">Published</div>
+              <div className="mt-1 text-2xl font-bold text-[var(--accent)]">{publishedCount}</div>
             </div>
-            <div className="rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-4">
-              <div className="text-[11px] font-semibold text-[#9B9CAA]">Draft</div>
-              <div className="mt-1 text-2xl font-bold text-[#A78BFA]">{draftCount}</div>
+            <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
+              <div className="text-xs font-semibold text-[var(--text-2)]">Draft</div>
+              <div className="mt-1 text-2xl font-bold text-[var(--accent)]">{draftCount}</div>
             </div>
-            <div className="rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-4">
-              <div className="text-[11px] font-semibold text-[#9B9CAA]">Archived</div>
-              <div className="mt-1 text-2xl font-bold text-[#9B9CAA]">{archivedCount}</div>
+            <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
+              <div className="text-xs font-semibold text-[var(--text-2)]">Archived</div>
+              <div className="mt-1 text-2xl font-bold text-[var(--text-2)]">{archivedCount}</div>
             </div>
-            <div className="col-span-2 rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-4 lg:col-span-1">
-              <div className="text-[11px] font-semibold text-[#9B9CAA]">Unassigned Subjects</div>
+            <div className="col-span-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4 lg:col-span-1">
+              <div className="text-xs font-semibold text-[var(--text-2)]">Unassigned Subjects</div>
               <div className="mt-1 text-2xl font-bold">{unassignedPublishedSubjects.length}</div>
             </div>
           </section>
@@ -360,7 +360,7 @@ export function SemesterManager() {
           {form && (
             <form
               onSubmit={submitForm}
-              className="space-y-4 rounded-2xl border border-[#B6F36A]/40 bg-[#1D1F26] p-5"
+              className="space-y-4 rounded-2xl border border-[var(--accent)] bg-[var(--surface)] p-5"
             >
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-base font-bold">{form.id ? 'Edit semester' : 'Create semester'}</h2>
@@ -369,7 +369,7 @@ export function SemesterManager() {
                 </button>
               </div>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <label className="grid gap-1 text-xs text-[#9B9CAA]">
+                <label className="grid gap-1 text-xs text-[var(--text-2)]">
                   Display name *
                   <input
                     required
@@ -380,7 +380,7 @@ export function SemesterManager() {
                     onChange={(event) => setForm({ ...form, name: event.target.value })}
                   />
                 </label>
-                <label className="grid gap-1 text-xs text-[#9B9CAA]">
+                <label className="grid gap-1 text-xs text-[var(--text-2)]">
                   Semester number *
                   <input
                     type="number"
@@ -392,7 +392,7 @@ export function SemesterManager() {
                     onChange={(event) => setForm({ ...form, semester_number: Number(event.target.value) })}
                   />
                 </label>
-                <label className="grid gap-1 text-xs text-[#9B9CAA]">
+                <label className="grid gap-1 text-xs text-[var(--text-2)]">
                   Academic year / session
                   <input
                     maxLength={40}
@@ -402,7 +402,7 @@ export function SemesterManager() {
                     onChange={(event) => setForm({ ...form, academic_year: event.target.value })}
                   />
                 </label>
-                <label className="grid gap-1 text-xs text-[#9B9CAA]">
+                <label className="grid gap-1 text-xs text-[var(--text-2)]">
                   Batch / cohort (optional)
                   <input
                     maxLength={80}
@@ -412,7 +412,7 @@ export function SemesterManager() {
                     onChange={(event) => setForm({ ...form, batch_label: event.target.value })}
                   />
                 </label>
-                <label className="grid gap-1 text-xs text-[#9B9CAA]">
+                <label className="grid gap-1 text-xs text-[var(--text-2)]">
                   Display order
                   <input
                     type="number"
@@ -423,7 +423,7 @@ export function SemesterManager() {
                     onChange={(event) => setForm({ ...form, sort_order: Number(event.target.value) })}
                   />
                 </label>
-                <label className="grid gap-1 text-xs text-[#9B9CAA]">
+                <label className="grid gap-1 text-xs text-[var(--text-2)]">
                   Status
                   <select
                     className={inputClass}
@@ -436,7 +436,7 @@ export function SemesterManager() {
                   </select>
                 </label>
               </div>
-              <label className="grid gap-1 text-xs text-[#9B9CAA]">
+              <label className="grid gap-1 text-xs text-[var(--text-2)]">
                 Description (optional)
                 <textarea
                   rows={2}
@@ -447,10 +447,10 @@ export function SemesterManager() {
                   onChange={(event) => setForm({ ...form, description: event.target.value })}
                 />
               </label>
-              <label className="flex items-center gap-2 text-xs text-[#F1F2F4]">
+              <label className="flex items-center gap-2 text-xs text-[var(--text)]">
                 <input
                   type="checkbox"
-                  className="accent-[#B6F36A]"
+                  className="accent-[var(--accent)]"
                   checked={form.is_current}
                   onChange={(event) => setForm({ ...form, is_current: event.target.checked })}
                 />
@@ -475,8 +475,8 @@ export function SemesterManager() {
                   onClick={() => setStatusFilter(status)}
                   className={`rounded-lg border px-3 py-1.5 text-xs font-semibold capitalize ${
                     statusFilter === status
-                      ? 'border-[#B6F36A] bg-[#B6F36A]/15 text-[#B6F36A]'
-                      : 'border-[#2A2C35] bg-[#1D1F26] text-[#9B9CAA] hover:text-[#F1F2F4]'
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                      : 'border-[var(--line)] bg-[var(--surface)] text-[var(--text-2)] hover:text-[var(--text)]'
                   }`}
                 >
                   {status}
@@ -487,7 +487,7 @@ export function SemesterManager() {
               type="search"
               aria-label="Search semesters"
               placeholder="Search by semester, year, or batch…"
-              className="min-w-[220px] flex-1 rounded-lg border border-[#2A2C35] bg-[#111218] px-3 py-2 text-xs text-[#F1F2F4]"
+              className="min-w-[220px] flex-1 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)]"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
@@ -495,7 +495,7 @@ export function SemesterManager() {
 
           <section className="space-y-3" aria-label="Semesters list">
             {!filteredSemesters.length && (
-              <div className="rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-6 text-sm text-[#9B9CAA]">
+              <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-6 text-sm text-[var(--text-2)]">
                 {data.semesters.length === 0
                   ? 'No managed semesters created yet. Click "New semester" to create Semester 1, Semester 2, or future academic sessions.'
                   : 'No semesters match the current filter.'}
@@ -521,32 +521,32 @@ export function SemesterManager() {
               return (
                 <article
                   key={semester.id}
-                  className="space-y-4 rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-4 sm:p-5"
+                  className="space-y-4 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-base font-bold text-[#F1F2F4]">
+                        <h2 className="text-base font-bold text-[var(--text)]">
                           {formatSemesterLabel(semester)}
                         </h2>
                         <span
-                          className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase ${statusBadge[semester.status]}`}
+                          className={`rounded-full border px-2.5 py-0.5 text-xs font-bold uppercase ${statusBadge[semester.status]}`}
                         >
                           {semester.status}
                         </span>
                         {semester.is_current && (
-                          <span className="rounded-full border border-[#B6F36A]/40 bg-[#B6F36A]/10 px-2.5 py-0.5 text-[10px] font-bold text-[#B6F36A]">
+                          <span className="rounded-full border border-[var(--accent)] bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-bold text-[var(--accent)]">
                             Current
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-[#9B9CAA]">
+                      <p className="text-xs text-[var(--text-2)]">
                         Semester #{semester.semester_number} · Order {semester.sort_order} ·{' '}
                         {assignedSubjects.length} {assignedSubjects.length === 1 ? 'subject' : 'subjects'} ·{' '}
                         {totalChapters} chapters · {totalResources} resources
                       </p>
                       {semester.description && (
-                        <p className="text-xs text-[#BFC0CC]">{semester.description}</p>
+                        <p className="text-xs text-[var(--text-2)]">{semester.description}</p>
                       )}
                     </div>
 
@@ -615,16 +615,16 @@ export function SemesterManager() {
                   </div>
 
                   {!isManaging && assignedSubjects.length > 0 && (
-                    <div className="flex flex-wrap gap-2 border-t border-[#2A2C35] pt-3">
+                    <div className="flex flex-wrap gap-2 border-t border-[var(--line)] pt-3">
                       {assignedSubjects.map((subject, idx) => (
                         <span
                           key={subject.id}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#2A2C35] bg-[#111218] px-2.5 py-1 text-xs"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1 text-xs"
                         >
-                          <span className="font-mono text-[10px] text-[#9B9CAA]">{idx + 1}.</span>
-                          <span className="font-semibold text-[#B6F36A]">{subject.code}</span>
+                          <span className="font-mono text-xs text-[var(--text-2)]">{idx + 1}.</span>
+                          <span className="font-semibold text-[var(--accent)]">{subject.code}</span>
                           <span>{subject.name}</span>
-                          <span className="text-[10px] text-[#9B9CAA]">
+                          <span className="text-xs text-[var(--text-2)]">
                             ({data.statsBySubject[subject.id]?.resources ?? 0} files)
                           </span>
                         </span>
@@ -633,14 +633,14 @@ export function SemesterManager() {
                   )}
 
                   {isManaging && (
-                    <div className="space-y-4 border-t border-[#2A2C35] pt-4">
+                    <div className="space-y-4 border-t border-[var(--line)] pt-4">
                       <div className="grid gap-4 lg:grid-cols-2">
                         <div className="space-y-2">
-                          <h3 className="text-xs font-bold uppercase tracking-wider text-[#B6F36A]">
+                          <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
                             Assigned Subjects (Display Order)
                           </h3>
                           {draftOrder.length === 0 ? (
-                            <p className="rounded-lg border border-dashed border-[#2A2C35] p-3 text-xs text-[#9B9CAA]">
+                            <p className="rounded-lg border border-dashed border-[var(--line)] p-3 text-xs text-[var(--text-2)]">
                               No subjects assigned to this semester yet. Select subjects from the right to link them without duplicating files.
                             </p>
                           ) : (
@@ -652,14 +652,14 @@ export function SemesterManager() {
                                 return (
                                   <li
                                     key={subject.id}
-                                    className="flex items-center justify-between gap-2 rounded-lg border border-[#2A2C35] bg-[#111218] px-3 py-2 text-xs"
+                                    className="flex items-center justify-between gap-2 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-xs"
                                   >
                                     <div className="min-w-0">
-                                      <div className="font-semibold text-[#F1F2F4]">
+                                      <div className="font-semibold text-[var(--text)]">
                                         {index + 1}. {subject.name}{' '}
-                                        <span className="font-mono text-[11px] text-[#B6F36A]">({subject.code})</span>
+                                        <span className="font-mono text-xs text-[var(--accent)]">({subject.code})</span>
                                       </div>
-                                      <div className="text-[11px] text-[#9B9CAA]">
+                                      <div className="text-xs text-[var(--text-2)]">
                                         {stats.chapters} chapters · {stats.resources} resources · {subject.status}
                                       </div>
                                     </div>
@@ -668,7 +668,7 @@ export function SemesterManager() {
                                         type="button"
                                         aria-label={`Move ${subject.name} up`}
                                         disabled={index === 0}
-                                        className="rounded border border-[#2A2C35] p-1.5 hover:border-[#B6F36A] disabled:opacity-30"
+                                        className="rounded border border-[var(--line)] p-1.5 hover:border-[var(--accent)] disabled:opacity-30"
                                         onClick={() => moveSubject(index, -1)}
                                       >
                                         <ArrowUp className="h-3.5 w-3.5" />
@@ -677,7 +677,7 @@ export function SemesterManager() {
                                         type="button"
                                         aria-label={`Move ${subject.name} down`}
                                         disabled={index === draftOrder.length - 1}
-                                        className="rounded border border-[#2A2C35] p-1.5 hover:border-[#B6F36A] disabled:opacity-30"
+                                        className="rounded border border-[var(--line)] p-1.5 hover:border-[var(--accent)] disabled:opacity-30"
                                         onClick={() => moveSubject(index, 1)}
                                       >
                                         <ArrowDown className="h-3.5 w-3.5" />
@@ -685,7 +685,7 @@ export function SemesterManager() {
                                       <button
                                         type="button"
                                         aria-label={`Unassign ${subject.name}`}
-                                        className="rounded border border-[#2A2C35] p-1.5 text-[#FF826C] hover:border-[#FF826C]"
+                                        className="rounded border border-[var(--line)] p-1.5 text-[var(--danger)] hover:border-[var(--danger)]"
                                         onClick={() =>
                                           setDraftOrder((current) => current.filter((id) => id !== subject.id))
                                         }
@@ -701,14 +701,14 @@ export function SemesterManager() {
                         </div>
 
                         <div className="space-y-2">
-                          <h3 className="text-xs font-bold uppercase tracking-wider text-[#A78BFA]">
+                          <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
                             Available Subjects to Assign / Reuse
                           </h3>
-                          <p className="text-[11px] text-[#9B9CAA]">
+                          <p className="text-xs text-[var(--text-2)]">
                             Linking a subject reuses its existing chapters, syllabus, and Notes Vault files without creating copies.
                           </p>
                           {availableToAdd.length === 0 ? (
-                            <p className="rounded-lg border border-dashed border-[#2A2C35] p-3 text-xs text-[#9B9CAA]">
+                            <p className="rounded-lg border border-dashed border-[var(--line)] p-3 text-xs text-[var(--text-2)]">
                               All existing subjects are already assigned to this semester.
                             </p>
                           ) : (
@@ -718,14 +718,14 @@ export function SemesterManager() {
                                 return (
                                   <li
                                     key={subject.id}
-                                    className="flex items-center justify-between gap-2 rounded-lg border border-[#2A2C35] bg-[#111218] px-3 py-2 text-xs"
+                                    className="flex items-center justify-between gap-2 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-xs"
                                   >
                                     <div className="min-w-0">
-                                      <div className="font-medium text-[#F1F2F4]">
+                                      <div className="font-medium text-[var(--text)]">
                                         {subject.name}{' '}
-                                        <span className="font-mono text-[11px] text-[#9B9CAA]">({subject.code})</span>
+                                        <span className="font-mono text-xs text-[var(--text-2)]">({subject.code})</span>
                                       </div>
-                                      <div className="text-[11px] text-[#9B9CAA]">
+                                      <div className="text-xs text-[var(--text-2)]">
                                         Legacy Sem {subject.semester} · {stats.chapters} chapters · {stats.resources} resources
                                       </div>
                                     </div>
@@ -772,20 +772,20 @@ export function SemesterManager() {
           </section>
 
           {unassignedPublishedSubjects.length > 0 && (
-            <section className="rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-4 sm:p-5">
-              <h2 className="text-sm font-bold text-[#F1F2F4]">
+            <section className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5">
+              <h2 className="text-sm font-bold text-[var(--text)]">
                 Published Subjects Not Yet Linked to a Published Semester ({unassignedPublishedSubjects.length})
               </h2>
-              <p className="mt-1 text-xs text-[#9B9CAA]">
+              <p className="mt-1 text-xs text-[var(--text-2)]">
                 These subjects remain visible to students under “All semesters” and “Unassigned subjects” so no existing notes or links are hidden.
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 {unassignedPublishedSubjects.map((subject) => (
                   <span
                     key={subject.id}
-                    className="rounded-lg border border-[#2A2C35] bg-[#111218] px-2.5 py-1 text-xs text-[#D8D8E0]"
+                    className="rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1 text-xs text-[#D8D8E0]"
                   >
-                    <strong className="text-[#B6F36A]">{subject.code}</strong> · {subject.name} (Legacy Sem {subject.semester})
+                    <strong className="text-[var(--accent)]">{subject.code}</strong> · {subject.name} (Legacy Sem {subject.semester})
                   </span>
                 ))}
               </div>

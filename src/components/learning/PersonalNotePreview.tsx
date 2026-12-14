@@ -36,7 +36,7 @@ export function PersonalNotePreview({
       aria-label="Personal note preview"
       onCancel={onClose}
       onClose={onClose}
-      className="m-auto w-[calc(100%-24px)] max-w-2xl max-h-[85dvh] rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-5 text-[#F1F2F4] backdrop:bg-black/80"
+      className="m-auto w-[calc(100%-24px)] max-w-2xl max-h-[85dvh] rounded-xl border border-[var(--line)] bg-[var(--surface)] p-5 text-[var(--text)] backdrop:bg-black/80"
     >
       <header className="mb-4 flex justify-between gap-3">
         <h2 className="font-medium">Your personal note</h2>
@@ -48,8 +48,8 @@ export function PersonalNotePreview({
         {noteParagraphs(text).map((part, index) => {
           const cited = index + 1 === paragraph;
           return <p key={index} ref={cited ? citedParagraph : undefined}
-            className={cited ? 'rounded border border-[#B6F36A]/40 bg-[#B6F36A]/10 p-2' : undefined}>
-            {cited && <span className="mb-1 block text-xs text-[#B6F36A]">Cited paragraph {paragraph}</span>}
+            className={cited ? 'rounded border border-[var(--accent)] bg-[var(--accent-soft)] p-2' : undefined}>
+            {cited && <span className="mb-1 block text-xs text-[var(--accent)]">Cited paragraph {paragraph}</span>}
             {part}
           </p>;
         })}

@@ -23,11 +23,11 @@ export default async function AccessPendingPage() {
     unavailable: 'Student verification is temporarily unavailable. Please try again later or contact the administrator.',
   };
   return <main className="min-h-screen flex items-center justify-center p-6">
-    <section className="w-full max-w-lg bg-[#1D1F26] border border-[#2A2C35] p-8 rounded-2xl space-y-5">
-      <Link href="/" className="inline-flex items-center gap-2 text-[#B6F36A] font-bold"><BrandMark />LOCKD.IN</Link>
+    <section className="w-full max-w-lg bg-[var(--surface)] border border-[var(--line)] p-8 rounded-2xl space-y-5">
+      <Link href="/" className="inline-flex items-center gap-2 text-[var(--accent)] font-bold"><BrandMark />LOCKD.IN</Link>
       <h1 className="text-2xl font-bold">{access.reason === 'pending' ? 'Student verification unavailable' : 'Student access unavailable'}</h1>
       {access.email && <p className="text-sm">Signed in as {access.email}</p>}
-      <p role="status" className="text-sm text-[#9B9CAA]">{messages[access.reason] || messages.unavailable}</p>
+      <p role="status" className="text-sm text-[var(--text-2)]">{messages[access.reason] || messages.unavailable}</p>
       <StudentStatusActions />
     </section>
   </main>;

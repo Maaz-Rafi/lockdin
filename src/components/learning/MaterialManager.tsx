@@ -72,12 +72,12 @@ type Ticket = {
 
 const endpoint = '/api/admin/resources/materials';
 const categories = Object.keys(materialLabels) as MaterialCategory[];
-const panel = 'rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-4';
+const panel = 'rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4';
 const field =
-  'min-w-0 w-full rounded-lg border border-[#353743] bg-[#111218] px-3 py-2 text-sm text-[#F2F2F5]';
+  'min-w-0 w-full rounded-lg border border-[#353743] bg-[var(--bg)] px-3 py-2 text-sm text-[#F2F2F5]';
 const button =
-  'inline-flex items-center gap-1.5 rounded-lg border border-[#353743] px-3 py-1.5 text-xs hover:border-[#B6F36A] disabled:cursor-not-allowed disabled:opacity-50';
-const primary = `${button} border-[#B6F36A] bg-[#B6F36A] font-semibold text-[#111218]`;
+  'inline-flex items-center gap-1.5 rounded-lg border border-[#353743] px-3 py-1.5 text-xs hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50';
+const primary = `${button} border-[var(--accent)] bg-[var(--accent)] font-semibold text-[var(--on-accent)]`;
 const muted = 'text-xs text-[#A9AAB8]';
 const publicationLabels: Record<Publication, string> = {
   published: 'Published',
@@ -113,7 +113,7 @@ function PermissionFields({
         <input
           type="checkbox"
           checked={value.approved}
-          className="mt-0.5 accent-[#B6F36A]"
+          className="mt-0.5 accent-[var(--accent)]"
           onChange={(event) =>
             change({
               ...value,
@@ -140,7 +140,7 @@ function PermissionFields({
           <label className="flex items-start gap-2">
             <input
               type="checkbox"
-              className="mt-0.5 accent-[#B6F36A]"
+              className="mt-0.5 accent-[var(--accent)]"
               checked={value.download}
               onChange={(event) =>
                 change({ ...value, download: event.target.checked })
@@ -725,12 +725,12 @@ export function MaterialManager() {
         </div>
       </header>
       {error && (
-        <p role="alert" className="text-sm text-[#FF826C]">
+        <p role="alert" className="text-sm text-[var(--danger)]">
           {error}
         </p>
       )}
       {message && (
-        <p role="status" className="text-sm text-[#B6F36A]">
+        <p role="status" className="text-sm text-[var(--accent)]">
           {message}
         </p>
       )}
@@ -778,7 +778,7 @@ export function MaterialManager() {
                     key={category}
                     className="space-y-2 rounded-lg bg-[#14151B] p-3"
                   >
-                    <h3 className="text-sm font-medium text-[#C8B4FF]">
+                    <h3 className="text-sm font-medium text-[var(--accent)]">
                       {materialLabels[category]}
                     </h3>
                     <p className={muted}>
@@ -876,7 +876,7 @@ export function MaterialManager() {
                         {entry.message && (
                           <p
                             role={entry.state === 'error' ? 'alert' : 'status'}
-                            className={`text-xs ${entry.state === 'error' ? 'text-[#FF826C]' : 'text-[#B6F36A]'}`}
+                            className={`text-xs ${entry.state === 'error' ? 'text-[var(--danger)]' : 'text-[var(--accent)]'}`}
                           >
                             {entry.message}
                           </p>
@@ -885,7 +885,7 @@ export function MaterialManager() {
                     ))}
                     {intent === null && (
                       <label
-                        className={`${button} cursor-pointer focus-within:ring-2 focus-within:ring-[#B6F36A]`}
+                        className={`${button} cursor-pointer focus-within:ring-2 focus-within:ring-[var(--accent)]`}
                       >
                         <Plus size={13} />{' '}
                         {entries.length && target === 'new'
@@ -983,13 +983,13 @@ export function MaterialManager() {
             const subject = subjectById.get(subjectId);
             const headingId = `saved-materials-${subjectId}`;
             return (
-              <section key={subjectId} aria-labelledby={headingId} className="space-y-3 rounded-xl border border-[#2A2C35] bg-[#111218] p-3 sm:p-4">
+              <section key={subjectId} aria-labelledby={headingId} className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--bg)] p-3 sm:p-4">
                 <header className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
                     <h3 id={headingId} className="break-words font-semibold">{subject?.name ?? 'Subject unavailable'}</h3>
                     {subject && <p className={muted}>{subject.code} · Semester {subject.semester}</p>}
                   </div>
-                  <span className="rounded-full bg-[#A78BFA]/10 px-2.5 py-1 text-xs text-[#C4B5FD]">
+                  <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-xs text-[#C4B5FD]">
                     {materials.length} {materials.length === 1 ? 'file' : 'files'}
                   </span>
                 </header>
@@ -1025,7 +1025,7 @@ export function MaterialManager() {
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <h4 className="min-w-0 break-words text-sm font-medium">{resource.title}</h4>
-                            <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${resource.status === 'published' ? 'bg-[#B6F36A]/10 text-[#B6F36A]' : 'bg-[#353743] text-[#E0E0E8]'}`}>
+                            <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${resource.status === 'published' ? 'bg-[var(--accent-soft)] text-[var(--accent)]' : 'bg-[#353743] text-[#E0E0E8]'}`}>
                               {publicationLabels[resource.status]}
                             </span>
                           </div>
@@ -1058,7 +1058,7 @@ export function MaterialManager() {
                             </p>
                           )}
                           {job?.error && (
-                            <p className="mt-1 text-xs text-[#FF826C]">
+                            <p className="mt-1 text-xs text-[var(--danger)]">
                               {job.error}
                             </p>
                           )}

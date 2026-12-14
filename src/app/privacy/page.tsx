@@ -30,20 +30,20 @@ const privacyBreadcrumbs = breadcrumbSchema([
 
 export default function PrivacyPolicyPage() {
   return (
-    <div className="min-h-screen bg-[#111218] text-[#F1F2F4]">
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(privacyBreadcrumbs) }}
       />
-      <header className="border-b border-[#2A2C35] bg-[#1D1F26]/90 backdrop-blur">
+      <header className="border-b border-[var(--line)] bg-[var(--surface)] backdrop-blur">
         <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-4 sm:px-6">
           <Link href="/" className="flex items-center gap-2.5">
             <BrandMark />
-            <span className="font-extrabold tracking-tight text-[#F1F2F4]">LOCKD.IN</span>
+            <span className="font-extrabold tracking-tight text-[var(--text)]">LOCKD.IN</span>
           </Link>
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#2A2C35] bg-[#111218] px-3 py-1.5 text-xs font-medium text-[#D1D2DA] hover:border-[#B6F36A] hover:text-[#F1F2F4] transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-1.5 text-xs font-medium text-[#D1D2DA] hover:border-[var(--accent)] hover:text-[var(--text)] transition-colors"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back to home</span>
@@ -58,13 +58,13 @@ export default function PrivacyPolicyPage() {
             <span>Student Privacy &amp; Data Protection</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">Privacy Policy</h1>
-          <p className="text-sm text-[#9B9CAA]">
-            Last updated: December 2, 2026 · Applies to LOCKD.IN (<span className="text-[#F1F2F4]">tapmi-lockd.in</span>)
+          <p className="text-sm text-[var(--text-2)]">
+            Last updated: December 2, 2026 · Applies to LOCKD.IN (<span className="text-[var(--text)]">tapmi-lockd.in</span>)
           </p>
         </div>
 
-        <section className="rounded-2xl border border-[#2A2C35] bg-[#1D1F26] p-6 space-y-3 text-sm text-[#D1D2DA] leading-relaxed">
-          <h2 className="text-base font-bold text-[#F1F2F4]">1. Information We Collect</h2>
+        <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 space-y-3 text-sm text-[#D1D2DA] leading-relaxed">
+          <h2 className="text-base font-bold text-[var(--text)]">1. Information We Collect</h2>
           <p>
             When you sign in with Google, LOCKD.IN stores your verified email address, display name, and profile avatar URL solely to authenticate your campus account, personalize your workspace, and verify access approvals.
           </p>
@@ -73,8 +73,8 @@ export default function PrivacyPolicyPage() {
           </p>
         </section>
 
-        <section className="rounded-2xl border border-[#2A2C35] bg-[#1D1F26] p-6 space-y-3 text-sm text-[#D1D2DA] leading-relaxed">
-          <h2 className="text-base font-bold text-[#F1F2F4]">2. Encryption, Isolation &amp; Storage Security</h2>
+        <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 space-y-3 text-sm text-[#D1D2DA] leading-relaxed">
+          <h2 className="text-base font-bold text-[var(--text)]">2. Encryption, Isolation &amp; Storage Security</h2>
           <ul className="list-disc pl-5 space-y-1.5">
             <li>All traffic is encrypted in transit using HTTPS/TLS with HTTP Strict Transport Security (HSTS) and enforced Content Security Policy (CSP).</li>
             <li>Student databases use PostgreSQL Row-Level Security (RLS) so each student can access only their own profile, progress, chats, and private uploads.</li>
@@ -83,26 +83,26 @@ export default function PrivacyPolicyPage() {
           </ul>
         </section>
 
-        <section className="rounded-2xl border border-[#2A2C35] bg-[#1D1F26] p-6 space-y-3 text-sm text-[#D1D2DA] leading-relaxed">
-          <h2 className="text-base font-bold text-[#F1F2F4]">3. AI Study Companion &amp; Model Processing</h2>
+        <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 space-y-3 text-sm text-[#D1D2DA] leading-relaxed">
+          <h2 className="text-base font-bold text-[var(--text)]">3. AI Study Companion &amp; Model Processing</h2>
           <p>
             When you submit questions in AI Study Companion, Quiz Arena, or Rescue Kit, only your prompt and relevant selected source excerpts are transmitted securely over TLS to our configured AI providers (Google Gemini and OpenAI) to generate your answer. Private notes and uploads are never visible to other students.
           </p>
         </section>
 
-        <section className="rounded-2xl border border-[#2A2C35] bg-[#1D1F26] p-6 space-y-3 text-sm text-[#D1D2DA] leading-relaxed">
-          <h2 className="text-base font-bold text-[#F1F2F4]">4. Your Privacy Controls &amp; Deletion Rights</h2>
+        <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 space-y-3 text-sm text-[#D1D2DA] leading-relaxed">
+          <h2 className="text-base font-bold text-[var(--text)]">4. Your Privacy Controls &amp; Deletion Rights</h2>
           <ul className="list-disc pl-5 space-y-1.5">
             <li>
               <strong>Leaderboard visibility:</strong> You can hide or show your profile on the public leaderboard at any time in{' '}
-              <Link href="/settings" className="text-[#B6F36A] hover:underline">Account Settings</Link>.
+              <Link href="/settings" className="text-[var(--accent)] hover:underline">Account Settings</Link>.
             </li>
             <li>
               <strong>Personal sources:</strong> You can rename or permanently delete your private notes and uploaded documents directly in AI Study Companion.
             </li>
             <li>
               <strong>Account removal:</strong> To request full account deletion, submit a request through{' '}
-              <Link href="/feedback" className="text-[#B6F36A] hover:underline">Student Feedback</Link> while signed in.
+              <Link href="/feedback" className="text-[var(--accent)] hover:underline">Student Feedback</Link> while signed in.
             </li>
           </ul>
         </section>

@@ -7,25 +7,26 @@ export const APP_TAGLINE = 'Your semester. Your study zone. Lock in.';
 export const APP_DESCRIPTION =
   'A focused academic workspace for BBA students at TAPMI Bengaluru, with organized course materials, a student Notes Vault, and exam planning tools.';
 
-// --- Design Tokens ---
+// --- Design Tokens (CSS custom properties in globals.css) ---
 export const colors = {
-  background: '#111218',
-  surface: '#1D1F26',
-  surfaceHover: '#252730',
-  border: '#2A2C35',
-  borderHover: '#3A3C45',
-  accent: '#B6F36A',
-  accentMuted: '#8BC34A',
-  secondary: '#A78BFA',
-  secondaryMuted: '#7C5FD1',
-  coral: '#FF826C',
-  text: '#F1F2F4',
-  textMuted: '#9B9CAA',
-  textDim: '#6B6C7A',
-  success: '#4ADE80',
-  warning: '#FBBF24',
-  error: '#F87171',
-  info: '#60A5FA',
+  background: 'var(--bg)',
+  surface: 'var(--surface)',
+  surface2: 'var(--surface-2)',
+  surfaceHover: 'var(--surface-3)',
+  border: 'var(--line)',
+  borderHover: 'var(--line-strong)',
+  accent: 'var(--accent)',
+  onAccent: 'var(--on-accent)',
+  accentSoft: 'var(--accent-soft)',
+  progress: 'var(--progress)',
+  text: 'var(--text)',
+  textMuted: 'var(--text-2)',
+  textDim: 'var(--text-3)',
+  success: 'var(--success)',
+  warning: 'var(--warning)',
+  error: 'var(--danger)',
+  gold: 'var(--gold)',
+  goldBg: 'var(--gold-bg)',
 } as const;
 
 // --- Navigation ---

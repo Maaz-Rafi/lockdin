@@ -27,10 +27,10 @@ const moneyFields = {
   monthlyInr:'Global monthly cap (INR)',trialGlobalInr:'Trial subsidy cap (INR)',grantMonthlyInr:'Monthly grant subsidy cap (INR)',
   dailyAttempts:'Per-student daily attempts',lunaRpm:'Luna requests per minute',terraRpm:'Terra requests per minute',
 } as const;
-const box = 'min-w-0 space-y-3 rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-4';
-const input = 'w-full min-w-0 rounded-lg border border-[#343640] bg-[#111218] p-2 text-sm';
-const button = 'rounded-lg border border-[#343640] px-3 py-2 text-sm hover:border-[#B6F36A] disabled:opacity-50';
-const primary = 'rounded-lg bg-[#B6F36A] px-3 py-2 text-sm font-semibold text-[#111218] disabled:opacity-50';
+const box = 'min-w-0 space-y-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4';
+const input = 'w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--bg)] p-2 text-sm';
+const button = 'rounded-lg border border-[var(--line)] px-3 py-2 text-sm hover:border-[var(--accent)] disabled:opacity-50';
+const primary = 'rounded-lg bg-[var(--accent)] px-3 py-2 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-50';
 const number = (value:unknown) => Number(value) || 0;
 const usd = (value: unknown) => value == null ? 'Unavailable' : '$' + number(value).toFixed(4);
 const date = (value:string) => new Date(value).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'});
@@ -39,10 +39,10 @@ function Field({label, children}:{label:string;children:ReactNode}) {
   return <label className="grid gap-1 text-sm">{label}{children}</label>;
 }
 function Table({rows, columns}:{rows:Row[];columns:string[]}) {
-  if (!rows.length) return <p className="text-sm text-[#B0B1BE]">No records in this period.</p>;
+  if (!rows.length) return <p className="text-sm text-[var(--text-2)]">No records in this period.</p>;
   return <div className="overflow-x-auto"><table className="w-full border-collapse text-left text-sm">
-    <thead><tr>{columns.map(name=><th key={name} className="border-b border-[#343640] p-2 font-medium">{name.replaceAll('_',' ')}</th>)}</tr></thead>
-    <tbody>{rows.map((row,index)=><tr key={index} className="border-b border-[#343640]">
+    <thead><tr>{columns.map(name=><th key={name} className="border-b border-[var(--line)] p-2 font-medium">{name.replaceAll('_',' ')}</th>)}</tr></thead>
+    <tbody>{rows.map((row,index)=><tr key={index} className="border-b border-[var(--line)]">
       {columns.map(name=><td key={name} className="whitespace-nowrap p-2">{name==='standard_usd'||name==='usd'?usd(row[name]):String(row[name] ?? '—')}</td>)}
     </tr>)}</tbody>
   </table></div>;
@@ -104,9 +104,9 @@ export default function AIManagement() {
   return <main className="mx-auto max-w-6xl space-y-4 p-4 md:p-6">
     <h1 className="text-2xl font-bold">AI Management</h1>
     <nav aria-label="AI Management" className="flex flex-wrap gap-2">{sections.map(name=><button key={name}
-      className={button+(tab===name?' text-[#B6F36A]':'')} aria-pressed={tab===name} onClick={()=>setTab(name)}>{name}</button>)}</nav>
+      className={button+(tab===name?' text-[var(--accent)]':'')} aria-pressed={tab===name} onClick={()=>setTab(name)}>{name}</button>)}</nav>
     {error&&<p role="alert" className="text-red-300">{error}</p>}
-    {message&&<p role="status" className="text-[#B6F36A]">{message}</p>}
+    {message&&<p role="status" className="text-[var(--accent)]">{message}</p>}
     {!data&&!error&&<p role="status">Loading AI controls…</p>}
     {data&&draft&&<>
       {tab==='Overview'&&<section className={box}>
@@ -123,7 +123,7 @@ export default function AIManagement() {
             'Staging daily budget remaining (INR)':Math.max(0,Math.min(5,draft.paidControls.dailyInr)-data.finance.inrToday).toFixed(2),
             'Monthly budget remaining (INR)':Math.max(0,draft.paidControls.monthlyInr-data.finance.inrMonth).toFixed(2),
           }:{}),
-        }).map(([label,value])=><div key={label} className="rounded-lg bg-[#111218] p-3"><p className="text-xs text-[#B0B1BE]">{label}</p><p>{String(value??'—')}</p></div>)}</div>
+        }).map(([label,value])=><div key={label} className="rounded-lg bg-[var(--bg)] p-3"><p className="text-xs text-[var(--text-2)]">{label}</p><p>{String(value??'—')}</p></div>)}</div>
         {data.config.rules.filter(item=>!item.scope&&!item.feature&&!item.model&&item.window==='month'&&item.usd).map(item=>{
           const percent=Math.round(100*number(data.totals.standardUsd)/item.usd!);
           return <p key="monthly" role="status">Monthly global standard-rate target used {percent}%{data.config.thresholds.some(t=>t<=percent)?' · Warning threshold reached':''}.</p>;
@@ -134,8 +134,8 @@ export default function AIManagement() {
       </section>}
       {tab==='Model routing'&&<section className={box}>
         <AcademicEvaluation />
-        <p className="text-sm text-[#B0B1BE]">Leave a model at Baseline until it passes the academic evaluation for that task.</p>
-        {tasks.map(name=>{const value=draft.tasks[name]||{};return <article key={name} className="space-y-2 border-t border-[#343640] py-3">
+        <p className="text-sm text-[var(--text-2)]">Leave a model at Baseline until it passes the academic evaluation for that task.</p>
+        {tasks.map(name=>{const value=draft.tasks[name]||{};return <article key={name} className="space-y-2 border-t border-[var(--line)] py-3">
           <h2 className="text-sm font-semibold">{name.replaceAll('-',' ')}</h2>
           <div className="grid gap-2 sm:grid-cols-3">
             <Field label="Primary model"><select className={input} value={value.model||''} onChange={e=>task(name,{model:(e.target.value||undefined) as Model|undefined})}>
@@ -156,14 +156,14 @@ export default function AIManagement() {
       </section>}
       {tab==='Budget policies'&&<section className={box}>
         {draft.paidControls&&<div className="grid gap-2 sm:grid-cols-3">
-          <p className="sm:col-span-3 text-sm text-[#B0B1BE]">OpenAI staging also has a ₹10 total and ₹5 daily safety cap. The settings below can reduce those limits.</p>
+          <p className="sm:col-span-3 text-sm text-[var(--text-2)]">OpenAI staging also has a ₹10 total and ₹5 daily safety cap. The settings below can reduce those limits.</p>
           {(Object.keys(moneyFields) as (keyof typeof moneyFields)[]).map(key=><Field key={key} label={moneyFields[key]}>
             <input className={input} type="number" min={0} step={key.endsWith('Inr')?'0.01':'1'} value={draft.paidControls![key]}
               onChange={event=>setDraft({...draft,paidControls:{...draft.paidControls!,[key]:Number(event.target.value)}})}/>
           </Field>)}
         </div>}
-        <p className="text-sm text-[#B0B1BE]">Blank scope means global. Cost targets use estimated standard rates.</p>
-        {draft.rules.map((item,index)=><article className="grid gap-2 border-t border-[#343640] pt-3 sm:grid-cols-3" key={index}>
+        <p className="text-sm text-[var(--text-2)]">Blank scope means global. Cost targets use estimated standard rates.</p>
+        {draft.rules.map((item,index)=><article className="grid gap-2 border-t border-[var(--line)] pt-3 sm:grid-cols-3" key={index}>
           <Field label="Scope"><select className={input} value={item.scope||''} onChange={e=>rule(index,{scope:(e.target.value||undefined) as Rule['scope']})}><option value="">Global</option>{tiers.map(t=><option key={t}>{t}</option>)}</select></Field>
           <Field label="Feature"><select className={input} value={item.feature||''} onChange={e=>rule(index,{feature:(e.target.value||undefined) as Rule['feature']})}><option value="">All features</option>{features.map(t=><option key={t}>{t}</option>)}</select></Field>
           <Field label="Model"><select className={input} value={item.model||''} onChange={e=>rule(index,{model:(e.target.value||undefined) as Rule['model']})}><option value="">All models</option>{models.map(t=><option key={t}>{t}</option>)}</select></Field>
@@ -180,14 +180,14 @@ export default function AIManagement() {
           <Field label="Student UUID"><input className={input} value={student} onChange={e=>setStudent(e.target.value)}/></Field>
           <button className={button}>Search</button><button className={button} type="button" onClick={()=>{setStudent('');void load().catch(reason=>setError(reason.message));}}>Clear</button>
         </form>
-        {student&&student===data.student&&<section className="space-y-2 rounded-lg border border-[#343640] p-3" aria-label="Adult-only AI eligibility">
+        {student&&student===data.student&&<section className="space-y-2 rounded-lg border border-[var(--line)] p-3" aria-label="Adult-only AI eligibility">
           <h2 className="font-semibold">Adult-only AI access</h2>
           {!data.adultEligibilityConfigured
-            ? <p className="text-sm text-[#B0B1BE]">Verification controls are unavailable until the staging eligibility migration is applied. Student AI remains blocked by the server.</p>
+            ? <p className="text-sm text-[var(--text-2)]">Verification controls are unavailable until the staging eligibility migration is applied. Student AI remains blocked by the server.</p>
             : !data.studentAIEligibility
-              ? <p className="text-sm text-[#B0B1BE]">No student profile was found for this UUID.</p>
+              ? <p className="text-sm text-[var(--text-2)]">No student profile was found for this UUID.</p>
               : <>
-                <p className="text-sm text-[#B0B1BE]">{data.studentAIEligibility.eligible
+                <p className="text-sm text-[var(--text-2)]">{data.studentAIEligibility.eligible
                   ? `Verified for adult-only AI since ${date(data.studentAIEligibility.verifiedAt!)}`
                   : data.studentAIEligibility.canVerify?'Not verified. Student AI access is blocked.':'Only approved student accounts can be verified.'}</p>
                 <div className="flex flex-wrap gap-2">
@@ -215,7 +215,7 @@ export default function AIManagement() {
       </>}
       {tab==='Contribution'&&<section className={box}>
         <h2 className="font-semibold">Estimated monthly contribution by plan</h2>
-        <p className="text-sm text-[#B0B1BE]">Staging receipts are Test Mode data. Margin estimates require a tax rate, allocated operating costs, and recorded fees for the plan.</p>
+        <p className="text-sm text-[var(--text-2)]">Staging receipts are Test Mode data. Margin estimates require a tax rate, allocated operating costs, and recorded fees for the plan.</p>
         {data.finance&&<>
           <div className="grid gap-2 sm:grid-cols-2">
             <Field label="Applicable indirect tax (%)"><input className={input} type="number" min={0} max={100} step="0.01" value={tax} onChange={e=>setTax(e.target.value)}/></Field>

@@ -14,10 +14,10 @@ type Campaign = {
 type Audit = { id: number; actor: string; action: string; created_at: string; detail: Record<string, unknown> };
 type Data = { campaign: Campaign; audit: Audit[]; asOf: number };
 
-const panel = 'rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-4';
-const input = 'w-full rounded-lg border border-[#343640] bg-[#111218] p-2 text-sm';
-const button = 'rounded-lg border border-[#343640] px-3 py-2 text-sm hover:border-[#B6F36A] disabled:opacity-50';
-const primary = 'rounded-lg bg-[#B6F36A] px-3 py-2 text-sm font-semibold text-[#111218] disabled:opacity-50';
+const panel = 'rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4';
+const input = 'w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] p-2 text-sm';
+const button = 'rounded-lg border border-[var(--line)] px-3 py-2 text-sm hover:border-[var(--accent)] disabled:opacity-50';
+const primary = 'rounded-lg bg-[var(--accent)] px-3 py-2 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-50';
 
 function istDateTime(value: string | null) {
   if (!value) return '';
@@ -107,16 +107,16 @@ export default function FreeLaunchSettings() {
   return <section className="space-y-3" aria-labelledby="free-launch-heading">
     <div>
       <h2 id="free-launch-heading" className="text-lg font-semibold">Free Launch Access</h2>
-      <p className="mt-1 text-sm text-[#9B9CAA]">A sitewide, time-limited entitlement for approved students. It never creates paid records or charges students.</p>
+      <p className="mt-1 text-sm text-[var(--text-2)]">A sitewide, time-limited entitlement for approved students. It never creates paid records or charges students.</p>
     </div>
     {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
-    {notice && <p role="status" className="text-sm text-[#B6F36A]">{notice}</p>}
+    {notice && <p role="status" className="text-sm text-[var(--accent)]">{notice}</p>}
     {!data && !error && <p role="status" className="text-sm">Loading Free Launch settings…</p>}
     {data && <>
       <div className={panel + ' grid gap-2 sm:grid-cols-3'}>
-        <div><p className="text-xs text-[#9B9CAA]">Status</p><p className="font-semibold">{status}</p></div>
-        <div><p className="text-xs text-[#9B9CAA]">Starts (IST)</p><p className="text-sm">{localDate(data.campaign.starts_at)}</p></div>
-        <div><p className="text-xs text-[#9B9CAA]">Expires (IST)</p><p className="text-sm">{localDate(data.campaign.expires_at)}</p></div>
+        <div><p className="text-xs text-[var(--text-2)]">Status</p><p className="font-semibold">{status}</p></div>
+        <div><p className="text-xs text-[var(--text-2)]">Starts (IST)</p><p className="text-sm">{localDate(data.campaign.starts_at)}</p></div>
+        <div><p className="text-xs text-[var(--text-2)]">Expires (IST)</p><p className="text-sm">{localDate(data.campaign.expires_at)}</p></div>
       </div>
       <form className={panel + ' space-y-4'} onSubmit={event => { event.preventDefault(); void submit('save'); }}>
         <label className="grid gap-1 text-sm">Campaign name
@@ -132,7 +132,7 @@ export default function FreeLaunchSettings() {
           <legend className="text-sm">Duration from the start date</legend>
           <div className="flex flex-wrap gap-2">
             {FREE_LAUNCH_PRESETS.map(days => <button key={days} type="button" aria-pressed={duration === days}
-              className={button + (duration === days ? ' border-[#B6F36A] text-[#B6F36A]' : '')}
+              className={button + (duration === days ? ' border-[var(--accent)] text-[var(--accent)]' : '')}
               onClick={() => setDuration(days)}>{days} days</button>)}
           </div>
           <label className="grid max-w-sm gap-1 text-sm">Custom duration (1–365 days)
@@ -144,7 +144,7 @@ export default function FreeLaunchSettings() {
           <input type="checkbox" checked={enabled} onChange={event => setEnabled(event.target.checked)} />
           <span>Enable Free Launch Access. This takes effect only after I save, and only from the selected start time.</span>
         </label>
-        <div className="rounded-lg border border-[#343640] p-3 text-sm" aria-live="polite">
+        <div className="rounded-lg border border-[var(--line)] p-3 text-sm" aria-live="polite">
           <p className="font-medium">Policy preview</p>
           <p>{enabled ? 'Approved students receive temporary Premium-equivalent access; existing approval and AI allowances still apply.' : 'Disabled: existing student approval and membership rules continue unchanged.'}</p>
           <p>Start: {localDate(startsIso)} · End: {localDate(previewExpiry)}</p>
@@ -163,13 +163,13 @@ export default function FreeLaunchSettings() {
       </form>
       <div className={panel + ' space-y-2'}>
         <h3 className="font-semibold">Administrative history</h3>
-        {!data.audit.length && <p className="text-sm text-[#9B9CAA]">No Free Launch changes recorded.</p>}
-        {data.audit.slice(0, 8).map(item => <div key={item.id} className="space-y-1 border-t border-[#343640] pt-2 text-sm">
+        {!data.audit.length && <p className="text-sm text-[var(--text-2)]">No Free Launch changes recorded.</p>}
+        {data.audit.slice(0, 8).map(item => <div key={item.id} className="space-y-1 border-t border-[var(--line)] pt-2 text-sm">
           <div className="flex flex-wrap justify-between gap-2">
             <span>{item.action === 'free-launch-end' ? 'Ended' : 'Settings saved'} · {item.actor}</span>
             <time dateTime={item.created_at}>{localDate(item.created_at)}</time>
           </div>
-          <p className="text-xs text-[#9B9CAA]">
+          <p className="text-xs text-[var(--text-2)]">
             {item.detail.title ? `${String(item.detail.title)} · ` : ''}
             {item.detail.enabled === false ? 'Disabled' : item.detail.enabled === true ? 'Enabled' : 'Ended'} · {' '}
             {Number.isInteger(item.detail.duration_days) ? `${String(item.detail.duration_days)} days · ` : ''}

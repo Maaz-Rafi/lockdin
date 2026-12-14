@@ -97,10 +97,10 @@ export function InboxProvider({children,owner}:{children:ReactNode;owner:string}
   return <InboxContext.Provider value={{...state,error,refresh,mark}}>
     {children}
     {visible&&<div className={card+' fixed right-3 top-[4.5rem] z-50 w-[min(23rem,calc(100vw-1.5rem))] shadow-xl motion-safe:animate-in motion-safe:fade-in'} role="status">
-      <div className="flex justify-between gap-3"><span className="flex items-center gap-2 font-semibold text-[#F1F2F4]"><Icon kind={toast.kind}/>{toast.title}</span>
+      <div className="flex justify-between gap-3"><span className="flex items-center gap-2 font-semibold text-[var(--text)]"><Icon kind={toast.kind}/>{toast.title}</span>
         <button type="button" aria-label="Close notification popup" onClick={()=>setToast(null)}><X size={17}/></button></div>
-      <p className="mt-2 line-clamp-2 break-words text-sm text-[#BFC0CC]">{toast.description}</p>
-      {toast.href&&<DocumentLink href={toast.href} className="mt-2 inline-block text-xs text-[#B6F36A]" onClick={()=>{setToast(null);void mark('read',toast.key);}}>Open notification</DocumentLink>}
+      <p className="mt-2 line-clamp-2 break-words text-sm text-[var(--text-2)]">{toast.description}</p>
+      {toast.href&&<DocumentLink href={toast.href} className="mt-2 inline-block text-xs text-[var(--accent)]" onClick={()=>{setToast(null);void mark('read',toast.key);}}>Open notification</DocumentLink>}
     </div>}
   </InboxContext.Provider>;
 }
@@ -112,7 +112,7 @@ function useInbox(){
 }
 function Icon({kind}:{kind:string}){
   const Item=kind==='academic'?BookOpen:kind==='event'?CalendarDays:(kind==='community'||kind==='feedback')?MessageCircle:kind==='battle'?Swords:Bell;
-  return <Item size={16} aria-hidden="true" className="shrink-0 text-[#C6AFFF]"/>;
+  return <Item size={16} aria-hidden="true" className="shrink-0 text-[var(--accent)]"/>;
 }
 function relative(time:string){
   const mins=Math.max(0,Math.floor((Date.now()-Date.parse(time))/60000));
@@ -122,12 +122,12 @@ function relative(time:string){
 function Items({items}:{items:InboxItem[]}){
   const {mark}=useInbox();
   return <ul className="space-y-2">{items.map(item=><li key={item.key}
-    className={'rounded-lg border p-2 '+(item.read_at?'border-[#333643]':'border-[#67518C] bg-[#2B263A]')}>
+    className={'rounded-lg border p-2 '+(item.read_at?'border-[var(--line)]':'border-[#67518C] bg-[#2B263A]')}>
     <div className="flex items-start gap-2"><Icon kind={item.kind}/><div className="min-w-0 flex-1">
-      {item.href?<DocumentLink href={item.href} className="break-words text-sm font-semibold hover:text-[#B6F36A]" onClick={()=>void mark('read',item.key)}>{item.title}</DocumentLink>:
+      {item.href?<DocumentLink href={item.href} className="break-words text-sm font-semibold hover:text-[var(--accent)]" onClick={()=>void mark('read',item.key)}>{item.title}</DocumentLink>:
         <p className="break-words text-sm font-semibold">{item.title}</p>}
-      <p className="mt-1 whitespace-pre-wrap break-words text-xs text-[#BFC0CC]">{item.description}</p>
-      <time className="text-xs text-[#A9AABB]" dateTime={item.created_at}>{relative(item.created_at)}</time>
+      <p className="mt-1 whitespace-pre-wrap break-words text-xs text-[var(--text-2)]">{item.description}</p>
+      <time className="text-xs text-[var(--text-3)]" dateTime={item.created_at}>{relative(item.created_at)}</time>
     </div></div>
     <div className="mt-2 flex flex-wrap gap-1">
       {!item.read_at&&<button type="button" className={button} onClick={()=>void mark('read',item.key)}>Mark read</button>}
@@ -151,15 +151,15 @@ export function NotificationBell() {
   return <div ref={wrapper}>
     <button type="button" ref={toggle} className={button+' relative min-h-11 min-w-11'} aria-label={'Notifications'+(unread?' ('+unread+' unread)':'')}
       aria-expanded={open} aria-controls="notification-popover" onClick={()=>setOpen(!open)}><Bell size={16}/>
-      {!!unread&&<span className="absolute -right-1 -top-1 rounded-full bg-[#B6F36A] px-1 text-[10px] font-bold text-black">{unread>99?'99+':unread}</span>}</button>
+      {!!unread&&<span className="absolute -right-1 -top-1 rounded-full bg-[var(--accent)] px-1 text-xs font-bold text-[var(--on-accent)]">{unread>99?'99+':unread}</span>}</button>
     {open&&<section id="notification-popover" aria-label="Recent notifications"
       className={card+' absolute right-2 top-[3.75rem] z-40 grid max-h-[70dvh] w-[min(24rem,calc(100vw-1rem))] gap-2 overflow-auto shadow-xl sm:right-16'}>
       <div className="flex items-center justify-between gap-2"><h2 className="font-semibold">Notifications</h2>
         {!!unread&&<button type="button" className={button} onClick={()=>void mark('all')}>Mark all read</button>}</div>
-      {error&&<p role="alert" className="text-sm text-[#FF9B88]">{error}</p>}
-      {!items.length&&!error&&<p className="text-sm text-[#BFC0CC]">You’re all caught up.</p>}
+      {error&&<p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
+      {!items.length&&!error&&<p className="text-sm text-[var(--text-2)]">You’re all caught up.</p>}
       <Items items={items.slice(0,5)}/>
-      <Link href="/notifications" className="text-sm text-[#B6F36A]" onClick={()=>setOpen(false)}>View all notifications</Link>
+      <Link href="/notifications" className="text-sm text-[var(--accent)]" onClick={()=>setOpen(false)}>View all notifications</Link>
     </section>}
   </div>;
 }
@@ -190,7 +190,7 @@ export function NotificationInbox(){
   return <section className="mx-auto grid max-w-2xl gap-3">
     <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-bold">Notifications</h1>
       <button type="button" className={button} disabled={!unread} onClick={()=>void mark('all')}>Mark all read</button></div>
-    {(error||pageError)&&<p role="alert" className="text-sm text-[#FF9B88]">{error||pageError}</p>}
+    {(error||pageError)&&<p role="alert" className="text-sm text-[var(--danger)]">{error||pageError}</p>}
     {!current.length&&!error&&<p className={card}>You’re all caught up.</p>}
     <Items items={current}/>
     {more&&current.length>=30&&<button type="button" className={button} disabled={loading} onClick={()=>void load()}>{loading?'Loading…':'Load older notifications'}</button>}

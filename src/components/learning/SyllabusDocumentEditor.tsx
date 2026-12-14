@@ -4,7 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { learningRequest } from './use-learning';
 
-const control = 'rounded-lg border border-[#2A2C35] px-3 py-2 text-xs hover:bg-[#252832] disabled:opacity-40';
+const control = 'rounded-lg border border-[var(--line)] px-3 py-2 text-xs hover:bg-[var(--surface-3)] disabled:opacity-40';
 type Attachment = { file_name: string; file_size: number };
 
 export function SyllabusDocumentEditor({ id, draft, documentId, document, disabled, reload }: {
@@ -76,12 +76,12 @@ export function SyllabusDocumentEditor({ id, draft, documentId, document, disabl
     }
   }
 
-  return <section className="space-y-3 rounded-lg border border-[#2A2C35] bg-[#111218] p-3 text-sm">
-    <h3 className="font-medium">Teacher syllabus document <span className="text-xs text-[#9B9CAA]">(optional)</span></h3>
+  return <section className="space-y-3 rounded-lg border border-[var(--line)] bg-[var(--bg)] p-3 text-sm">
+    <h3 className="font-medium">Teacher syllabus document <span className="text-xs text-[var(--text-2)]">(optional)</span></h3>
     {document ? <div className="flex flex-wrap items-center gap-2">
       <a href={url} download className={control}>Download {document.file_name}</a>
       {draft && <button type="button" disabled={disabled || working} onClick={() => void remove()} className={control}>Remove document</button>}
-    </div> : <p className="text-xs text-[#9B9CAA]">No document attached.</p>}
+    </div> : <p className="text-xs text-[var(--text-2)]">No document attached.</p>}
     {draft && <form onSubmit={upload}>
       <fieldset disabled={disabled || working} className="space-y-2">
         <label className="grid gap-1 text-xs">
@@ -89,13 +89,13 @@ export function SyllabusDocumentEditor({ id, draft, documentId, document, disabl
           <input className="w-full min-w-0" type="file" name="document" required accept=".pdf,.docx,.odt,.txt,.pptx,.xlsx" />
         </label>
         <label className="flex items-start gap-2 text-xs">
-          <input className="mt-0.5 accent-[#B6F36A]" type="checkbox" name="permission" required />
+          <input className="mt-0.5 accent-[var(--accent)]" type="checkbox" name="permission" required />
           Students have permission to download this teacher-provided document.
         </label>
         <button className={control}>{document ? 'Replace document' : 'Upload document'}</button>
       </fieldset>
     </form>}
-    {status && <p role="status" className="text-xs text-[#B6F36A]">{status}</p>}
-    {error && <p role="alert" className="text-xs text-[#FF826C]">{error}</p>}
+    {status && <p role="status" className="text-xs text-[var(--accent)]">{status}</p>}
+    {error && <p role="alert" className="text-xs text-[var(--danger)]">{error}</p>}
   </section>;
 }

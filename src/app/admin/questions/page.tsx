@@ -328,8 +328,8 @@ export default function BattleQuestions() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-2xl font-bold">Battle &amp; Quiz question bank</h1>
-          <p className="text-xs text-[#9B9CAA]">
-            Total approved library: <strong className="text-[#B6F36A]">{totalApproved.toLocaleString()}</strong> questions across published chapters
+          <p className="text-xs text-[var(--text-2)]">
+            Total approved library: <strong className="text-[var(--accent)]">{totalApproved.toLocaleString()}</strong> questions across published chapters
           </p>
         </div>
         <button
@@ -342,12 +342,12 @@ export default function BattleQuestions() {
       </div>
 
       {error && (
-        <p role="alert" className="text-sm text-[#FF9B88]">
+        <p role="alert" className="text-sm text-[var(--danger)]">
           {error}
         </p>
       )}
       {notice && (
-        <p role="status" className="text-sm text-[#B6F36A]">
+        <p role="status" className="text-sm text-[var(--accent)]">
           {notice}
         </p>
       )}
@@ -356,21 +356,21 @@ export default function BattleQuestions() {
         <section className={card + ' grid gap-2'}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold">Subject &amp; Chapter Coverage Matrix</h2>
-            <span className="text-xs text-[#9B9CAA]">Click any chapter row to filter below</span>
+            <span className="text-xs text-[var(--text-2)]">Click any chapter row to filter below</span>
           </div>
-          <div className="max-h-72 overflow-y-auto rounded-lg border border-[#2A2C35]">
+          <div className="max-h-72 overflow-y-auto rounded-lg border border-[var(--line)]">
             <table className="w-full text-left text-xs">
-              <thead className="sticky top-0 bg-[#181922] text-[#9B9CAA]">
+              <thead className="sticky top-0 bg-[#181922] text-[var(--text-2)]">
                 <tr>
                   <th className="px-3 py-2 font-medium">Subject</th>
                   <th className="px-3 py-2 font-medium">Chapter</th>
-                  <th className="px-3 py-2 text-right font-medium text-[#B6F36A]">Easy</th>
-                  <th className="px-3 py-2 text-right font-medium text-[#C6AFFF]">Medium</th>
-                  <th className="px-3 py-2 text-right font-medium text-[#FF826C]">Hard</th>
+                  <th className="px-3 py-2 text-right font-medium text-[var(--accent)]">Easy</th>
+                  <th className="px-3 py-2 text-right font-medium text-[var(--accent)]">Medium</th>
+                  <th className="px-3 py-2 text-right font-medium text-[var(--danger)]">Hard</th>
                   <th className="px-3 py-2 text-right font-medium">Total</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#2A2C35]">
+              <tbody className="divide-y divide-[var(--line)]">
                 {data.chapters.map((ch) => {
                   const counts = data.coverage?.[ch.id] ?? { easy: 0, medium: 0, hard: 0 };
                   const sum = counts.easy + counts.medium + counts.hard;
@@ -384,20 +384,20 @@ export default function BattleQuestions() {
                         setPage(1);
                       }}
                       className={`cursor-pointer transition hover:bg-[#232531] ${
-                        active ? 'bg-[#B6F36A]/10' : ''
+                        active ? 'bg-[var(--accent-soft)]' : ''
                       }`}
                     >
-                      <td className="px-3 py-1.5 text-[#9B9CAA]">
+                      <td className="px-3 py-1.5 text-[var(--text-2)]">
                         {subjectMap.get(ch.subject_id) ?? 'Subject'}
                       </td>
                       <td className="px-3 py-1.5 font-medium text-[#F4F5F7]">{ch.name}</td>
-                      <td className="px-3 py-1.5 text-right tabular-nums text-[#B6F36A]">
+                      <td className="px-3 py-1.5 text-right tabular-nums text-[var(--accent)]">
                         {counts.easy}
                       </td>
-                      <td className="px-3 py-1.5 text-right tabular-nums text-[#C6AFFF]">
+                      <td className="px-3 py-1.5 text-right tabular-nums text-[var(--accent)]">
                         {counts.medium}
                       </td>
-                      <td className="px-3 py-1.5 text-right tabular-nums text-[#FF826C]">
+                      <td className="px-3 py-1.5 text-right tabular-nums text-[var(--danger)]">
                         {counts.hard}
                       </td>
                       <td className="px-3 py-1.5 text-right font-semibold tabular-nums">{sum}</td>
@@ -413,7 +413,7 @@ export default function BattleQuestions() {
       <form className={card + ' grid gap-3'} onSubmit={extractPreview}>
         <div>
           <h2 className="font-semibold">Upload chapter questions (.docx / .pdf)</h2>
-          <p className="text-xs text-[#BFC0CC]">
+          <p className="text-xs text-[var(--text-2)]">
             Upload 1, 2, or all 3 difficulty files (Easy, Medium, Hard) for a chapter at once. Supports scaling to 30,000+ questions across chapters cleanly without duplicates.
           </p>
         </div>
@@ -480,18 +480,18 @@ export default function BattleQuestions() {
         </div>
         {selectedCoverage && (
           <div className="flex flex-wrap gap-2 text-xs">
-            <span className="rounded-md border border-[#333643] bg-[#111218] px-2.5 py-1 text-[#B6F36A]">
+            <span className="rounded-md border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1 text-[var(--accent)]">
               Easy: {selectedCoverage.easy}
             </span>
-            <span className="rounded-md border border-[#333643] bg-[#111218] px-2.5 py-1 text-[#C6AFFF]">
+            <span className="rounded-md border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1 text-[var(--accent)]">
               Medium: {selectedCoverage.medium}
             </span>
-            <span className="rounded-md border border-[#333643] bg-[#111218] px-2.5 py-1 text-[#FF826C]">
+            <span className="rounded-md border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1 text-[var(--danger)]">
               Hard: {selectedCoverage.hard}
             </span>
           </div>
         )}
-        <label className="flex items-center gap-2 text-xs text-[#BFC0CC]">
+        <label className="flex items-center gap-2 text-xs text-[var(--text-2)]">
           <input
             type="checkbox"
             checked={replaceExisting}
@@ -526,14 +526,14 @@ export default function BattleQuestions() {
       </form>
 
       {previews.length > 0 && (
-        <section className={card + ' grid gap-4 border-[#B6F36A]/40'}>
+        <section className={card + ' grid gap-4 border-[var(--accent)]'}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="font-semibold text-[#B6F36A]">
+              <h2 className="font-semibold text-[var(--accent)]">
                 Preview: {totalPreviewQuestions} extracted questions across {previews.length} file
                 {previews.length === 1 ? '' : 's'}
               </h2>
-              <p className="text-xs text-[#BFC0CC]">
+              <p className="text-xs text-[var(--text-2)]">
                 Review extracted questions and click Approve &amp; save all to publish them immediately.
               </p>
             </div>
@@ -549,10 +549,10 @@ export default function BattleQuestions() {
           {previews.map((group, gIdx) => (
             <div
               key={`${group.difficulty}-${gIdx}`}
-              className="grid gap-2 rounded-lg border border-[#333643] p-3"
+              className="grid gap-2 rounded-lg border border-[var(--line)] p-3"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold capitalize text-[#C6AFFF]">
+                <h3 className="text-sm font-semibold capitalize text-[var(--accent)]">
                   {group.difficulty} · {group.fileName} ({group.questions.length} questions
                   {group.skippedCount ? `, ${group.skippedCount} skipped` : ''})
                 </h3>
@@ -568,7 +568,7 @@ export default function BattleQuestions() {
                 {group.questions.map((item, idx) => (
                   <li
                     key={idx}
-                    className="grid gap-1.5 rounded-lg border border-[#2A2C35] bg-[#111218]/70 p-3"
+                    className="grid gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--bg)] p-3"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <p className="text-sm font-semibold">
@@ -576,7 +576,7 @@ export default function BattleQuestions() {
                       </p>
                       <button
                         type="button"
-                        className="shrink-0 text-xs text-[#FF826C] hover:underline"
+                        className="shrink-0 text-xs text-[var(--danger)] hover:underline"
                         onClick={() =>
                           setPreviews((prev) =>
                             prev.map((p, pi) =>
@@ -595,14 +595,14 @@ export default function BattleQuestions() {
                         <li
                           key={oIdx}
                           className={
-                            oIdx === item.correct ? 'font-semibold text-[#B6F36A]' : 'text-[#BFC0CC]'
+                            oIdx === item.correct ? 'font-semibold text-[var(--accent)]' : 'text-[var(--text-2)]'
                           }
                         >
                           {String.fromCharCode(65 + oIdx)}. {opt}
                         </li>
                       ))}
                     </ol>
-                    <p className="text-xs text-[#9B9CAA]">{item.explanation}</p>
+                    <p className="text-xs text-[var(--text-2)]">{item.explanation}</p>
                   </li>
                 ))}
               </ul>
@@ -862,20 +862,20 @@ export default function BattleQuestions() {
             <li key={question.id} className={card + ' grid gap-2'}>
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="rounded bg-[#2A2C35] px-1.5 py-0.5 font-mono text-[#D1D2DA]">
+                  <span className="rounded bg-[var(--surface-3)] px-1.5 py-0.5 font-mono text-[var(--text-2)]">
                     #{num}
                   </span>
-                  <span className="rounded bg-[#A78BFA]/15 px-2 py-0.5 font-medium text-[#C6AFFF]">
+                  <span className="rounded bg-[var(--accent-soft)] px-2 py-0.5 font-medium text-[var(--accent)]">
                     {subjName}
                   </span>
-                  <span className="rounded bg-[#2A2C35] px-2 py-0.5 text-[#D1D2DA]">
+                  <span className="rounded bg-[var(--surface-3)] px-2 py-0.5 text-[var(--text-2)]">
                     {ch?.name ?? 'Archived chapter'}
                   </span>
-                  <span className="rounded bg-[#B6F36A]/10 px-2 py-0.5 capitalize text-[#B6F36A]">
+                  <span className="rounded bg-[var(--accent-soft)] px-2 py-0.5 capitalize text-[var(--accent)]">
                     {question.difficulty} · {question.status}
                   </span>
                 </div>
-                <span className="text-[#9B9CAA]">
+                <span className="text-[var(--text-2)]">
                   {question.source.title}
                   {question.source.page ? ` · p.${question.source.page}` : ''}
                 </span>
@@ -887,8 +887,8 @@ export default function BattleQuestions() {
                     key={index}
                     className={`rounded-md border px-2.5 py-1.5 ${
                       index === question.correct
-                        ? 'border-[#B6F36A]/50 bg-[#B6F36A]/10 font-medium text-[#B6F36A]'
-                        : 'border-[#2A2C35] bg-[#111218]/60 text-[#D1D2DA]'
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] font-medium text-[var(--accent)]'
+                        : 'border-[var(--line)] bg-[var(--bg)] text-[var(--text-2)]'
                     }`}
                   >
                     {String.fromCharCode(65 + index)}. {item}
@@ -896,12 +896,12 @@ export default function BattleQuestions() {
                 ))}
               </ol>
               {question.explanation && (
-                <p className="whitespace-pre-wrap break-words text-xs text-[#BFC0CC]">
+                <p className="whitespace-pre-wrap break-words text-xs text-[var(--text-2)]">
                   <strong>Explanation:</strong> {question.explanation}
                 </p>
               )}
               {question.evidence_excerpt && (
-                <blockquote className="break-words border-l border-[#A78BFA] pl-2 text-xs text-[#9B9CAA]">
+                <blockquote className="break-words border-l border-[var(--accent)] pl-2 text-xs text-[var(--text-2)]">
                   {question.evidence_excerpt}
                 </blockquote>
               )}
@@ -954,9 +954,9 @@ export default function BattleQuestions() {
       {totalPages > 1 && (
         <nav
           aria-label="Question bank pagination"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#2A2C35] bg-[#1D1F26] px-4 py-3 text-xs"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3 text-xs"
         >
-          <span className="text-[#9B9CAA]">
+          <span className="text-[var(--text-2)]">
             Page <strong className="text-[#F4F5F7]">{page}</strong> of{' '}
             <strong className="text-[#F4F5F7]">{totalPages}</strong> ({totalMatching.toLocaleString()} total)
           </span>
@@ -983,16 +983,16 @@ export default function BattleQuestions() {
 
       <section className={card + ' grid gap-2'}>
         <h2 className="font-semibold">Question reports</h2>
-        {!data?.reports.length && <p className="text-sm text-[#BFC0CC]">No question reports.</p>}
+        {!data?.reports.length && <p className="text-sm text-[var(--text-2)]">No question reports.</p>}
         {data?.reports.map((report, index) => (
           <article
-            className="rounded-lg border border-[#333643] p-2"
+            className="rounded-lg border border-[var(--line)] p-2"
             key={report.battle_id + '-' + report.round + '-' + index}
           >
             <p className="break-words text-sm font-semibold">
               {report.question?.snapshot.question ?? 'Question ' + (report.round + 1)}
             </p>
-            <p className="break-words text-sm text-[#BFC0CC]">{report.reason}</p>
+            <p className="break-words text-sm text-[var(--text-2)]">{report.reason}</p>
             {report.question && (
               <div className="mt-2 flex flex-wrap gap-2">
                 <button

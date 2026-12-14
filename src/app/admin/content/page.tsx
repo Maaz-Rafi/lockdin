@@ -37,17 +37,17 @@ export default function NotificationManagement(){
     <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-bold">Notification Management</h1>
       <div className="flex gap-2"><button className={button} onClick={()=>void reload().catch(()=>setError('Notifications unavailable.'))}>Refresh</button>
       <button className={primary} onClick={()=>{setEditing(null);setComposer(true);}}>New announcement</button></div></div>
-    {error&&<p role="alert" className="text-sm text-[#FF9B88]">{error}</p>}
-    {status&&<p role="status" className="text-sm text-[#B6F36A]">{status}</p>}
+    {error&&<p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
+    {status&&<p role="status" className="text-sm text-[var(--accent)]">{status}</p>}
     {composer&&<Composer key={editing?.id??'new'} item={editing} busy={busy} close={()=>setComposer(false)} submit={submit}/>}
     {data?.announcements.length===0&&<p className={card}>No announcements yet.</p>}
     <ul className="space-y-2">{data?.announcements.map(item=>{
       const stats=data.stats.find(row=>row.id===item.id);
       return <li key={item.id} className={card+' grid gap-2'}>
         <div className="flex flex-wrap items-start justify-between gap-2"><h2 className="break-words font-semibold">{item.title}</h2>
-          <span className="text-xs capitalize text-[#C6AFFF]">{item.status}</span></div>
-        <p className="whitespace-pre-wrap break-words text-sm text-[#BFC0CC]">{item.body}</p>
-        <p className="text-xs text-[#A9AABB]">{stats?.delivered??0} delivered · {stats?.read_count??0} read
+          <span className="text-xs capitalize text-[var(--accent)]">{item.status}</span></div>
+        <p className="whitespace-pre-wrap break-words text-sm text-[var(--text-2)]">{item.body}</p>
+        <p className="text-xs text-[var(--text-3)]">{stats?.delivered??0} delivered · {stats?.read_count??0} read
           {item.publish_at&&' · '+kolkataInput(item.publish_at).replace('T',' ')+' IST'}
           {item.last_error&&' · Delivery status '+item.last_error}</p>
         <div className="flex flex-wrap gap-2">
@@ -109,7 +109,7 @@ function Composer({item,busy,close,submit}:{item:Announcement|null;busy:boolean;
     </div>
     {audience==='selected'&&<div className="grid gap-2">
       <Label text="Find approved students by email"><input className={field} value={search} onChange={event=>setSearch(event.target.value)}/></Label>
-      {error&&<p role="alert" className="text-xs text-[#FF9B88]">{error}</p>}
+      {error&&<p role="alert" className="text-xs text-[var(--danger)]">{error}</p>}
       {search.trim().length>=2&&students.map(user=><label key={user.id} className="break-words text-xs"><input type="checkbox" checked={selected.includes(user.id)}
         onChange={()=>setSelected(items=>items.includes(user.id)?items.filter(id=>id!==user.id):[...items,user.id])}/> {user.email}</label>)}
       <p className="text-xs">{selected.length} selected</p>

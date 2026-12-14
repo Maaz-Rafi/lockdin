@@ -28,8 +28,8 @@ export function ManageSavedSources(){
   };
   return <section className={card+' mt-4 grid gap-2'}><h2 className="font-semibold">Your saved sources</h2>
     {items===null&&<button type="button" className={button+' justify-self-start'} disabled={busy} onClick={()=>void load()}>{busy?'Loading…':'Manage private sources'}</button>}
-    {items?.length===0&&<p className="text-sm text-[#BFC0CC]">No saved private sources.</p>}
-    {error&&<p role="alert" className="text-sm text-[#FF9B88]">{error}</p>}
+    {items?.length===0&&<p className="text-sm text-[var(--text-2)]">No saved private sources.</p>}
+    {error&&<p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
     <ul className="grid gap-2">{items?.map(item=><li className="flex flex-wrap items-center justify-between gap-2" key={item.id}>
       <span className="break-all text-sm">{item.title}</span><button className={button} disabled={busy} onClick={()=>void remove(item)}>Delete source</button></li>)}</ul>
   </section>;

@@ -63,7 +63,7 @@ function Files({subject,purpose,label,value,onChange,files,refresh}:{subject:str
       {value&&<button className="inline-flex min-h-8 items-center rounded-lg border border-[#FF6B6B]/40 bg-[#FF6B6B]/10 px-2.5 py-1 text-xs font-medium text-[#FFB4B4] transition hover:bg-[#FF6B6B]/20" type="button" onClick={async()=>{if(!confirm('Permanently delete this uploaded file from Rescue Kit storage? This cannot be undone.'))return;try{await hubFetch(api,{action:'deleteFile',subject,file:value,confirmed:true});onChange('');refresh();}catch(e){setError(describe(e));}}}>Delete file</button>}
     </div>
     {progress!==null&&<p role="status" className="text-xs">{progress===100?'Verifying file…':'Uploading · '+progress+'%'}</p>}
-    {error&&<p role="alert" className="text-sm text-[#FF9B88]">{error}</p>}
+    {error&&<p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
   </div>;
 }
 function Schedule({initial,save}:{initial:Settings;save:Save}){
@@ -77,7 +77,7 @@ function Schedule({initial,save}:{initial:Settings;save:Save}){
       <option value="schedule">Follow dated schedule</option><option value="closed">Close portal</option>
       {value.override==='open'&&<option value="open" disabled>Legacy open override · choose schedule or closed</option>}
     </select>)}
-    <p className="text-xs text-[#BFC0CC]">Scheduled mode requires both dates. Student and paper windows can narrow this global window; there is no permanent-open control.</p>
+    <p className="text-xs text-[var(--text-2)]">Scheduled mode requires both dates. Student and paper windows can narrow this global window; there is no permanent-open control.</p>
     <label><input type="checkbox" checked={value.countdown} onChange={e=>set({...value,countdown:e.target.checked})}/> Show opening time before the window</label>
     <label><input type="checkbox" checked={value.history} onChange={e=>set({...value,history:e.target.checked})}/> Allow completed review after scheduled closing</label>
     {fieldLabel('Grace period for active attempts (minutes)',<input type="number" className={field} min={0} max={30} value={value.grace} onChange={e=>set({...value,grace:Number(e.target.value)})}/>)}
@@ -98,7 +98,7 @@ function SubjectEditor({subject,initial,info,save,refresh}:{subject:string;initi
   const f=(purpose:string,label:string,value:string,onChange:(id:string)=>void)=><Files subject={subject} purpose={purpose} label={label} value={value} onChange={onChange} files={info.files} refresh={refresh}/>;
   return <section className={card+' grid gap-4'}>
     <h2 className="font-bold">Subject Content · {initial?.published?'Published version available':'No published version'}</h2>
-    <p className="text-sm text-[#BFC0CC]">{initial?.published?'Changes are saved as a draft until you publish them. Students continue to see the current published version.':'Draft changes are private to administrators until published and inside the scheduled availability window.'}</p>
+    <p className="text-sm text-[var(--text-2)]">{initial?.published?'Changes are saved as a draft until you publish them. Students continue to see the current published version.':'Draft changes are private to administrators until published and inside the scheduled availability window.'}</p>
     <label><input type="checkbox" checked={window.enabled} onChange={e=>{setWindow({...window,enabled:e.target.checked});setDirty(true);}}/> Enable subject</label>
     <Dates opens={window.opensAt} closes={window.closesAt} onChange={(key,time)=>{setWindow({...window,[key]:time});setDirty(true);}}/>
     {fieldLabel('Hero heading',<input className={field} value={draft.heading} onChange={e=>patch({heading:e.target.value})}/>)}
@@ -122,7 +122,7 @@ function SubjectEditor({subject,initial,info,save,refresh}:{subject:string;initi
     <fieldset className="grid gap-3"><legend className="mb-2 font-semibold">Quick Quiz PDFs</legend>
       {draft.quizzes.map((q,i)=>{
         const change=(value:Partial<typeof q>)=>patch({quizzes:updateAt(draft.quizzes,i,value)});
-        return <div className="grid gap-2 rounded-lg border border-[#414354] p-3" key={q.id}>
+        return <div className="grid gap-2 rounded-lg border border-[var(--line-strong)] p-3" key={q.id}>
           {fieldLabel('Paper title',<input className={field} value={q.title} onChange={e=>change({title:e.target.value})}/>)}
           {fieldLabel('Description',<textarea className={field} value={q.description} onChange={e=>change({description:e.target.value})}/>)}
           {fieldLabel('Quiz date',<input className={field} type="date" value={q.date} onChange={e=>change({date:e.target.value})}/>)}
@@ -141,7 +141,7 @@ function SubjectEditor({subject,initial,info,save,refresh}:{subject:string;initi
       <button className={button+' justify-self-start'} onClick={()=>patch({quizzes:[...draft.quizzes,{id:crypto.randomUUID(),title:'',description:'',date:'',file:'',download:true,opensAt:null,closesAt:null}]})}>Add quiz paper</button>
     </fieldset>
     <fieldset className="grid gap-3"><legend className="mb-2 font-semibold">Last-Night Checklist</legend>
-      {draft.checks.map((item,i)=><div className="grid gap-2 rounded-lg border border-[#414354] p-3" key={item.id}>
+      {draft.checks.map((item,i)=><div className="grid gap-2 rounded-lg border border-[var(--line-strong)] p-3" key={item.id}>
         {fieldLabel('Checklist item '+(i+1),<input className={field} value={item.text} onChange={e=>patch({checks:updateAt(draft.checks,i,{text:e.target.value})})}/>)}
         <label><input type="checkbox" checked={item.priority} onChange={e=>patch({checks:updateAt(draft.checks,i,{priority:e.target.checked})})}/> Priority</label>
         <Order index={i} length={draft.checks.length} onMove={step=>patch({checks:move(draft.checks,i,step)})} onRemove={()=>patch({checks:draft.checks.filter(x=>x.id!==item.id)})}/>
@@ -155,7 +155,7 @@ function SubjectEditor({subject,initial,info,save,refresh}:{subject:string;initi
       {initial?.published&&<button className={button} onClick={()=>void persist(false,true)}>Unpublish</button>}
       {dirty&&<span role="status">Unsaved changes</span>}
     </div>
-    {preview&&<div className="space-y-2 rounded-lg border border-[#FF826C]/35 p-4"><h3 className="font-bold">{draft.heading||info.subjects.find(s=>s.id===subject)?.name}</h3><p>{draft.subtitle}</p>
+    {preview&&<div className="space-y-2 rounded-lg border border-[var(--danger)] p-4"><h3 className="font-bold">{draft.heading||info.subjects.find(s=>s.id===subject)?.name}</h3><p>{draft.subtitle}</p>
       <p>{draft.pack?'Revision PDF attached':'Revision PDF unavailable'} · {draft.audio?'Audio summary attached':'No audio summary'}</p>
       <ul>{draft.checks.map(check=><li key={check.id}>{check.text}</li>)}</ul></div>}
   </section>;
@@ -207,14 +207,14 @@ function PaperEditor({subject,info,save,refresh}:{subject:string;info:Info;save:
     {draft.keyFile&&<label><input type="checkbox" checked={keyReviewed} onChange={e=>setKeyReviewed(e.target.checked)}/> I reviewed the private document and mapped its grading material to the questions below.</label>}
     {draft.sections.map((section,i)=>{
       const change=(value:Partial<typeof section>)=>patch({sections:updateAt(draft.sections,i,value)});
-      return <fieldset key={section.questions[0]?.id??i} className="grid gap-3 rounded-lg border border-[#414354] p-3">
+      return <fieldset key={section.questions[0]?.id??i} className="grid gap-3 rounded-lg border border-[var(--line-strong)] p-3">
         <legend className="font-semibold">Section {i+1}</legend>
         {fieldLabel('Section name',<input className={field} value={section.title} onChange={e=>change({title:e.target.value})}/>)}
         {fieldLabel('Section instructions',<textarea className={field} value={section.instructions} onChange={e=>change({instructions:e.target.value})}/>)}
         {fieldLabel('Questions to choose (blank means all)',<input className={field} type="number" min={1} value={section.choose??''} onChange={e=>change({choose:e.target.value?Number(e.target.value):null})}/>)}
         {section.questions.map((q,j)=>{
           const amend=(value:Partial<Question>)=>change({questions:updateAt(section.questions,j,value)});
-          return <div className="grid gap-2 rounded border border-[#414354] p-3" key={q.id}>
+          return <div className="grid gap-2 rounded border border-[var(--line-strong)] p-3" key={q.id}>
             <h3 className="font-semibold">Question {j+1}</h3>
             {fieldLabel('Question and subparts',<textarea className={field} value={q.text} onChange={e=>amend({text:e.target.value})}/>)}
             {fieldLabel('Marks',<input className={field} type="number" min={1} max={100} value={q.marks} onChange={e=>amend({marks:Number(e.target.value)})}/>)}
@@ -230,7 +230,7 @@ function PaperEditor({subject,info,save,refresh}:{subject:string;info:Info;save:
       </fieldset>;
     })}
     <button className={button+' justify-self-start'} onClick={()=>patch({sections:[...draft.sections,{title:'',instructions:'',choose:null,questions:[]}]})}>Add section</button>
-    <p className="text-sm text-[#BFC0CC]">Students can attempt only a published version during its global, subject, and paper availability windows. Existing attempts keep the version they started with.</p>
+    <p className="text-sm text-[var(--text-2)]">Students can attempt only a published version during its global, subject, and paper availability windows. Existing attempts keep the version they started with.</p>
     <div className="flex flex-wrap gap-2"><button className={button} onClick={()=>setPreview(!preview)}>Preview as student</button>
       <button className={button} onClick={()=>void persist(false)}>Save Draft</button><button className={primary} onClick={()=>void persist(true)}>Publish version</button>
       {existing?.active_version&&<button className={button} onClick={()=>{if(confirm('Unpublish this paper?'))void save({action:'unpublish',subject,paper:selected});}}>Unpublish</button>}
@@ -238,7 +238,7 @@ function PaperEditor({subject,info,save,refresh}:{subject:string;info:Info;save:
       {existing&&<button className="inline-flex min-h-8 items-center rounded-lg border border-[#FF6B6B]/40 bg-[#FF6B6B]/10 px-2.5 py-1 text-xs font-medium text-[#FFB4B4] transition hover:bg-[#FF6B6B]/20" onClick={async()=>{if(confirm('Permanently delete this mock paper, its versions, and all associated student attempts? This cannot be undone.')&&await save({action:'deletePaper',subject,paper:selected,confirmed:true}))select('',emptyPaper);}}>Delete paper</button>}
       {dirty&&<span role="status">Unsaved changes</span>}
     </div>
-    {preview&&<div className="space-y-3 rounded border border-[#414354] p-4">
+    {preview&&<div className="space-y-3 rounded border border-[var(--line-strong)] p-4">
       <h3 className="font-semibold">{draft.title}</h3><p>{draft.marks} marks · {draft.duration} minutes</p><p className="whitespace-pre-wrap">{draft.instructions}</p>
       {draft.sections.map((section,i)=><div key={i}><h4>{section.title}</h4>{section.questions.map(q=><p key={q.id} className="whitespace-pre-wrap">{q.text} · {q.marks} marks</p>)}</div>)}
     </div>}
@@ -303,7 +303,7 @@ export function RescueAdmin(){
       {tab==='Attempts & Evaluations'&&<section className={card+' space-y-3'}>
         <h2 className="font-bold">Recent attempts</h2>
         {!info.attempts.length&&<p>No attempts yet.</p>}
-        {info.attempts.map(a=><div className="border-b border-[#414354] py-2 text-sm" key={a.id}>
+        {info.attempts.map(a=><div className="border-b border-[var(--line-strong)] py-2 text-sm" key={a.id}>
           {info.papers.find(p=>p.id===a.paper_id)?.draft.title??'Archived paper'} · Attempt {a.attempt_no} · {a.state} · {ist(a.updated_at)} IST
           {' · '}{a.has_feedback!=null?'Feedback ready':a.evaluation_failed?'Evaluation failed':a.evaluation_until&&Date.parse(a.evaluation_until)>now?'Evaluating':'Awaiting evaluation'}
         </div>)}

@@ -2,10 +2,10 @@
 
 import type { ReactNode } from 'react';
 
-export const controlClass = 'min-h-11 min-w-0 max-w-full rounded-lg border border-[#424451] bg-[#111218] px-3 py-2 text-base text-[#F1F2F4] sm:text-sm outline-offset-2 focus-visible:outline-[#B6F36A] disabled:opacity-60';
-export const buttonClass = 'inline-flex min-h-11 items-center justify-center rounded-lg border border-[#424451] px-3 py-2 text-sm font-semibold hover:bg-[#2A2C35] focus-visible:outline-2 focus-visible:outline-[#B6F36A] disabled:opacity-60';
-export const primaryClass = buttonClass + ' border-transparent bg-[#B6F36A] text-[#111218] hover:bg-[#c8ff84]';
-export const panelClass = 'min-w-0 space-y-4 rounded-2xl border border-[#343640] bg-[#1D1F26] p-4 sm:p-6';
+export const controlClass = 'min-h-11 min-w-0 max-w-full rounded-lg border border-[var(--line-strong)] bg-[var(--bg)] px-3 py-2 text-base text-[var(--text)] sm:text-sm outline-offset-2 focus-visible:outline-[var(--accent)] disabled:opacity-60';
+export const buttonClass = 'inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--line-strong)] px-3 py-2 text-sm font-semibold hover:bg-[var(--surface-3)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-60';
+export const primaryClass = buttonClass + ' border-transparent bg-[var(--accent)] text-[var(--on-accent)] hover:opacity-90';
+export const panelClass = 'min-w-0 space-y-4 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-6';
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="grid min-w-0 gap-1.5 text-sm font-medium">{label}{children}</label>;

@@ -48,7 +48,7 @@ export default function IntroductionSettings() {
         <input type="checkbox" checked={settings.enabled} onChange={event => setSettings({ ...settings, enabled: event.target.checked })} />
         Show the introduction on the student’s first eligible Dashboard visit
       </label>
-      <p className="text-sm text-[#B0B1BE]">{settings.completed} completed · {settings.skipped} skipped</p>
+      <p className="text-sm text-[var(--text-2)]">{settings.completed} completed · {settings.skipped} skipped</p>
       {settings.steps.map((step, index) => <fieldset key={index} className="grid min-w-0 gap-3">
         <legend className="mb-2 font-semibold">Step {index + 1}</legend>
         <Field label="Heading"><input required maxLength={80} className={controlClass} value={step.heading} onChange={event => edit(index, 'heading', event.target.value)} /></Field>

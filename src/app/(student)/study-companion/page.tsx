@@ -12,7 +12,6 @@ import {
   Square,
   Eye,
   Send,
-  RefreshCw,
   Plus,
   Layers,
   Zap,
@@ -89,7 +88,7 @@ type ChatTurn = {
 type StudioResult = Pick<StudioArtifact, 'id' | 'tool_type' | 'title' | 'content'> & { citations: StudyCitation[] };
 
 function SourceGaps({ names }: { names?: string[] }) {
-  return names?.length ? <p className="mt-3 text-xs text-[#B2B5C2]">No readable index for {names.join(', ')}. These sources were skipped.</p> : null;
+  return names?.length ? <p className="mt-3 text-xs text-[var(--text-2)]">No readable index for {names.join(', ')}. These sources were skipped.</p> : null;
 }
 
 function StudyCompanionContent() {
@@ -557,21 +556,21 @@ function StudyCompanionContent() {
           </button>
           </div>
         </div>
-        {(sourceError || actionError || (!customNoteModalOpen && privateDocuments.error)) && <p role="alert" className="text-xs text-[#FF826C]">{actionError || sourceError || privateDocuments.error}</p>}
+        {(sourceError || actionError || (!customNoteModalOpen && privateDocuments.error)) && <p role="alert" className="text-xs text-[var(--danger)]">{actionError || sourceError || privateDocuments.error}</p>}
         <StudyWorkspace selectedCount={selectedCount} navigationRef={workspaceNavigation}
           sourceActions={<><button type="button" aria-label="Chat history" title="Chat history" aria-expanded={historyOpen} disabled={historyBusy} onClick={() => void openHistory()}><History size={16} /></button><button onClick={() => setCustomNoteModalOpen(true)} aria-label="Add source" title="Add source"><Plus size={16} /></button></>}
-          studioActions={activeArtifact ? <button onClick={() => setActiveArtifact(null)} className="text-[10px]" aria-label="Show all study tools" title="All tools"><ArrowLeft size={15} /></button> : undefined}
+          studioActions={activeArtifact ? <button onClick={() => setActiveArtifact(null)} className="text-xs" aria-label="Show all study tools" title="All tools"><ArrowLeft size={15} /></button> : undefined}
           sources={<>
-            {historyOpen && <section className="space-y-2 border-b border-[#2A2C35] p-3" aria-label="Chat history">
+            {historyOpen && <section className="space-y-2 border-b border-[var(--line)] p-3" aria-label="Chat history">
               <h2 className="text-xs font-semibold">Chat history</h2>
-              {historyBusy && <p role="status" className="text-xs text-[#9B9CAA]">Loading conversations…</p>}
-              {!historyBusy && !historyRows.length && <p className="text-xs text-[#9B9CAA]">No saved conversations yet.</p>}
+              {historyBusy && <p role="status" className="text-xs text-[var(--text-2)]">Loading conversations…</p>}
+              {!historyBusy && !historyRows.length && <p className="text-xs text-[var(--text-2)]">No saved conversations yet.</p>}
               <ul className="max-h-52 space-y-1 overflow-y-auto">
                 {historyRows.map(row => <li key={row.id}>
                   <button type="button" disabled={historyBusy || isLoading || studyPack.busy} onClick={() => void reopenConversation(row.id)}
                     className="block w-full rounded-lg p-2 text-left hover:bg-[#262832] disabled:opacity-50" aria-current={row.id === conversationId ? 'true' : undefined}>
                     <span className="block truncate text-xs">{row.title}</span>
-                    <time dateTime={row.last_activity} className="text-[10px] text-[#9B9CAA]">{new Date(row.last_activity).toLocaleString()}</time>
+                    <time dateTime={row.last_activity} className="text-xs text-[var(--text-2)]">{new Date(row.last_activity).toLocaleString()}</time>
                   </button>
                 </li>)}
               </ul>
@@ -582,30 +581,30 @@ function StudyCompanionContent() {
                 <button type="button" className={styles.newSession} aria-pressed={sourceView==='shared'} onClick={()=>setSourceView('shared')}>Shared Library</button>
                 <button type="button" className={styles.newSession} aria-pressed={sourceView==='personal'} onClick={()=>setSourceView('personal')}>My Sources</button>
               </div>
-              {sourceView==='personal'&&<p className="text-[10px] text-[#9B9CAA]">Only you can see these sources. Selected excerpts are sent to the configured AI service when you use AI.</p>}
+              {sourceView==='personal'&&<p className="text-xs text-[var(--text-2)]">Only you can see these sources. Selected excerpts are sent to the configured AI service when you use AI.</p>}
               <div className="relative">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#9B9CAA]" />
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--text-2)]" />
                 <input
                   type="text"
                   aria-label="Search course sources" placeholder="Search sources..."
                   value={sourceSearch}
                   onChange={(e) => setSourceSearch(e.target.value)}
-                  className="w-full bg-[#111218] border border-[#2A2C35] focus:border-[#B6F36A] rounded-lg pl-8 pr-3 py-1.5 text-[11px] text-[#F1F2F4] focus:outline-none"
+                  className="w-full bg-[var(--bg)] border border-[var(--line)] focus:border-[var(--accent)] rounded-lg pl-8 pr-3 py-1.5 text-xs text-[var(--text)] focus:outline-none"
                 />
               </div>
 
-              <div className="flex flex-col gap-3 text-[11px]">
+              <div className="flex flex-col gap-3 text-xs">
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => selectAllSources(true)}
-                    className="text-[#B6F36A] hover:underline font-semibold"
+                    className="text-[var(--accent)] hover:underline font-semibold"
                   >
                     Select All
                   </button>
-                  <span className="text-[#2A2C35]">•</span>
+                  <span className="text-[var(--line)]">•</span>
                   <button
                     onClick={() => selectAllSources(false)}
-                    className="text-[#9B9CAA] hover:text-[#F1F2F4] font-semibold"
+                    className="text-[var(--text-2)] hover:text-[var(--text)] font-semibold"
                   >
                     Clear
                   </button>
@@ -613,12 +612,12 @@ function StudyCompanionContent() {
                 {sourceView==='shared'&&<><select aria-label="Filter by subject"
                   value={sourceSubjectFilter}
                   onChange={(e) => { setSourceSubjectFilter(e.target.value); setChapterFilter('all'); }}
-                  className="bg-[#111218] border border-[#2A2C35] text-[10px] text-[#9B9CAA] rounded px-1.5 py-0.5 focus:outline-none"
+                  className="bg-[var(--bg)] border border-[var(--line)] text-xs text-[var(--text-2)] rounded px-1.5 py-0.5 focus:outline-none"
                 >
                   <option value="all">All Subjects</option>
                   {learning?.subjects.map(subject => <option key={subject.id} value={subject.code}>{subject.name}</option>)}
                 </select>
-                <select aria-label="Filter by chapter" value={chapterFilter} onChange={e=>setChapterFilter(e.target.value)} className="w-full rounded border border-[#2A2C35] bg-[#111218] px-2 py-1.5 text-[10px] text-[#9B9CAA]"><option value="all">All chapters</option>{learning?.chapters.filter(c=>sourceSubjectFilter==='all'||learning.subjects.some(s=>s.id===c.subject_id&&s.code===sourceSubjectFilter)).map(c=><option key={c.id} value={c.id}>Chapter {c.display_label?.trim() || c.unit_number} · {c.name}</option>)}</select></>}
+                <select aria-label="Filter by chapter" value={chapterFilter} onChange={e=>setChapterFilter(e.target.value)} className="w-full rounded border border-[var(--line)] bg-[var(--bg)] px-2 py-1.5 text-xs text-[var(--text-2)]"><option value="all">All chapters</option>{learning?.chapters.filter(c=>sourceSubjectFilter==='all'||learning.subjects.some(s=>s.id===c.subject_id&&s.code===sourceSubjectFilter)).map(c=><option key={c.id} value={c.id}>Chapter {c.display_label?.trim() || c.unit_number} · {c.name}</option>)}</select></>}
               </div>
             </div>
 
@@ -631,26 +630,26 @@ function StudyCompanionContent() {
                   data-selected={doc.selected} className={styles.sourceRow}
                 >
                   {rename?.id===doc.id&&<form className="mb-2 grid gap-1" onSubmit={event=>{event.preventDefault();void renameSource(doc,rename.title);}}>
-                    <input aria-label="New source name" required maxLength={200} value={rename.title} className="min-w-0 rounded border border-[#424451] bg-[#111218] p-1 text-xs" onChange={event=>setRename({id:doc.id,title:event.target.value})}/>
-                    <div className="flex gap-2 text-xs"><button className="text-[#B6F36A]">Save name</button><button type="button" onClick={()=>setRename(null)}>Cancel</button></div>
+                    <input aria-label="New source name" required maxLength={200} value={rename.title} className="min-w-0 rounded border border-[var(--line-strong)] bg-[var(--bg)] p-1 text-xs" onChange={event=>setRename({id:doc.id,title:event.target.value})}/>
+                    <div className="flex gap-2 text-xs"><button className="text-[var(--accent)]">Save name</button><button type="button" onClick={()=>setRename(null)}>Cancel</button></div>
                   </form>}
                   <div className="flex items-start gap-2.5">
                     <button
                       onClick={() => toggleSource(doc.id)} disabled={Boolean(doc.documentStatus && doc.documentStatus !== 'ready')} role="checkbox" aria-checked={doc.selected} aria-label={`Select ${doc.title}`}
-                      className={`${styles.sourceCheck} mt-0.5 shrink-0 text-[#B6F36A]`}
+                      className={`${styles.sourceCheck} mt-0.5 shrink-0 text-[var(--accent)]`}
                     >
                       {doc.selected ? (
-                        <CheckSquare className="w-4 h-4 fill-[#B6F36A]/20" />
+                        <CheckSquare className="w-4 h-4 fill-[var(--accent)]" />
                       ) : (
-                        <Square className="w-4 h-4 text-[#9B9CAA]" />
+                        <Square className="w-4 h-4 text-[var(--text-2)]" />
                       )}
                     </button>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5 mb-1">
-                        <span className="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-[#2A2C35] text-[#A78BFA]">
+                        <span className="text-xs font-mono font-bold px-1.5 py-0.2 rounded bg-[var(--surface-3)] text-[var(--accent)]">
                           {doc.subjectCode}
                         </span>
-                        <span className="text-[9px] text-[#9B9CAA] truncate">{doc.unit}</span>
+                        <span className="text-xs text-[var(--text-2)] truncate">{doc.unit}</span>
                       </div>
                       <h4 className={styles.sourceFilename}>
                         {doc.title}
@@ -658,11 +657,11 @@ function StudyCompanionContent() {
                       <div className={styles.sourceMeta}>
                         <span>{excerptSources.find(source => source.id === doc.id)?.status ?? (doc.documentStatus ? doc.description : doc.personal ? 'Private note · searchable text' : 'Published source · index status checked during search')}</span>
                         <div className="flex flex-wrap gap-x-2 gap-y-1">
-                          {(!doc.documentStatus || doc.documentStatus === 'ready') && <><button onClick={() => setPreviewDoc({ source: doc })} className="hover:text-[#B6F36A] flex items-center gap-1 font-semibold">
+                          {(!doc.documentStatus || doc.documentStatus === 'ready') && <><button onClick={() => setPreviewDoc({ source: doc })} className="hover:text-[var(--accent)] flex items-center gap-1 font-semibold">
                             <Eye size={12} /> Preview
                           </button>
-                          <button onClick={() => void openGuide(doc)} className="hover:text-[#B6F36A] font-semibold">Source Guide</button></>}
-                          {doc.personal && <><button type="button" onClick={()=>setRename({id:doc.id,title:doc.title})} className="font-semibold hover:text-[#B6F36A]">Rename</button><button onClick={() => void deleteSource(doc)} className="hover:text-[#FF826C] font-semibold">Delete source</button></>}
+                          <button onClick={() => void openGuide(doc)} className="hover:text-[var(--accent)] font-semibold">Source Guide</button></>}
+                          {doc.personal && <><button type="button" onClick={()=>setRename({id:doc.id,title:doc.title})} className="font-semibold hover:text-[var(--accent)]">Rename</button><button onClick={() => void deleteSource(doc)} className="hover:text-[var(--danger)] font-semibold">Delete source</button></>}
                         </div>
                       </div>
                     </div>
@@ -678,31 +677,31 @@ function StudyCompanionContent() {
               <div className={styles.readingWidth}>
                 <section className="mb-4 rounded-xl border border-[#343745] bg-[#171920] p-3" aria-label="Search selected source excerpts">
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <div><h2 className="text-sm font-semibold">Search source excerpts</h2><p className="text-[10px] text-[#9B9CAA]">Deterministic search of selected, accessible indexed materials and personal notes. No AI call is made.</p></div>
-                    <span className="text-[10px] text-[#9B9CAA]">{selectedCount} selected</span>
+                    <div><h2 className="text-sm font-semibold">Search source excerpts</h2><p className="text-xs text-[var(--text-2)]">Deterministic search of selected, accessible indexed materials and personal notes. No AI call is made.</p></div>
+                    <span className="text-xs text-[var(--text-2)]">{selectedCount} selected</span>
                   </div>
                   <form onSubmit={searchSelectedSources} className="flex gap-2">
-                    <input aria-label="Search selected source excerpts" maxLength={300} value={excerptQuery} onChange={event => setExcerptQuery(event.target.value)} placeholder="Search a topic or phrase…" className="min-w-0 flex-1 rounded-lg border border-[#2A2C35] bg-[#111218] px-3 py-2 text-xs text-[#F1F2F4]" />
-                    <button type="submit" disabled={excerptBusy} className="rounded-lg bg-[#B6F36A] px-3 py-2 text-xs font-semibold text-black disabled:opacity-50">{excerptBusy ? 'Searching…' : 'Search'}</button>
+                    <input aria-label="Search selected source excerpts" maxLength={300} value={excerptQuery} onChange={event => setExcerptQuery(event.target.value)} placeholder="Search a topic or phrase…" className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)]" />
+                    <button type="submit" disabled={excerptBusy} className="rounded-lg bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-[var(--on-accent)] disabled:opacity-50">{excerptBusy ? 'Searching…' : 'Search'}</button>
                   </form>
-                  {excerptError && <p role="alert" className="mt-2 text-xs text-[#FF826C]">{excerptError}</p>}
+                  {excerptError && <p role="alert" className="mt-2 text-xs text-[var(--danger)]">{excerptError}</p>}
                   {!!excerptSources.length && <ul className="mt-2 space-y-1" aria-label="Selected source processing status">
-                    {excerptSources.map(source => <li key={source.id} className="flex flex-wrap justify-between gap-2 text-[10px] text-[#B2B5C2]"><span className="truncate">{source.title}</span><span>{source.status}</span></li>)}
+                    {excerptSources.map(source => <li key={source.id} className="flex flex-wrap justify-between gap-2 text-xs text-[var(--text-2)]"><span className="truncate">{source.title}</span><span>{source.status}</span></li>)}
                   </ul>}
-                  {!!excerptQuery.trim() && !excerptBusy && !excerptError && excerptSources.length > 0 && excerptResults.length === 0 && <p role="status" className="mt-2 text-xs text-[#B2B5C2]">No matching indexed excerpts were found. Check the source processing status or try different words.</p>}
+                  {!!excerptQuery.trim() && !excerptBusy && !excerptError && excerptSources.length > 0 && excerptResults.length === 0 && <p role="status" className="mt-2 text-xs text-[var(--text-2)]">No matching indexed excerpts were found. Check the source processing status or try different words.</p>}
                   {!!excerptResults.length && <ol className="mt-3 space-y-2" aria-label="Source search results">
                     {excerptResults.map(({ citation, excerpt }) => {
                       const source = sources.find(item => item.id === citation.resourceId);
                       const chapter = learning?.chapters.find(item => item.id === source?.chapterId);
                       const subject = chapter && learning?.subjects.find(item => item.id === chapter.subject_id);
                       const topics = learning?.topics.filter(item => item.unit_id === chapter?.id) ?? [];
-                      return <li key={`${citation.resourceId}-${citation.pageNumber}-${citation.paragraph}-${citation.id}`} className="rounded-lg border border-[#2A2C35] p-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
-                          <span className="font-semibold text-[#B6F36A]">{citation.documentTitle} · {citation.paragraph ? `paragraph ${citation.paragraph}` : `page ${citation.pageNumber}`}</span>
-                          {citation.resourceId && <button type="button" onClick={() => source && setPreviewDoc({ source, citation })} className="font-semibold text-[#B6F36A] hover:underline">Open source</button>}
+                      return <li key={`${citation.resourceId}-${citation.pageNumber}-${citation.paragraph}-${citation.id}`} className="rounded-lg border border-[var(--line)] p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <span className="font-semibold text-[var(--accent)]">{citation.documentTitle} · {citation.paragraph ? `paragraph ${citation.paragraph}` : `page ${citation.pageNumber}`}</span>
+                          {citation.resourceId && <button type="button" onClick={() => source && setPreviewDoc({ source, citation })} className="font-semibold text-[var(--accent)] hover:underline">Open source</button>}
                         </div>
                         <p className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-[#E3E4E8]">{excerpt}</p>
-                        {chapter && subject && <p className="mt-2 text-[10px] text-[#9B9CAA]">Related: <Link className="text-[#B6F36A] hover:underline" href={`/subjects/${subject.slug}/chapters/${chapter.id}`}>Chapter {chapter.display_label?.trim() || chapter.unit_number} · {chapter.name}</Link>{topics.length > 0 && <> · Topics: {topics.slice(0, 4).map(topic => topic.name).join(', ')}</>}</p>}
+                        {chapter && subject && <p className="mt-2 text-xs text-[var(--text-2)]">Related: <Link className="text-[var(--accent)] hover:underline" href={`/subjects/${subject.slug}/chapters/${chapter.id}`}>Chapter {chapter.display_label?.trim() || chapter.unit_number} · {chapter.name}</Link>{topics.length > 0 && <> · Topics: {topics.slice(0, 4).map(topic => topic.name).join(', ')}</>}</p>}
                       </li>;
                     })}
                   </ol>}
@@ -745,20 +744,30 @@ function StudyCompanionContent() {
               ))}
 
 
-                {chatStatus && <div className={styles.requestStatus} role={isLoading ? 'status' : 'alert'}>
-                  {isLoading && <RefreshCw size={14} className="animate-spin text-[#B6F36A]" />}
-                  <span>{chatStatus}</span>
-                  {isLoading ? <button onClick={() => chatRequest.current?.abort()}>Stop</button>
-                    : lastTurn && (availableSelection(lastTurn.selectedResourceIds)
-                      ? <button onClick={() => void runChat(lastTurn)}>Retry</button>
-                      : <span>Choose another source and send a new question.</span>)}
+                {chatStatus && <div className="space-y-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4" role={isLoading ? 'status' : 'alert'}>
+                  {isLoading ? (
+                    <div className="space-y-2.5">
+                      <p className="text-sm font-medium text-[var(--text)]">Reading your notes... {chatStatus !== 'Reading your notes...' ? `(${chatStatus})` : ''}</p>
+                      <div className="h-3 w-3/4 rounded bg-[var(--surface-3)]" />
+                      <div className="h-3 w-full rounded bg-[var(--surface-3)]" />
+                      <div className="h-3 w-2/3 rounded bg-[var(--surface-3)]" />
+                    </div>
+                  ) : (
+                    <p className="text-sm text-[var(--danger)]">{chatStatus}</p>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-2)]">
+                    {isLoading ? <button type="button" className="min-h-9 rounded-lg border border-[var(--line)] px-3 py-1 font-medium text-[var(--text)] hover:border-[var(--accent)]" onClick={() => chatRequest.current?.abort()}>Stop</button>
+                      : lastTurn && (availableSelection(lastTurn.selectedResourceIds)
+                        ? <button type="button" className="min-h-9 rounded-lg border border-[var(--line)] px-3 py-1 font-medium text-[var(--text)] hover:border-[var(--accent)]" onClick={() => void runChat(lastTurn)}>Retry</button>
+                        : <span>Choose another source and send a new question.</span>)}
+                  </div>
                 </div>}
                 <StudyPackPanel state={studyPack} renderNotes={(notes, citations) => <>{answerMarkdown(notes, citations)}{citationChips(citations)}</>} />
                 <div ref={messagesEndRef} />
               </div>
             </div>
             <div className={styles.composer}>
-              {aiBlocked && <p role="status" className="mb-2 rounded-lg border border-[#414354] bg-[#16171f] px-3 py-2 text-xs text-[#FFB99D]">
+              {aiBlocked && <p role="status" className="mb-2 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--warning)]">
                 AI chat and Studio generation are temporarily unavailable ({aiAvailability.message ?? 'pending administrator approval'}). Source search, course materials, personal notes, and chat history remain available.
               </p>}
               <form onSubmit={(event) => { event.preventDefault(); handleSendMessage(); }}>
@@ -779,8 +788,11 @@ function StudyCompanionContent() {
           </>}
           studio={<div className={styles.studioBody}><ArtifactView key={activeArtifact?.tool_type || 'tools'} active={Boolean(activeArtifact)}>
               {studioLoading ? (
-                <div className="h-full flex flex-col items-center justify-center text-center p-6 space-y-3">
-                  <RefreshCw className="w-8 h-8 text-[#A78BFA] animate-spin" />
+                <div className="h-full flex flex-col justify-center p-6 space-y-3">
+                  <p className="text-sm font-medium text-[var(--text)]">Reading your notes...</p>
+                  <div className="h-3 w-4/5 rounded bg-[var(--surface-3)]" />
+                  <div className="h-3 w-full rounded bg-[var(--surface-3)]" />
+                  <div className="h-3 w-2/3 rounded bg-[var(--surface-3)]" />
                   <div className={styles.requestStatus} role="status">
                     <span>{studioStatus}</span>
                     <button onClick={() => studioRequest.current?.abort()}>Stop</button>
@@ -788,12 +800,12 @@ function StudyCompanionContent() {
                 </div>
               ) : activeArtifact ? (
                 <div className="space-y-4 animate-in fade-in duration-300">
-                  <div className="flex items-start justify-between gap-2 pb-2 border-b border-[#2A2C35]">
+                  <div className="flex items-start justify-between gap-2 pb-2 border-b border-[var(--line)]">
                     <div>
-                      <span className="text-[10px] font-bold text-[#A78BFA] uppercase tracking-wider">
+                      <span className="text-xs font-bold text-[var(--accent)] uppercase tracking-wider">
                         {activeArtifact.tool_type.replace('_', ' ')}
                       </span>
-                      <h3 className="font-extrabold text-sm text-[#F1F2F4]">
+                      <h3 className="font-extrabold text-sm text-[var(--text)]">
                         {activeArtifact.title}
                       </h3>
                     </div>
@@ -802,7 +814,7 @@ function StudyCompanionContent() {
                         type="button"
                         onClick={() => void handleSaveArtifactAsNote(activeArtifact)}
                         disabled={savingNote || Boolean(savedNoteId)}
-                        className="shrink-0 rounded-lg border border-[#343640] bg-[#111218] px-2.5 py-1 text-[11px] font-semibold text-[#B6F36A] hover:border-[#B6F36A] disabled:opacity-60 transition-colors"
+                        className="shrink-0 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1 text-xs font-semibold text-[var(--accent)] hover:border-[var(--accent)] disabled:opacity-60 transition-colors"
                       >
                         {savedNoteId ? 'Saved to My Notes' : savingNote ? 'Saving…' : 'Save to My Notes'}
                       </button>
@@ -824,33 +836,33 @@ function StudyCompanionContent() {
                               role="button" tabIndex={0} aria-label={isCardFlipped ? 'Show flashcard question' : 'Reveal flashcard answer'}
                               onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setIsCardFlipped(!isCardFlipped); } }}
                               onClick={() => setIsCardFlipped(!isCardFlipped)}
-                              className="cursor-pointer min-h-[220px] rounded-2xl p-6 bg-[#111218] border border-[#2A2C35] hover:border-[#A78BFA] transition-all flex flex-col justify-between shadow-lg relative group"
+                              className="cursor-pointer min-h-[220px] rounded-2xl p-6 bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--accent)] transition-all flex flex-col justify-between shadow-lg relative group"
                             >
-                              <div className="flex items-center justify-between text-[10px]">
-                                <span className="font-bold text-[#A78BFA] uppercase">
+                              <div className="flex items-center justify-between text-xs">
+                                <span className="font-bold text-[var(--accent)] uppercase">
                                   {isCardFlipped ? 'Answer & Core Principle' : 'Question Prompt'}
                                 </span>
-                                <span className="text-[#9B9CAA]">Click card to flip</span>
+                                <span className="text-[var(--text-2)]">Click card to flip</span>
                               </div>
 
                               <div className="text-center my-auto py-4">
                                 {isCardFlipped ? (
                                   <div className="space-y-2">
-                                    <div className="text-xs font-semibold text-[#F1F2F4] leading-relaxed">
+                                    <div className="text-xs font-semibold text-[var(--text)] leading-relaxed">
                                       {currentCard.answer}
                                     </div>
-                                    <div className="inline-block px-2.5 py-1 rounded bg-[#B6F36A]/10 border border-[#B6F36A]/30 text-[10px] font-bold text-[#B6F36A]">
+                                    <div className="inline-block px-2.5 py-1 rounded bg-[var(--accent-soft)] border border-[var(--accent)] text-xs font-bold text-[var(--accent)]">
                                       Principle: {currentCard.key_principle}
                                     </div>
                                   </div>
                                 ) : (
-                                  <div className="text-sm font-bold text-[#F1F2F4] leading-relaxed">
+                                  <div className="text-sm font-bold text-[var(--text)] leading-relaxed">
                                     {currentCard.question}
                                   </div>
                                 )}
                               </div>
 
-                              <div className="flex items-center justify-between text-[10px] text-[#9B9CAA] pt-2 border-t border-[#2A2C35]/60">
+                              <div className="flex items-center justify-between text-xs text-[var(--text-2)] pt-2 border-t border-[var(--line)]">
                                 <span>Card {flashcardIndex + 1} of {cards.length}</span>
                                 <span>{currentCard.citation}</span>
                               </div>
@@ -864,13 +876,13 @@ function StudyCompanionContent() {
                                   setFlashcardIndex(flashcardIndex - 1);
                                   setIsCardFlipped(false);
                                 }}
-                                className="px-3 py-1.5 rounded-lg bg-[#111218] border border-[#2A2C35] hover:border-[#A78BFA] text-xs font-semibold text-[#F1F2F4] disabled:opacity-40"
+                                className="px-3 py-1.5 rounded-lg bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--accent)] text-xs font-semibold text-[var(--text)] disabled:opacity-40"
                               >
                                 Previous
                               </button>
                               <button
                                 onClick={() => setIsCardFlipped(!isCardFlipped)}
-                                className="px-4 py-1.5 rounded-lg bg-[#A78BFA] hover:bg-[#A78BFA]/90 text-black text-xs font-bold shadow-md"
+                                className="px-4 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent)]/90 text-[var(--on-accent)] text-xs font-bold shadow-md"
                               >
                                 {isCardFlipped ? 'Show Question' : 'Reveal Answer'}
                               </button>
@@ -880,7 +892,7 @@ function StudyCompanionContent() {
                                   setFlashcardIndex(flashcardIndex + 1);
                                   setIsCardFlipped(false);
                                 }}
-                                className="px-3 py-1.5 rounded-lg bg-[#111218] border border-[#2A2C35] hover:border-[#A78BFA] text-xs font-semibold text-[#F1F2F4] disabled:opacity-40"
+                                className="px-3 py-1.5 rounded-lg bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--accent)] text-xs font-semibold text-[var(--text)] disabled:opacity-40"
                               >
                                 Next
                               </button>
@@ -892,32 +904,32 @@ function StudyCompanionContent() {
                   )}
 
                   {activeArtifact.tool_type === 'notes' && (
-                    <div className="p-4 rounded-xl bg-[#111218] border border-[#2A2C35] text-xs text-[#F1F2F4] whitespace-pre-line leading-relaxed font-sans prose prose-invert prose-xs max-w-none">
+                    <div className="p-4 rounded-xl bg-[var(--bg)] border border-[var(--line)] text-xs text-[var(--text)] whitespace-pre-line leading-relaxed font-sans prose prose-invert prose-xs max-w-none">
                       {answerMarkdown(activeArtifact.content.notes_markdown || '', activeArtifact.citations)}
                     </div>
                   )}
 
                   {activeArtifact.tool_type === 'revision' && activeArtifact.content.revision_summary && (
                     <div className="space-y-3 text-xs">
-                      <div className="p-3 rounded-xl bg-[#111218] border border-[#2A2C35]">
-                        <div className="text-[10px] font-bold text-[#FF826C] uppercase mb-1">Core Focus</div>
-                        <p className="text-[#F1F2F4]">{activeArtifact.content.revision_summary.core_concept}</p>
+                      <div className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--line)]">
+                        <div className="text-xs font-bold text-[var(--danger)] uppercase mb-1">Core Focus</div>
+                        <p className="text-[var(--text)]">{activeArtifact.content.revision_summary.core_concept}</p>
                       </div>
 
-                      <div className="p-3 rounded-xl bg-[#111218] border border-[#2A2C35] space-y-2">
-                        <div className="text-[10px] font-bold text-[#B6F36A] uppercase">Essential Definitions</div>
+                      <div className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--line)] space-y-2">
+                        <div className="text-xs font-bold text-[var(--accent)] uppercase">Essential Definitions</div>
                         {activeArtifact.content.revision_summary.definitions.map((d: {term: string; definition: string}, i: number) => (
-                          <div key={i} className="text-[11px]">
-                            <span className="font-bold text-[#F1F2F4]">{d.term}:</span>{' '}
-                            <span className="text-[#9B9CAA]">{d.definition}</span>
+                          <div key={i} className="text-xs">
+                            <span className="font-bold text-[var(--text)]">{d.term}:</span>{' '}
+                            <span className="text-[var(--text-2)]">{d.definition}</span>
                           </div>
                         ))}
                       </div>
 
-                      <div className="p-3 rounded-xl bg-[#111218] border border-[#2A2C35] space-y-1.5">
-                        <div className="text-[10px] font-bold text-[#FBBF24] uppercase">Top Exam Pitfalls</div>
+                      <div className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--line)] space-y-1.5">
+                        <div className="text-xs font-bold text-[#FBBF24] uppercase">Top Exam Pitfalls</div>
                         {activeArtifact.content.revision_summary.top_traps.map((t: string, i: number) => (
-                          <div key={i} className="text-[11px] text-[#F1F2F4] flex items-start gap-1.5">
+                          <div key={i} className="text-xs text-[var(--text)] flex items-start gap-1.5">
                             <span className="text-[#FBBF24]">•</span>
                             <span>{t}</span>
                           </div>
@@ -929,18 +941,18 @@ function StudyCompanionContent() {
                   {activeArtifact.tool_type === 'questions' && activeArtifact.content.practice_questions && (
                     <div className="space-y-3 text-xs">
                       {activeArtifact.content.practice_questions.map((q: PracticeQuestionItem, idx: number) => (
-                        <div key={idx} className="p-4 rounded-xl bg-[#111218] border border-[#2A2C35] space-y-2">
-                          <div className="font-bold text-[#F1F2F4]">Q{idx + 1}: {q.question}</div>
-                          {q.scenario && <div className="text-[11px] text-[#9B9CAA] italic">{q.scenario}</div>}
-                          <div className="p-2.5 rounded-lg bg-[#1D1F26] border border-[#2A2C35] text-[11px] space-y-1">
-                            <div className="text-[10px] font-bold text-[#A78BFA] uppercase">Marking Scheme:</div>
+                        <div key={idx} className="p-4 rounded-xl bg-[var(--bg)] border border-[var(--line)] space-y-2">
+                          <div className="font-bold text-[var(--text)]">Q{idx + 1}: {q.question}</div>
+                          {q.scenario && <div className="text-xs text-[var(--text-2)] italic">{q.scenario}</div>}
+                          <div className="p-2.5 rounded-lg bg-[var(--surface)] border border-[var(--line)] text-xs space-y-1">
+                            <div className="text-xs font-bold text-[var(--accent)] uppercase">Marking Scheme:</div>
                             {q.marking_scheme.map((m, mIdx) => (
-                              <div key={mIdx} className="text-[#9B9CAA]">• {m}</div>
+                              <div key={mIdx} className="text-[var(--text-2)]">• {m}</div>
                             ))}
                           </div>
-                          <div className="p-2.5 rounded-lg bg-[#B6F36A]/10 border border-[#B6F36A]/20 text-[11px] text-[#F1F2F4]">
-                            <div className="text-[10px] font-bold text-[#B6F36A] uppercase mb-1">Worked Solution:</div>
-                            <div className="whitespace-pre-line font-mono text-[10px]">{q.solution}</div>
+                          <div className="p-2.5 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent)] text-xs text-[var(--text)]">
+                            <div className="text-xs font-bold text-[var(--accent)] uppercase mb-1">Worked Solution:</div>
+                            <div className="whitespace-pre-line font-mono text-xs">{q.solution}</div>
                           </div>
                         </div>
                       ))}
@@ -949,18 +961,18 @@ function StudyCompanionContent() {
 
                   {activeArtifact.tool_type === 'explain_simply' && activeArtifact.content.plain_explanation && (
                     <div className="space-y-3 text-xs">
-                      <div className="p-4 rounded-xl bg-[#111218] border border-[#2A2C35] space-y-2">
-                        <h4 className="font-bold text-[#B6F36A] text-sm">
+                      <div className="p-4 rounded-xl bg-[var(--bg)] border border-[var(--line)] space-y-2">
+                        <h4 className="font-bold text-[var(--accent)] text-sm">
                           {activeArtifact.content.plain_explanation.headline}
                         </h4>
-                        <div className="p-3 rounded-lg bg-[#1D1F26] border border-[#2A2C35] text-xs text-[#F1F2F4] leading-relaxed">
+                        <div className="p-3 rounded-lg bg-[var(--surface)] border border-[var(--line)] text-xs text-[var(--text)] leading-relaxed">
                           {activeArtifact.content.plain_explanation.simple_analogy}
                         </div>
                         <div className="space-y-1 pt-2">
-                          <div className="text-[10px] font-bold text-[#A78BFA] uppercase">Key Takeaways:</div>
+                          <div className="text-xs font-bold text-[var(--accent)] uppercase">Key Takeaways:</div>
                           {activeArtifact.content.plain_explanation.key_takeaways.map((k: string, i: number) => (
-                            <div key={i} className="text-[11px] text-[#9B9CAA] flex items-start gap-1.5">
-                              <span className="text-[#B6F36A]">✓</span>
+                            <div key={i} className="text-xs text-[var(--text-2)] flex items-start gap-1.5">
+                              <span className="text-[var(--accent)]">✓</span>
                               <span>{k}</span>
                             </div>
                           ))}
@@ -974,19 +986,19 @@ function StudyCompanionContent() {
                       {(() => {
                         const prob: ProblemSolverItem = activeArtifact.content.problem_solution;
                         return (
-                          <div className="p-4 rounded-xl bg-[#111218] border border-[#2A2C35] space-y-3">
-                            <div className="font-bold text-[#F1F2F4] text-sm">{prob.title}</div>
-                            <div className="p-2.5 rounded-lg bg-[#1D1F26] border border-[#2A2C35] text-[11px] text-[#9B9CAA]">
+                          <div className="p-4 rounded-xl bg-[var(--bg)] border border-[var(--line)] space-y-3">
+                            <div className="font-bold text-[var(--text)] text-sm">{prob.title}</div>
+                            <div className="p-2.5 rounded-lg bg-[var(--surface)] border border-[var(--line)] text-xs text-[var(--text-2)]">
                               {prob.problem_statement}
                             </div>
                             <div className="space-y-2 pt-1">
                               {prob.steps.map((st) => (
-                                <div key={st.step_number} className="p-2.5 rounded-lg bg-[#111218] border border-[#2A2C35] space-y-1">
-                                  <div className="font-bold text-[#B6F36A] text-[11px]">
+                                <div key={st.step_number} className="p-2.5 rounded-lg bg-[var(--bg)] border border-[var(--line)] space-y-1">
+                                  <div className="font-bold text-[var(--accent)] text-xs">
                                     Step {st.step_number}: {st.instruction}
                                   </div>
-                                  <div className="text-[10px] text-[#9B9CAA]">{st.rationale}</div>
-                                  <div className="p-2 rounded bg-[#1D1F26] text-[10px] font-mono text-[#F1F2F4] whitespace-pre-line">
+                                  <div className="text-xs text-[var(--text-2)]">{st.rationale}</div>
+                                  <div className="p-2 rounded bg-[var(--surface)] text-xs font-mono text-[var(--text)] whitespace-pre-line">
                                     {st.output}
                                   </div>
                                 </div>
@@ -1028,9 +1040,9 @@ function StudyCompanionContent() {
         />
 
         {guide && <dialog ref={guideDialog} aria-label="Source Guide" onCancel={closeGuide}
-          className="m-auto w-[calc(100%-24px)] max-w-2xl max-h-[85dvh] rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-5 text-[#F1F2F4] backdrop:bg-black/80">
+          className="m-auto w-[calc(100%-24px)] max-w-2xl max-h-[85dvh] rounded-xl border border-[var(--line)] bg-[var(--surface)] p-5 text-[var(--text)] backdrop:bg-black/80">
           <header className="mb-4 flex items-start justify-between gap-3">
-            <div><h2 className="font-semibold">Source Guide</h2><p className="text-sm text-[#B2B5C2]">{guide.source.title}</p></div>
+            <div><h2 className="font-semibold">Source Guide</h2><p className="text-sm text-[var(--text-2)]">{guide.source.title}</p></div>
             <button onClick={closeGuide} aria-label="Close Source Guide"><X size={18} /></button>
           </header>
           {guide.reply ? <>
@@ -1058,16 +1070,16 @@ function StudyCompanionContent() {
         {/* Modal: Custom Note Source */}
         {customNoteModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
-            <div className="w-full max-w-md bg-[#1D1F26] border border-[#2A2C35] rounded-2xl overflow-hidden shadow-2xl p-6 space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-[#2A2C35]">
+            <div className="w-full max-w-md bg-[var(--surface)] border border-[var(--line)] rounded-2xl overflow-hidden shadow-2xl p-6 space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-[var(--line)]">
                 <div className="flex items-center gap-2">
-                  <Plus className="w-4 h-4 text-[#B6F36A]" />
-                  <h3 className="font-extrabold text-sm text-[#F1F2F4]">Add a personal source</h3>
+                  <Plus className="w-4 h-4 text-[var(--accent)]" />
+                  <h3 className="font-extrabold text-sm text-[var(--text)]">Add a personal source</h3>
                 </div>
                 <button
                   onClick={() => setCustomNoteModalOpen(false)}
                   disabled={privateDocuments.uploading}
-                  className="p-1 text-[#9B9CAA] hover:text-[#F1F2F4]"
+                  className="p-1 text-[var(--text-2)] hover:text-[var(--text)]"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1093,32 +1105,32 @@ function StudyCompanionContent() {
                   <input type="file" accept=".pdf,.ppt,.pptx,.docx,.txt,.jpg,.jpeg,.png" required disabled={privateDocuments.uploading}
                     onChange={event => setUploadFile(event.target.files?.[0] || null)} />
                 </label>
-                <p className="text-[#9B9CAA]">PDF, PPT, PPTX, DOCX, TXT, JPG or PNG. Up to 20 MB per file and 100 MB per account.</p>
-                {privateDocuments.error && <p role="alert" className="text-[#FF826C]">{privateDocuments.error}</p>}
-                <button type="submit" disabled={!uploadFile || privateDocuments.uploading} className="rounded-lg bg-[#B6F36A] px-4 py-2 font-bold text-black disabled:opacity-50">
+                <p className="text-[var(--text-2)]">PDF, PPT, PPTX, DOCX, TXT, JPG or PNG. Up to 20 MB per file and 100 MB per account.</p>
+                {privateDocuments.error && <p role="alert" className="text-[var(--danger)]">{privateDocuments.error}</p>}
+                <button type="submit" disabled={!uploadFile || privateDocuments.uploading} className="rounded-lg bg-[var(--accent)] px-4 py-2 font-bold text-[var(--on-accent)] disabled:opacity-50">
                   {privateDocuments.uploading ? 'Uploading…' : 'Upload and process'}
                 </button>
               </form> : <form onSubmit={handleAddCustomNote} className="space-y-3 text-xs">
                 <div>
-                  <label className="font-semibold text-[#9B9CAA] block mb-1">Note Title</label>
+                  <label className="font-semibold text-[var(--text-2)] block mb-1">Note Title</label>
                   <input
                     type="text"
                     required
                     maxLength={200} placeholder="e.g. Class 4 Lecture Notes on Goodwill"
                     value={customNoteTitle}
                     onChange={(e) => setCustomNoteTitle(e.target.value)}
-                    className="w-full bg-[#111218] border border-[#2A2C35] focus:border-[#B6F36A] rounded-xl px-3 py-2 text-[#F1F2F4] focus:outline-none"
+                    className="w-full bg-[var(--bg)] border border-[var(--line)] focus:border-[var(--accent)] rounded-xl px-3 py-2 text-[var(--text)] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="font-semibold text-[#9B9CAA] block mb-1">Lecture Text / Transcription</label>
+                  <label className="font-semibold text-[var(--text-2)] block mb-1">Lecture Text / Transcription</label>
                   <textarea
                     maxLength={20000} rows={5}
                     required
                     placeholder="Paste textbook excerpt or class discussion notes here..."
                     value={customNoteContent}
                     onChange={(e) => setCustomNoteContent(e.target.value)}
-                    className="w-full bg-[#111218] border border-[#2A2C35] focus:border-[#B6F36A] rounded-xl p-3 text-[#F1F2F4] focus:outline-none"
+                    className="w-full bg-[var(--bg)] border border-[var(--line)] focus:border-[var(--accent)] rounded-xl p-3 text-[var(--text)] focus:outline-none"
                   />
                 </div>
 
@@ -1126,13 +1138,13 @@ function StudyCompanionContent() {
                   <button
                     type="button"
                     onClick={() => setCustomNoteModalOpen(false)}
-                    className="px-4 py-2 rounded-xl bg-[#111218] text-[#9B9CAA] hover:text-[#F1F2F4] font-semibold"
+                    className="px-4 py-2 rounded-xl bg-[var(--bg)] text-[var(--text-2)] hover:text-[var(--text)] font-semibold"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 rounded-xl bg-[#B6F36A] text-black font-bold hover:bg-[#B6F36A]/90 transition-all shadow-[0_0_15px_rgba(182,243,106,0.2)]"
+                    className="px-4 py-2 rounded-xl bg-[var(--accent)] text-[var(--on-accent)] font-bold hover:bg-[var(--accent)]/90 transition-all"
                   >
                     Add as AI Source
                   </button>
@@ -1148,7 +1160,7 @@ function StudyCompanionContent() {
 
 export default function StudyCompanionPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#111218]" />}>
+    <Suspense fallback={<div className="min-h-screen bg-[var(--bg)]" />}>
       <StudyCompanionContent />
     </Suspense>
   );

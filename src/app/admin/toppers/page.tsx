@@ -48,18 +48,18 @@ export default function AdminToppersPage() {
   }
   return <section className="space-y-4">
     <h1 className="text-2xl font-bold">Topper’s Corner</h1>
-    {error && <p role="alert" className="text-[#FF826C]">{error}</p>}
+    {error && <p role="alert" className="text-[var(--danger)]">{error}</p>}
     {!posts && !error && <p role="status">Loading advice…</p>}
     {posts?.length === 0 && !nextCursor && <p>No advice posts to review.</p>}
-    {posts?.map(post => <article key={post.id} className="space-y-2 rounded-xl border border-[#333643] bg-[#1D1F26] p-4">
-      <h2 className="font-semibold">{post.title}</h2><p className="text-xs text-[#A78BFA]">{post.display_name} · {post.status}</p>
+    {posts?.map(post => <article key={post.id} className="space-y-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
+      <h2 className="font-semibold">{post.title}</h2><p className="text-xs text-[var(--accent)]">{post.display_name} · {post.status}</p>
       <p className="whitespace-pre-wrap break-words text-sm">{post.content}</p>
       <div className="flex flex-wrap gap-2">
         {post.status === 'pending' && <>
-          <button disabled={busy} className="rounded bg-[#B6F36A] px-3 py-2 text-sm font-bold text-black" onClick={() => void decide(post.id, 'published')}>Publish</button>
+          <button disabled={busy} className="rounded bg-[var(--accent)] px-3 py-2 text-sm font-bold text-[var(--on-accent)]" onClick={() => void decide(post.id, 'published')}>Publish</button>
           <button disabled={busy} className="rounded border border-[#484A58] px-3 py-2 text-sm" onClick={() => void decide(post.id, 'rejected')}>Reject</button>
         </>}
-        <button disabled={busy} className="rounded border border-[#FF826C]/40 px-3 py-2 text-sm text-[#FF9C8B]" onClick={() => void remove(post)}>Delete advice</button>
+        <button disabled={busy} className="rounded border border-[var(--danger)] px-3 py-2 text-sm text-[#FF9C8B]" onClick={() => void remove(post)}>Delete advice</button>
       </div>
     </article>)}
     {nextCursor && <button disabled={busy} className="rounded border border-[#484A58] px-3 py-2 text-sm" onClick={() => void loadMore()}>Load more</button>}

@@ -1,12 +1,7 @@
 'use client';
-import { DailyFocus } from '@/components/learning/DailyFocus';
 
 import React from 'react';
-import { useLayoutPreference } from './use-layout-preference';
-import styles from './Sidebar.module.css';
 import Link from 'next/link';
-import { DocumentLink } from './DocumentLink';
-import { BrandMark } from './BrandMark';
 import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard,
@@ -16,113 +11,195 @@ import {
   LifeBuoy,
   Trophy,
   MessageCircleQuestion,
+  Users,
   Brain,
   Swords,
   Medal,
-  Flame,
+  Crown,
   PanelLeftClose,
   PanelLeftOpen,
 } from 'lucide-react';
+import { DailyFocus } from '@/components/learning/DailyFocus';
+import { useMembershipTier } from '@/components/billing/MembershipIdentity';
+import { useLayoutPreference } from './use-layout-preference';
+import styles from './Sidebar.module.css';
+import { DocumentLink } from './DocumentLink';
+import { BrandMark } from './BrandMark';
 import { cn } from '@/lib/utils';
 import { APP_NAME } from '@/lib/constants';
 
-interface NavItem {
+export interface NavItem {
   title: string;
   href: string;
   icon: React.ElementType;
-  badge?: string;
-  highlight?: boolean;
 }
 
-const NAV_ITEMS: NavItem[] = [
-  { title: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-  { title: 'Subjects', href: '/subjects', icon: BookOpen },
-  { title: 'The Vault', href: '/vault', icon: Archive },
-  { title: 'AI Study Companion', href: '/study-companion', icon: Sparkles },
-  { title: 'Rescue Kit', href: '/rescue-kit', icon: LifeBuoy, highlight: true },
-  { title: "Topper's Corner", href: '/toppers', icon: Trophy },
-  { title: 'Community', href: '/community', icon: MessageCircleQuestion },
-  { title: 'Doubt Drop', href: '/doubts', icon: MessageCircleQuestion },
-  { title: 'Quiz Arena', href: '/quiz', icon: Brain },
-  { title: 'Battle Arena', href: '/arena', icon: Swords, highlight: true },
-  { title: 'Leaderboard', href: '/leaderboard', icon: Medal },
+export interface NavGroup {
+  label: string;
+  items: NavItem[];
+}
+
+export const NAV_GROUPS: NavGroup[] = [
+  {
+    label: 'Learn',
+    items: [
+      { title: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+      { title: 'Subjects', href: '/subjects', icon: BookOpen },
+      { title: 'The Vault', href: '/vault', icon: Archive },
+      { title: 'Rescue Kit', href: '/rescue-kit', icon: LifeBuoy },
+      { title: 'AI Study Companion', href: '/study-companion', icon: Sparkles },
+    ],
+  },
+  {
+    label: 'Play',
+    items: [
+      { title: 'Quiz Arena', href: '/quiz', icon: Brain },
+      { title: 'Battle Arena', href: '/arena', icon: Swords },
+      { title: 'Leaderboard', href: '/leaderboard', icon: Medal },
+    ],
+  },
+  {
+    label: 'Together',
+    items: [
+      { title: 'Community', href: '/community', icon: Users },
+      { title: 'Doubt Drop', href: '/doubts', icon: MessageCircleQuestion },
+      { title: "Topper's Corner", href: '/toppers', icon: Trophy },
+    ],
+  },
 ];
 
 export function Sidebar() {
   const pathname = usePathname();
-  const [collapsed, setCollapsed] = useLayoutPreference('lockdin.sidebar.v1', false, (value): value is boolean => typeof value === 'boolean');
-  const toggleSidebar = () => setCollapsed(previous => !previous);
+  const [collapsed, setCollapsed] = useLayoutPreference(
+    'lockdin.sidebar.v1',
+    false,
+    (value): value is boolean => typeof value === 'boolean',
+  );
+  const toggleSidebar = () => setCollapsed((previous) => !previous);
+  const { tier } = useMembershipTier();
+  const lockdActive = pathname === '/premium' || pathname === '/my-subscription';
+  const lockdLabel = tier !== 'free' ? 'Your unlocks' : 'LOCKD+';
 
   return (
-    <aside data-testid="main-sidebar" data-collapsed={collapsed} className={`${styles.sidebar} ${collapsed ? styles.collapsed : ''} hidden lg:flex flex-col bg-[#111218] border-r border-[#2A2C35] h-dvh sticky top-0 z-40 select-none`}>
+    <aside
+      data-testid="main-sidebar"
+      data-collapsed={collapsed}
+      className={`${styles.sidebar} ${collapsed ? styles.collapsed : ''} hidden md:flex flex-col bg-[var(--surface)] border-r border-[var(--line)] h-dvh sticky top-0 z-40 select-none`}
+    >
       {/* Brand Header */}
-      <div className={`${styles.brand} border-b border-[#2A2C35]`}>
+      <div className={`${styles.brand} border-b border-[var(--line)]`}>
         <Link href="/dashboard" aria-label="LOCKD.IN dashboard" className="flex items-center gap-2.5 group">
           <BrandMark />
-          {!collapsed && <div>
-            <span className="font-extrabold text-base tracking-tight text-[#F1F2F4] group-hover:text-[#B6F36A] transition-colors">
-              {APP_NAME}
-            </span>
-            <div className="text-[10px] text-[#9B9CAA] uppercase tracking-widest font-semibold flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#B6F36A] animate-pulse" />
-              TAPMI BBA &apos;26
+          {!collapsed && (
+            <div className="min-w-0">
+              <span className="font-display font-extrabold text-base tracking-tight text-[var(--text)] group-hover:text-[var(--accent)] transition-colors">
+                {APP_NAME}
+              </span>
+              <div className="text-xs text-[var(--text-3)] font-medium truncate">
+                TAPMI BBA &apos;26
+              </div>
             </div>
-          </div>}
+          )}
         </Link>
-        <button className={styles.toggle} onClick={toggleSidebar} aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} aria-expanded={!collapsed} aria-controls="student-navigation" title={collapsed ? 'Expand navigation' : 'Collapse navigation'}>
-          {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+        <button
+          type="button"
+          className={styles.toggle}
+          onClick={toggleSidebar}
+          aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'}
+          aria-expanded={!collapsed}
+          aria-controls="student-navigation"
+          title={collapsed ? 'Expand navigation' : 'Collapse navigation'}
+        >
+          {collapsed ? <PanelLeftOpen size={20} strokeWidth={1.5} /> : <PanelLeftClose size={20} strokeWidth={1.5} />}
         </button>
       </div>
 
-      {/* Nav list */}
-      <nav id="student-navigation" aria-label="Main navigation" className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-        <div hidden={collapsed} className="px-3 pb-2 text-[10px] font-bold text-[#9B9CAA] uppercase tracking-wider">
-          Study Zone
-        </div>
-        {NAV_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const isActive = pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(item.href));
-
-          return (
-            <DocumentLink
-              key={item.href}
-              href={item.href}
-              aria-label={item.title}
-              aria-current={isActive ? 'page' : undefined}
-              className={cn(
-                'flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium transition-all group',
-                isActive
-                  ? 'bg-[#1D1F26] text-[#B6F36A] shadow-sm border border-[#2A2C35]'
-                  : 'text-[#9B9CAA] hover:text-[#F1F2F4] hover:bg-[#1D1F26]/60'
-              )}
-            >
-              <div className="flex items-center gap-3">
-                <Icon
-                  className={cn(
-                    'w-4 h-4 transition-colors',
-                    isActive ? 'text-[#B6F36A]' : 'text-[#9B9CAA] group-hover:text-[#F1F2F4]'
-                  )}
-                />
-                {!collapsed && <span>{item.title}</span>}
+      {/* Grouped Nav List */}
+      <nav
+        id="student-navigation"
+        aria-label="Main navigation"
+        className="flex-1 overflow-y-auto px-3 py-4 space-y-5"
+      >
+        {NAV_GROUPS.map((group) => (
+          <div key={group.label} className="space-y-1">
+            {!collapsed && (
+              <div className="px-3 pb-1 text-xs font-semibold text-[var(--text-3)]">
+                {group.label}
               </div>
+            )}
+            {group.items.map((item) => {
+              const Icon = item.icon;
+              const isActive =
+                pathname === item.href ||
+                (item.href !== '/dashboard' && pathname.startsWith(item.href));
 
-              {collapsed && <span className={styles.tooltip} aria-hidden="true">{item.title}</span>}
-              {!collapsed && item.badge && (
-                <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-[#B6F36A]/15 text-[#B6F36A] border border-[#B6F36A]/30">
-                  {item.badge}
-                </span>
-              )}
-
-              {!collapsed && item.highlight && !item.badge && (
-                <Flame className="w-3.5 h-3.5 text-[#FF826C] opacity-70 group-hover:opacity-100 transition-opacity" />
-              )}
-            </DocumentLink>
-          );
-        })}
+              return (
+                <DocumentLink
+                  key={item.href}
+                  href={item.href}
+                  aria-label={item.title}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={cn(
+                    'flex items-center gap-3 px-3 min-h-11 rounded-xl text-sm font-medium transition-colors group',
+                    isActive
+                      ? 'bg-[var(--accent-soft)] text-[var(--text)]'
+                      : 'text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--surface-3)]',
+                  )}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <Icon
+                      size={20}
+                      strokeWidth={1.5}
+                      aria-hidden="true"
+                      className={cn(
+                        'shrink-0 transition-colors',
+                        isActive ? 'text-[var(--accent)]' : 'text-[var(--text-2)] group-hover:text-[var(--text)]',
+                      )}
+                    />
+                    {!collapsed && <span className="truncate">{item.title}</span>}
+                  </div>
+                  {collapsed && (
+                    <span className={styles.tooltip} aria-hidden="true">
+                      {item.title}
+                    </span>
+                  )}
+                </DocumentLink>
+              );
+            })}
+          </div>
+        ))}
       </nav>
+
+      {/* LOCKD+ entry above Daily Focus */}
+      <div className="px-3 pb-2">
+        <DocumentLink
+          href="/premium"
+          aria-label={lockdLabel}
+          aria-current={lockdActive ? 'page' : undefined}
+          className={cn(
+            'flex items-center gap-3 px-3 min-h-11 rounded-xl text-sm font-semibold transition-colors group',
+            collapsed && 'justify-center px-0',
+            lockdActive
+              ? 'bg-[var(--accent-soft)] text-[var(--text)]'
+              : 'text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--surface-3)]',
+          )}
+        >
+          <Crown
+            size={20}
+            strokeWidth={1.5}
+            aria-hidden="true"
+            className={cn('shrink-0', lockdActive ? 'text-[var(--accent)]' : 'text-[var(--text-2)]')}
+          />
+          {!collapsed && <span>{lockdLabel}</span>}
+          {collapsed && (
+            <span className={styles.tooltip} aria-hidden="true">
+              {lockdLabel}
+            </span>
+          )}
+        </DocumentLink>
+      </div>
 
       <DailyFocus hidden={collapsed} />
     </aside>
   );
 }
-

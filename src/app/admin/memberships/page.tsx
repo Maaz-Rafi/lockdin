@@ -26,10 +26,10 @@ type Data = {
   report: Record<string, number | null> & { byPlan: Record<string, number>; redemptions: Record<string, number> };
 };
 
-const panel = 'min-w-0 rounded-xl border border-[#2A2C35] bg-[#1D1F26] p-4';
-const button = 'rounded-lg border border-[#343640] px-3 py-2 text-sm hover:border-[#B6F36A] disabled:opacity-50';
-const save = 'rounded-lg bg-[#B6F36A] px-3 py-2 text-sm font-semibold text-[#111218] disabled:opacity-50';
-const input = 'min-w-0 w-full rounded-lg border border-[#343640] bg-[#111218] p-2';
+const panel = 'min-w-0 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4';
+const button = 'rounded-lg border border-[var(--line)] px-3 py-2 text-sm hover:border-[var(--accent)] disabled:opacity-50';
+const save = 'rounded-lg bg-[var(--accent)] px-3 py-2 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-50';
+const input = 'min-w-0 w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] p-2';
 const grid = 'grid gap-3 sm:grid-cols-2';
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -117,18 +117,18 @@ export default function MembershipAdmin() {
   return <main className="mx-auto max-w-6xl space-y-4 p-4 md:p-6">
     <h1 className="text-2xl font-bold">Memberships &amp; Billing</h1>
     <nav aria-label="Membership management" className="flex flex-wrap gap-2">
-      {sections.map(item => <button key={item} aria-pressed={section === item} className={button + (section === item ? ' border-[#B6F36A] text-[#B6F36A]' : '')} onClick={() => {
+      {sections.map(item => <button key={item} aria-pressed={section === item} className={button + (section === item ? ' border-[var(--accent)] text-[var(--accent)]' : '')} onClick={() => {
         setSection(item); setPage(0); setEditing(null); setEditorKey(value => value + 1);
       }}>{item}</button>)}
     </nav>
     {error && <p role="alert" className="text-red-300">{error}</p>}
-    {notice && <p role="status" className="text-[#B6F36A]">{notice}</p>}
+    {notice && <p role="status" className="text-[var(--accent)]">{notice}</p>}
     {!data && !error && <p role="status">Loading membership records…</p>}
     {!data && error && <button className={button} onClick={() => {
       setError(''); void load(page, period).then(setData).catch(reason => setError(reason.message));
     }}>Try again</button>}
     {data && (section === 'Overview' || section === 'Analytics') && <>
-      <p className="text-sm text-[#B0B1BE]">Staging payment figures are Razorpay test amounts.</p>
+      <p className="text-sm text-[var(--text-2)]">Staging payment figures are Razorpay test amounts.</p>
       {section === 'Analytics' && <form className={panel + ' ' + grid} onSubmit={event => onForm(event, form => {
         const selected = dates(form);
         setPeriod((selected.starts_at ? '&from=' + encodeURIComponent(selected.starts_at) : '') +
@@ -145,7 +145,7 @@ export default function MembershipAdmin() {
           'Recorded fees': data.report.fees == null ? '—' : formatPrice(data.report.fees),
           'Net recorded receipts': data.report.net == null ? '—' : formatPrice(data.report.net),
           ...Object.fromEntries(Object.entries(data.report.byPlan).map(([name, count]) => [name + ' purchases', count])),
-        }).map(([label, value]) => <div key={label} className={panel}><p className="text-sm text-[#B0B1BE]">{label}</p><p className="font-semibold">{value ?? '—'}</p></div>)}
+        }).map(([label, value]) => <div key={label} className={panel}><p className="text-sm text-[var(--text-2)]">{label}</p><p className="font-semibold">{value ?? '—'}</p></div>)}
       </div>
     </>}
     {data && section === 'Plans' && data.plans.map(plan => {
@@ -265,7 +265,7 @@ export default function MembershipAdmin() {
     </>}
     {data && section === 'Audit History' && <>
       {data.audit.map(item => <article key={item.id} className={panel}><p>{item.action.replaceAll('-', ' ')} · {formatDate(item.created_at)}</p>
-        <p className="break-all text-sm text-[#B0B1BE]">{item.actor}{item.record_id ? ' · ' + item.record_id : ''}</p></article>)}
+        <p className="break-all text-sm text-[var(--text-2)]">{item.actor}{item.record_id ? ' · ' + item.record_id : ''}</p></article>)}
       {!data.audit.length && <p>No changes recorded on this page.</p>}
       {paging}
     </>}
