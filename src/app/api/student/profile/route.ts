@@ -1,17 +1,77 @@
 import { NextResponse } from 'next/server';
+import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { getStudentAccess } from '@/lib/auth/student';
 import { sameOrigin } from '@/lib/auth/password.mjs';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
 
 export async function PATCH(request: Request) {
   if (!sameOrigin(request)) return NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 });
   const access = await getStudentAccess();
   if (!access.authorized || !access.profile) return NextResponse.json({ error: 'Approved student access required.' }, { status: access.status });
-  let body;
-  try { body = await request.json(); } catch { return NextResponse.json({ error: 'Invalid request.' }, { status: 400 }); }
-  if (!body || Object.keys(body).some(key => !['nickname', 'is_public'].includes(key)) || typeof body.nickname !== 'string' || body.nickname.trim().length > 40 || typeof body.is_public !== 'boolean') return NextResponse.json({ error: 'Only nickname (up to 40 characters) and privacy settings can be updated.' }, { status: 400 });
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: 'Invalid request.' }, { status: 400 });
+  }
+
+  const allowedKeys = ['nickname', 'is_public', 'theme_preference'];
+  const keys = body && typeof body === 'object' ? Object.keys(body) : [];
+  if (!keys.length || keys.some((key) => !allowedKeys.includes(key))) {
+    return NextResponse.json(
+      { error: 'Only nickname, leaderboard privacy, and theme preferences can be updated.' },
+      { status: 400 },
+    );
+  }
+
+  const update: Record<string, unknown> = {};
+  if ('nickname' in body) {
+    if (typeof body.nickname !== 'string' || body.nickname.trim().length > 40) {
+      return NextResponse.json({ error: 'Nickname may be up to 40 characters.' }, { status: 400 });
+    }
+    update.nickname = body.nickname.trim() || null;
+  }
+  if ('is_public' in body) {
+    if (typeof body.is_public !== 'boolean') {
+      return NextResponse.json({ error: 'Invalid leaderboard privacy setting.' }, { status: 400 });
+    }
+    update.is_public = body.is_public;
+  }
+  if ('theme_preference' in body) {
+    if (body.theme_preference !== 'light' && body.theme_preference !== 'dark') {
+      return NextResponse.json({ error: 'Theme preference must be light or dark.' }, { status: 400 });
+    }
+    update.theme_preference = body.theme_preference;
+  }
+
   const supabase = await createServerSupabaseClient();
-  const { data, error } = await supabase.from('profiles').update({ nickname: body.nickname.trim() || null, is_public: body.is_public }).eq('id', access.profile.id).select('*').single();
-  if (error) return NextResponse.json({ error: 'Profile settings could not be saved.' }, { status: 503 });
-  return NextResponse.json({ profile: data }, { headers: { 'Cache-Control': 'private, no-store' } });
+  const { data, error } = await supabase
+    .from('profiles')
+    .update(update)
+    .eq('id', access.profile.id)
+    .select('*')
+    .single();
+
+  if (error) {
+    // If theme_preference column has not been migrated in this environment yet, preserve other updates gracefully.
+    if ((error.code === '42703' || error.code === 'PGRST204') && 'theme_preference' in update) {
+      const { theme_preference: _ignored, ...fallbackUpdate } = update;
+      void _ignored;
+      if (Object.keys(fallbackUpdate).length === 0) {
+        return NextResponse.json({ profile: access.profile, syncedToProfile: false }, { headers: { 'Cache-Control': 'private, no-store' } });
+      }
+      const fallback = await supabase
+        .from('profiles')
+        .update(fallbackUpdate)
+        .eq('id', access.profile.id)
+        .select('*')
+        .single();
+      if (!fallback.error) {
+        return NextResponse.json({ profile: fallback.data, syncedToProfile: false }, { headers: { 'Cache-Control': 'private, no-store' } });
+      }
+    }
+    return NextResponse.json({ error: 'Profile settings could not be saved.' }, { status: 503 });
+  }
+
+  return NextResponse.json({ profile: data, syncedToProfile: true }, { headers: { 'Cache-Control': 'private, no-store' } });
 }

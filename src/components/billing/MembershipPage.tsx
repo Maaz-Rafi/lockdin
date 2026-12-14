@@ -82,7 +82,7 @@ export function MembershipPage({ account = false }: { account?: boolean }) {
       currency: 'INR',
       name: 'LOCKD.IN',
       description: purchase.snapshot.name + (data?.testCheckout ? ' (Test Mode)' : ''),
-      theme: { color: '#046E63' },
+      theme: { color: '#4F7391' },
       timeout: Math.max(1, Math.floor((Date.parse(purchase.reserved_until) - Date.now()) / 1000)),
       modal: {
         ondismiss: () => {

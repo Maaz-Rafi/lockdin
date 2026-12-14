@@ -354,12 +354,12 @@ function QuizArena() {
 
                   let borderClass = 'border-[var(--line)] hover:border-[var(--line-strong)] bg-[var(--bg)]';
                   if (isSelected && !isSubmittedCurrent) {
-                    borderClass = 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text)]';
+                    borderClass = 'border-[var(--blue)] bg-[var(--blue-soft)] text-[var(--text)]';
                   } else if (isSubmittedCurrent) {
                     if (isCorrect) {
-                      borderClass = 'border-[#4ADE80] bg-[#4ADE80]/15 text-[#4ADE80] font-semibold';
+                      borderClass = 'border-[var(--success)] bg-[var(--success-soft)] text-[var(--success-text)] font-semibold';
                     } else if (isSelected && !isCorrect) {
-                      borderClass = 'border-[#F87171] bg-[#F87171]/15 text-[#F87171]';
+                      borderClass = 'border-[var(--danger)] bg-[var(--danger-soft)] text-[var(--danger-text)]';
                     }
                   }
 
@@ -378,10 +378,10 @@ function QuizArena() {
                         <span>{opt}</span>
                       </div>
                       {isSubmittedCurrent && isCorrect && (
-                        <CheckCircle2 className="w-4 h-4 text-[#4ADE80] shrink-0" />
+                        <CheckCircle2 className="w-4 h-4 text-[var(--success)] shrink-0" />
                       )}
                       {isSubmittedCurrent && isSelected && !isCorrect && (
-                        <XCircle className="w-4 h-4 text-[#F87171] shrink-0" />
+                        <XCircle className="w-4 h-4 text-[var(--danger)] shrink-0" />
                       )}
                     </button>
                   );
@@ -391,7 +391,7 @@ function QuizArena() {
               {/* Rationale / Explanation reveal */}
               {currentFeedback && (
                 <div className="p-4 rounded-xl bg-[var(--bg)] border border-[var(--line)] space-y-1.5 animate-in fade-in duration-300">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--accent)]">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--blue)]">
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>Explanation & Pedagogical Rationale</span>
                   </div>
@@ -402,7 +402,7 @@ function QuizArena() {
                 </div>
               )}
 
-              {quizError && <p role="alert" className="text-sm text-[var(--danger)]">{quizError}</p>}
+              {quizError && <p role="alert" className="text-sm text-[var(--danger-text)]">{quizError}</p>}
               {/* Action buttons */}
               <div className="flex items-center justify-between pt-2">
                 <button
@@ -440,7 +440,7 @@ function QuizArena() {
         ) : (
           /* Final Results View */
           <div className="max-w-md mx-auto p-6 sm:p-8 rounded-2xl bg-[var(--surface)] border border-[var(--line)] text-center space-y-6 shadow-2xl">
-            <div className="w-16 h-16 rounded-2xl bg-[var(--accent-soft)] border border-[var(--accent)] flex items-center justify-center text-[var(--accent)] mx-auto">
+            <div className="w-16 h-16 rounded-2xl bg-[var(--accent-soft)] border border-[var(--accent)] flex items-center justify-center text-[var(--accent-text)] mx-auto">
               <Award className="w-8 h-8" />
             </div>
 
@@ -453,14 +453,14 @@ function QuizArena() {
 
             <div className="p-4 rounded-xl bg-[var(--bg)] border border-[var(--line)] flex items-center justify-around">
               <div>
-                <div className="text-2xl font-black text-[var(--accent)]">
+                <div className="text-2xl font-black text-[var(--blue)]">
                   {completion.score} / {completion.total}
                 </div>
                 <div className="text-xs text-[var(--text-2)] uppercase font-bold">Accuracy</div>
               </div>
-              <div className="w-px h-8 bg-[var(--surface-3)]" />
+              <div className="w-px h-8 bg-[var(--line)]" />
               <div>
-                <div data-testid="quiz-xp-award" className="text-2xl font-black text-[var(--accent)]">
+                <div data-testid="quiz-xp-award" className="text-2xl font-black text-[var(--accent-text)]">
                   +{completion.xp}
                 </div>
                 <div className="text-xs text-[var(--text-2)] uppercase font-bold">XP Awarded</div>
@@ -471,7 +471,7 @@ function QuizArena() {
             <div className="flex gap-3">
               <button
                 onClick={restartQuiz}
-                className="flex-1 py-3 rounded-xl bg-[var(--bg)] border border-[var(--line)] hover:border-[#F1F2F4] text-xs font-bold text-[var(--text)] transition-colors"
+                className="flex-1 py-3 rounded-xl bg-[var(--bg)] border border-[var(--line-strong)] hover:border-[var(--blue)] text-xs font-bold text-[var(--text)] transition-colors"
               >
                 Practice Again
               </button>

@@ -1,14 +1,21 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useEffect, useSyncExternalStore } from 'react';
-import { Laptop, Moon, Sun } from 'lucide-react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useSyncExternalStore,
+} from 'react';
+import { Moon, Sun } from 'lucide-react';
 
-export type ThemePreference = 'system' | 'light' | 'dark';
+export type ThemePreference = 'light' | 'dark';
 export type ResolvedTheme = 'light' | 'dark';
 
 export const THEME_STORAGE_KEY = 'lockdin-theme';
 
-export const THEME_INIT_SCRIPT = `(function(){try{var k='${THEME_STORAGE_KEY}';var s=localStorage.getItem(k);var p=(s==='light'||s==='dark'||s==='system')?s:'system';var r=p==='system'?(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'):p;var d=document.documentElement;d.setAttribute('data-theme',r);d.style.colorScheme=r;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',r==='dark'?'#0B1514':'#FBF6EA');}catch(e){document.documentElement.setAttribute('data-theme','dark');}})();`;
+export const THEME_INIT_SCRIPT = `(function(){try{var k='${THEME_STORAGE_KEY}';var s=localStorage.getItem(k);if(s==='system'){localStorage.removeItem(k);s=null;}var r=(s==='light'||s==='dark')?s:(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');var d=document.documentElement;d.setAttribute('data-theme',r);d.style.colorScheme=r;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',r==='dark'?'#151D25':'#F4F6F8');}catch(e){document.documentElement.setAttribute('data-theme','dark');}})();`;
 
 const listeners = new Set<() => void>();
 
@@ -32,18 +39,28 @@ function subscribe(listener: () => void) {
   };
 }
 
-function readPreference(): ThemePreference {
-  if (typeof window === 'undefined') return 'system';
+export function normalizeStoredTheme(raw: string | null | undefined): ThemePreference | null {
+  if (raw === 'light' || raw === 'dark') return raw;
+  return null;
+}
+
+function readManualPreference(): ThemePreference | null {
+  if (typeof window === 'undefined') return null;
   try {
-    const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-    return stored === 'light' || stored === 'dark' || stored === 'system' ? stored : 'system';
+    const raw = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (raw === 'system') {
+      window.localStorage.removeItem(THEME_STORAGE_KEY);
+      return null;
+    }
+    return normalizeStoredTheme(raw);
   } catch {
-    return 'system';
+    return null;
   }
 }
 
-function resolvePreference(preference: ThemePreference): ResolvedTheme {
-  if (preference !== 'system') return preference;
+function resolveEffectiveTheme(): ResolvedTheme {
+  const manual = readManualPreference();
+  if (manual) return manual;
   if (typeof window === 'undefined' || !window.matchMedia) return 'dark';
   return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
 }
@@ -55,42 +72,86 @@ function applyThemeToDom(resolved: ResolvedTheme) {
   root.style.colorScheme = resolved;
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) {
-    meta.setAttribute('content', resolved === 'dark' ? '#0B1514' : '#FBF6EA');
+    meta.setAttribute('content', resolved === 'dark' ? '#151D25' : '#F4F6F8');
   }
 }
 
 interface ThemeContextValue {
   preference: ThemePreference;
   resolved: ResolvedTheme;
+  isManual: boolean;
   setPreference: (next: ThemePreference) => void;
+  adoptProfilePreference: (profileTheme: string | null | undefined) => void;
+  registerProfileSync: (syncFn: ((next: ThemePreference) => void) | null) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
-  preference: 'system',
+  preference: 'dark',
   resolved: 'dark',
+  isManual: false,
   setPreference: () => {},
+  adoptProfilePreference: () => {},
+  registerProfileSync: () => {},
 });
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const preference = useSyncExternalStore<ThemePreference>(subscribe, readPreference, () => 'system');
-  const resolved = resolvePreference(preference);
+  const manual = useSyncExternalStore<ThemePreference | null>(
+    subscribe,
+    readManualPreference,
+    () => null,
+  );
+  const resolved = useSyncExternalStore<ResolvedTheme>(
+    subscribe,
+    resolveEffectiveTheme,
+    () => 'dark',
+  );
+  const syncRef = useRef<((next: ThemePreference) => void) | null>(null);
 
   useEffect(() => {
     applyThemeToDom(resolved);
   }, [resolved]);
 
   const setPreference = useCallback((next: ThemePreference) => {
+    const valid = normalizeStoredTheme(next);
+    if (!valid) return;
     try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, next);
+      window.localStorage.setItem(THEME_STORAGE_KEY, valid);
     } catch {
       // Ignore storage errors in restricted browsing contexts.
     }
-    applyThemeToDom(resolvePreference(next));
+    applyThemeToDom(valid);
+    emitChange();
+    syncRef.current?.(valid);
+  }, []);
+
+  const adoptProfilePreference = useCallback((profileTheme: string | null | undefined) => {
+    const valid = normalizeStoredTheme(profileTheme);
+    if (!valid) return;
+    if (readManualPreference() !== null) return;
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, valid);
+    } catch {
+      // Ignore storage errors cleanly.
+    }
+    applyThemeToDom(valid);
     emitChange();
   }, []);
 
+  const registerProfileSync = useCallback((syncFn: ((next: ThemePreference) => void) | null) => {
+    syncRef.current = syncFn;
+  }, []);
+
   return (
-    <ThemeContext.Provider value={{ preference, resolved, setPreference }}>
+    <ThemeContext.Provider
+      value={{
+        preference: resolved,
+        resolved,
+        isManual: manual !== null,
+        setPreference,
+        adoptProfilePreference,
+        registerProfileSync,
+      }}
+    >
       {children}
     </ThemeContext.Provider>
   );
@@ -100,14 +161,13 @@ export function useTheme() {
   return useContext(ThemeContext);
 }
 
-const OPTIONS: { value: ThemePreference; label: string; Icon: typeof Laptop }[] = [
-  { value: 'system', label: 'System', Icon: Laptop },
+const OPTIONS: { value: ThemePreference; label: string; Icon: typeof Sun }[] = [
   { value: 'light', label: 'Light', Icon: Sun },
   { value: 'dark', label: 'Dark', Icon: Moon },
 ];
 
 export function ThemeToggle({ compact = false }: { compact?: boolean }) {
-  const { preference, setPreference } = useTheme();
+  const { resolved, setPreference } = useTheme();
   const isClient = useSyncExternalStore(() => () => {}, () => true, () => false);
 
   return (
@@ -117,7 +177,7 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
       className="inline-flex items-center rounded-full border border-[var(--line)] bg-[var(--surface)] p-0.5"
     >
       {OPTIONS.map(({ value, label, Icon }) => {
-        const active = isClient && preference === value;
+        const active = isClient && resolved === value;
         return (
           <button
             key={value}
@@ -128,7 +188,7 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
             title={`${label} theme`}
             className={`inline-flex min-h-9 min-w-9 items-center justify-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors ${
               active
-                ? 'bg-[var(--accent-soft)] text-[var(--text)]'
+                ? 'bg-[var(--blue-soft)] text-[var(--blue)] font-semibold'
                 : 'text-[var(--text-2)] hover:text-[var(--text)]'
             }`}
           >

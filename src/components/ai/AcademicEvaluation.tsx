@@ -66,7 +66,7 @@ export function AcademicEvaluation() {
   return <details className="rounded-lg border border-[var(--line)] p-3 text-sm">
     <summary className="cursor-pointer font-semibold">Synthetic academic comparisons</summary>
     {openAI?<div className="space-y-2">
-      <div role="status" className="space-y-0.5 text-xs text-[#D1D2DA]">
+      <div role="status" className="space-y-0.5 text-xs text-[var(--text-2)]">
         <p>{openAI.configured?'Staging OpenAI key configured.':'Staging OpenAI key required.'}</p>
         <p>{openAI.verifyApproved?'Live dual-model test authorized (LOCKDIN_OPENAI_LIVE_APPROVED=true).':'Live dual-model test disabled (requires LOCKDIN_OPENAI_LIVE_APPROVED=true).'}</p>
         <p>{openAI.liveApproved?'Academic benchmark fixture authorized.':'Academic benchmark fixture disabled (requires LOCKDIN_OPENAI_ACADEMIC_RUN=luna-pdf-retest-20261118).'}</p>
@@ -75,7 +75,7 @@ export function AcademicEvaluation() {
         <button disabled={busy||!openAI.configured} className="rounded-lg border border-[var(--line)] px-3 py-2 disabled:opacity-50" onClick={()=>void run('openai-models')}>
           Verify model access
         </button>
-        <button disabled={busy||!openAI.configured||!openAI.verifyApproved} className="rounded-lg border border-[var(--accent)] px-3 py-2 disabled:opacity-50" onClick={()=>void run('openai-verify')}>
+        <button disabled={busy||!openAI.configured||!openAI.verifyApproved} className="rounded-lg border border-[var(--blue)] px-3 py-2 text-[var(--blue)] disabled:opacity-50" onClick={()=>void run('openai-verify')}>
           {busy?'Testing OpenAI models…':'Test both OpenAI models (gpt-6-luna & gpt-6.1-terra)'}
         </button>
       </div>
@@ -90,19 +90,19 @@ export function AcademicEvaluation() {
       </div>
       {fixture&&<p>Request ceiling ₹{fixture.ceiling?.toFixed(2)} · {fixture.expected}</p>}
       <div className="mt-3 border-t border-[var(--line)] pt-3 space-y-2">
-        <div role="status" className="space-y-0.5 text-xs text-[#D1D2DA]">
+        <div role="status" className="space-y-0.5 text-xs text-[var(--text-2)]">
           <p>{openAI.hybridGeminiConfigured ? 'Gemini API key configured.' : 'Gemini API key missing.'} · {openAI.hybridGeminiApproved ? 'Hybrid Student Pool enabled (LOCKDIN_GEMINI_STUDENT_HYBRID_APPROVED=true).' : 'Hybrid Student Pool disabled (LOCKDIN_GEMINI_STUDENT_HYBRID_APPROVED!=true).'}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button disabled={busy||!openAI.hybridGeminiConfigured} className="rounded-lg border border-[var(--line)] px-3 py-2 disabled:opacity-50" onClick={()=>void run('model-catalog')}>
             Check Gemini connection and model list
           </button>
-          <button disabled={busy||!openAI.hybridGeminiConfigured} className="rounded-lg border border-[var(--accent)] px-3 py-2 disabled:opacity-50" onClick={()=>void run('gemini-hybrid-probe')}>
+          <button disabled={busy||!openAI.hybridGeminiConfigured} className="rounded-lg border border-[var(--blue)] px-3 py-2 text-[var(--blue)] disabled:opacity-50" onClick={()=>void run('gemini-hybrid-probe')}>
             {busy?'Probing Gemini models…':'Probe 4 Hybrid Gemini models'}
           </button>
         </div>
-        {geminiProbe.map(item=><p key={item.model} className="text-xs text-[#D1D2DA]">{item.model} · HTTP {item.http??'unavailable'}{item.elapsedMs!=null?` · ${item.elapsedMs} ms`:''}</p>)}
-        {catalog&&<p className="mt-1 text-xs text-[#D1D2DA]" role="status">
+        {geminiProbe.map(item=><p key={item.model} className="text-xs text-[var(--text-2)]">{item.model} · HTTP {item.http??'unavailable'}{item.elapsedMs!=null?` · ${item.elapsedMs} ms`:''}</p>)}
+        {catalog&&<p className="mt-1 text-xs text-[var(--text-2)]" role="status">
           Model catalog HTTP {catalog.http??'unavailable'}
           {catalog.listed.length>0 ? ' · '+catalog.listed.join(', ') : ''}
           {catalog.http===200&&!catalog.complete ? ' · partial list' : ''}

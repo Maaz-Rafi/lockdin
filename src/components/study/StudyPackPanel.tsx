@@ -144,9 +144,9 @@ export function StudyPackPanel({ state, renderNotes }: {
   const chapters = pack?.chapters ?? draft?.chapters ?? [];
   const readable = chapters.filter(chapter => chapter.parts.length);
   const ready = readable.filter(chapter => chapter.parts.every((_, index) => pack?.results[`${chapter.id}:${index + 1}`])).length;
-  const button = 'rounded-md border border-[#494D5D] px-3 py-2 text-sm disabled:opacity-50 hover:border-[var(--accent)]';
+  const button = 'rounded-md border border-[var(--line-strong)] px-3 py-2 text-sm disabled:opacity-50 hover:border-[var(--blue)]';
   return (
-    <section className="my-3 min-w-0 space-y-3 rounded-xl border border-[#343745] p-3" aria-label="Study pack">
+    <section className="my-3 min-w-0 space-y-3 rounded-xl border border-[var(--line)] p-3" aria-label="Study pack">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-semibold">{pack?.subject ?? draft?.subject ?? 'Study pack'}</h2>
         {pack && <p className="text-xs text-[var(--text-2)]">{ready} of {readable.length} readable chapters ready</p>}
@@ -159,7 +159,7 @@ export function StudyPackPanel({ state, renderNotes }: {
         </div>
       )}
       {chapters.map((chapter, index) => (
-        <details key={chapter.id} open={index === 0} className="min-w-0 rounded-md border border-[#343745] px-3 py-2">
+        <details key={chapter.id} open={index === 0} className="min-w-0 rounded-md border border-[var(--line)] px-3 py-2">
           <summary className="cursor-pointer break-words text-sm font-medium">Chapter {chapter.number} · {chapter.title} · {chapter.words ? `${chapter.words.toLocaleString()} words` : 'No readable sources'}</summary>
           <ul className="my-2 space-y-1 text-xs text-[var(--text-2)]">
             {chapter.files.map(file => <li key={file.id} className="break-words">{file.title} · {file.indexedPages ? `${file.indexedPages}${file.pages ? ` of ${file.pages}` : ''} indexed pages` : 'No readable index'}</li>)}

@@ -202,9 +202,9 @@ export function ExamCountdown({
               <span
                 className={`inline-block h-2 w-2 rounded-full ${
                   !loaded || error || !event
-                    ? 'bg-[#6B6C7A]'
+                    ? 'bg-[var(--text-3)]'
                     : isUrgent
-                      ? 'bg-[var(--warning)] animate-pulse'
+                      ? 'bg-[var(--danger)] animate-pulse'
                       : 'bg-[var(--accent)]'
                 }`}
               />
@@ -215,8 +215,8 @@ export function ExamCountdown({
                 <span
                   className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                     isUrgent
-                      ? 'bg-[var(--surface-3)] text-[var(--danger)] border border-[var(--danger)]'
-                      : 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent)]'
+                      ? 'bg-[var(--danger-soft)] text-[var(--danger-text)] border border-[var(--danger)]'
+                      : 'bg-[var(--accent-soft)] text-[var(--amber-soft-text)] border border-[var(--accent)]'
                   }`}
                 >
                   {countdown.label}

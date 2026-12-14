@@ -326,22 +326,22 @@ export function BattleRoom({id,showResults=false}:{id:string;showResults?:boolea
       <header className={card+' flex flex-wrap items-start justify-between gap-3'}>
         <div><h1 className="break-words text-2xl font-bold">{terminated&&showResults?'Battle results':state.subject}</h1>
           <p className="text-sm capitalize text-[var(--text-2)]">{state.difficulty} · {state.question_count} questions · {state.timer}s</p></div>
-        <span className="rounded-md bg-[#322A41] px-2 py-1 text-xs text-[var(--accent)]">{names[state.status]??state.status}</span>
+        <span className="rounded-md bg-[var(--blue-soft)] px-2 py-1 text-xs font-medium text-[var(--blue)]">{names[state.status]??state.status}</span>
       </header>
       {state.chapter&&<p className="text-sm text-[var(--text-2)]">{state.chapter}</p>}
       {state.status==='active'&&state.round!==null&&<progress aria-label="Match progress" max={state.question_count} value={state.round+(state.question?.correct===undefined?0:1)}
-        className="h-1.5 w-full overflow-hidden rounded-full accent-[var(--accent)]"/>}
+        className="h-1.5 w-full overflow-hidden rounded-full accent-[var(--blue)]"/>}
       {state.status!=='expired'&&<section className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-4" aria-label="Battle scoreboard">
         <PlayerCard name={hostName} you={state.mine} points={state.host_score} info={playerInfo(state,true)}/>
-        <span aria-hidden="true" className="text-xs font-bold text-[var(--accent)]">VS</span>
+        <span aria-hidden="true" className="text-xs font-bold text-[var(--blue)]">VS</span>
         <PlayerCard name={guestName} you={!state.mine} points={state.guest_score} info={playerInfo(state,false)}/>
       </section>}
       {state.status==='waiting'&&<section className={card+' grid gap-3'}>
         <h2 className="font-semibold">Waiting room</h2>
         {!state.guest&&<p className="text-sm">Waiting for an opponent.</p>}
-        {state.preparing&&<div role="status" className="grid gap-2 rounded-xl border border-[var(--accent)] bg-[var(--accent-soft)] px-3.5 py-2.5 text-sm font-medium text-[var(--accent)]">
-          <div className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]"/><span>Preparing questions…</span></div>
-          <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--bg)]" aria-hidden="true"><div className="h-full w-2/5 mx-auto rounded-full bg-[var(--accent)] animate-pulse"/></div>
+        {state.preparing&&<div role="status" className="grid gap-2 rounded-xl border border-[var(--blue)] bg-[var(--blue-soft)] px-3.5 py-2.5 text-sm font-medium text-[var(--blue)]">
+          <div className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin text-[var(--blue)]"/><span>Preparing questions…</span></div>
+          <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--bg)]" aria-hidden="true"><div className="h-full w-2/5 mx-auto rounded-full bg-[var(--blue)] animate-pulse"/></div>
         </div>}
         <ErrorLine text={state.preparation_error??''}/>
         {eligibleToPrepare&&state.mine&&(state.preparation_error||prepareFailed)&&!state.preparing&&<button className={primary+' justify-self-start'}
@@ -354,7 +354,7 @@ export function BattleRoom({id,showResults=false}:{id:string;showResults?:boolea
         {state.mine&&state.visibility==='private'&&!state.guest&&<div className="grid gap-2">
           {state.roomCode&&<div className="rounded-lg border border-[var(--line-strong)] p-3">
             <p className="text-xs text-[var(--text-2)]">Room code</p>
-            <div className="mt-1 flex flex-wrap items-center gap-3"><strong className="font-mono text-xl tracking-widest text-[var(--accent)]">{state.roomCode}</strong>
+            <div className="mt-1 flex flex-wrap items-center gap-3"><strong className="font-mono text-xl tracking-widest text-[var(--accent-text)]">{state.roomCode}</strong>
               <button type="button" className={button} onClick={()=>void navigator.clipboard.writeText(state.roomCode!)
                 .then(()=>setCopy('Room code copied.')).catch(()=>setCopy('Select and copy the room code.'))}>Copy code</button></div>
           </div>}
@@ -372,16 +372,16 @@ export function BattleRoom({id,showResults=false}:{id:string;showResults?:boolea
           <button className={button} disabled={busy} onClick={()=>{if(window.confirm('Close this waiting room?'))void action({action:'forfeit'});}}>Leave room</button></div>
       </section>}
       {state.status==='expired'&&<p className={card}>This room expired or was closed.</p>}
-      {beforeStart&&<p className={card+' py-8 text-center text-3xl font-semibold text-[var(--accent)]'} role="status">
+      {beforeStart&&<p className={card+' py-8 text-center text-3xl font-semibold text-[var(--accent-text)]'} role="status">
         {clock&&state.starts_at?Math.ceil((Date.parse(state.starts_at)-now)/1000)>0?Math.ceil((Date.parse(state.starts_at)-now)/1000):'BATTLE!':3}
       </p>}
       {state.status==='active'&&state.question&&state.round!==null&&<section className={card+' grid gap-3'}>
         <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm">Question {state.round+1} / {state.question_count}</span>
-          <span className={'flex items-center gap-1 rounded-full border px-3 py-1 text-sm tabular-nums '+(seconds<=5?'border-[#FF9B88] text-[var(--danger)]':'border-[var(--accent)] text-[var(--accent)]')} aria-label={seconds+' seconds remaining'}><Clock size={15}/>{seconds}s</span></div>
+          <span className={'flex items-center gap-1 rounded-full border px-3 py-1 text-sm tabular-nums '+(seconds<=5?'border-[var(--danger)] text-[var(--danger-text)]':'border-[var(--blue)] text-[var(--blue)]')} aria-label={seconds+' seconds remaining'}><Clock size={15}/>{seconds}s</span></div>
         <h2 className="whitespace-pre-wrap break-words font-semibold">{state.question.question}</h2>
         <div className="grid gap-2" role="group" aria-label="Answer options">
           {state.question.options.map((option,index)=><button type="button" key={index} className={button+' flex min-h-12 items-center gap-3 break-words text-left text-sm motion-safe:transition-colors disabled:opacity-100 '+(state.question?.correct===index?
-            'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]':picked===index?'border-[var(--accent)] bg-[var(--accent-soft)] text-[#E0D4FF]':'')}
+            'border-[var(--success)] bg-[var(--success-soft)] text-[var(--success-text)]':picked===index?'border-[var(--blue)] bg-[var(--blue-soft)] text-[var(--text)]':'')}
             disabled={busy||!answering||state.choice!==null} aria-pressed={picked===index}
             onClick={()=>{if(state.round!==null)setSelection({round:state.round,choice:index});}}>
             <span className="rounded bg-[var(--surface-2)] px-2 py-1 font-mono">{String.fromCharCode(65+index)}</span>

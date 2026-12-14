@@ -322,7 +322,7 @@ export function SemesterManager() {
       )}
 
       {data?.migrationRequired && (
-        <section className="rounded-xl border border-[#FBBF24]/40 bg-[#FBBF24]/10 p-4 text-sm text-[#FDE68A]">
+        <section className="rounded-xl border border-[var(--warning)] bg-[var(--accent-soft)] p-4 text-sm text-[var(--amber-soft-text)]">
           <h2 className="font-bold">Database migration required on this environment</h2>
           <p className="mt-1 text-xs leading-relaxed">
             The <code className="rounded bg-[var(--bg)] px-1.5 py-0.5">academic_semesters</code> migration has not been applied to the connected Supabase database yet. Existing subjects and notes continue working safely via legacy semester numbers until the migration is applied.
@@ -604,7 +604,7 @@ export function SemesterManager() {
                       )}
                       <button
                         type="button"
-                        className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[#FF6B6B]/40 bg-[#FF6B6B]/10 px-2.5 py-1 text-xs font-medium text-[#FFB4B4] transition hover:bg-[#FF6B6B]/20 disabled:opacity-50"
+                        className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[var(--danger)] bg-[var(--danger-soft)] px-2.5 py-1 text-xs font-medium text-[var(--danger-text)] transition hover:opacity-90 disabled:opacity-50"
                         disabled={busy}
                         onClick={() => void deleteSemester(semester)}
                       >
@@ -783,9 +783,9 @@ export function SemesterManager() {
                 {unassignedPublishedSubjects.map((subject) => (
                   <span
                     key={subject.id}
-                    className="rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1 text-xs text-[#D8D8E0]"
+                    className="rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1 text-xs text-[var(--text-2)]"
                   >
-                    <strong className="text-[var(--accent)]">{subject.code}</strong> · {subject.name} (Legacy Sem {subject.semester})
+                    <strong className="text-[var(--blue)]">{subject.code}</strong> · {subject.name} (Legacy Sem {subject.semester})
                   </span>
                 ))}
               </div>

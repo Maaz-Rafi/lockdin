@@ -568,7 +568,7 @@ function StudyCompanionContent() {
               <ul className="max-h-52 space-y-1 overflow-y-auto">
                 {historyRows.map(row => <li key={row.id}>
                   <button type="button" disabled={historyBusy || isLoading || studyPack.busy} onClick={() => void reopenConversation(row.id)}
-                    className="block w-full rounded-lg p-2 text-left hover:bg-[#262832] disabled:opacity-50" aria-current={row.id === conversationId ? 'true' : undefined}>
+                    className="block w-full rounded-lg p-2 text-left hover:bg-[var(--surface-3)] disabled:opacity-50" aria-current={row.id === conversationId ? 'true' : undefined}>
                     <span className="block truncate text-xs">{row.title}</span>
                     <time dateTime={row.last_activity} className="text-xs text-[var(--text-2)]">{new Date(row.last_activity).toLocaleString()}</time>
                   </button>
@@ -675,7 +675,7 @@ function StudyCompanionContent() {
           chat={<>
             <div className={styles.chatScroll} data-chat-scroll role="log" aria-label="Study conversation" aria-live="polite" aria-busy={isLoading}>
               <div className={styles.readingWidth}>
-                <section className="mb-4 rounded-xl border border-[#343745] bg-[#171920] p-3" aria-label="Search selected source excerpts">
+                <section className="mb-4 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3" aria-label="Search selected source excerpts">
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <div><h2 className="text-sm font-semibold">Search source excerpts</h2><p className="text-xs text-[var(--text-2)]">Deterministic search of selected, accessible indexed materials and personal notes. No AI call is made.</p></div>
                     <span className="text-xs text-[var(--text-2)]">{selectedCount} selected</span>
@@ -697,11 +697,11 @@ function StudyCompanionContent() {
                       const topics = learning?.topics.filter(item => item.unit_id === chapter?.id) ?? [];
                       return <li key={`${citation.resourceId}-${citation.pageNumber}-${citation.paragraph}-${citation.id}`} className="rounded-lg border border-[var(--line)] p-3">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <span className="font-semibold text-[var(--accent)]">{citation.documentTitle} · {citation.paragraph ? `paragraph ${citation.paragraph}` : `page ${citation.pageNumber}`}</span>
-                          {citation.resourceId && <button type="button" onClick={() => source && setPreviewDoc({ source, citation })} className="font-semibold text-[var(--accent)] hover:underline">Open source</button>}
+                          <span className="font-semibold text-[var(--blue)]">{citation.documentTitle} · {citation.paragraph ? `paragraph ${citation.paragraph}` : `page ${citation.pageNumber}`}</span>
+                          {citation.resourceId && <button type="button" onClick={() => source && setPreviewDoc({ source, citation })} className="font-semibold text-[var(--blue)] hover:underline">Open source</button>}
                         </div>
-                        <p className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-[#E3E4E8]">{excerpt}</p>
-                        {chapter && subject && <p className="mt-2 text-xs text-[var(--text-2)]">Related: <Link className="text-[var(--accent)] hover:underline" href={`/subjects/${subject.slug}/chapters/${chapter.id}`}>Chapter {chapter.display_label?.trim() || chapter.unit_number} · {chapter.name}</Link>{topics.length > 0 && <> · Topics: {topics.slice(0, 4).map(topic => topic.name).join(', ')}</>}</p>}
+                        <p className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-[var(--text)]">{excerpt}</p>
+                        {chapter && subject && <p className="mt-2 text-xs text-[var(--text-2)]">Related: <Link className="text-[var(--blue)] hover:underline" href={`/subjects/${subject.slug}/chapters/${chapter.id}`}>Chapter {chapter.display_label?.trim() || chapter.unit_number} · {chapter.name}</Link>{topics.length > 0 && <> · Topics: {topics.slice(0, 4).map(topic => topic.name).join(', ')}</>}</p>}
                       </li>;
                     })}
                   </ol>}
@@ -726,7 +726,7 @@ function StudyCompanionContent() {
                     {msg.role === 'assistant' ? msg.content && answerMarkdown(msg.content, msg.citations) : <div className={styles.messageText}>{msg.content}</div>}
                     {msg.quiz && <StudyQuiz questions={msg.quiz} citations={msg.citations ?? []} render={answerMarkdown} />}
                     {msg.practice && <StudyExamPractice items={msg.practice} citations={msg.citations ?? []} render={answerMarkdown} />}
-                    {msg.generalAnswer && <section className="my-3 min-w-0 rounded-lg border border-[#494D5D] p-3" aria-label="General explanation">
+                    {msg.generalAnswer && <section className="my-3 min-w-0 rounded-lg border border-[var(--line-strong)] p-3" aria-label="General explanation">
                       <h3 className="mb-1 text-sm font-semibold">General explanation</h3>
                       {answerMarkdown(msg.generalAnswer)}
                     </section>}
@@ -917,7 +917,7 @@ function StudyCompanionContent() {
                       </div>
 
                       <div className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--line)] space-y-2">
-                        <div className="text-xs font-bold text-[var(--accent)] uppercase">Essential Definitions</div>
+                        <div className="text-xs font-bold text-[var(--blue)] uppercase">Essential Definitions</div>
                         {activeArtifact.content.revision_summary.definitions.map((d: {term: string; definition: string}, i: number) => (
                           <div key={i} className="text-xs">
                             <span className="font-bold text-[var(--text)]">{d.term}:</span>{' '}
@@ -927,10 +927,10 @@ function StudyCompanionContent() {
                       </div>
 
                       <div className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--line)] space-y-1.5">
-                        <div className="text-xs font-bold text-[#FBBF24] uppercase">Top Exam Pitfalls</div>
+                        <div className="text-xs font-bold text-[var(--warning-text)] uppercase">Top Exam Pitfalls</div>
                         {activeArtifact.content.revision_summary.top_traps.map((t: string, i: number) => (
                           <div key={i} className="text-xs text-[var(--text)] flex items-start gap-1.5">
-                            <span className="text-[#FBBF24]">•</span>
+                            <span className="text-[var(--warning-text)]">•</span>
                             <span>{t}</span>
                           </div>
                         ))}

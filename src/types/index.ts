@@ -17,6 +17,7 @@ export interface Profile {
   status: UserStatus;
   onboarding_completed: boolean;
   is_public: boolean;
+  theme_preference?: 'light' | 'dark' | null;
   created_at: string;
   updated_at: string;
 }

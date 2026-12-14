@@ -146,13 +146,13 @@ export default function DashboardPage() {
             <Link
               key={item.href}
               href={item.href}
-              className="flex flex-col justify-between gap-2 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--surface-2)]"
+              className="flex flex-col justify-between gap-2 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 transition-colors hover:border-[var(--blue)] hover:bg-[var(--surface-3)]"
             >
               <div>
                 <div className="type-card-title text-[var(--text)]">{item.title}</div>
                 <p className="mt-1 text-sm text-[var(--text-2)]">{item.desc}</p>
               </div>
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent)]">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--blue)]">
                 Open <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" />
               </span>
             </Link>
@@ -231,23 +231,23 @@ export default function DashboardPage() {
             <section className={`${card} space-y-3`}>
               <div className="flex items-center justify-between">
                 <h2 className="type-card-title flex items-center gap-2 text-[var(--text)]">
-                  <Trophy size={18} strokeWidth={1.5} className="text-[var(--accent)]" aria-hidden="true" />
+                  <Trophy size={18} strokeWidth={1.5} className="text-[var(--blue-deco)]" aria-hidden="true" />
                   Leaderboard
                 </h2>
-                <Link href="/leaderboard" className="text-xs font-semibold text-[var(--accent)] hover:underline">
+                <Link href="/leaderboard" className="text-xs font-semibold text-[var(--blue)] hover:underline">
                   Full board
                 </Link>
               </div>
               <div className="divide-y divide-[var(--line)] text-sm">
                 <div className="flex items-center justify-between py-2 text-[var(--text-2)]">
                   <span>Top 3 cohort leaders</span>
-                  <Link href="/leaderboard" className="text-xs font-medium text-[var(--accent)] hover:underline">
+                  <Link href="/leaderboard" className="text-xs font-medium text-[var(--blue)] hover:underline">
                     View ranks
                   </Link>
                 </div>
-                <div className="flex items-center justify-between rounded-lg bg-[var(--accent-soft)] px-2.5 py-2 font-medium text-[var(--text)]">
+                <div className="flex items-center justify-between rounded-lg bg-[var(--blue-soft)] px-2.5 py-2 font-medium text-[var(--text)]">
                   <span>You ({studentDisplayName(profile)})</span>
-                  <span data-testid="dashboard-total-xp" className="font-mono tabular-nums text-[var(--accent)]">
+                  <span data-testid="dashboard-total-xp" className="font-mono font-semibold tabular-nums text-[var(--accent-text)]">
                     {xp ?? '—'} XP
                   </span>
                 </div>

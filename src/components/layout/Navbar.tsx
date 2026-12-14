@@ -71,7 +71,7 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
   return (
     <header className="glass-bar sticky top-0 z-30 h-16 border-b border-[var(--line)] px-3 sm:px-4 md:px-6 lg:px-8 flex items-center justify-between gap-2">
       {logoutError && (
-        <p role="alert" className="text-xs text-[var(--danger)]">
+        <p role="alert" className="text-xs text-[var(--danger-text)]">
           Sign-out failed. Please retry.
         </p>
       )}
@@ -98,19 +98,19 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
 
       {/* Right controls */}
       <div className="flex items-center gap-1.5 sm:gap-3">
-        {/* XP chip */}
-        <div className="hidden min-[390px]:flex min-h-9 items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--surface-2)] border border-[var(--line)] text-xs">
-          <Zap size={14} strokeWidth={1.75} className="text-[var(--accent)]" aria-hidden="true" />
-          <span data-testid="navbar-total-xp" className="font-mono font-medium tabular-nums text-[var(--text)]">
+        {/* XP chip (Amber highlight) */}
+        <div className="hidden min-[390px]:flex min-h-9 items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--accent-soft)] border border-[var(--accent)] text-xs">
+          <Zap size={14} strokeWidth={1.75} className="text-[var(--amber-soft-text)]" aria-hidden="true" />
+          <span data-testid="navbar-total-xp" className="font-mono font-semibold tabular-nums text-[var(--amber-soft-text)]">
             {xp ?? '—'}
           </span>
-          <span className="text-xs text-[var(--text-2)] font-medium hidden sm:inline">XP</span>
+          <span className="text-xs text-[var(--amber-soft-text)] font-medium hidden sm:inline">XP</span>
         </div>
 
         {/* Outlined New battle button */}
         <Link
           href="/arena/create"
-          className="hidden md:inline-flex min-h-11 items-center gap-1.5 px-3.5 rounded-xl border border-[var(--line-strong)] bg-transparent text-[var(--text)] text-xs font-semibold transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]"
+          className="hidden md:inline-flex min-h-11 items-center gap-1.5 px-3.5 rounded-xl border border-[var(--line-strong)] bg-transparent text-[var(--text)] text-xs font-semibold transition-colors hover:border-[var(--blue)] hover:bg-[var(--blue-soft)]"
         >
           <Swords size={16} strokeWidth={1.5} aria-hidden="true" />
           <span>New battle</span>
@@ -134,7 +134,7 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
               className={
                 tier !== 'free'
                   ? 'w-9 h-9 rounded-full p-[2px] flex items-center justify-center'
-                  : 'w-8 h-8 rounded-full bg-[var(--accent-soft)] border border-[var(--line-strong)] flex items-center justify-center font-semibold text-xs text-[var(--accent)]'
+                  : 'w-8 h-8 rounded-full bg-[var(--blue-soft)] border border-[var(--line-strong)] flex items-center justify-center font-semibold text-xs text-[var(--blue)]'
               }
               style={tier !== 'free' ? { background: 'var(--gold-foil)' } : undefined}
             >
@@ -174,7 +174,7 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
                   {studentDisplayName(profile)}
                 </div>
                 <div className="text-xs text-[var(--text-2)] truncate">{profile.email}</div>
-                <div className="mt-1.5 inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--success)] font-medium">
+                <div className="mt-1.5 inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-[var(--success-soft)] text-[var(--success-text)] font-medium">
                   <ShieldCheck size={14} strokeWidth={1.5} className="shrink-0" aria-hidden="true" />
                   Verified Student
                 </div>
@@ -191,9 +191,9 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
               <Link
                 href="/premium"
                 onClick={() => setIsDropdownOpen(false)}
-                className="mx-1.5 flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-[var(--accent)] hover:bg-[var(--surface-3)] transition-colors"
+                className="mx-1.5 flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-[var(--blue)] hover:bg-[var(--surface-3)] transition-colors"
               >
-                <Crown size={18} strokeWidth={1.5} className="shrink-0 text-[var(--accent)]" aria-hidden="true" />
+                <Crown size={18} strokeWidth={1.5} className="shrink-0 text-[var(--blue)]" aria-hidden="true" />
                 <span>Subscription Plans</span>
               </Link>
               <Link
@@ -237,7 +237,7 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
               <button
                 type="button"
                 onClick={handleLogout}
-                className="mx-1.5 w-[calc(100%-0.75rem)] flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-[var(--danger)] hover:bg-[var(--surface-3)] transition-colors text-left"
+                className="mx-1.5 w-[calc(100%-0.75rem)] flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-[var(--danger-text)] hover:bg-[var(--surface-3)] transition-colors text-left"
               >
                 <LogOut size={18} strokeWidth={1.5} className="shrink-0" aria-hidden="true" />
                 <span>Sign Out</span>

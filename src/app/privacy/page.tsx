@@ -43,7 +43,7 @@ export default function PrivacyPolicyPage() {
           </Link>
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-1.5 text-xs font-medium text-[#D1D2DA] hover:border-[var(--accent)] hover:text-[var(--text)] transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line-strong)] bg-[var(--bg)] px-3 py-1.5 text-xs font-medium text-[var(--text-2)] hover:border-[var(--blue)] hover:text-[var(--text)] transition-colors"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back to home</span>
@@ -53,7 +53,7 @@ export default function PrivacyPolicyPage() {
 
       <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6 space-y-8">
         <div className="space-y-2">
-          <div className="inline-flex items-center gap-1.5 rounded-md border border-[#4ADE80]/30 bg-[#4ADE80]/10 px-2.5 py-1 text-xs font-semibold text-[#4ADE80]">
+          <div className="inline-flex items-center gap-1.5 rounded-md border border-[var(--blue)]/30 bg-[var(--blue-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--blue)]">
             <ShieldCheck className="h-3.5 w-3.5" />
             <span>Student Privacy &amp; Data Protection</span>
           </div>
@@ -63,7 +63,7 @@ export default function PrivacyPolicyPage() {
           </p>
         </div>
 
-        <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 space-y-3 text-sm text-[#D1D2DA] leading-relaxed">
+        <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 space-y-3 text-sm text-[var(--text-2)] leading-relaxed">
           <h2 className="text-base font-bold text-[var(--text)]">1. Information We Collect</h2>
           <p>
             When you sign in with Google, LOCKD.IN stores your verified email address, display name, and profile avatar URL solely to authenticate your campus account, personalize your workspace, and verify access approvals.
@@ -73,7 +73,7 @@ export default function PrivacyPolicyPage() {
           </p>
         </section>
 
-        <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 space-y-3 text-sm text-[#D1D2DA] leading-relaxed">
+        <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 space-y-3 text-sm text-[var(--text-2)] leading-relaxed">
           <h2 className="text-base font-bold text-[var(--text)]">2. Encryption, Isolation &amp; Storage Security</h2>
           <ul className="list-disc pl-5 space-y-1.5">
             <li>All traffic is encrypted in transit using HTTPS/TLS with HTTP Strict Transport Security (HSTS) and enforced Content Security Policy (CSP).</li>
@@ -83,14 +83,14 @@ export default function PrivacyPolicyPage() {
           </ul>
         </section>
 
-        <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 space-y-3 text-sm text-[#D1D2DA] leading-relaxed">
+        <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 space-y-3 text-sm text-[var(--text-2)] leading-relaxed">
           <h2 className="text-base font-bold text-[var(--text)]">3. AI Study Companion &amp; Model Processing</h2>
           <p>
             When you submit questions in AI Study Companion, Quiz Arena, or Rescue Kit, only your prompt and relevant selected source excerpts are transmitted securely over TLS to our configured AI providers (Google Gemini and OpenAI) to generate your answer. Private notes and uploads are never visible to other students.
           </p>
         </section>
 
-        <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 space-y-3 text-sm text-[#D1D2DA] leading-relaxed">
+        <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 space-y-3 text-sm text-[var(--text-2)] leading-relaxed">
           <h2 className="text-base font-bold text-[var(--text)]">4. Your Privacy Controls &amp; Deletion Rights</h2>
           <ul className="list-disc pl-5 space-y-1.5">
             <li>

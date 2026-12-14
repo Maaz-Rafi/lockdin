@@ -92,7 +92,7 @@ export function Sidebar() {
           <BrandMark />
           {!collapsed && (
             <div className="min-w-0">
-              <span className="font-display font-extrabold text-base tracking-tight text-[var(--text)] group-hover:text-[var(--accent)] transition-colors">
+              <span className="font-display font-extrabold text-base tracking-tight text-[var(--text)] group-hover:text-[var(--blue)] transition-colors">
                 {APP_NAME}
               </span>
               <div className="text-xs text-[var(--text-3)] font-medium truncate">
@@ -142,7 +142,7 @@ export function Sidebar() {
                   className={cn(
                     'flex items-center gap-3 px-3 min-h-11 rounded-xl text-sm font-medium transition-colors group',
                     isActive
-                      ? 'bg-[var(--accent-soft)] text-[var(--text)]'
+                      ? 'bg-[var(--blue-soft)] text-[var(--text)]'
                       : 'text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--surface-3)]',
                   )}
                 >
@@ -153,7 +153,7 @@ export function Sidebar() {
                       aria-hidden="true"
                       className={cn(
                         'shrink-0 transition-colors',
-                        isActive ? 'text-[var(--accent)]' : 'text-[var(--text-2)] group-hover:text-[var(--text)]',
+                        isActive ? 'text-[var(--blue)]' : 'text-[var(--text-2)] group-hover:text-[var(--text)]',
                       )}
                     />
                     {!collapsed && <span className="truncate">{item.title}</span>}
@@ -180,7 +180,7 @@ export function Sidebar() {
             'flex items-center gap-3 px-3 min-h-11 rounded-xl text-sm font-semibold transition-colors group',
             collapsed && 'justify-center px-0',
             lockdActive
-              ? 'bg-[var(--accent-soft)] text-[var(--text)]'
+              ? 'bg-[var(--blue-soft)] text-[var(--text)]'
               : 'text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--surface-3)]',
           )}
         >
@@ -188,7 +188,7 @@ export function Sidebar() {
             size={20}
             strokeWidth={1.5}
             aria-hidden="true"
-            className={cn('shrink-0', lockdActive ? 'text-[var(--accent)]' : 'text-[var(--text-2)]')}
+            className={cn('shrink-0', lockdActive ? 'text-[var(--blue)]' : 'text-[var(--text-2)]')}
           />
           {!collapsed && <span>{lockdLabel}</span>}
           {collapsed && (

@@ -115,9 +115,9 @@ export const STUDIO_TOOLS = [
 
 // --- Quiz / Battle ---
 export const DIFFICULTY_OPTIONS = [
-  { value: 'easy', label: 'Easy', color: '#4ADE80' },
-  { value: 'medium', label: 'Medium', color: '#FBBF24' },
-  { value: 'hard', label: 'Hard', color: '#F87171' },
+  { value: 'easy', label: 'Easy', color: '#2FA67A' },
+  { value: 'medium', label: 'Medium', color: '#4F7391' },
+  { value: 'hard', label: 'Hard', color: '#E5484D' },
 ] as const;
 
 export const QUESTION_COUNT_OPTIONS = [5, 10, 15] as const;

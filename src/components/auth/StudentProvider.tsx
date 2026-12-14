@@ -1,6 +1,7 @@
 'use client';
 import { createContext, useContext, useEffect, useState } from 'react';
 import { InboxProvider } from '@/components/updates/Inbox';
+import { useTheme, type ThemePreference } from '@/components/theme/ThemeProvider';
 import type { Profile } from '@/types';
 
 const StudentContext = createContext<{ profile: Profile; setProfile: (profile: Profile) => void; xp: number | null } | null>(null);
@@ -8,6 +9,21 @@ const StudentContext = createContext<{ profile: Profile; setProfile: (profile: P
 export function StudentProvider({ profile: initialProfile, children }: { profile: Profile; children: React.ReactNode }) {
   const [profile, setProfile] = useState(initialProfile);
   const [xp, setXp] = useState<number | null>(null);
+  const { adoptProfilePreference, registerProfileSync } = useTheme();
+  useEffect(() => {
+    adoptProfilePreference(profile.theme_preference);
+  }, [profile.theme_preference, adoptProfilePreference]);
+  useEffect(() => {
+    registerProfileSync((next: ThemePreference) => {
+      setProfile((current) => ({ ...current, theme_preference: next }));
+      void fetch('/api/student/profile', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ theme_preference: next }),
+      }).catch(() => {});
+    });
+    return () => registerProfileSync(null);
+  }, [registerProfileSync]);
   useEffect(() => {
     let pending: AbortController | undefined;
     let lastXpAt = 0;

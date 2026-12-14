@@ -44,11 +44,11 @@ const CATEGORY_LABELS: Record<string, string> = {
 };
 
 const CATEGORY_COLORS: Record<string, string> = {
-  learning: 'text-[var(--accent)] border-[var(--accent)] bg-[var(--accent-soft)]',
-  membership: 'text-[#FBBF24] border-[#FBBF24]/30 bg-[#FBBF24]/10',
-  ai: 'text-[var(--accent)] border-[var(--accent)] bg-[var(--accent-soft)]',
-  community: 'text-[#60A5FA] border-[#60A5FA]/30 bg-[#60A5FA]/10',
-  feedback: 'text-[var(--danger)] border-[var(--danger)] bg-[var(--surface-3)]',
+  learning: 'text-[var(--blue)] border-[var(--blue)] bg-[var(--blue-soft)]',
+  membership: 'text-[var(--on-accent)] dark:text-[var(--accent)] border-[var(--accent)] bg-[var(--accent-soft)]',
+  ai: 'text-[var(--blue)] border-[var(--blue)] bg-[var(--blue-soft)]',
+  community: 'text-[var(--blue)] border-[var(--blue)] bg-[var(--blue-soft)]',
+  feedback: 'text-[var(--danger-text)] border-[var(--danger)] bg-[var(--danger-soft)]',
 };
 
 function formatIstTimestamp(iso: string) {
@@ -179,10 +179,10 @@ export default function AdminAuditLogsPage() {
       {/* Security Banner */}
       <div className="p-4 rounded-xl bg-[var(--bg)] border border-[var(--line)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-2)]">
         <div className="flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 shrink-0 text-[#4ADE80]" />
+          <ShieldCheck className="w-4 h-4 shrink-0 text-[var(--success)]" />
           <span>Authorized admin view only. Personal student content, private notes, and raw credentials are excluded.</span>
         </div>
-        <span className="text-xs text-[var(--accent)] font-bold">Read-Only Audit Trail</span>
+        <span className="text-xs text-[var(--blue)] font-bold">Read-Only Audit Trail</span>
       </div>
 
       {/* Filters */}

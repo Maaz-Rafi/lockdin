@@ -360,13 +360,13 @@ export default function BattleQuestions() {
           </div>
           <div className="max-h-72 overflow-y-auto rounded-lg border border-[var(--line)]">
             <table className="w-full text-left text-xs">
-              <thead className="sticky top-0 bg-[#181922] text-[var(--text-2)]">
+              <thead className="sticky top-0 bg-[var(--surface-2)] text-[var(--text-2)]">
                 <tr>
                   <th className="px-3 py-2 font-medium">Subject</th>
                   <th className="px-3 py-2 font-medium">Chapter</th>
-                  <th className="px-3 py-2 text-right font-medium text-[var(--accent)]">Easy</th>
-                  <th className="px-3 py-2 text-right font-medium text-[var(--accent)]">Medium</th>
-                  <th className="px-3 py-2 text-right font-medium text-[var(--danger)]">Hard</th>
+                  <th className="px-3 py-2 text-right font-medium text-[var(--success-text)]">Easy</th>
+                  <th className="px-3 py-2 text-right font-medium text-[var(--blue)]">Medium</th>
+                  <th className="px-3 py-2 text-right font-medium text-[var(--danger-text)]">Hard</th>
                   <th className="px-3 py-2 text-right font-medium">Total</th>
                 </tr>
               </thead>
@@ -383,21 +383,21 @@ export default function BattleQuestions() {
                         setFilterChapter(ch.id);
                         setPage(1);
                       }}
-                      className={`cursor-pointer transition hover:bg-[#232531] ${
-                        active ? 'bg-[var(--accent-soft)]' : ''
+                      className={`cursor-pointer transition hover:bg-[var(--surface-3)] ${
+                        active ? 'bg-[var(--blue-soft)]' : ''
                       }`}
                     >
                       <td className="px-3 py-1.5 text-[var(--text-2)]">
                         {subjectMap.get(ch.subject_id) ?? 'Subject'}
                       </td>
-                      <td className="px-3 py-1.5 font-medium text-[#F4F5F7]">{ch.name}</td>
-                      <td className="px-3 py-1.5 text-right tabular-nums text-[var(--accent)]">
+                      <td className="px-3 py-1.5 font-medium text-[var(--text)]">{ch.name}</td>
+                      <td className="px-3 py-1.5 text-right tabular-nums text-[var(--success-text)]">
                         {counts.easy}
                       </td>
-                      <td className="px-3 py-1.5 text-right tabular-nums text-[var(--accent)]">
+                      <td className="px-3 py-1.5 text-right tabular-nums text-[var(--blue)]">
                         {counts.medium}
                       </td>
-                      <td className="px-3 py-1.5 text-right tabular-nums text-[var(--danger)]">
+                      <td className="px-3 py-1.5 text-right tabular-nums text-[var(--danger-text)]">
                         {counts.hard}
                       </td>
                       <td className="px-3 py-1.5 text-right font-semibold tabular-nums">{sum}</td>
@@ -558,7 +558,7 @@ export default function BattleQuestions() {
                 </h3>
               </div>
               {group.warnings.length > 0 && (
-                <ul className="list-disc pl-5 text-xs text-[#FBBF24]">
+                <ul className="list-disc pl-5 text-xs text-[var(--warning-text)]">
                   {group.warnings.slice(0, 5).map((w, i) => (
                     <li key={i}>{w}</li>
                   ))}
@@ -708,7 +708,7 @@ export default function BattleQuestions() {
             {hasBulkScope && totalMatching > 0 && (
               <button
                 type="button"
-                className="inline-flex min-h-9 items-center rounded-lg border border-[#FF6B6B]/40 bg-[#FF6B6B]/10 px-3 py-1.5 text-xs font-semibold text-[#FFB4B4] transition hover:bg-[#FF6B6B]/20 disabled:opacity-50"
+                className="inline-flex min-h-9 items-center rounded-lg border border-[var(--danger)] bg-[var(--danger-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--danger-text)] transition hover:opacity-90 disabled:opacity-50"
                 disabled={busy}
                 onClick={() => {
                   if (
@@ -936,7 +936,7 @@ export default function BattleQuestions() {
                 )}
                 <button
                   type="button"
-                  className="inline-flex min-h-8 items-center rounded-lg border border-[#FF6B6B]/40 bg-[#FF6B6B]/10 px-2.5 py-1 text-xs font-medium text-[#FFB4B4] transition hover:bg-[#FF6B6B]/20 disabled:opacity-50"
+                  className="inline-flex min-h-8 items-center rounded-lg border border-[var(--danger)] bg-[var(--danger-soft)] px-2.5 py-1 text-xs font-medium text-[var(--danger-text)] transition hover:opacity-90 disabled:opacity-50"
                   disabled={busy}
                   onClick={() => {
                     if (window.confirm('Permanently delete this question? This cannot be undone.'))
@@ -957,8 +957,8 @@ export default function BattleQuestions() {
           className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3 text-xs"
         >
           <span className="text-[var(--text-2)]">
-            Page <strong className="text-[#F4F5F7]">{page}</strong> of{' '}
-            <strong className="text-[#F4F5F7]">{totalPages}</strong> ({totalMatching.toLocaleString()} total)
+            Page <strong className="text-[var(--text)]">{page}</strong> of{' '}
+            <strong className="text-[var(--text)]">{totalPages}</strong> ({totalMatching.toLocaleString()} total)
           </span>
           <div className="flex gap-2">
             <button
@@ -1006,7 +1006,7 @@ export default function BattleQuestions() {
                   Retire question
                 </button>
                 <button
-                  className="inline-flex min-h-8 items-center rounded-lg border border-[#FF6B6B]/40 bg-[#FF6B6B]/10 px-2.5 py-1 text-xs font-medium text-[#FFB4B4] transition hover:bg-[#FF6B6B]/20 disabled:opacity-50"
+                  className="inline-flex min-h-8 items-center rounded-lg border border-[var(--danger)] bg-[var(--danger-soft)] px-2.5 py-1 text-xs font-medium text-[var(--danger-text)] transition hover:opacity-90 disabled:opacity-50"
                   disabled={busy}
                   onClick={() => {
                     if (window.confirm('Permanently delete this reported question?'))

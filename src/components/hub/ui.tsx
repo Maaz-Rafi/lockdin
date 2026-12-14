@@ -2,12 +2,12 @@
 import type { ReactNode } from 'react';
 
 const actionBase =
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold leading-none whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:opacity-50';
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold leading-none whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue)] disabled:opacity-50';
 
-export const button = `${actionBase} border-[var(--line-strong)] bg-[var(--surface-2)] text-[var(--text)] hover:border-[var(--accent)] hover:bg-[var(--surface-3)]`;
-export const primary = `${actionBase} border-transparent bg-[var(--accent)] text-[var(--on-accent)] hover:opacity-90`;
+export const button = `${actionBase} border-[var(--line-strong)] bg-[var(--surface-2)] text-[var(--text)] hover:border-[var(--blue)] hover:bg-[var(--surface-3)]`;
+export const primary = `${actionBase} border-transparent bg-[var(--accent)] text-[var(--on-accent)] hover:bg-[var(--accent-hover)]`;
 export const field =
-  'w-full min-w-0 min-h-11 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-3 py-2 text-base sm:text-sm text-[var(--text)] placeholder:text-[var(--text-3)] focus:border-[var(--accent)] focus:outline-none';
+  'w-full min-w-0 min-h-11 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-base sm:text-sm text-[var(--text)] placeholder:text-[var(--text-3)] focus:border-[var(--blue)] focus:outline-none';
 export const card = 'rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5';
 
 export const Label = ({ text, children }: { text: string; children: ReactNode }) => (

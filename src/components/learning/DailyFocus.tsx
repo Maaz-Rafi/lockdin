@@ -81,7 +81,7 @@ export function DailyFocus({ hidden }: { hidden: boolean }) {
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-xs font-semibold text-[var(--text)]">Daily Focus</span>
-          <span className="font-mono text-xs font-medium tabular-nums text-[var(--accent)]">
+          <span className="font-mono text-xs font-medium tabular-nums text-[var(--blue)]">
             {percent}%
           </span>
         </div>

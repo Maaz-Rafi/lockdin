@@ -74,11 +74,11 @@ const endpoint = '/api/admin/resources/materials';
 const categories = Object.keys(materialLabels) as MaterialCategory[];
 const panel = 'rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4';
 const field =
-  'min-w-0 w-full rounded-lg border border-[#353743] bg-[var(--bg)] px-3 py-2 text-sm text-[#F2F2F5]';
+  'min-w-0 w-full rounded-lg border border-[var(--line-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)]';
 const button =
-  'inline-flex items-center gap-1.5 rounded-lg border border-[#353743] px-3 py-1.5 text-xs hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50';
-const primary = `${button} border-[var(--accent)] bg-[var(--accent)] font-semibold text-[var(--on-accent)]`;
-const muted = 'text-xs text-[#A9AAB8]';
+  'inline-flex items-center gap-1.5 rounded-lg border border-[var(--line-strong)] px-3 py-1.5 text-xs hover:border-[var(--blue)] disabled:cursor-not-allowed disabled:opacity-50';
+const primary = `${button} border-transparent bg-[var(--accent)] font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-hover)]`;
+const muted = 'text-xs text-[var(--text-2)]';
 const publicationLabels: Record<Publication, string> = {
   published: 'Published',
   draft: 'Draft',
@@ -776,9 +776,9 @@ export function MaterialManager() {
                 return (
                   <section
                     key={category}
-                    className="space-y-2 rounded-lg bg-[#14151B] p-3"
+                    className="space-y-2 rounded-lg bg-[var(--surface-2)] p-3"
                   >
-                    <h3 className="text-sm font-medium text-[var(--accent)]">
+                    <h3 className="text-sm font-medium text-[var(--blue)]">
                       {materialLabels[category]}
                     </h3>
                     <p className={muted}>
@@ -789,7 +789,7 @@ export function MaterialManager() {
                     {entries.map((entry) => (
                       <div
                         key={entry.id}
-                        className="space-y-2 rounded-lg border border-[#353743] p-3"
+                        className="space-y-2 rounded-lg border border-[var(--line)] p-3"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <span className={`${muted} min-w-0 break-all`}>
@@ -989,7 +989,7 @@ export function MaterialManager() {
                     <h3 id={headingId} className="break-words font-semibold">{subject?.name ?? 'Subject unavailable'}</h3>
                     {subject && <p className={muted}>{subject.code} · Semester {subject.semester}</p>}
                   </div>
-                  <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-xs text-[#C4B5FD]">
+                  <span className="rounded-full bg-[var(--blue-soft)] px-2.5 py-1 text-xs font-medium text-[var(--blue)]">
                     {materials.length} {materials.length === 1 ? 'file' : 'files'}
                   </span>
                 </header>
@@ -1025,7 +1025,7 @@ export function MaterialManager() {
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <h4 className="min-w-0 break-words text-sm font-medium">{resource.title}</h4>
-                            <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${resource.status === 'published' ? 'bg-[var(--accent-soft)] text-[var(--accent)]' : 'bg-[#353743] text-[#E0E0E8]'}`}>
+                            <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${resource.status === 'published' ? 'bg-[var(--success-soft)] text-[var(--success-text)]' : 'bg-[var(--surface-2)] text-[var(--text-2)]'}`}>
                               {publicationLabels[resource.status]}
                             </span>
                           </div>
@@ -1039,7 +1039,7 @@ export function MaterialManager() {
                               : 'Existing material'}
                           </p>
                           {hiddenByParent && (
-                            <p className="mt-1 text-xs text-[#FBBF24]">
+                            <p className="mt-1 text-xs text-[var(--warning-text)]">
                               Hidden from students · {subject?.status !== 'published' ? 'Subject is unpublished' : 'Chapter is unpublished'}
                             </p>
                           )}
@@ -1210,7 +1210,7 @@ export function MaterialManager() {
                             </button>
                           )}
                           <button
-                            className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-[#FF6B6B]/40 bg-[#FF6B6B]/10 px-2.5 py-1 text-xs font-medium text-[#FFB4B4] transition hover:bg-[#FF6B6B]/20 disabled:opacity-50"
+                            className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-[var(--danger)] bg-[var(--danger-soft)] px-2.5 py-1 text-xs font-medium text-[var(--danger-text)] transition hover:opacity-90 disabled:opacity-50"
                             disabled={busy}
                             onClick={() => {
                               const warning =

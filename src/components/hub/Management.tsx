@@ -110,7 +110,7 @@ function ReportPanel({id,api,info,busy,save,onClose}:{id:string;api:string;info:
     {report&&<>
       <p className="text-sm">{space?.kind==='room'?(space.visibility==='private'?'Private Study Room':'Public Study Room'):'Channel'} · {report.reason} · {report.status}</p>
       {report.details&&<p className="whitespace-pre-wrap break-words text-sm text-[var(--text-2)]">{report.details}</p>}
-      {report.snapshot.message&&<blockquote className="whitespace-pre-wrap break-words rounded-md bg-[#13151a] p-3 text-sm">{report.snapshot.message.body||'Attachment or Vault reference'}</blockquote>}
+      {report.snapshot.message&&<blockquote className="whitespace-pre-wrap break-words rounded-md bg-[var(--surface-2)] p-3 text-sm">{report.snapshot.message.body||'Attachment or Vault reference'}</blockquote>}
       {report.snapshot.media&&<CommunityMedia media={{...report.snapshot.media,page_count:report.media_pages??1}} url={api+'?report='+id+'&media=1'}/>}
       <div className="flex flex-wrap gap-2">
         <Action disabled={busy} run={()=>act('dismiss','Dismiss this report')}>Dismiss</Action>

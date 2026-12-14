@@ -178,7 +178,7 @@ export default function AdminOverviewPage() {
           <div className="text-3xl font-black text-[var(--text)] tabular-nums">
             {loading ? '…' : data ? data.students.approvedTotal : '—'}
           </div>
-          <div className="text-xs text-[#4ADE80] font-semibold">
+          <div className="text-xs text-[var(--success-text)] font-semibold">
             {loading
               ? 'Loading…'
               : data

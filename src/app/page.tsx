@@ -113,7 +113,7 @@ export default function LandingPage() {
             <span className="font-display font-extrabold text-base tracking-tight text-[var(--text)]">
               {APP_NAME}
             </span>
-            <span className="hidden sm:inline rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent)]">
+            <span className="hidden sm:inline rounded-full bg-[var(--blue-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--blue)]">
               TAPMI BBA &apos;26
             </span>
           </div>
@@ -128,7 +128,7 @@ export default function LandingPage() {
             </Link>
             <Link
               href="/dashboard"
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--on-accent)] hover:opacity-90 transition-opacity"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-hover)] transition-colors"
             >
               <span>Enter Study Zone</span>
               <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
@@ -146,7 +146,7 @@ export default function LandingPage() {
         <section className="relative mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 pt-10 pb-20 md:pt-16 md:pb-24 text-center">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute left-1/2 top-2/3 -translate-x-1/2 -translate-y-1/2 h-80 w-[min(90vw,42rem)] rounded-full bg-[var(--accent-soft)] blur-3xl"
+            className="pointer-events-none absolute left-1/2 top-2/3 -translate-x-1/2 -translate-y-1/2 h-80 w-[min(90vw,42rem)] rounded-full bg-[var(--blue-soft)] blur-3xl"
           />
 
           <div className="relative z-10 mx-auto max-w-5xl space-y-6">
@@ -155,8 +155,8 @@ export default function LandingPage() {
             </p>
 
             <h1 className="type-hero text-[var(--text)]">
-              Your semester. Your study zone.{' '}
-              <span className="text-[var(--accent)]">Lock in.</span>
+              Your semester. <span className="text-[var(--blue-deco)]">Your study zone.</span>{' '}
+              <span className="text-[var(--blue)]">Lock in.</span>
             </h1>
 
             {/* Small pill under heading showing actual next exam if permitted data exists */}
@@ -172,7 +172,7 @@ export default function LandingPage() {
             <div className="flex justify-center">
               <Link
                 href="/dashboard"
-                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-5 py-2.5 text-sm font-semibold text-[var(--text)] hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] transition-colors"
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-5 py-2.5 text-sm font-semibold text-[var(--blue)] hover:border-[var(--blue)] hover:bg-[var(--blue-soft)] transition-colors"
               >
                 <span>Launch Dashboard</span>
                 <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
@@ -185,7 +185,7 @@ export default function LandingPage() {
                 href="/arena"
                 className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-md transition-transform hover:-translate-y-0.5 sm:-rotate-2 motion-reduce:transform-none"
               >
-                <div className="flex items-center justify-between text-xs font-semibold text-[var(--accent)]">
+                <div className="flex items-center justify-between text-xs font-semibold text-[var(--accent-text)]">
                   <span>Battle Arena XP</span>
                   <Swords size={16} strokeWidth={1.5} aria-hidden="true" />
                 </div>
@@ -201,7 +201,7 @@ export default function LandingPage() {
                 href="/rescue-kit"
                 className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-md transition-transform hover:-translate-y-0.5 sm:rotate-1 motion-reduce:transform-none"
               >
-                <div className="flex items-center justify-between text-xs font-semibold text-[var(--accent)]">
+                <div className="flex items-center justify-between text-xs font-semibold text-[var(--blue)]">
                   <span>Rescue Kit checklist</span>
                   <ListChecks size={16} strokeWidth={1.5} aria-hidden="true" />
                 </div>
@@ -217,7 +217,7 @@ export default function LandingPage() {
                 href="/leaderboard"
                 className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-md transition-transform hover:-translate-y-0.5 sm:rotate-2 motion-reduce:transform-none"
               >
-                <div className="flex items-center justify-between text-xs font-semibold text-[var(--accent)]">
+                <div className="flex items-center justify-between text-xs font-semibold text-[var(--blue)]">
                   <span>Leaderboard preview</span>
                   <Medal size={16} strokeWidth={1.5} aria-hidden="true" />
                 </div>
@@ -271,7 +271,7 @@ export default function LandingPage() {
                   className={`grid grid-cols-1 gap-6 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-8 md:grid-cols-12 md:items-center`}
                 >
                   <div className={`space-y-3 md:col-span-7 ${reversed ? 'md:order-2' : ''}`}>
-                    <div className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--accent)]">
+                    <div className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--blue)]">
                       <Icon size={18} strokeWidth={1.5} aria-hidden="true" />
                       <span>{feature.title}</span>
                     </div>
@@ -282,7 +282,7 @@ export default function LandingPage() {
                     <div className="pt-1">
                       <Link
                         href={feature.href}
-                        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-[var(--accent)] hover:underline"
+                        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-[var(--blue)] hover:underline"
                       >
                         <span>{feature.cta}</span>
                         <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
@@ -291,13 +291,13 @@ export default function LandingPage() {
                   </div>
 
                   <div
-                    className={`rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-5 md:col-span-5 ${
+                    className={`rounded-xl border border-[var(--line)] bg-[var(--surface-3)] p-5 md:col-span-5 ${
                       reversed ? 'md:order-1' : ''
                     }`}
                   >
                     <div className="flex items-center justify-between text-xs font-medium text-[var(--text-3)]">
                       <span>{APP_NAME}</span>
-                      <Icon size={16} strokeWidth={1.5} className="text-[var(--accent)]" aria-hidden="true" />
+                      <Icon size={16} strokeWidth={1.5} className="text-[var(--blue-deco)]" aria-hidden="true" />
                     </div>
                     <p className="mt-3 font-display text-lg font-bold text-[var(--text)]">
                       {feature.previewTitle}
@@ -321,7 +321,7 @@ export default function LandingPage() {
             <span>{APP_TAGLINE}</span>
           </div>
           <div className="flex items-center gap-4 text-xs">
-            <Link href="/privacy" className="font-medium text-[var(--accent)] hover:underline">
+            <Link href="/privacy" className="font-medium text-[var(--blue)] hover:underline">
               Privacy Policy
             </Link>
             <span>·</span>

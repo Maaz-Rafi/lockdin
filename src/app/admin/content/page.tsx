@@ -45,7 +45,7 @@ export default function NotificationManagement(){
       const stats=data.stats.find(row=>row.id===item.id);
       return <li key={item.id} className={card+' grid gap-2'}>
         <div className="flex flex-wrap items-start justify-between gap-2"><h2 className="break-words font-semibold">{item.title}</h2>
-          <span className="text-xs capitalize text-[var(--accent)]">{item.status}</span></div>
+          <span className="text-xs capitalize text-[var(--blue)]">{item.status}</span></div>
         <p className="whitespace-pre-wrap break-words text-sm text-[var(--text-2)]">{item.body}</p>
         <p className="text-xs text-[var(--text-3)]">{stats?.delivered??0} delivered · {stats?.read_count??0} read
           {item.publish_at&&' · '+kolkataInput(item.publish_at).replace('T',' ')+' IST'}
@@ -55,7 +55,7 @@ export default function NotificationManagement(){
           {item.status==='scheduled'&&<button className={button} disabled={busy} onClick={()=>void submit({action:'cancel',id:item.id})}>Cancel schedule</button>}
           {item.status==='failed'&&<button className={button} disabled={busy} onClick={()=>void submit({action:'retry',id:item.id})}>Retry delivery</button>}
           {['draft','sent','failed','cancelled'].includes(item.status)&&<button className={button} disabled={busy} onClick={()=>void submit({action:'archive',id:item.id})}>Archive</button>}
-          <button className="inline-flex min-h-8 items-center rounded-lg border border-[#FF6B6B]/40 bg-[#FF6B6B]/10 px-2.5 py-1 text-xs font-medium text-[#FFB4B4] transition hover:bg-[#FF6B6B]/20 disabled:opacity-50" disabled={busy} onClick={()=>{if(window.confirm('Permanently delete this announcement? This cannot be undone.'))void submit({action:'delete',id:item.id});}}>Delete</button>
+          <button className="inline-flex min-h-8 items-center rounded-lg border border-[var(--danger)] bg-[var(--danger-soft)] px-2.5 py-1 text-xs font-medium text-[var(--danger-text)] transition hover:opacity-90 disabled:opacity-50" disabled={busy} onClick={()=>{if(window.confirm('Permanently delete this announcement? This cannot be undone.'))void submit({action:'delete',id:item.id});}}>Delete</button>
         </div>
       </li>;
     })}</ul>

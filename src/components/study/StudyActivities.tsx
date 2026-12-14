@@ -5,7 +5,7 @@ import type { StudyPracticeItem, StudyQuizItem } from '@/lib/learning/study-acti
 import type { StudyCitation } from '@/types';
 
 type Render = (text: string, citations?: StudyCitation[]) => ReactNode;
-const button = 'rounded-lg border border-[#494D5D] px-3 py-2 text-sm hover:border-[var(--accent)] disabled:opacity-60';
+const button = 'rounded-lg border border-[var(--line-strong)] px-3 py-2 text-sm hover:border-[var(--blue)] disabled:opacity-60';
 
 export function StudyQuiz({ questions, citations, render }: {
   questions: StudyQuizItem[];
@@ -29,7 +29,7 @@ export function StudyQuiz({ questions, citations, render }: {
   }
 
   return (
-    <section aria-label="Study quiz" className="my-3 min-w-0 space-y-3 rounded-lg border border-[#343745] p-3">
+    <section aria-label="Study quiz" className="my-3 min-w-0 space-y-3 rounded-lg border border-[var(--line)] p-3">
       {finished ? <>
         <p className="text-base font-semibold" role="status">Score {score} of {deck.length}</p>
         <div className="flex flex-wrap gap-2">
@@ -38,7 +38,7 @@ export function StudyQuiz({ questions, citations, render }: {
         </div>
         <details className="text-sm">
           <summary className="cursor-pointer">Review answers</summary>
-          {deck.map((item, i) => <div key={item.question} className="mt-3 border-t border-[#343745] pt-2">
+          {deck.map((item, i) => <div key={item.question} className="mt-3 border-t border-[var(--line)] pt-2">
             <p className="font-medium">{item.question}</p>
             <p>Your answer · {item.options[answers[i]]}</p>
             <p>Correct answer · {item.options[item.correctIndex]}</p>
@@ -50,8 +50,8 @@ export function StudyQuiz({ questions, citations, render }: {
         <fieldset disabled={checked} className="min-w-0 space-y-2">
           <legend className="mb-2 break-words text-sm font-semibold">{question.question}</legend>
           {question.options.map((option, i) => (
-            <label key={option} className="flex min-w-0 items-start gap-2 rounded-md border border-[#343745] p-2 text-sm">
-              <input type="radio" className="mt-1 accent-[var(--accent)]" checked={selected === i} onChange={() => setSelected(i)} />
+            <label key={option} className="flex min-w-0 items-start gap-2 rounded-md border border-[var(--line)] p-2 text-sm">
+              <input type="radio" className="mt-1 accent-[var(--blue)]" checked={selected === i} onChange={() => setSelected(i)} />
               <span className="min-w-0 break-words">{option}</span>
             </label>
           ))}
@@ -82,11 +82,11 @@ export function StudyExamPractice({ items, citations, render }: {
     topics.set(item.topic, group);
   }
   return (
-    <section aria-label="Exam practice" className="my-3 min-w-0 space-y-4 rounded-lg border border-[#343745] p-3">
+    <section aria-label="Exam practice" className="my-3 min-w-0 space-y-4 rounded-lg border border-[var(--line)] p-3">
       <h3 className="text-base font-semibold">Exam practice</h3>
       {[...topics].map(([topic, questions]) => <div key={topic} className="min-w-0 space-y-2">
         <h4 className="break-words font-medium">{topic}</h4>
-        {questions.map((item, i) => <div key={i} className="rounded-md border border-[#343745] p-2">
+        {questions.map((item, i) => <div key={i} className="rounded-md border border-[var(--line)] p-2">
           <p className="break-words text-sm font-semibold">{item.question}</p>
           {render(`${item.reason} ${item.citation}`, citations)}
           <details className="mt-2 text-sm">

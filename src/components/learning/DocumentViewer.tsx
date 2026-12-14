@@ -195,7 +195,7 @@ export function DocumentViewer({
       aria-label="Document preview"
       onCancel={onClose}
       onClose={onClose}
-      className="m-auto h-[90dvh] w-[calc(100%-16px)] max-w-6xl rounded-xl border border-[#3A3D4A] bg-[var(--bg)] p-0 text-[var(--text)] backdrop:bg-black/80"
+      className="m-auto h-[90dvh] w-[calc(100%-16px)] max-w-6xl rounded-xl border border-[var(--line-strong)] bg-[var(--bg)] p-0 text-[var(--text)] backdrop:bg-black/80"
     >
       <div
         ref={area}

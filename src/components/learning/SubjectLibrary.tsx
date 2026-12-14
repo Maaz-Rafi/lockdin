@@ -156,8 +156,8 @@ export function SubjectLibrary({
             onClick={() => setFilter(option)}
             className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
               filter === option
-                ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]'
-                : 'border-[#32343e] bg-[var(--surface)] text-[#D8D8E0] hover:border-[var(--accent)]'
+                ? 'border-[var(--blue)] bg-[var(--blue-soft)] text-[var(--blue)]'
+                : 'border-[var(--line-strong)] bg-[var(--surface)] text-[var(--text-2)] hover:border-[var(--blue)] hover:text-[var(--text)]'
             }`}
           >
             {option === 'all' ? 'All Notes' : materialLabels[option]}
@@ -179,7 +179,7 @@ export function SubjectLibrary({
               <button
                 aria-expanded={open}
                 aria-controls={panel}
-                className="flex w-full items-center justify-between gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium hover:bg-[#262832]"
+                className="flex w-full items-center justify-between gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium hover:bg-[var(--surface-3)]"
                 onClick={() =>
                   setExpanded((previous) =>
                     open
@@ -191,7 +191,7 @@ export function SubjectLibrary({
                 <span>
                   Chapter {chapter.display_label?.trim() || chapter.unit_number} · {chapter.name}
                 </span>
-                {completed.has(chapter.id) && <span className="ml-auto text-xs text-[var(--accent)]">Completed</span>}
+                {completed.has(chapter.id) && <span className="ml-auto text-xs text-[var(--success-text)]">Completed</span>}
                 <ChevronDown
                   size={16}
                   aria-hidden

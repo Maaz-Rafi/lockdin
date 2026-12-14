@@ -414,7 +414,7 @@ export function LearningManager({
             </button>
           )}
           <button
-            className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[#FF6B6B]/40 bg-[#FF6B6B]/10 px-2.5 py-1 text-xs font-medium text-[#FFB4B4] transition hover:bg-[#FF6B6B]/20 disabled:opacity-50"
+            className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[var(--danger)] bg-[var(--danger-soft)] px-2.5 py-1 text-xs font-medium text-[var(--danger-text)] transition hover:opacity-90 disabled:opacity-50"
             disabled={busy}
             onClick={() => {
               const warning =
@@ -711,7 +711,7 @@ export function LearningManager({
                     <h2 id={`chapters-${subject.id}`} className="break-words font-semibold">{subject.name}</h2>
                     <p className="text-xs text-[var(--text-2)]">{subject.code} · Semester {subject.semester}</p>
                   </div>
-                  <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-xs text-[#C4B5FD]">
+                  <span className="rounded-full bg-[var(--blue-soft)] px-2.5 py-1 text-xs font-medium text-[var(--blue)]">
                     {search && chapters.length !== total ? `${chapters.length} of ` : ''}{total} {total === 1 ? 'chapter' : 'chapters'}
                   </span>
                 </header>

@@ -2,9 +2,9 @@
 
 import type { ReactNode } from 'react';
 
-export const controlClass = 'min-h-11 min-w-0 max-w-full rounded-lg border border-[var(--line-strong)] bg-[var(--bg)] px-3 py-2 text-base text-[var(--text)] sm:text-sm outline-offset-2 focus-visible:outline-[var(--accent)] disabled:opacity-60';
-export const buttonClass = 'inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--line-strong)] px-3 py-2 text-sm font-semibold hover:bg-[var(--surface-3)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-60';
-export const primaryClass = buttonClass + ' border-transparent bg-[var(--accent)] text-[var(--on-accent)] hover:opacity-90';
+export const controlClass = 'min-h-11 min-w-0 max-w-full rounded-lg border border-[var(--line-strong)] bg-[var(--bg)] px-3 py-2 text-base text-[var(--text)] sm:text-sm outline-offset-2 focus-visible:outline-[var(--blue)] disabled:opacity-60';
+export const buttonClass = 'inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--line-strong)] px-3 py-2 text-sm font-semibold hover:border-[var(--blue)] hover:bg-[var(--surface-3)] focus-visible:outline-2 focus-visible:outline-[var(--blue)] disabled:opacity-60';
+export const primaryClass = buttonClass + ' border-transparent bg-[var(--accent)] text-[var(--on-accent)] hover:bg-[var(--accent-hover)]';
 export const panelClass = 'min-w-0 space-y-4 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-6';
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -29,5 +29,5 @@ export function displayDate(value: string) {
 }
 
 export function ErrorMessage({ text }: { text: string }) {
-  return text ? <p role="alert" className="text-sm text-[#FF9C89]">{text}</p> : null;
+  return text ? <p role="alert" className="text-sm text-[var(--danger-text)]">{text}</p> : null;
 }

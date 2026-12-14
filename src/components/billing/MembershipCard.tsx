@@ -40,23 +40,23 @@ export function MembershipCard({ tier, studentName, semester, validTo }: Members
       onPointerLeave={resetTilt}
     >
       <div
-        className="relative flex h-full w-full flex-col justify-between overflow-hidden rounded-[14.5px] p-5 text-[#EAF3EF]"
-        style={{ background: 'linear-gradient(135deg, #0C1C1A, #14302C)' }}
+        className="relative flex h-full w-full flex-col justify-between overflow-hidden rounded-[14.5px] p-5 text-[#F4F6F8]"
+        style={{ background: 'linear-gradient(135deg, #151D25, #202B36)' }}
       >
         <div className="flex items-center justify-between gap-2">
           <span className="font-display text-lg font-extrabold tracking-tight text-[#FFE3B3]">
             LOCKD+
           </span>
-          <span className="rounded-full border border-[#FFE3B3]/40 bg-[#2B2616] px-2.5 py-0.5 text-xs font-semibold text-[#FFE3B3]">
+          <span className="rounded-full border border-[#FFE3B3]/40 bg-[#2A251B] px-2.5 py-0.5 text-xs font-semibold text-[#FFE3B3]">
             {tier === 'launch' ? 'LAUNCH PASS' : 'MEMBER'}
           </span>
         </div>
 
         <div className="space-y-1">
-          <div className="font-display text-xl font-bold text-[#EAF3EF] truncate">
+          <div className="font-display text-xl font-bold text-[#F4F6F8] truncate">
             {studentName}
           </div>
-          <div className="flex items-center justify-between gap-2 text-xs text-[#A3B8B2]">
+          <div className="flex items-center justify-between gap-2 text-xs text-[#9FB1C0]">
             <span>TAPMI BBA &apos;26 · Sem {semester}</span>
             <span className="font-mono tabular-nums text-[#FFE3B3]">Valid to {validTo}</span>
           </div>

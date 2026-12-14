@@ -115,24 +115,24 @@ export function Workspace() {
       </nav>
       <div className="flex min-w-0 gap-2 xl:h-[calc(100dvh-10rem)] xl:min-h-[32rem]">
         <aside className={(mobile==='channels'?'block':'hidden')+' w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] xl:block xl:shrink-0 '+(left?'xl:w-56':'xl:w-11')}>
-          <button type="button" className="m-2 hidden rounded-md p-2 hover:bg-[#333643] xl:inline-flex" title={left?'Collapse channels':'Expand channels'} aria-label={left?'Collapse channels':'Expand channels'} aria-expanded={left} onClick={()=>setLeft(!left)}><PanelLeft size={17}/></button>
+          <button type="button" className="m-2 hidden rounded-md p-2 hover:bg-[var(--surface-3)] xl:inline-flex" title={left?'Collapse channels':'Expand channels'} aria-label={left?'Collapse channels':'Expand channels'} aria-expanded={left} onClick={()=>setLeft(!left)}><PanelLeft size={17}/></button>
           <div className={'space-y-3 overflow-auto p-3 xl:max-h-[calc(100%-3rem)] '+(!left?'xl:hidden':'')}>
             <button className={primary+' w-full'} onClick={()=>showActivity('rooms')}>Browse Study Rooms</button>
             <Label text="Find a channel"><input className={field} value={filter} onChange={event=>setFilter(event.target.value)} placeholder="Channel or category"/></Label>
             {[...new Set(channels.map(item=>item.category))].map(category=><details key={category} open>
               <summary className="mb-1 cursor-pointer text-xs font-semibold uppercase tracking-wide text-[var(--text-2)]">{category}</summary>
               {channels.filter(item=>item.category===category).map(item=><button key={item.id}
-                className={'flex w-full items-center gap-1.5 rounded-md px-2 py-2 text-left text-sm hover:bg-[#333643] '+(space?.id===item.id?'bg-[#333643] text-[#C6F982]':'')}
+                className={'flex w-full items-center gap-1.5 rounded-md px-2 py-2 text-left text-sm hover:bg-[var(--surface-3)] '+(space?.id===item.id?'bg-[var(--blue-soft)] text-[var(--blue)] font-semibold':'')}
                 aria-current={space?.id===item.id?'true':undefined} onClick={()=>open(item.id)}><Hash size={14} className="shrink-0"/>
                 <span className="min-w-0 flex-1 truncate">{item.name}</span>
                 {item.muted&&<span className="text-xs text-[var(--text-2)]">Muted</span>}
-                {!!item.unread&&!item.muted&&<span aria-label={item.unread+' unread'} className="rounded-full bg-[var(--accent)] px-1.5 text-xs text-[var(--on-accent)]">{Math.min(99,item.unread)}</span>}</button>)}
+                {!!item.unread&&!item.muted&&<span aria-label={item.unread+' unread'} className="rounded-full bg-[var(--accent)] px-1.5 text-xs font-semibold text-[var(--on-accent)]">{Math.min(99,item.unread)}</span>}</button>)}
             </details>)}
             {!channels.length&&<p className="text-sm text-[var(--text-2)]">No matching channels.</p>}
             {overview.spaces.some(item=>item.kind==='room'&&item.joined)&&<div>
               <h2 className="mb-1 text-xs font-semibold uppercase text-[var(--text-2)]">Joined rooms</h2>
               {overview.spaces.filter(item=>item.kind==='room'&&item.joined).map(item=><button key={item.id}
-                className="block w-full truncate rounded-md px-2 py-2 text-left text-sm hover:bg-[#333643]" aria-current={space?.id===item.id?'true':undefined} onClick={()=>open(item.id)}>{item.name}{item.unread&&!item.muted?' ('+item.unread+')':''}</button>)}
+                className="block w-full truncate rounded-md px-2 py-2 text-left text-sm hover:bg-[var(--surface-3)]" aria-current={space?.id===item.id?'true':undefined} onClick={()=>open(item.id)}>{item.name}{item.unread&&!item.muted?' ('+item.unread+')':''}</button>)}
             </div>}
           </div>
         </aside>
@@ -322,7 +322,7 @@ function DiscussionPanel({space,overview,change,refresh,markRead,activity,mobile
         {messages.map(message=><ChatMessage key={message.id} space={space} message={message}
           reply={messages.find(item=>item.id===message.parent_id)} highlight={message.id===anchor} onReply={()=>setReply(message)}
           onParent={()=>jumpTo(message.parent_id??message.id)} change={changeMessage}/>)}
-        {outbox.filter(entry=>!messages.some(message=>message.request_id===entry.id)).map(entry=><li key={entry.id} className="ml-auto max-w-[85%] rounded-md bg-[#242631] p-2 text-sm">
+        {outbox.filter(entry=>!messages.some(message=>message.request_id===entry.id)).map(entry=><li key={entry.id} className="ml-auto max-w-[85%] rounded-md bg-[var(--surface-2)] p-2 text-sm">
           <p className="whitespace-pre-wrap break-words">{entry.body}</p>
           <span role="status" className="text-xs text-[var(--text-2)]">{entry.state==='sending'?'Sending…':'Could not send'}</span>
           {entry.retry&&<button type="button" className={button+' ml-2'} onClick={entry.retry}>Retry</button>}
@@ -344,7 +344,7 @@ function ActivityPanel({mobile,right,setRight,activity,showActivity,overview,spa
   space?:Space;discussion?:Discussion;open:(id:string)=>void;change:Change;setTarget:(item:{space:string;id:string})=>void;openThread?:(id:string)=>void;
 }) {
   return <aside className={(mobile==='activity'?'block':'hidden')+' w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] xl:block xl:shrink-0 '+(right?'xl:w-[19rem]':'xl:w-11')}>
-    <button type="button" className="m-2 hidden rounded-md p-2 hover:bg-[#333643] xl:inline-flex" aria-label={right?'Collapse activity':'Expand activity'} aria-expanded={right} onClick={()=>setRight(!right)}><PanelRight size={17}/></button>
+    <button type="button" className="m-2 hidden rounded-md p-2 hover:bg-[var(--surface-3)] xl:inline-flex" aria-label={right?'Collapse activity':'Expand activity'} aria-expanded={right} onClick={()=>setRight(!right)}><PanelRight size={17}/></button>
     <div className={'grid gap-3 overflow-auto p-3 xl:max-h-[calc(100%-3rem)] '+(!right?'xl:hidden':'')}>
       <div className="flex flex-wrap gap-1">
         {([['details','Details'],['rooms','Study Rooms'],['notifications','Notifications'],['preferences','Preferences']] as const).map(([id,label])=>
@@ -384,7 +384,7 @@ function DiscussionAISummary({ spaceId }: { spaceId: string }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const blocked = ai.loaded && !ai.enabled;
-  return <div className="grid gap-1.5 border-t border-[#383a46] pt-2">
+  return <div className="grid gap-1.5 border-t border-[var(--line)] pt-2">
     <h3 className="text-sm font-semibold">AI Discussion Summary</h3>
     <button type="button" className={button} disabled={busy || blocked} onClick={async () => {
       setBusy(true); setError('');
@@ -394,9 +394,9 @@ function DiscussionAISummary({ spaceId }: { spaceId: string }) {
       } catch (problem) { setError(problem instanceof Error ? problem.message : 'AI summary unavailable.'); }
       finally { setBusy(false); }
     }}>{busy ? 'Summarizing…' : blocked ? 'AI Summary Unavailable' : 'Summarize Discussion (AI)'}</button>
-    {blocked && <p className="text-xs text-[var(--warning)]">{ai.message ?? 'AI summary is temporarily unavailable.'}</p>}
-    {error && <p role="alert" className="text-xs text-[var(--danger)]">{error}</p>}
-    {summary && <p className="whitespace-pre-wrap rounded-lg border border-[#383a46] bg-[var(--surface-2)] p-2.5 text-xs text-[#E3E4E8]">{summary}</p>}
+    {blocked && <p className="text-xs text-[var(--warning-text)]">{ai.message ?? 'AI summary is temporarily unavailable.'}</p>}
+    {error && <p role="alert" className="text-xs text-[var(--danger-text)]">{error}</p>}
+    {summary && <p className="whitespace-pre-wrap rounded-lg border border-[var(--line)] bg-[var(--surface-2)] p-2.5 text-xs text-[var(--text)]">{summary}</p>}
   </div>;
 }
 

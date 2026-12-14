@@ -117,13 +117,13 @@ export function debounce<T extends (...args: unknown[]) => unknown>(
 export function getDifficultyColor(difficulty: string): string {
   switch (difficulty) {
     case 'easy':
-      return '#4ADE80';
+      return '#2FA67A';
     case 'medium':
-      return '#FBBF24';
+      return '#4F7391';
     case 'hard':
-      return '#F87171';
+      return '#E5484D';
     default:
-      return '#9B9CAA';
+      return '#5B6B7A';
   }
 }
 

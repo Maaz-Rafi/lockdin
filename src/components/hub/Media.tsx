@@ -23,10 +23,10 @@ export function CommunityMedia({media,url}:{media:Pick<Media,'filename'|'kind'|'
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img loading="lazy" alt="" src={pageUrl(1)} className="h-12 w-14 shrink-0 rounded object-cover" onError={()=>setUnavailable(true)} />
       <span className="min-w-0 truncate">{media.filename}</span>
-      {media.kind==='pdf' && <span className="shrink-0 text-[#A6A7B6]">{media.page_count} pages</span>}
+      {media.kind==='pdf' && <span className="shrink-0 text-[var(--text-2)]">{media.page_count} pages</span>}
     </button>
     {open && <dialog ref={dialog} onCancel={event=>{event.preventDefault();setOpen(false);}}
-      aria-label={media.filename} className="m-auto max-h-[90dvh] w-[min(95vw,58rem)] rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] p-4 text-white backdrop:bg-black/80">
+      aria-label={media.filename} className="m-auto max-h-[90dvh] w-[min(95vw,58rem)] rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] p-4 text-[var(--text)] backdrop:bg-black/80">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <p className="max-w-full break-all text-sm font-semibold">{media.filename}</p>
         <button className={button} onClick={()=>setOpen(false)}>Close preview</button>

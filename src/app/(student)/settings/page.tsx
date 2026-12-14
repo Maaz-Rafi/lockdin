@@ -62,10 +62,10 @@ export default function SettingsPage() {
             </p>
           </div>
 
-          {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
+          {error && <p role="alert" className="text-sm text-[var(--danger-text)]">{error}</p>}
           {saved && (
-            <div className="p-3 rounded-xl bg-[#4ADE80]/10 border border-[#4ADE80]/30 text-xs text-[#4ADE80] flex items-center gap-2 font-semibold">
-              <CheckCircle2 className="w-4 h-4" />
+            <div className="p-3 rounded-xl bg-[var(--success-soft)] border border-[var(--success)] text-xs text-[var(--success-text)] flex items-center gap-2 font-semibold">
+              <CheckCircle2 className="w-4 h-4 text-[var(--success)]" />
               <span>Settings updated successfully!</span>
             </div>
           )}
@@ -105,7 +105,7 @@ export default function SettingsPage() {
                 value={nickname}
                 onChange={(e) => setNickname(e.target.value)}
                 placeholder="e.g. Adi, TheJournalAce"
-                className="w-full bg-[var(--bg)] border border-[var(--line)] focus:border-[var(--accent)] rounded-xl px-3 py-2 text-xs text-[var(--text)] focus:outline-none"
+                className="w-full bg-[var(--bg)] border border-[var(--line-strong)] focus:border-[var(--blue)] rounded-xl px-3 py-2 text-xs text-[var(--text)] focus:outline-none"
               />
             </div>
 
@@ -113,7 +113,7 @@ export default function SettingsPage() {
             <div className="p-4 rounded-xl bg-[var(--bg)] border border-[var(--line)] flex items-center justify-between">
               <div className="space-y-0.5 max-w-sm">
                 <div className="text-xs font-bold text-[var(--text)] flex items-center gap-1.5">
-                  <Eye className="w-3.5 h-3.5 text-[var(--accent)]" />
+                  <Eye className="w-3.5 h-3.5 text-[var(--blue)]" />
                   <span id="leaderboard-participation">Public Leaderboard Participation</span>
                 </div>
                 <div id="leaderboard-participation-description" className="text-xs text-[var(--text-2)]">
@@ -129,11 +129,11 @@ export default function SettingsPage() {
                 aria-describedby="leaderboard-participation-description"
                 onClick={() => setIsPublic(value => !value)}
                 className={`w-11 h-6 flex shrink-0 items-center rounded-full p-1 transition-colors ${
-                  isPublic ? 'bg-[var(--accent)]' : 'bg-[var(--surface-3)]'
+                  isPublic ? 'bg-[var(--blue-strong)]' : 'bg-[var(--surface-2)] border border-[var(--line-strong)]'
                 }`}
               >
                 <div
-                  className={`bg-black w-4 h-4 rounded-full shadow-md transform transition-transform ${
+                  className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform ${
                     isPublic ? 'translate-x-5' : 'translate-x-0'
                   }`}
                 />
@@ -143,7 +143,7 @@ export default function SettingsPage() {
             <button
               type="submit"
               disabled={saving}
-              className="w-full py-3 rounded-xl bg-[var(--accent)] text-[var(--on-accent)] font-bold text-xs hover:bg-[var(--accent)]/90 transition-all flex items-center justify-center gap-2"
+              className="w-full py-3 rounded-xl bg-[var(--accent)] text-[var(--on-accent)] font-bold text-xs hover:bg-[var(--accent-hover)] transition-all flex items-center justify-center gap-2"
             >
               <Save className="w-4 h-4" />
               <span>Save Changes</span>

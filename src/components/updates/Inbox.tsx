@@ -112,7 +112,7 @@ function useInbox(){
 }
 function Icon({kind}:{kind:string}){
   const Item=kind==='academic'?BookOpen:kind==='event'?CalendarDays:(kind==='community'||kind==='feedback')?MessageCircle:kind==='battle'?Swords:Bell;
-  return <Item size={16} aria-hidden="true" className="shrink-0 text-[var(--accent)]"/>;
+  return <Item size={16} aria-hidden="true" className="shrink-0 text-[var(--blue)]"/>;
 }
 function relative(time:string){
   const mins=Math.max(0,Math.floor((Date.now()-Date.parse(time))/60000));
@@ -122,9 +122,9 @@ function relative(time:string){
 function Items({items}:{items:InboxItem[]}){
   const {mark}=useInbox();
   return <ul className="space-y-2">{items.map(item=><li key={item.key}
-    className={'rounded-lg border p-2 '+(item.read_at?'border-[var(--line)]':'border-[#67518C] bg-[#2B263A]')}>
+    className={'rounded-lg border p-2 '+(item.read_at?'border-[var(--line)]':'border-[var(--blue)] bg-[var(--blue-soft)]')}>
     <div className="flex items-start gap-2"><Icon kind={item.kind}/><div className="min-w-0 flex-1">
-      {item.href?<DocumentLink href={item.href} className="break-words text-sm font-semibold hover:text-[var(--accent)]" onClick={()=>void mark('read',item.key)}>{item.title}</DocumentLink>:
+      {item.href?<DocumentLink href={item.href} className="break-words text-sm font-semibold hover:text-[var(--blue)]" onClick={()=>void mark('read',item.key)}>{item.title}</DocumentLink>:
         <p className="break-words text-sm font-semibold">{item.title}</p>}
       <p className="mt-1 whitespace-pre-wrap break-words text-xs text-[var(--text-2)]">{item.description}</p>
       <time className="text-xs text-[var(--text-3)]" dateTime={item.created_at}>{relative(item.created_at)}</time>
