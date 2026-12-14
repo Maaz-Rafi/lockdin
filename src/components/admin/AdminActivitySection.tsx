@@ -129,41 +129,56 @@ export function AdminActivitySection({
   const [error, setError] = useState('');
   const [selectedRow, setSelectedRow] = useState<ActivityRow | null>(null);
 
-  const load = useCallback(
+  const fetchActivity = useCallback(
     async (signal?: AbortSignal) => {
-      setLoading(true);
-      setError('');
-      try {
-        const params = new URLSearchParams({ range, feature, status });
-        if (search) params.set('q', search);
-        const res = await fetch(`/api/admin/activity?${params.toString()}`, {
-          cache: 'no-store',
-          signal,
-        });
-        const body = await res.json().catch(() => null);
-        if (!res.ok || !body) {
-          throw new Error(body?.error || 'Activity analytics could not be loaded.');
-        }
-        if (!signal?.aborted) {
-          setData(body as ActivityAnalyticsPayload);
-        }
-      } catch (err) {
-        if (!signal?.aborted) {
-          setData(null);
-          setError(err instanceof Error ? err.message : 'Activity analytics could not be loaded.');
-        }
-      } finally {
-        if (!signal?.aborted) setLoading(false);
+      const params = new URLSearchParams({ range, feature, status });
+      if (search) params.set('q', search);
+      const res = await fetch(`/api/admin/activity?${params.toString()}`, {
+        cache: 'no-store',
+        signal,
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body) {
+        throw new Error(body?.error || 'Activity analytics could not be loaded.');
       }
+      return body as ActivityAnalyticsPayload;
     },
     [range, feature, status, search],
   );
 
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const payload = await fetchActivity();
+      setData(payload);
+    } catch (err) {
+      setData(null);
+      setError(err instanceof Error ? err.message : 'Activity analytics could not be loaded.');
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchActivity]);
+
   useEffect(() => {
     const controller = new AbortController();
-    void load(controller.signal);
+    fetchActivity(controller.signal)
+      .then((payload) => {
+        if (!controller.signal.aborted) {
+          setError('');
+          setData(payload);
+          setLoading(false);
+        }
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) {
+          setData(null);
+          setError(err instanceof Error ? err.message : 'Activity analytics could not be loaded.');
+          setLoading(false);
+        }
+      });
     return () => controller.abort();
-  }, [load]);
+  }, [fetchActivity]);
 
   const featureScopeRows = useMemo(() => {
     if (!data?.rows) return [];
