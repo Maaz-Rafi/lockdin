@@ -2,6 +2,8 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { adminContext, body, failure, json, LearningError, rateLimit, studentContext } from './server';
+import { logActivity } from './activity-log';
+import { serveWatermarkedPdf } from './watermarks';
 import { matchesSyllabusFormat } from './syllabus-document-formats.mjs';
 
 const bucket = 'syllabus-documents';
@@ -100,7 +102,9 @@ export async function manageSyllabusDocument(request: Request, id: string) {
 
 export async function downloadSyllabusDocument(request: Request, id: string, admin = false) {
   try {
-    const { db } = admin ? await adminContext(request) : await studentContext();
+    const adminCtx = admin ? await adminContext(request) : null;
+    const studentCtx = admin ? null : await studentContext();
+    const db = adminCtx?.db ?? studentCtx!.db;
     const revision = await revisionFor(db, id, !admin);
     if (!revision.document_id) throw new LearningError(404, 'No syllabus document is available.');
     const { data: document, error } = await db.from('syllabus_documents').select('id,file_name,file_kind')
@@ -108,10 +112,33 @@ export async function downloadSyllabusDocument(request: Request, id: string, adm
     if (error) throw new Error('Document lookup failed.');
     if (!document) throw new LearningError(404, 'No syllabus document is available.');
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(90000)]);
+    if (studentCtx && String(document.file_kind).toLowerCase() === 'pdf') {
+      return await serveWatermarkedPdf({
+        db,
+        profile: studentCtx.profile,
+        sourceBucket: bucket,
+        sourcePath: objectPath(document.id, document.file_kind),
+        sourceId: document.id,
+        versionOrChecksum: document.id,
+        downloadName: String(document.file_name),
+        signal,
+        metadata: { subjectId: revision.subject_id, purpose: 'syllabus' },
+      });
+    }
     const result = await db.storage.from(bucket).download(objectPath(document.id, document.file_kind), {}, { signal }).asStream();
     if (result.error || !result.data) throw new LearningError(503, 'The syllabus document is temporarily unavailable.');
     const name = String(document.file_name);
     const encoded = encodeURIComponent(name).replace(/['()*]/g, char => '%' + char.charCodeAt(0).toString(16).toUpperCase());
+    if (studentCtx) {
+      await logActivity(db, {
+        userId: studentCtx.profile.id,
+        feature: 'notes_download',
+        action: 'download:syllabus',
+        status: 'completed',
+        summary: `Downloaded ${name}`,
+        metadata: { resourceId: document.id, resourceTitle: name, fileKind: document.file_kind, subjectId: revision.subject_id },
+      });
+    }
     return new Response(result.data, { headers: {
       'Content-Type': 'application/octet-stream',
       'Content-Disposition': `attachment; filename="${name.replace(/[^\x20-\x7e]|["\\]/g, '_')}"; filename*=UTF-8''${encoded}`,

@@ -214,12 +214,6 @@ def render_document(original, target, max_pages=300, max_edge=2000):
             page = doc[index]
             width, height = page.get_size()
             image = page.render(scale=max_edge / max(width, height)).to_pil().convert('RGB')
-            path = target / f'{index+1:04d}.jpg'
-            image.save(path, 'JPEG', quality=85, optimize=True)
-            if path.stat().st_size > 2_097_152:
-                image.save(path, 'JPEG', quality=65, optimize=True)
-            if path.stat().st_size > 2_097_152:
-                raise ProcessingError('too_large')
             textpage = page.get_textpage()
             try:
                 text = textpage.get_text_range().replace('\x00', '').strip()
@@ -239,6 +233,17 @@ def render_document(original, target, max_pages=300, max_edge=2000):
                         warnings.add('ocr_low_confidence')
                 else:
                     warnings.add('ocr_unavailable')
+            try:
+                from pdf_watermark import apply_preview_image_watermark
+                watermarked_image = apply_preview_image_watermark(image, 'LOCKD.IN')
+            except Exception:
+                watermarked_image = image
+            path = target / f'{index+1:04d}.jpg'
+            watermarked_image.save(path, 'JPEG', quality=85, optimize=True)
+            if path.stat().st_size > 2_097_152:
+                watermarked_image.save(path, 'JPEG', quality=65, optimize=True)
+            if path.stat().st_size > 2_097_152:
+                raise ProcessingError('too_large')
             text = text[:5000]
             if not text:
                 warnings.add('some_pages_without_text')

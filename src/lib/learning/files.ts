@@ -13,13 +13,18 @@ import {
   rateLimit,
   studentContext,
 } from './server';
-import sharp from 'sharp';
 import { canPreview } from './policy.mjs';
 import { documentLimits } from './limits.mjs';
 import { canDownloadProfessor, isMaterialCategory } from './materials.mjs';
 import { storedObjectMatches } from './material-admin';
 import { triggerProductionWorker } from './trigger-worker';
 import { logActivity } from './activity-log';
+import {
+  applyPreviewWatermarkToImageBuffer,
+  serveWatermarkedPdf,
+  studentDisplayForWatermark,
+} from './watermarks';
+import { isPdfPayload } from './watermarks.mjs';
 
 export async function resourceFile(
   request: Request,
@@ -279,7 +284,7 @@ export async function downloadProfessorOriginal(request: Request, id: string) {
       );
     const { data: version, error } = await context.db
       .from('resource_versions')
-      .select('id,status,permission,original_path,file_name')
+      .select('id,status,permission,original_path,file_name,mime_type,checksum')
       .eq('resource_id', resource.id)
       .eq('id', resource.active_version_id)
       .maybeSingle();
@@ -293,6 +298,19 @@ export async function downloadProfessorOriginal(request: Request, id: string) {
         403,
         'The original file has no download permission.',
       );
+    if (isPdfPayload(version!.mime_type, version!.file_name)) {
+      return await serveWatermarkedPdf({
+        db: context.db,
+        profile: context.profile,
+        sourceBucket: 'learning-originals',
+        sourcePath: version!.original_path,
+        sourceId: resource.id,
+        versionOrChecksum: version!.checksum || version!.id,
+        downloadName: version!.file_name,
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(120000)]),
+        metadata: { subjectId: resource.subject_id, chapterId: resource.unit_id },
+      });
+    }
     const { data, error: signingError } = await context.db.storage
       .from('learning-originals')
       .createSignedUrl(version!.original_path, 60);
@@ -316,6 +334,14 @@ export async function downloadProfessorOriginal(request: Request, id: string) {
       /['()*]/g,
       (char) => '%' + char.charCodeAt(0).toString(16).toUpperCase(),
     );
+    await logActivity(context.db, {
+      userId: context.profile.id,
+      feature: 'notes_download',
+      action: 'download:file',
+      status: 'completed',
+      summary: `Downloaded ${version!.file_name}`,
+      metadata: { resourceId: resource.id, resourceTitle: resource.title, fileKind: resource.file_kind },
+    });
     return new Response(upstream.body, {
       headers: {
         'Content-Type': 'application/octet-stream',
@@ -349,8 +375,9 @@ async function viewerContext(id: string, admin: boolean, page?: number) {
       context.paid ? 'RESOURCE_UNAVAILABLE' : 'SUBSCRIPTION_REQUIRED');
   return {
     db, context, ...record,
-    watermark: context && protectedPreview(record.resource.category)
-      ? `${context.profile.email} · ${context.profile.id.slice(0, 8)}` : null,
+    watermark: context
+      ? studentDisplayForWatermark(context.profile)
+      : null,
   };
 }
 export async function manifest(id: string, admin = false) {
@@ -421,28 +448,9 @@ export async function previewPage(
       throw new LearningError(503, 'Preview could not be loaded.');
     let image = Buffer.from(await data.arrayBuffer());
     if (watermark) {
-      const escaped = watermark.replace(
-        /[<>&"']/g,
-        (c) =>
-          ({
-            '<': '&lt;',
-            '>': '&gt;',
-            '&': '&amp;',
-            '"': '&quot;',
-            "'": '&apos;',
-          })[c]!,
+      image = Buffer.from(
+        await applyPreviewWatermarkToImageBuffer(image, { studentName: watermark }),
       );
-      const pipeline = sharp(image);
-      const meta = await pipeline.metadata();
-      const width = meta.width || 1600,
-        height = meta.height || 2000;
-      const overlay = Buffer.from(
-        `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg"><g fill="#555" opacity="0.16" font-family="sans-serif" font-size="${Math.max(18, Math.round(width / 48))}"><text x="30" y="${height - 30}">${escaped}</text><text x="${width / 6}" y="${height / 2}" transform="rotate(-25 ${width / 2} ${height / 2})">LOCKD.IN · ${escaped}</text></g></svg>`,
-      );
-      image = await pipeline
-        .composite([{ input: overlay }])
-        .jpeg({ quality: 82, progressive: true })
-        .toBuffer();
     }
     return new Response(new Uint8Array(image), {
       headers: previewHeaders,

@@ -1,6 +1,12 @@
 import { body, catalog, failure, json, LearningError, mutationOrigin, studentContext, type StudentContext } from '@/lib/learning/server';
 import { logActivity } from '@/lib/learning/activity-log';
-import { checked, deliverFile, gate, requireOpen, rescueFile, versionFor } from '@/lib/rescue/server';
+import {
+  applyPreviewWatermarkToImageBuffer,
+  serveWatermarkedPdf,
+  studentDisplayForWatermark,
+} from '@/lib/learning/watermarks';
+import { formatIstAccessDate, isPdfPayload } from '@/lib/learning/watermarks.mjs';
+import { checked, deliverFile, gate, requireOpen, rescueBucket, rescueFile, versionFor } from '@/lib/rescue/server';
 import { answersOf, id, int, studentPaper, uuidPattern } from '@/lib/rescue/validation';
 import { evaluate } from '@/lib/rescue/evaluation';
 import type { Content } from '@/lib/rescue/types';
@@ -41,12 +47,34 @@ export async function GET(request:Request){
         const illustration=paper.sections.some(s=>s.questions.some(q=>q.illustration===file));
         const key=row.state==='submitted'&&paper.reveal&&paper.keyFile===file;
         if(!illustration&&!key) throw new LearningError(404,'File unavailable.');
-        return deliverFile(db,await rescueFile(db,file),request,key);
+        const stored = await rescueFile(db, file);
+        if (key && isPdfPayload(stored.mime, stored.name)) {
+          return await serveWatermarkedPdf({
+            db,
+            profile: context.profile,
+            sourceBucket: rescueBucket,
+            sourcePath: stored.id,
+            sourceId: stored.id,
+            versionOrChecksum: stored.render_lease || stored.id,
+            downloadName: stored.name,
+            signal: request.signal,
+            metadata: { purpose: 'rescue_answer_key' },
+          });
+        }
+        return deliverFile(db,stored,request,key);
       }
       if(params.has('export')){
         if(row.state!=='submitted') throw new LearningError(403,'Submit your exam first.');
+        const footer = `Exported by ${studentDisplayForWatermark(context.profile)} · ${context.profile.email} · ${formatIstAccessDate()} · tapmi-lockd.in`;
         const text=[paper.title,...paper.sections.flatMap(section=>section.questions.map(q=>
-          q.text+' ('+q.marks+' marks)\n'+(row.answers[q.id]?.text||'Unanswered')))].join('\n\n');
+          q.text+' ('+q.marks+' marks)\n'+(row.answers[q.id]?.text||'Unanswered'))), footer].join('\n\n');
+        await logActivity(db, {
+          userId: context.profile.id,
+          feature: 'notes_download',
+          action: 'rescue:export',
+          status: 'completed',
+          summary: `Exported ${paper.title}`,
+        });
         return new Response(text,{headers:{'Content-Type':'text/plain; charset=utf-8','Content-Disposition':'attachment; filename="answer-sheet.txt"','Cache-Control':'private, no-store'}});
       }
       return json({attempt:view(row),paper:studentPaper(paper,row.state==='submitted'&&paper.reveal),
@@ -86,9 +114,31 @@ export async function GET(request:Request){
       if(quiz&&params.has('page')){
         const page=int(Number(params.get('page')),1,40);
         if(stored.render_state!=='ready'||page>stored.page_count)throw new LearningError(404,'Preview page unavailable.');
-        return deliverFile(db,{...stored,mime:'image/jpeg',path:file+'/'+stored.render_lease+'/'+page+'.jpg'},request,false);
+        const previewPath = file+'/'+stored.render_lease+'/'+page+'.jpg';
+        const imgDownload = await db.storage.from(rescueBucket).download(previewPath, {}, { signal: request.signal });
+        if (imgDownload.error || !imgDownload.data) throw new LearningError(503, 'Preview page is temporarily unavailable.');
+        const stampedImg = await applyPreviewWatermarkToImageBuffer(
+          Buffer.from(await imgDownload.data.arrayBuffer()),
+          { studentName: studentDisplayForWatermark(context.profile) },
+        );
+        return new Response(new Uint8Array(stampedImg), {
+          headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' },
+        });
       }
       if(quiz&&!quiz.download)throw new LearningError(404,'Original unavailable.');
+      if ((file === content.pack || Boolean(quiz)) && isPdfPayload(stored.mime, stored.name)) {
+        return await serveWatermarkedPdf({
+          db,
+          profile: context.profile,
+          sourceBucket: rescueBucket,
+          sourcePath: stored.id,
+          sourceId: stored.id,
+          versionOrChecksum: stored.render_lease || stored.id,
+          downloadName: stored.name,
+          signal: request.signal,
+          metadata: { subjectId: subject, purpose: stored.purpose },
+        });
+      }
       return deliverFile(db,stored,request,file===content.pack||Boolean(quiz));
     }
     const papers=checked(await db.from('rescue_papers').select('id,active_version').eq('subject_id',subject).eq('archived',false).not('active_version','is',null))??[];

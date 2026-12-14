@@ -59,7 +59,7 @@ export default function PrivacyPolicyPage() {
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">Privacy Policy</h1>
           <p className="text-sm text-[var(--text-2)]">
-            Last updated: December 2, 2026 · Applies to LOCKD.IN (<span className="text-[var(--text)]">tapmi-lockd.in</span>)
+            Last updated: December 15, 2026 · Applies to LOCKD.IN (<span className="text-[var(--text)]">tapmi-lockd.in</span>)
           </p>
         </div>
 
@@ -78,8 +78,28 @@ export default function PrivacyPolicyPage() {
           <ul className="list-disc pl-5 space-y-1.5">
             <li>All traffic is encrypted in transit using HTTPS/TLS with HTTP Strict Transport Security (HSTS) and enforced Content Security Policy (CSP).</li>
             <li>Student databases use PostgreSQL Row-Level Security (RLS) so each student can access only their own profile, progress, chats, and private uploads.</li>
-            <li>All uploaded study documents, PDFs, and slide previews live in private, non-public storage buckets streamed exclusively through authenticated endpoints.</li>
-            <li>Course notes and slides marked protected display a dynamic student email watermark to prevent unauthorized redistribution.</li>
+            <li>All uploaded study documents, PDFs, and slide previews live in private, non-public storage buckets streamed exclusively through authenticated endpoints. Clean original files are never exposed directly through student routes.</li>
+            <li>
+              <strong>Personalized document watermarks:</strong> In-app material previews display a diagonal watermark with your account name and access date. Student PDF downloads (including course notes, syllabus documents, and Rescue Kits) are watermarked on the server with repeating <code className="text-[var(--text)]">LOCKD.IN</code> text and a page footer containing your full name, verified email address, IST download date, and <code className="text-[var(--text)]">tapmi-lockd.in</code> to deter unauthorized redistribution. If you share a downloaded file outside LOCKD.IN, those identifying watermark details remain visible on every page.
+            </li>
+          </ul>
+        </section>
+
+        <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 space-y-3 text-sm text-[var(--text-2)] leading-relaxed">
+          <h2 className="text-base font-bold text-[var(--text)]">3B. Administrator Activity Tracking &amp; AI Previews</h2>
+          <p>
+            To keep AI tools reliable, enforce daily usage limits, prevent abuse, and review aggregate feature adoption, LOCKD.IN maintains a server-written activity log.
+          </p>
+          <ul className="list-disc pl-5 space-y-1.5">
+            <li>
+              <strong>What is collected:</strong> User reference, feature name, timestamp, outcome status (completed, failed, blocked limit, or pending), request duration, estimated AI cost in INR, and for AI requests only a sanitized short preview of up to 120 characters with detected email addresses, phone numbers, and secret tokens redacted. Full AI conversations, personal notes, and passwords are never stored in activity logs.
+            </li>
+            <li>
+              <strong>Who can access it:</strong> Only verified LOCKD.IN administrators via authenticated admin APIs protected by PostgreSQL Row-Level Security. Students cannot view other students&apos; activity logs.
+            </li>
+            <li>
+              <strong>Retention:</strong> Activity log entries are recommended for a maximum 180-day operational retention period unless required earlier for security investigation or removed upon verified account deletion.
+            </li>
           </ul>
         </section>
 
@@ -95,14 +115,14 @@ export default function PrivacyPolicyPage() {
           <ul className="list-disc pl-5 space-y-1.5">
             <li>
               <strong>Leaderboard visibility:</strong> You can hide or show your profile on the public leaderboard at any time in{' '}
-              <Link href="/settings" className="text-[var(--accent)] hover:underline">Account Settings</Link>.
+              <Link href="/settings" className="text-[var(--blue)] hover:underline">Account Settings</Link>.
             </li>
             <li>
               <strong>Personal sources:</strong> You can rename or permanently delete your private notes and uploaded documents directly in AI Study Companion.
             </li>
             <li>
               <strong>Account removal:</strong> To request full account deletion, submit a request through{' '}
-              <Link href="/feedback" className="text-[var(--accent)] hover:underline">Student Feedback</Link> while signed in.
+              <Link href="/feedback" className="text-[var(--blue)] hover:underline">Student Feedback</Link> while signed in.
             </li>
           </ul>
         </section>

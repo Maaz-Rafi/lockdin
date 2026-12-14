@@ -338,8 +338,10 @@ export function DocumentViewer({
                 margin: '0 auto',
               }}
             >
-              {/* Authenticated blob; never an original document URL. */}
+              {/* Authenticated blob with server-baked watermark; never an original document URL. */}
               <Image
+                onContextMenu={(event) => event.preventDefault()}
+                draggable={false}
                 onError={() =>
                   setError(
                     'The page image could not be read. Reload the preview or ask the administrator to reprocess it.',
@@ -351,7 +353,7 @@ export function DocumentViewer({
                 src={displayed.url}
                 loading="eager"
                 alt={`${manifest?.kind === 'pptx' || manifest?.kind === 'ppt' ? 'Slide' : 'Page'} ${displayed.page} of ${manifest?.title}`}
-                className={zoom <= 100 ? "block h-full w-full object-contain object-top" : "block h-auto w-full rounded bg-white"}
+                className={zoom <= 100 ? "block h-full w-full select-none object-contain object-top" : "block h-auto w-full select-none rounded bg-white"}
               />
             </div>
           )}
