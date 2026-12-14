@@ -1,6 +1,7 @@
 'use client';
 
 import { AcademicEvaluation } from '@/components/ai/AcademicEvaluation';
+import { AdminActivitySection } from '@/components/admin/AdminActivitySection';
 import { StudentAllowance, type Allowance } from '@/components/ai/StudentAllowance';
 import { useEffect, useState, type ReactNode } from 'react';
 import { features, geminiModels, models, openAIModels, tasks, tiers, type GatewayConfig, type Model, type Rule, type Task, type TaskSetting } from '@/lib/ai/config';
@@ -109,29 +110,38 @@ export default function AIManagement() {
     {message&&<p role="status" className="text-[var(--accent)]">{message}</p>}
     {!data&&!error&&<p role="status">Loading AI controls…</p>}
     {data&&draft&&<>
-      {tab==='Overview'&&<section className={box}>
-        <h2 className="font-semibold">{data.config.enforce&&data.enforcementApproved?'Quota enforcement':'Shadow accounting'}</h2>
-        <div className="grid gap-3 sm:grid-cols-3">{Object.entries({
-          'Provider calls today':data.totals.todayCalls,'Provider calls this month':data.totals.monthCalls,'Active AI students':data.totals.students,
-          'Input tokens':data.totals.input,'Billed output tokens':data.totals.billedOutput,'Estimated-usage calls':data.totals.estimatedCalls,
-          'Standard-rate estimate':usd(data.totals.standardUsd),'Configured-tier estimate':usd(data.totals.accountEstimateUsd),
-          'Confirmed billed cost':usd(data.totals.confirmedUsd),'Standard-rate INR':data.totals.standardInr==null?'Set exchange rate':'₹'+number(data.totals.standardInr).toFixed(2),
-          'Average standard-rate cost per active student':number(data.totals.students)?usd(number(data.totals.standardUsd)/number(data.totals.students)):'—',
-          'Failed calls':data.totals.failed,'Fallback calls':data.totals.fallbacks,'Over target in shadow analysis':data.totals.shadowExceeded,
-          ...(data.finance&&draft.paidControls?{'OpenAI estimated INR today':data.finance.inrToday,
-            'OpenAI estimated INR this month':data.finance.inrMonth,'OpenAI timeouts this month':data.finance.timeouts,
-            'Staging daily budget remaining (INR)':Math.max(0,Math.min(5,draft.paidControls.dailyInr)-data.finance.inrToday).toFixed(2),
-            'Monthly budget remaining (INR)':Math.max(0,draft.paidControls.monthlyInr-data.finance.inrMonth).toFixed(2),
-          }:{}),
-        }).map(([label,value])=><div key={label} className="rounded-lg bg-[var(--bg)] p-3"><p className="text-xs text-[var(--text-2)]">{label}</p><p>{String(value??'—')}</p></div>)}</div>
-        {data.config.rules.filter(item=>!item.scope&&!item.feature&&!item.model&&item.window==='month'&&item.usd).map(item=>{
-          const percent=Math.round(100*number(data.totals.standardUsd)/item.usd!);
-          return <p key="monthly" role="status">Monthly global standard-rate target used {percent}%{data.config.thresholds.some(t=>t<=percent)?' · Warning threshold reached':''}.</p>;
-        })}
-        {data.finance&&draft.paidControls&&draft.paidControls.monthlyInr>0&&
-          draft.thresholds.some(t=>data.finance!.inrMonth>=draft.paidControls!.monthlyInr*t/100)&&
-          <p role="status">OpenAI has reached a configured monthly spending warning threshold.</p>}
-      </section>}
+      {tab==='Overview'&&<div className="space-y-6">
+        <AdminActivitySection
+          title="AI Management Overview"
+          subtitle="Clear daily activity, cost in INR, monthly budget status, and plain-English insights."
+        />
+        <details className={box}>
+          <summary className="cursor-pointer font-semibold text-sm text-[var(--blue)]">Show technical details</summary>
+          <div className="mt-4 space-y-3">
+            <h2 className="font-semibold">{data.config.enforce&&data.enforcementApproved?'Quota enforcement':'AI spending'}</h2>
+            <div className="grid gap-3 sm:grid-cols-3">{Object.entries({
+              'AI requests made today':data.totals.todayCalls,'AI requests made this month':data.totals.monthCalls,'Active AI students':data.totals.students,
+              'Input tokens':data.totals.input,'Billed output tokens':data.totals.billedOutput,'Estimated usage calls':data.totals.estimatedCalls,
+              'Standard-rate estimate':usd(data.totals.standardUsd),'Configured-tier estimate':usd(data.totals.accountEstimateUsd),
+              'Confirmed billed cost':usd(data.totals.confirmedUsd),'Standard-rate INR':data.totals.standardInr==null?'Set exchange rate':'₹'+number(data.totals.standardInr).toFixed(2),
+              'Average standard-rate cost per active student':number(data.totals.students)?usd(number(data.totals.standardUsd)/number(data.totals.students)):'—',
+              'Failed calls':data.totals.failed,'Fallback calls':data.totals.fallbacks,'Over target in spending check':data.totals.shadowExceeded,
+              ...(data.finance&&draft.paidControls?{'OpenAI estimated INR today':data.finance.inrToday,
+                'OpenAI estimated INR this month':data.finance.inrMonth,'OpenAI timeouts this month':data.finance.timeouts,
+                'Staging daily budget remaining (INR)':Math.max(0,Math.min(5,draft.paidControls.dailyInr)-data.finance.inrToday).toFixed(2),
+                'Monthly budget remaining (INR)':Math.max(0,draft.paidControls.monthlyInr-data.finance.inrMonth).toFixed(2),
+              }:{}),
+            }).map(([label,value])=><div key={label} className="rounded-lg bg-[var(--bg)] p-3"><p className="text-xs text-[var(--text-2)]">{label}</p><p className="font-mono text-sm">{String(value??'—')}</p></div>)}</div>
+            {data.config.rules.filter(item=>!item.scope&&!item.feature&&!item.model&&item.window==='month'&&item.usd).map(item=>{
+              const percent=Math.round(100*number(data.totals.standardUsd)/item.usd!);
+              return <p key="monthly" role="status">Monthly budget used {percent}%{data.config.thresholds.some(t=>t<=percent)?' · Warning threshold reached':''}.</p>;
+            })}
+            {data.finance&&draft.paidControls&&draft.paidControls.monthlyInr>0&&
+              draft.thresholds.some(t=>data.finance!.inrMonth>=draft.paidControls!.monthlyInr*t/100)&&
+              <p role="status">OpenAI has reached a configured monthly spending warning threshold.</p>}
+          </div>
+        </details>
+      </div>}
       {tab==='Model routing'&&<section className={box}>
         <AcademicEvaluation />
         <p className="text-sm text-[var(--text-2)]">Leave a model at Baseline until it passes the academic evaluation for that task.</p>

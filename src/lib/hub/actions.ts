@@ -4,6 +4,7 @@ import { aiOperation } from '@/lib/ai/gateway';
 import { provider, providerFailure } from '@/lib/ai/provider';
 import { schemaFromExample } from '@/lib/ai/openai-responses.mjs';
 import { LearningError, rateLimit } from '@/lib/learning/server';
+import { logActivity } from '@/lib/learning/activity-log';
 import { reasons } from './shared';
 import { discussionSpace, inviteToken, integer, oneOf, plain, required, sha256, uuid, value, verifyAccess, type HubContext } from './server';
 import { removeDraftUpload } from './media';
@@ -37,15 +38,34 @@ export async function change(context: HubContext, input: Record<string, unknown>
   }
   if (action === 'createRoom') {
     await rateLimit(db,`hub-create-room:${student_id}`,5,3600);
-    return { id:value(await db.rpc('hub_room_create',{p_student:student_id,p_room:{
+    const createdId = value(await db.rpc('hub_room_create',{p_student:student_id,p_room:{
       ...roomFields(input),subject_id:uuid(input.subject,'subject'),chapter_id:input.chapter ? uuid(input.chapter,'chapter') : null,
-    }})) };
+    }}));
+    await logActivity(db, {
+      userId: student_id,
+      feature: 'community',
+      action: 'room:create',
+      status: 'completed',
+      summary: String(input.name || 'Study room'),
+      correlationId: `hub:createRoom:${createdId}`,
+      metadata: { roomId: String(createdId) },
+    });
+    return { id: createdId };
   }
   const space = uuid(input.space,'discussion');
   if (action === 'join') {
     const token = plain(input.token,64,'invitation');
     await rateLimit(db,`hub-join:${student_id}`,30,60);
-    return { id:value(await db.rpc('hub_join',{p_student:student_id,p_space:space,p_token_hash:token ? sha256(token) : null})) };
+    const joinedId = value(await db.rpc('hub_join',{p_student:student_id,p_space:space,p_token_hash:token ? sha256(token) : null}));
+    await logActivity(db, {
+      userId: student_id,
+      feature: 'community',
+      action: 'room:join',
+      status: 'completed',
+      summary: 'Joined discussion space',
+      metadata: { roomId: space },
+    });
+    return { id: joinedId };
   }
   if (action === 'roomTimer') {
     await rateLimit(db,`hub-room-timer:${student_id}`,30,60);
@@ -101,6 +121,15 @@ export async function change(context: HubContext, input: Record<string, unknown>
     if (!body) throw new LearningError(400,'Write a message.');
     const id = required(await db.rpc('hub_send',{p_student:student_id,p_space:space,p_request:request,p_body:body,
       p_parent:input.parent ? uuid(input.parent,'reply') : null,p_poll:options,p_resource:null,p_media:[]}));
+    await logActivity(db, {
+      userId: student_id,
+      feature: 'community',
+      action: options ? 'community:poll' : 'community:message',
+      status: 'completed',
+      summary: body,
+      correlationId: `hub:send:${student_id}:${request}`,
+      metadata: { roomId: space },
+    });
     return { id, message:await sentMessage(context,space,id) };
   }
   if (action === 'report') {
@@ -142,8 +171,26 @@ export async function change(context: HubContext, input: Record<string, unknown>
       if (typeof parsed?.summary !== 'string' || !parsed.summary.trim()) {
         throw new LearningError(503, 'The AI service returned an incomplete summary. Please try again.', 'AI_INVALID_OUTPUT');
       }
+      await logActivity(db, {
+        userId: student_id,
+        feature: 'community',
+        action: 'community:aiSummary',
+        status: 'completed',
+        summary: `Summarized discussion (${lines.length} messages)`,
+        metadata: { roomId: space, costEstimated: true },
+      });
       return { summary: parsed.summary.trim() };
     } catch (error) {
+      const code = error instanceof LearningError ? error.code : 'AI_FAILED';
+      const isLimit = ['AI_QUOTA_EXCEEDED', 'AI_OUTPUT_LIMIT', 'AI_DISABLED', 'RATE_LIMITED'].includes(code);
+      await logActivity(db, {
+        userId: student_id,
+        feature: 'community',
+        action: 'community:aiSummary',
+        status: isLimit ? 'blocked_limit' : 'failed',
+        summary: 'Community AI summary',
+        metadata: { roomId: space, errorCode: code },
+      });
       if (error instanceof LearningError) throw error;
       const issue = providerFailure(error);
       throw new LearningError(issue.httpStatus, issue.message, issue.code);

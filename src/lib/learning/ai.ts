@@ -8,6 +8,7 @@ import { provider, providerFailure } from '@/lib/ai/provider';
 import { usesSyntheticAIActivationGate } from '@/lib/ai/student-runtime-policy.mjs';
 import { schemaFromExample } from '@/lib/ai/openai-responses.mjs';
 import { numericalResult } from '@/lib/ai/numerical.mjs';
+import { logActivity } from './activity-log';
 import { studyEvents, type ReportStudyPhase } from './study-events';
 import { authorisedSources, sourceVersions, studyUuid, type Passage } from './study-sources';
 import { choosePassages, citedPassages, isOverview, notePassages, studyModes } from './grounding.mjs';
@@ -434,6 +435,16 @@ ${question}`;
   console.info('study-ai generation validated', { requestId, action, model: result.model, firstMs: result.firstMs, elapsedMs: Math.round(performance.now() - started) });
   if (action === 'studio') {
     await operation.complete();
+    await logActivity(context.db, {
+      userId: context.profile.id,
+      feature: 'ai_study_companion',
+      action: `studio:${tool}`,
+      status: 'completed',
+      summary: question,
+      durationMs: Math.round(performance.now() - started),
+      correlationId: `study:studio:${requestId}`,
+      metadata: { toolType: tool, mode, model: result.model, sourceCount: ids.length, costEstimated: true },
+    });
     return { success: true, sourceGaps: gaps, artifact: { id: randomUUID(), tool_type: tool, title: data.title, content: data, selected_resource_ids: ids, view_only: true, citations } };
   }
   const answer = citedPassages(answerText, passages)?.length ? answerText : quiz || practice || generalAnswer ? ''
@@ -443,7 +454,20 @@ ${question}`;
   const reply = { success: true, answer, citations, suggestedQuestions, sourceGaps: gaps,
     ...(quiz ? { quiz } : {}), ...(practice ? { practice } : {}), ...(generalAnswer ? { generalAnswer } : {}),
     isGrounded: citations.length > 0, requestId, conversationId: conversation || requestId };
-  if (action === 'guide') { await operation.complete(); return reply; }
+  if (action === 'guide') {
+    await operation.complete();
+    await logActivity(context.db, {
+      userId: context.profile.id,
+      feature: 'ai_study_companion',
+      action: 'guide',
+      status: 'completed',
+      summary: question,
+      durationMs: Math.round(performance.now() - started),
+      correlationId: `study:guide:${requestId}`,
+      metadata: { mode, model: result.model, sourceCount: ids.length, costEstimated: true },
+    });
+    return reply;
+  }
   if (!conversation) {
     const upsert = await context.db.from('study_chat_sessions').upsert({ id: reply.conversationId, user_id: context.profile.id }, { onConflict: 'id', ignoreDuplicates: true });
     const owner = await context.db.from('study_chat_sessions').select('id').eq('id', reply.conversationId).eq('user_id', context.profile.id).maybeSingle();
@@ -461,6 +485,16 @@ ${question}`;
   }
   if (error) throw new LearningError(503, 'The reply could not be saved. Retry this request.');
   await operation.complete();
+  await logActivity(context.db, {
+    userId: context.profile.id,
+    feature: 'ai_study_companion',
+    action: `chat:${activity}`,
+    status: 'completed',
+    summary: question,
+    durationMs: Math.round(performance.now() - started),
+    correlationId: `study:chat:${requestId}`,
+    metadata: { mode, model: result.model, sourceCount: ids.length, costEstimated: true },
+  });
   console.info('study-ai reply ready', { requestId, model: result.model, firstMs: result.firstMs,
     elapsedMs: Math.round(performance.now() - started), citationCount: citations.length });
   return reply;
@@ -473,11 +507,35 @@ export async function studyAI(request: Request, action: StudyAction = 'chat') {
     mutationOrigin(request);
     const input = readInput(await body(request), action);
     const execute = async (signal: AbortSignal, report: ReportStudyPhase) => {
+      const started = performance.now();
       try {
         return await runStudy(context, input, action, AbortSignal.any([signal, deadline]), report);
       } catch (error) {
-        if (deadline.aborted && !signal.aborted)
+        if (deadline.aborted && !signal.aborted) {
+          await logActivity(context.db, {
+            userId: context.profile.id,
+            feature: 'ai_study_companion',
+            action,
+            status: 'failed',
+            summary: input.question,
+            durationMs: Math.round(performance.now() - started),
+            correlationId: `study:${action}:${input.requestId}`,
+            metadata: { errorCode: 'AI_TIMEOUT', mode: input.mode, sourceCount: input.ids.length },
+          });
           throw new LearningError(504, 'The study request exceeded its time limit. Retry this request.', 'AI_TIMEOUT');
+        }
+        const code = error instanceof LearningError ? error.code : 'AI_FAILED';
+        const isLimit = ['AI_QUOTA_EXCEEDED', 'AI_OUTPUT_LIMIT', 'AI_DISABLED', 'RATE_LIMITED', 'SUBSCRIPTION_REQUIRED', 'AI_ADULT_VERIFICATION_REQUIRED'].includes(code);
+        await logActivity(context.db, {
+          userId: context.profile.id,
+          feature: 'ai_study_companion',
+          action,
+          status: isLimit ? 'blocked_limit' : 'failed',
+          summary: input.question,
+          durationMs: Math.round(performance.now() - started),
+          correlationId: `study:${action}:${input.requestId}`,
+          metadata: { errorCode: code, mode: input.mode, sourceCount: input.ids.length },
+        });
         throw error;
       }
     };

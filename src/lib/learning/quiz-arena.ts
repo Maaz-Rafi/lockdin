@@ -9,6 +9,7 @@ import {
   type Result,
 } from './question-generation';
 import { provider } from '@/lib/ai/provider';
+import { logActivity } from './activity-log';
 import { catalog, LearningError, rateLimit, studentContext } from './server';
 import { studyUuid } from './study-sources';
 
@@ -72,6 +73,17 @@ export async function scoreQuiz(context: Context, raw: Record<string, unknown>) 
     const status = { P0002: 404, '42501': 403, '22023': 400, '23514': 409 }[submitted.error.code];
     if (status) throw new LearningError(status, submitted.error.message);
     throw submitted.error;
+  }
+  if (action === 'finish' && submitted.data?.completed) {
+    await logActivity(context.db, {
+      userId: context.profile.id,
+      feature: 'quiz_arena',
+      action: 'quiz:finish',
+      status: 'completed',
+      summary: `Completed Quiz Arena (${Number(submitted.data.completed.score ?? 0)}/${result.questions.length})`,
+      correlationId: `quiz:finish:${requestId}`,
+      metadata: { questionCount: result.questions.length },
+    });
   }
   return action === 'answer' ? feedback(result, Number(index), submitted.data.choice) : submitted.data;
 }
@@ -243,8 +255,28 @@ export async function quizArena(context: Context, raw: Record<string, unknown>, 
       .gt('lease_until', new Date().toISOString()).select('request_id').maybeSingle();
     if (saved.error || !saved.data) throw new LearningError(503, 'The quiz could not be saved. Retry this request.');
     if (operation && usedAi) await operation.complete();
+    await logActivity(context.db, {
+      userId: context.profile.id,
+      feature: 'quiz_arena',
+      action: 'quiz:create',
+      status: 'completed',
+      summary: `${subject.name} (${difficulty}, ${count} questions)`,
+      correlationId: `quiz:create:${requestId}`,
+      metadata: { subjectId, subjectName: subject.name, difficulty, questionCount: count, costEstimated: usedAi },
+    });
     return response(requestId, result, difficulty);
   } catch (error) {
+    const code = error instanceof LearningError ? error.code : 'QUIZ_FAILED';
+    const isLimit = ['AI_QUOTA_EXCEEDED', 'AI_OUTPUT_LIMIT', 'AI_DISABLED', 'RATE_LIMITED', 'SUBSCRIPTION_REQUIRED', 'AI_ADULT_VERIFICATION_REQUIRED'].includes(code);
+    await logActivity(context.db, {
+      userId: context.profile.id,
+      feature: 'quiz_arena',
+      action: 'quiz:create',
+      status: isLimit ? 'blocked_limit' : 'failed',
+      summary: `Quiz ${difficulty} (${count}q)`,
+      correlationId: `quiz:create:${requestId}`,
+      metadata: { subjectId, difficulty, questionCount: count, errorCode: code },
+    });
     await context.db.from('quiz_arena_requests').delete()
       .eq('student_id', context.profile.id).eq('request_id', requestId).eq('lease_token', reservation.lease_token).is('result', null);
     throw error;

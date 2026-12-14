@@ -17,6 +17,7 @@ import type {
   Publication,
 } from '@/lib/learning/types';
 import { DocumentViewer } from './LazyDocumentViewer';
+import { AdminActivitySection } from '@/components/admin/AdminActivitySection';
 import { learningRequest } from './use-learning';
 
 type Permission = {
@@ -267,7 +268,7 @@ function EditMaterial({
   return (
     <form
       onSubmit={submit}
-      className="mt-4 space-y-3 border-t border-[#353743] pt-4"
+      className="mt-4 space-y-3 border-t border-[var(--line)] pt-4"
     >
       <label className="block space-y-1 text-sm">
         <span>File title</span>
@@ -724,6 +725,12 @@ export function MaterialManager() {
           )}
         </div>
       </header>
+      <AdminActivitySection
+        title="Notes & Materials Usage"
+        subtitle="Views and watermarked downloads across Notes Vault, Syllabus, and Study Materials."
+        features={['notes_vault_view', 'notes_download']}
+        compact
+      />
       {error && (
         <p role="alert" className="text-sm text-[var(--danger)]">
           {error}

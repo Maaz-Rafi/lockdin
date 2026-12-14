@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import {useEffect,useState} from 'react';
 import {button,card,hubFetch} from '@/components/hub/ui';
+import { AdminActivitySection } from '@/components/admin/AdminActivitySection';
 
 type Room={id:string;status:string;visibility:string;timer:number;difficulty:string;question_count:number;
   host_score:number|null;guest_score:number|null;subjects:{name:string}|null};
@@ -22,7 +23,14 @@ export default function AdminBattles(){
     <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-bold">Battle rooms</h1>
       <div className="flex gap-2"><button className={button} onClick={()=>void refresh()}>Refresh</button>
         <Link className={button} href="/admin/questions">Review questions</Link></div></div>
-    {error&&<p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
+    {error&&<p role="alert" className="text-sm text-[var(--danger-text)]">{error}</p>}
+    <AdminActivitySection
+      title="Battle Arena Usage & Outcomes"
+      subtitle="Room creation, question preparation, matches joined, and forfeits."
+      features={['battle_arena']}
+      compact
+    />
+    {rooms===null&&!error&&<p role="status" className="text-xs text-[var(--text-2)]">Loading saved battles…</p>}
     {rooms?.length===0&&<p className={card}>No saved battles yet.</p>}
     {rooms?.map(room=><article key={room.id} className={card+' grid gap-1'}>
       <h2 className="font-semibold">{room.subjects?.name??'Subject'}</h2>

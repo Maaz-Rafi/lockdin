@@ -4,6 +4,7 @@ import { useCallback,useEffect,useState,type ReactNode } from 'react';
 import { button,card,field,hubFetch,primary } from '@/components/hub/ui';
 import { uploadBytes } from '@/components/hub/Media';
 import { RescueKit } from '@/components/rescue/StudentRescue';
+import { AdminActivitySection } from '@/components/admin/AdminActivitySection';
 import { rescuePortalStatus } from '@/lib/rescue/availability.mjs';
 import { emptyContent,emptyPaper,ist,toLocal,toUtc,type Content,type Paper,type Question } from '@/lib/rescue/types';
 
@@ -288,13 +289,21 @@ export function RescueAdmin(){
     <nav className="flex flex-wrap gap-2" aria-label="Rescue Kit management">{tabs.map(name=><button key={name} className={tab===name?primary:button} onClick={()=>setTab(name)}>{name}</button>)}</nav>
     {status&&<p role="status">{status}</p>}
     {tab==='Admin Preview'?<RescueKit preview/>:!info?<p>Loading Rescue Kit settings…</p>:<>
-      {tab==='Overview'&&<section className={card+' space-y-2'}>
-        <h2 className="font-bold">Portal · {portal}</h2>
-        {setting?.opens_at&&<p>Opens {ist(setting.opens_at)} IST</p>}{setting?.closes_at&&<p>Closes {ist(setting.closes_at)} IST</p>}
-        <p>{info.content.filter(c=>c.enabled&&c.published).length} subjects enabled with published revision materials</p>
-        <p>{info.papers.filter(p=>p.active_version&&!p.archived).length} published papers · {info.papers.filter(p=>!p.active_version&&!p.archived).length} drafts</p>
-        <ul>{info.subjects.map(s=>{const config=info.content.find(c=>c.subject_id===s.id);const content=config?.published;return <li key={s.id}>{s.name} · {config?.enabled?'subject enabled':'subject disabled'} · {content?'content published':'draft only'} · {content?.pack?'revision PDF published':'no revision PDF'} · {content?.audio?'audio published':'no audio'}</li>;})}</ul>
-      </section>}
+      {tab==='Overview'&&<div className="space-y-4">
+        <section className={card+' space-y-2'}>
+          <h2 className="font-bold">Portal · {portal}</h2>
+          {setting?.opens_at&&<p>Opens {ist(setting.opens_at)} IST</p>}{setting?.closes_at&&<p>Closes {ist(setting.closes_at)} IST</p>}
+          <p>{info.content.filter(c=>c.enabled&&c.published).length} subjects enabled with published revision materials</p>
+          <p>{info.papers.filter(p=>p.active_version&&!p.archived).length} published papers · {info.papers.filter(p=>!p.active_version&&!p.archived).length} drafts</p>
+          <ul>{info.subjects.map(s=>{const config=info.content.find(c=>c.subject_id===s.id);const content=config?.published;return <li key={s.id}>{s.name} · {config?.enabled?'subject enabled':'subject disabled'} · {content?'content published':'draft only'} · {content?.pack?'revision PDF published':'no revision PDF'} · {content?.audio?'audio published':'no audio'}</li>;})}</ul>
+        </section>
+        <AdminActivitySection
+          title="Rescue Kit Opens & Usage"
+          subtitle="Student Rescue Kit opens, mock paper starts, submissions, and PDF downloads."
+          features={['rescue_kit']}
+          compact
+        />
+      </div>}
       {tab==='Scheduling'&&<Schedule initial={info.settings} save={save}/>}
       {(tab==='Subject Content'||tab==='Mock Papers')&&fieldLabel('Subject',<select className={field} value={subject} onChange={e=>setSubject(e.target.value)}>
         {info.subjects.map(s=><option key={s.id} value={s.id}>{s.name} ({s.code})</option>)}</select>)}

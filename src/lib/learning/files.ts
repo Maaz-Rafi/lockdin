@@ -19,6 +19,7 @@ import { documentLimits } from './limits.mjs';
 import { canDownloadProfessor, isMaterialCategory } from './materials.mjs';
 import { storedObjectMatches } from './material-admin';
 import { triggerProductionWorker } from './trigger-worker';
+import { logActivity } from './activity-log';
 
 export async function resourceFile(
   request: Request,
@@ -347,14 +348,14 @@ async function viewerContext(id: string, admin: boolean, page?: number) {
     throw new LearningError(403, 'This resource is unavailable or requires an active subscription.',
       context.paid ? 'RESOURCE_UNAVAILABLE' : 'SUBSCRIPTION_REQUIRED');
   return {
-    db, ...record,
+    db, context, ...record,
     watermark: context && protectedPreview(record.resource.category)
       ? `${context.profile.email} · ${context.profile.id.slice(0, 8)}` : null,
   };
 }
 export async function manifest(id: string, admin = false) {
   try {
-    const { resource, version_status, page_count } = await viewerContext(id, admin);
+    const { db, context, resource, version_status, page_count } = await viewerContext(id, admin);
     if (resource.file_kind === 'link')
       throw new LearningError(
         400,
@@ -365,6 +366,23 @@ export async function manifest(id: string, admin = false) {
         409,
         'Previews are not ready. The local processing worker must finish this document first.',
       );
+    if (context) {
+      const hourKey = new Date().toISOString().slice(0, 13);
+      await logActivity(db, {
+        userId: context.profile.id,
+        feature: 'notes_vault_view',
+        action: 'vault:view',
+        status: 'completed',
+        summary: `Viewed ${resource.title}`,
+        correlationId: `vault:view:${context.profile.id}:${resource.id}:${hourKey}`,
+        metadata: {
+          resourceId: resource.id,
+          resourceTitle: resource.title,
+          fileKind: resource.file_kind,
+          subjectId: resource.subject_id,
+        },
+      });
+    }
     return json({
       id: resource.id,
       title: resource.title,

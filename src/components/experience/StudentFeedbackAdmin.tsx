@@ -138,10 +138,14 @@ export default function StudentFeedbackAdmin() {
     </> : <>
       {counts && <section className={panelClass} aria-label="Feedback totals">
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {([['Total', counts.total], ['New', counts.new], ['Under Review', counts.review], ['Resolved', counts.resolved]] as const).map(([label, value]) =>
-            <div key={label}><dt className="text-sm text-[var(--text-2)]">{label}</dt><dd className="text-lg font-semibold">{value}</dd></div>)}
+          {([['Total', counts.total], ['Open (New)', counts.new], ['Under Review', counts.review], ['Resolved', counts.resolved]] as const).map(([label, value]) =>
+            <div key={label} className="rounded-xl border border-[var(--line)] bg-[var(--bg)] p-3"><dt className="text-xs text-[var(--text-2)]">{label}</dt><dd className="font-mono text-2xl font-bold tabular-nums">{value}</dd></div>)}
         </dl>
-        {Object.keys(counts.categories).length > 0 && <p className="break-words text-sm">Most reported · {Object.entries(counts.categories).map(([key, count]) => feedbackCategories[key as FeedbackCategory] + ' (' + count + ')').join(' · ')}</p>}
+        <p className="break-words text-xs text-[var(--text-2)]">
+          {counts.total === 0
+            ? 'No activity yet — no student feedback reports have been submitted.'
+            : `${counts.new + counts.review} open report(s) awaiting completion, ${counts.resolved} resolved.${Object.keys(counts.categories).length > 0 ? ' Top categories: ' + Object.entries(counts.categories).map(([key, count]) => feedbackCategories[key as FeedbackCategory] + ' (' + count + ')').join(' · ') : ''}`}
+        </p>
       </section>}
       <form className={panelClass} onSubmit={applyFilters}>
         <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3">

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { CommunityMedia } from './Media';
+import { AdminActivitySection } from '@/components/admin/AdminActivitySection';
 import { asText, button, card, field, hubFetch, Label, primary } from './ui';
 import type { Settings, Space } from '@/lib/hub/shared';
 
@@ -59,6 +60,14 @@ export function Management({admin}:{admin:boolean}) {
           'Media stored':(info.usage.bytes/1048576).toFixed(1)+' MB','Pending jobs':info.usage.pending,'Failed jobs':info.usage.failed,'Open reports':info.usage.open_reports}).map(([label,value])=>
           <div className={card+' p-3'} key={label}><dt className="text-xs text-[var(--text-2)]">{label}</dt><dd className="mt-1 text-lg font-semibold">{value}</dd></div>)}
       </dl>}
+      {admin && (
+        <AdminActivitySection
+          title="Doubt Drop & Community Activity"
+          subtitle="Student questions, replies, answers, study rooms, and AI summaries."
+          features={['doubt_drop', 'community']}
+          compact
+        />
+      )}
       {info.mediaQueue&&<section className={card+' grid gap-1 text-sm'} aria-label="Media processing">
         <h2 className="font-semibold">Media processing</h2>
         <p>Oldest waiting upload: {info.mediaQueue.oldest?new Date(info.mediaQueue.oldest).toLocaleString('en-IN'):'None'}</p>

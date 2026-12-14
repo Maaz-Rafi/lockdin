@@ -1,4 +1,5 @@
 import { body, catalog, failure, json, LearningError, mutationOrigin, studentContext, type StudentContext } from '@/lib/learning/server';
+import { logActivity } from '@/lib/learning/activity-log';
 import { checked, deliverFile, gate, requireOpen, rescueFile, versionFor } from '@/lib/rescue/server';
 import { answersOf, id, int, studentPaper, uuidPattern } from '@/lib/rescue/validation';
 import { evaluate } from '@/lib/rescue/evaluation';
@@ -104,6 +105,17 @@ export async function GET(request:Request){
       const file=await rescueFile(db,q.file);
       return {...q,pageCount:file.render_state==='ready'?file.page_count:0};
     }))).filter(Boolean);
+    const subjectMeta=order.find(item=>item.id===subject);
+    const istHour=new Date().toISOString().slice(0,13);
+    await logActivity(db,{
+      userId:profile.id,
+      feature:'rescue_kit',
+      action:'rescue:open',
+      status:'completed',
+      summary:subjectMeta?`Opened ${subjectMeta.name} Rescue Kit`:'Opened Rescue Kit',
+      correlationId:`rescue:open:${profile.id}:${subject}:${istHour}`,
+      metadata:{subjectId:subject,subjectName:subjectMeta?.name},
+    });
     return json({status:responseSubjectStatus,subjects:order,content:content?{...content,notes:undefined,quizzes}:null,chapters,notes,
       checks:checks?.map(row=>row.item_id),papers:visiblePapers,history});
   }catch(error){return failure(error);}
@@ -125,6 +137,14 @@ export async function POST(request:Request){
     }
     if(input.action==='start'){
       const result=checked(await db.rpc('rescue_start',{p_student:profile.id,p_paper:id(input.paper),p_request:id(input.requestId)}));
+      await logActivity(db,{
+        userId:profile.id,
+        feature:'rescue_kit',
+        action:'rescue:mock_start',
+        status:'completed',
+        summary:'Started Rescue Kit mock exam',
+        correlationId:`rescue:start:${profile.id}:${input.requestId}`,
+      });
       return json({id:result});
     }
     const attemptId=id(input.attempt);
@@ -135,11 +155,30 @@ export async function POST(request:Request){
       await studentContext(true);
       const report=await evaluate(context,row,paper,request.signal);
       await change(context,attemptId,'read');
+      await logActivity(db,{
+        userId:profile.id,
+        feature:'rescue_kit',
+        action:'rescue:evaluate',
+        status:'completed',
+        summary:`Evaluated ${paper.title}`,
+        correlationId:`rescue:eval:${attemptId}`,
+        metadata:{costEstimated:true},
+      });
       return json({report});
     }
     if(!['save','pause','resume','submit'].includes(String(input.action)))throw new LearningError(400,'Invalid attempt action.');
     const action=String(input.action);
     const row=await change(context,attemptId,action,int(input.revision,0,1_000_000),action==='resume'?undefined:answersOf(input.answers,paper));
+    if(action==='submit'){
+      await logActivity(db,{
+        userId:profile.id,
+        feature:'rescue_kit',
+        action:'rescue:mock_submit',
+        status:'completed',
+        summary:`Submitted ${paper.title}`,
+        correlationId:`rescue:submit:${attemptId}`,
+      });
+    }
     return json({attempt:view(row)});
   }catch(error){return failure(error);}
 }

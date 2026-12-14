@@ -6,6 +6,7 @@ import { getGeminiStatus } from '@/lib/gemini/client';
 import { provider, providerFailure } from '@/lib/ai/provider';
 import { usesSyntheticAIActivationGate } from '@/lib/ai/student-runtime-policy.mjs';
 import { aiOperation, stableAIId } from '@/lib/ai/gateway';
+import { logActivity } from './activity-log';
 import { citedPassages } from './grounding.mjs';
 import { extractionRequest, hasLongCopy } from './policy.mjs';
 import { catalog, LearningError, rateLimit, studentContext, type StudentContext } from './server';
@@ -349,8 +350,30 @@ export async function stepStudyPack(context: StudentContext, input: Record<strin
     if (saved.error || !saved.data) throw unavailable();
     committed = true;
     if (revision || chapter.parts.every((_, i) => results[keyFor(chapter, i+1)])) await operation.complete();
+    await logActivity(context.db, {
+      userId: context.profile.id,
+      feature: 'ai_study_companion',
+      action: revision ? 'pack:revise' : 'pack:step',
+      status: 'completed',
+      summary: question,
+      correlationId: `pack:${id}:${resultKey}`,
+      metadata: { subjectName: row.manifest.subject, chapterId: chapter.id, costEstimated: true },
+    });
     console.info('study-pack chapter saved', { words: result.words, citations: result.citations.length });
     return { success: true, key, result };
+  } catch (err) {
+    const code = err instanceof LearningError ? err.code : 'AI_FAILED';
+    const isLimit = ['AI_QUOTA_EXCEEDED', 'AI_OUTPUT_LIMIT', 'AI_DISABLED', 'RATE_LIMITED', 'SUBSCRIPTION_REQUIRED', 'AI_ADULT_VERIFICATION_REQUIRED'].includes(code);
+    await logActivity(context.db, {
+      userId: context.profile.id,
+      feature: 'ai_study_companion',
+      action: revision ? 'pack:revise' : 'pack:step',
+      status: isLimit ? 'blocked_limit' : 'failed',
+      summary: revision || row.manifest.question,
+      correlationId: `pack:${id}:${resultKey}`,
+      metadata: { errorCode: code, subjectName: row.manifest.subject, chapterId: chapter.id },
+    });
+    throw err;
   } finally {
     if (!committed) await release();
   }

@@ -5,6 +5,7 @@ import { schemaFromExample } from '@/lib/ai/openai-responses.mjs';
 import { studentDisplayName } from '@/lib/auth/display-name';
 import 'server-only';
 import { body, failure, json, LearningError, mutationOrigin, rateLimit, studentContext } from './server';
+import { logActivity } from './activity-log';
 import { studyUuid } from './study-sources';
 
 type Kind = 'topper' | 'doubt';
@@ -109,6 +110,15 @@ export async function community(request: Request, kind: Kind) {
         if (concurrent) return json({ id: concurrent.id }, 201);
       }
       if (error) throw error;
+      await logActivity(db, {
+        userId: profile.id,
+        feature: kind === 'doubt' ? 'doubt_drop' : 'community',
+        action: `${kind}:create`,
+        status: kind === 'topper' ? 'pending' : 'completed',
+        summary: fields.title,
+        correlationId: `${kind}:create:${data.id}`,
+        metadata: { subjectId },
+      });
       return json(data, 201);
     }
 
@@ -131,8 +141,26 @@ export async function community(request: Request, kind: Kind) {
         if (typeof parsed?.hint !== 'string' || !parsed.hint.trim()) {
           throw new LearningError(503, 'The AI service returned an incomplete hint. Please try again.', 'AI_INVALID_OUTPUT');
         }
+        await logActivity(db, {
+          userId: profile.id,
+          feature: 'doubt_drop',
+          action: 'doubt:aiHint',
+          status: 'completed',
+          summary: current.data.title,
+          metadata: { costEstimated: true },
+        });
         return json({ hint: parsed.hint.trim() });
       } catch (error) {
+        const code = error instanceof LearningError ? error.code : 'AI_FAILED';
+        const isLimit = ['AI_QUOTA_EXCEEDED', 'AI_OUTPUT_LIMIT', 'AI_DISABLED', 'RATE_LIMITED', 'AI_ADULT_VERIFICATION_REQUIRED'].includes(code);
+        await logActivity(db, {
+          userId: profile.id,
+          feature: 'doubt_drop',
+          action: 'doubt:aiHint',
+          status: isLimit ? 'blocked_limit' : 'failed',
+          summary: current.data.title,
+          metadata: { errorCode: code },
+        });
         if (error instanceof LearningError) throw error;
         const issue = providerFailure(error);
         throw new LearningError(issue.httpStatus, issue.message, issue.code);
@@ -172,6 +200,13 @@ export async function community(request: Request, kind: Kind) {
       const { error } = await replies.insert({ post_id: id, parent_id: parentId, author_id: profile.id,
         display_name: name, content: requiredText(input.content, 2500) });
       if (error) throw error;
+      await logActivity(db, {
+        userId: profile.id,
+        feature: kind === 'doubt' ? 'doubt_drop' : 'community',
+        action: `${kind}:reply`,
+        status: 'completed',
+        summary: current.data.title,
+      });
       return json({ saved: true }, 201);
     }
     if (input.action === 'deleteReply' && kind === 'topper') {
@@ -193,6 +228,13 @@ export async function community(request: Request, kind: Kind) {
         .eq('id', id).eq('author_id', profile.id).is('deleted_at', null).select('id').maybeSingle();
       if (error) throw error;
       if (!data) throw new LearningError(404, 'Discussion not found.');
+      await logActivity(db, {
+        userId: profile.id,
+        feature: 'doubt_drop',
+        action: input.resolved ? 'doubt:resolve' : 'doubt:reopen',
+        status: 'completed',
+        summary: current.data.title,
+      });
       return json({ saved: true });
     }
     throw new LearningError(400, 'Unknown discussion action.');

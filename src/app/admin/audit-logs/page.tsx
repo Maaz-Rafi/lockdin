@@ -319,11 +319,11 @@ export default function AdminAuditLogsPage() {
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-[var(--line)] text-xs text-[var(--text-2)] uppercase tracking-wider">
-                    <th className="pb-3 px-3">Timestamp</th>
+                    <th className="pb-3 px-3">Timestamp (IST)</th>
                     <th className="pb-3 px-3">Category</th>
                     <th className="pb-3 px-3">Action</th>
                     <th className="pb-3 px-3">Actor</th>
-                    <th className="pb-3 px-3">Summary</th>
+                    <th className="pb-3 px-3">Affected Item &amp; Outcome</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--line)] text-xs">

@@ -38,12 +38,31 @@ export default function AdminUsersPage() {
     } catch (error) { setError(error instanceof Error ? error.message : 'Student access could not be updated.'); }
     finally { setSaving(null); }
   }
+  const approvedCount = users.filter((u) => u.status === 'approved').length;
+  const pendingCount = users.filter((u) => u.status === 'pending').length;
+  const restrictedCount = users.filter((u) => ['suspended', 'banned'].includes(u.status)).length;
   return <div className="space-y-6">
     <h1 className="text-2xl font-bold">Student Access</h1>
     <p className="text-sm text-[var(--text-2)]">Verified Google accounts get free access immediately. Suspend an account to block access or restore a suspended account.</p>
+    {!loading && !error && (
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
+          <div className="text-xs text-[var(--text-2)]">Approved students</div>
+          <div className="font-mono text-2xl font-bold tabular-nums text-[var(--text)]">{approvedCount}</div>
+        </div>
+        <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
+          <div className="text-xs text-[var(--text-2)]">Pending approval</div>
+          <div className="font-mono text-2xl font-bold tabular-nums text-[var(--accent-text)]">{pendingCount}</div>
+        </div>
+        <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
+          <div className="text-xs text-[var(--text-2)]">Suspended / banned</div>
+          <div className="font-mono text-2xl font-bold tabular-nums text-[var(--danger-text)]">{restrictedCount}</div>
+        </div>
+      </div>
+    )}
     <button onClick={() => { setLoading(true); setError(''); void load(); }} disabled={loading || saving !== null} className="p-2 rounded border border-[var(--line)]">Refresh students</button>
-    {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
-    {loading ? <p role="status">Loading students…</p> : !error && !users.length ? <p>No students have signed in yet.</p> : null}
+    {error && <p role="alert" className="text-sm text-[var(--danger-text)]">{error}</p>}
+    {loading ? <p role="status">Loading students…</p> : !error && !users.length ? <p>No activity yet — no students have signed in.</p> : null}
     {!!users.length && <div className="overflow-x-auto"><table className="w-full text-left text-sm">
       <thead><tr><th className="p-3">Student</th><th className="p-3">Status</th><th className="p-3">Action</th></tr></thead>
       <tbody>{users.map(user => <tr key={user.id} className="border-t border-[var(--line)]">

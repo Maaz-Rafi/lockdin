@@ -8,6 +8,7 @@ import {provider} from '@/lib/ai/provider';
 import {numericalResult,verifyNumericalQuestion} from '@/lib/ai/numerical.mjs';
 import {canPreview} from './policy.mjs';
 import {LearningError,rateLimit,type StudentContext} from './server';
+import { logActivity } from './activity-log';
 import type {Catalog,LearningResource} from './types';
 
 export const battleFields='id,subject_id,chapter_id,topic_id,difficulty,question,options,correct,explanation,source,evidence_excerpt,status,reviewed_at,created_at';
@@ -113,7 +114,17 @@ async function createBattle(context: StudentContext, input: Record<string, unkno
       p_hash: invite ? sha256(invite) : null, p_nonce: nonce,
     });
     if (opened.error?.code === '23505') continue;
-    return {id: value(opened)};
+    const roomId = value(opened);
+    await logActivity(db, {
+      userId: profile.id,
+      feature: 'battle_arena',
+      action: 'battle:create',
+      status: 'pending',
+      summary: `${config.difficulty} ${config.count}q ${config.visibility} room`,
+      correlationId: `battle:create:${request}`,
+      metadata: { roomId: String(roomId), subjectId: config.subject, difficulty: config.difficulty, questionCount: config.count },
+    });
+    return {id:roomId};
   }
   throw new LearningError(503, 'Could not allocate a room code. Please retry.');
 }
@@ -232,8 +243,28 @@ async function prepareBattle(context: StudentContext, roomId: string, signal: Ab
       p_room:roomId,p_lease:lease,p_questions:questions,
     }));
     if (operation && usedAi) await operation.complete();
+    await logActivity(db, {
+      userId: profile.id,
+      feature: 'battle_arena',
+      action: 'battle:prepare',
+      status: 'completed',
+      summary: `Prepared ${courseSubject.name} (${difficulty}, ${questions.length}q)`,
+      correlationId: `battle:prepare:${roomId}:${lease}`,
+      metadata: { roomId, subjectId: config.subject, subjectName: courseSubject.name, difficulty, questionCount: questions.length, costEstimated: usedAi },
+    });
   } catch (error) {
     const preservedCodes = ['AI_DISABLED', 'AI_NOT_CONFIGURED', 'AI_ADULT_ELIGIBILITY_UNAVAILABLE', 'AI_ADULT_VERIFICATION_REQUIRED'];
+    const code = error instanceof LearningError ? error.code : 'BATTLE_PREP_FAILED';
+    const isLimit = ['AI_QUOTA_EXCEEDED', 'AI_OUTPUT_LIMIT', 'AI_DISABLED', 'RATE_LIMITED', 'SUBSCRIPTION_REQUIRED', 'AI_ADULT_VERIFICATION_REQUIRED'].includes(code);
+    await logActivity(db, {
+      userId: profile.id,
+      feature: 'battle_arena',
+      action: 'battle:prepare',
+      status: isLimit ? 'blocked_limit' : 'failed',
+      summary: `Battle prep ${difficulty} (${count}q)`,
+      correlationId: `battle:prepare:${roomId}:${lease}`,
+      metadata: { roomId, subjectId: config.subject, difficulty, questionCount: count, errorCode: code },
+    });
     const message = error instanceof LearningError && (error.status < 500 || preservedCodes.includes(error.code ?? ''))
       ? error.message : 'We couldn’t prepare your questions right now. Please try again shortly.';
     value(await db.rpc('battle_finish_preparation',{
@@ -281,5 +312,15 @@ export async function battleChange(context:StudentContext,input:Record<string,un
   if(invite)details.invite_nonce=nonce;
   const data=value(await db.rpc('battle_action',{p_student:profile.id,p_action:action,p_room:room,p_values:details}));
   if(data?.rejected)throw new LearningError(data.statusCode??409,data.rejected);
+  if (['join', 'forfeit', 'approve', 'decline'].includes(action)) {
+    await logActivity(db, {
+      userId: profile.id,
+      feature: 'battle_arena',
+      action: `battle:${action}`,
+      status: 'completed',
+      summary: `Battle ${action}`,
+      metadata: { roomId: room ?? data?.id },
+    });
+  }
   return invite?{...data,invite}:data;
 }
