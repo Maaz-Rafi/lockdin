@@ -16,6 +16,7 @@ export type ActivityFeature =
   | 'notes_vault_view'
   | 'notes_download'
   | 'community'
+  | 'guide_mode'
   | 'other';
 
 export type ActivityStatus = 'completed' | 'failed' | 'blocked_limit' | 'pending';

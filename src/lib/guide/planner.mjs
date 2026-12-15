@@ -18,6 +18,9 @@ function diffDaysIst(fromKey, toKey) {
 
 /**
  * Deterministic prerequisite-first topological sort with tie-breaking by pin/importance/weightage/mastery.
+ * @param {Array<Record<string, any>>} topics
+ * @param {Array<{ topic_id: string; prerequisite_topic_id: string }>} [prerequisites]
+ * @param {Map<string, Record<string, any>>} [masteryByTopic]
  */
 export function orderTopicsForStudy(topics, prerequisites = [], masteryByTopic = new Map()) {
   const approved = topics.filter((t) => t.status === 'published' || t.status === 'approved');
@@ -83,6 +86,18 @@ export function orderTopicsForStudy(topics, prerequisites = [], masteryByTopic =
 /**
  * Generates deterministic daily missions across read/learn/practice/checkpoint steps,
  * leaving pre-exam buffer days and respecting already-completed topics.
+ * @param {{
+ *   subjectId: string;
+ *   topics: Array<Record<string, any>>;
+ *   prerequisites?: Array<{ topic_id: string; prerequisite_topic_id: string }>;
+ *   resourcesByTopic?: Map<string, Array<Record<string, any>>>;
+ *   masteryByTopic?: Map<string, Record<string, any>>;
+ *   completedTopicIds?: Set<string>;
+ *   examEvent?: Record<string, any> | null;
+ *   availableHoursPerDay?: number;
+ *   existingItems?: Array<Record<string, any>>;
+ *   now?: Date;
+ * }} input
  */
 export function buildRoadmapPlan({
   subjectId,
@@ -226,6 +241,18 @@ export function buildRoadmapPlan({
 /**
  * Idempotent replanning: preserves completed missions, avoids unnecessary churn when untouched,
  * and triggers cleanly when missed items > 0 or weak mastery appears.
+ * @param {{
+ *   existingPlan: Record<string, any>;
+ *   existingItems?: Array<Record<string, any>>;
+ *   topics: Array<Record<string, any>>;
+ *   prerequisites?: Array<{ topic_id: string; prerequisite_topic_id: string }>;
+ *   resourcesByTopic?: Map<string, Array<Record<string, any>>>;
+ *   masteryByTopic?: Map<string, Record<string, any>>;
+ *   completedTopicIds?: Set<string>;
+ *   examEvent?: Record<string, any> | null;
+ *   force?: boolean;
+ *   now?: Date;
+ * }} input
  */
 export function replanRoadmap({
   existingPlan,

@@ -67,8 +67,9 @@ def drain_all() -> int:
         env = {'WORKER_PRIVATE_FIRST': str(index % 2)}
         doc_ok, doc_job = run_once('run.py', env)
         media_ok, media_job = run_once('community.py', env)
-        failed |= (not doc_ok) or (not media_ok)
-        if not doc_job and not media_job:
+        graph_ok, graph_job = run_once('guide_graph.py', env)
+        failed |= (not doc_ok) or (not media_ok) or (not graph_ok)
+        if not doc_job and not media_job and not graph_job:
             break
     return 1 if failed else 0
 

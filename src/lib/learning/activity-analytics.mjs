@@ -7,6 +7,7 @@ export const ACTIVITY_FEATURES = [
   'notes_vault_view',
   'notes_download',
   'community',
+  'guide_mode',
   'other',
 ];
 
@@ -27,6 +28,7 @@ export const FEATURE_DISPLAY_NAMES = {
   notes_vault_view: 'Notes Vault View',
   notes_download: 'Notes Download',
   community: 'Community',
+  guide_mode: 'Guide Mode',
   other: 'Other',
 };
 
@@ -56,6 +58,9 @@ export const ALLOWED_METADATA_KEYS = new Set([
   'fileKind',
   'mode',
   'purpose',
+  'missionId',
+  'topicId',
+  'messageId',
 ]);
 
 export function redactSensitiveText(raw) {
