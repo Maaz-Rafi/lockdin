@@ -130,6 +130,8 @@ async function main() {
         { onConflict: 'resource_id,version_id,source_checksum,file_format,watermark_version' },
       );
       console.log(`STAMPED ${r.id} (${stamped.length} bytes)`);
+    } catch (err) {
+      console.error(`FAIL_STAMP ${r.id} (${version.file_name}): ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       await rm(dir, { recursive: true, force: true }).catch(() => {});
     }

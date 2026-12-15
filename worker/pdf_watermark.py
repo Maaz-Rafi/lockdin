@@ -163,33 +163,45 @@ def watermark_pptx(input_path: Path, output_path: Path, logo_path: Path | None =
         raise WatermarkError('invalid_pptx')
 
     prs = Presentation(str(in_path))
-    slide_w = prs.slide_width
-    slide_h = prs.slide_height
+    slide_w = prs.slide_width or Inches(10)
+    slide_h = prs.slide_height or Inches(7.5)
     stamped_masters = 0
+    stamped_slides = 0
 
     for master in prs.slide_masters:
-        box = master.shapes.add_textbox(Inches(0.35), slide_h - Inches(0.42), slide_w - Inches(0.7), Inches(0.32))
-        tf = box.text_frame
-        p = tf.paragraphs[0]
-        run = p.add_run()
-        run.text = BRAND_FOOTER
-        run.font.size = Pt(9)
-        run.font.color.rgb = RGBColor(79, 115, 145)
-        if logo_path and logo_path.is_file():
-            try:
-                master.shapes.add_picture(str(logo_path), slide_w - Inches(0.55), slide_h - Inches(0.48), height=Inches(0.28))
-            except Exception:
-                pass
-        stamped_masters += 1
+        try:
+            box = master.shapes.add_textbox(Inches(0.35), slide_h - Inches(0.42), slide_w - Inches(0.7), Inches(0.32))
+            tf = box.text_frame
+            p = tf.paragraphs[0] if tf.paragraphs else tf.add_paragraph()
+            run = p.add_run()
+            run.text = BRAND_FOOTER
+            run.font.size = Pt(9)
+            run.font.color.rgb = RGBColor(79, 115, 145)
+            if logo_path and logo_path.is_file():
+                try:
+                    master.shapes.add_picture(str(logo_path), slide_w - Inches(0.55), slide_h - Inches(0.48), height=Inches(0.28))
+                except Exception:
+                    pass
+            stamped_masters += 1
+        except Exception:
+            continue
 
     # Also ensure slides that hide master shapes show a subtle footer
     for slide in prs.slides:
-        box = slide.shapes.add_textbox(Inches(0.35), slide_h - Inches(0.36), Inches(3.2), Inches(0.28))
-        p = box.text_frame.paragraphs[0]
-        run = p.add_run()
-        run.text = BRAND_FOOTER
-        run.font.size = Pt(8)
-        run.font.color.rgb = RGBColor(91, 107, 122)
+        try:
+            box = slide.shapes.add_textbox(Inches(0.35), slide_h - Inches(0.36), Inches(3.2), Inches(0.28))
+            tf = box.text_frame
+            p = tf.paragraphs[0] if tf.paragraphs else tf.add_paragraph()
+            run = p.add_run()
+            run.text = BRAND_FOOTER
+            run.font.size = Pt(8)
+            run.font.color.rgb = RGBColor(91, 107, 122)
+            stamped_slides += 1
+        except Exception:
+            continue
+
+    if stamped_masters == 0 and stamped_slides == 0:
+        raise WatermarkError('pptx_no_stampable_surfaces')
 
     prs.save(str(out_path))
     if not out_path.is_file() or not zipfile.is_zipfile(out_path):
