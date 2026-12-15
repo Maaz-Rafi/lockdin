@@ -43,7 +43,7 @@ export const metadata: Metadata = {
     locale: "en_IN",
     images: [
       {
-        url: "/lockdin-logo.webp",
+        url: "/lockdin-logo.png?v=2",
         width: 512,
         height: 512,
         alt: "LOCKD.IN",
@@ -54,7 +54,7 @@ export const metadata: Metadata = {
     card: "summary",
     title: APP_NAME,
     description: HOMEPAGE_DESCRIPTION,
-    images: ["/lockdin-logo.webp"],
+    images: ["/lockdin-logo.png?v=2"],
   },
 };
 

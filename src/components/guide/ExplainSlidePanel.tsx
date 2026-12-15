@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { BookOpen, RefreshCw, Sparkles, X } from 'lucide-react';
 import { Lockie } from '@/components/guide/Lockie';
+import { GuideMarkdown } from '@/components/guide/GuideMarkdown';
 import { EXPLAIN_MODES, EXPLAIN_MODE_META } from '@/lib/guide/explain.mjs';
 import { learningRequest } from '@/components/learning/use-learning';
 
@@ -229,17 +230,12 @@ export function ExplainSlidePanel({
         {!loading && !generating && !error && !upgradePrompt && data && data.content && (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-2)]">
-                {data.status === 'approved' && data.isShared ? 'Approved note' : 'Personal draft'}
-              </span>
               {data.cached && (
                 <span className="text-xs text-[var(--text-2)]">Cached</span>
               )}
             </div>
 
-            <div className="whitespace-pre-wrap text-sm leading-relaxed text-[var(--text)]">
-              {data.content}
-            </div>
+            <GuideMarkdown content={data.content} />
 
             {data.citations.length > 0 && (
               <div className="border-t border-[var(--line)] pt-2.5 text-xs text-[var(--text-2)]">

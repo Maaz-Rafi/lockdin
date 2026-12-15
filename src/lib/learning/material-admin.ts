@@ -363,6 +363,9 @@ export async function manageMaterials(request: Request) {
       },
     });
     if (error) throw saveError(error, 'edit');
+    if (typeof input.downloadEnabled === 'boolean') {
+      await db.from('resources').update({ download_enabled: input.downloadEnabled }).eq('id', id);
+    }
     return json({ success: true });
   } catch (error) {
     return failure(error);

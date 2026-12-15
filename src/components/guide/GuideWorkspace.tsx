@@ -22,7 +22,8 @@ import {
 import { useStudent } from '@/components/auth/StudentProvider';
 import { studentDisplayName } from '@/lib/auth/display-name';
 import { PageShell } from '@/components/layout/PageShell';
-import { Lockie, type LockieState, type MotionIntensity } from './Lockie';
+import { Lockie, type LockieState } from './Lockie';
+import { GuideMarkdown } from './GuideMarkdown';
 import { MindmapView, type MindmapEdgeData, type MindmapTopicNode } from './MindmapView';
 import { MistakeNotebookPanel } from './MistakeNotebookPanel';
 import { NudgeAndInsightsPanel } from './NudgeAndInsightsPanel';
@@ -90,7 +91,7 @@ function daysUntilDate(dateStr?: string | null): number | null {
 }
 
 export function GuideWorkspace() {
-  const { profile, motionIntensity, setMotionIntensity } = useStudent();
+  const { profile } = useStudent();
   const [tab, setTab] = useState<'missions' | 'roadmap' | 'mindmap' | 'chat'>('missions');
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>('');
   const [data, setData] = useState<BootstrapPayload | null>(null);
@@ -233,15 +234,19 @@ export function GuideWorkspace() {
       { id: assistantTurnId, role: 'assistant', content: 'Thinking through your course notes…' },
     ]);
 
+    const chatAbort = new AbortController();
+    const timeoutTimer = window.setTimeout(() => chatAbort.abort('timeout'), 25000);
     try {
       const res = await fetch('/api/guide/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: chatAbort.signal,
         body: JSON.stringify({
           message: clean,
           subjectId: selectedSubjectId || null,
           conversationId,
           sessionKey: sessionKeyRef.current,
+          requestId: userTurnId,
         }),
       });
 
@@ -314,16 +319,35 @@ export function GuideWorkspace() {
           }
         }
       }
+      if (!streamedText) {
+        setLockieState('concerned');
+        setTurns((prev) =>
+          prev.map((t) =>
+            t.id === assistantTurnId && t.content.includes('Thinking through your course notes')
+              ? { ...t, content: 'That took a bit too long. Tap Retry or try again in a moment.' }
+              : t,
+          ),
+        );
+      }
     } catch (err) {
       setLockieState('concerned');
+      const isTimeout = chatAbort.signal.aborted;
       setTurns((prev) =>
         prev.map((t) =>
           t.id === assistantTurnId
-            ? { ...t, content: err instanceof Error ? err.message : 'Unable to reach Lockie right now.' }
+            ? {
+                ...t,
+                content: isTimeout
+                  ? 'Request timed out after 25s. Please try asking again.'
+                  : err instanceof Error
+                    ? err.message
+                    : 'Unable to reach Lockie right now.',
+              }
             : t,
         ),
       );
     } finally {
+      window.clearTimeout(timeoutTimer);
       setChatBusy(false);
     }
   };
@@ -431,20 +455,6 @@ export function GuideWorkspace() {
                     <MessageSquare className="h-4 w-4 text-[var(--blue)]" aria-hidden="true" />
                     <span>Ask {data?.persona.lockie_name || 'Lockie'}</span>
                   </button>
-
-                  <label className="inline-flex items-center gap-1.5 text-xs text-[var(--text-2)]">
-                    <span>Motion:</span>
-                    <select
-                      aria-label="Lockie animation intensity"
-                      value={motionIntensity}
-                      onChange={(e) => setMotionIntensity(e.target.value as MotionIntensity)}
-                      className="min-h-9 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs text-[var(--text)]"
-                    >
-                      <option value="full">Full</option>
-                      <option value="reduced">Reduced</option>
-                      <option value="off">Off</option>
-                    </select>
-                  </label>
                 </div>
               </div>
             </div>
@@ -711,7 +721,11 @@ export function GuideWorkspace() {
                       : 'border border-[var(--border)] bg-[var(--bg)] text-[var(--text)]'
                   }`}
                 >
-                  <p className="text-sm leading-relaxed whitespace-pre-wrap">{t.content}</p>
+                  {t.role === 'user' ? (
+                    <p className="text-sm leading-relaxed whitespace-pre-wrap">{t.content}</p>
+                  ) : (
+                    <GuideMarkdown content={t.content} />
+                  )}
 
                   {t.citations && t.citations.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">

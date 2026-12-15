@@ -33,13 +33,13 @@ export const metadata: Metadata = {
     siteName: APP_NAME,
     title: HOMEPAGE_TITLE,
     description: HOMEPAGE_DESCRIPTION,
-    images: [{ url: '/lockdin-logo.webp', width: 512, height: 512, alt: APP_NAME }],
+    images: [{ url: '/lockdin-logo.png?v=2', width: 512, height: 512, alt: APP_NAME }],
   },
   twitter: {
     card: 'summary',
     title: HOMEPAGE_TITLE,
     description: HOMEPAGE_DESCRIPTION,
-    images: ['/lockdin-logo.webp'],
+    images: ['/lockdin-logo.png?v=2'],
   },
 };
 

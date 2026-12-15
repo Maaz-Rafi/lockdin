@@ -237,6 +237,7 @@ export async function handleGuideChatRequest(request: Request) {
         const totalUsageTokens = { input: 0, output: 0 };
 
         for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
+          const roundSignal = AbortSignal.any([request.signal, AbortSignal.timeout(20000)]);
           const responseStream = await client.responses.create(
             {
               model,
@@ -247,7 +248,7 @@ export async function handleGuideChatRequest(request: Request) {
               store: false,
               max_output_tokens: 4096,
             },
-            { signal: request.signal, maxRetries: 0 },
+            { signal: roundSignal, maxRetries: 0 },
           );
 
           const pendingCalls: Array<{ id: string; call_id: string; name: string; arguments: string }> = [];
@@ -399,7 +400,10 @@ export async function handleGuideChatRequest(request: Request) {
           usageTokens: totalUsageTokens,
         });
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Unable to complete response.';
+        const isAbort = err instanceof Error && (err.name === 'AbortError' || err.name === 'TimeoutError');
+        const msg = isAbort
+          ? 'Lockie took longer than expected. Tap Retry to continue cleanly without double-charging.'
+          : 'Lockie had a temporary hiccup reaching your notes. Please retry.';
         await logActivity(context.db, {
           userId: context.profile.id,
           feature: 'guide_mode',
@@ -408,7 +412,7 @@ export async function handleGuideChatRequest(request: Request) {
           summary: message.slice(0, 120),
           durationMs: Math.round(performance.now() - started),
           correlationId: `guide-chat:${context.profile.id}:${requestId}`,
-          metadata: { errorCode: 'GUIDE_CHAT_FAILED' },
+          metadata: { errorCode: isAbort ? 'GUIDE_CHAT_TIMEOUT' : 'GUIDE_CHAT_FAILED' },
         });
         send('lockie_state', { state: 'concerned' });
         send('error', { message: msg.slice(0, 200) });

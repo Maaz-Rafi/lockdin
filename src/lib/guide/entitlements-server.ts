@@ -1,6 +1,7 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getStudentAIAvailability } from '@/lib/ai/gateway';
+import { logActivity } from '@/lib/learning/activity-log';
 import { evaluateFeatureEntitlement, istDateKey } from './entitlements.mjs';
 
 export type FeatureGateRow = {
@@ -12,6 +13,80 @@ export type FeatureGateRow = {
   title: string;
   description: string;
 };
+
+const LAUNCH_PASS_COVERED_FEATURES = new Set([
+  'guide_home',
+  'guide_roadmap',
+  'guide_replan',
+  'guide_mindmap',
+  'guide_mindmap_export',
+  'guide_chat',
+  'guide_diagnostic',
+  'explain_this',
+  'concept_notes',
+  'likely_questions',
+  'quiz_generation',
+  'guide_session',
+  'sample_paper',
+  'last_points',
+]);
+
+let cachedLaunchCampaign: {
+  enabled: boolean;
+  startsAt: string | null;
+  expiresAt: string | null;
+  fetchedAt: number;
+} | null = null;
+
+async function readVerifiedLaunchPassActive(db: SupabaseClient): Promise<{
+  active: boolean;
+  startsAt: string | null;
+  expiresAt: string | null;
+}> {
+  const now = Date.now();
+  if (cachedLaunchCampaign && now - cachedLaunchCampaign.fetchedAt < 60_000) {
+    const valid =
+      cachedLaunchCampaign.enabled &&
+      Boolean(cachedLaunchCampaign.startsAt) &&
+      Boolean(cachedLaunchCampaign.expiresAt) &&
+      now >= Date.parse(cachedLaunchCampaign.startsAt!) &&
+      now < Date.parse(cachedLaunchCampaign.expiresAt!);
+    return {
+      active: valid,
+      startsAt: cachedLaunchCampaign.startsAt,
+      expiresAt: cachedLaunchCampaign.expiresAt,
+    };
+  }
+  try {
+    const { data } = await db
+      .from('membership_campaign')
+      .select('enabled, starts_at, expires_at')
+      .limit(1)
+      .maybeSingle();
+    if (data) {
+      cachedLaunchCampaign = {
+        enabled: Boolean(data.enabled),
+        startsAt: data.starts_at ?? null,
+        expiresAt: data.expires_at ?? null,
+        fetchedAt: now,
+      };
+      const valid =
+        cachedLaunchCampaign.enabled &&
+        Boolean(cachedLaunchCampaign.startsAt) &&
+        Boolean(cachedLaunchCampaign.expiresAt) &&
+        now >= Date.parse(cachedLaunchCampaign.startsAt!) &&
+        now < Date.parse(cachedLaunchCampaign.expiresAt!);
+      return {
+        active: valid,
+        startsAt: cachedLaunchCampaign.startsAt,
+        expiresAt: cachedLaunchCampaign.expiresAt,
+      };
+    }
+  } catch {
+    // Fall through cleanly
+  }
+  return { active: false, startsAt: null, expiresAt: null };
+}
 
 export async function readAllFeatureGates(db: SupabaseClient): Promise<FeatureGateRow[]> {
   const { data, error } = await db
@@ -29,7 +104,7 @@ export async function checkEntitlement(
 ) {
   const todayIst = istDateKey();
 
-  const [gateRes, membershipRes, usageRes, aiAvailability] = await Promise.all([
+  const [gateRes, membershipRes, usageRes, aiAvailability, studentProfile] = await Promise.all([
     db
       .from('feature_gates')
       .select('feature_key, tier, daily_limit, free_trial_credits, enabled, title, description')
@@ -41,10 +116,53 @@ export async function checkEntitlement(
       .select('usage_date_ist, usage_kind')
       .eq('user_id', userId)
       .eq('feature_key', featureKey),
-    featureKey === 'guide_chat' ? getStudentAIAvailability(db, userId) : Promise.resolve(null),
+    ['guide_chat', 'explain_this', 'concept_notes', 'likely_questions', 'quiz_generation', 'guide_session'].includes(featureKey)
+      ? getStudentAIAvailability(db, userId)
+      : Promise.resolve(null),
+    db.from('profiles').select('status').eq('id', userId).maybeSingle(),
   ]);
 
+  // Never fail open on authentication or unapproved students
+  if (studentProfile.data?.status && studentProfile.data.status !== 'approved') {
+    return evaluateFeatureEntitlement({
+      gate: { feature_key: featureKey, tier: 'premium', daily_limit: 0, free_trial_credits: 0, enabled: false },
+      membership: { approved: false },
+      aiPaused: true,
+    });
+  }
+
+  const aiPaused = Boolean(aiAvailability && !aiAvailability.enabled);
+
   if (gateRes.error || membershipRes.error) {
+    // Controlled Launch Pass fallback if student is verified approved, AI is not paused, and campaign is active
+    const isApproved = studentProfile.data?.status === 'approved';
+    const campaign = isApproved && !aiPaused ? await readVerifiedLaunchPassActive(db) : { active: false, startsAt: null, expiresAt: null };
+    if (
+      isApproved &&
+      !aiPaused &&
+      campaign.active &&
+      LAUNCH_PASS_COVERED_FEATURES.has(featureKey) &&
+      (!gateRes.data || gateRes.data.enabled !== false)
+    ) {
+      await logActivity(db, {
+        userId,
+        feature: 'guide_mode',
+        action: 'entitlement:fallback',
+        status: 'completed',
+        summary: `Active Launch Pass fallback for ${featureKey}`.slice(0, 120),
+        metadata: { featureKey, reason: 'check_rpc_error' },
+      });
+      return evaluateFeatureEntitlement({
+        gate: gateRes.data ?? { feature_key: featureKey, tier: 'launch_pass', daily_limit: null, free_trial_credits: 0, enabled: true },
+        membership: {
+          approved: true,
+          premium: true,
+          trial: { startsAt: campaign.startsAt, expiresAt: campaign.expiresAt },
+        },
+        aiPaused: false,
+      });
+    }
+
     return evaluateFeatureEntitlement({
       gate: { feature_key: featureKey, tier: 'premium', daily_limit: 0, free_trial_credits: 0, enabled: false },
       membership: null,
@@ -67,7 +185,6 @@ export async function checkEntitlement(
     else if (row.usage_date_ist === todayIst) dailyUsed += 1;
   }
 
-  const aiPaused = Boolean(aiAvailability && !aiAvailability.enabled);
   const result = evaluateFeatureEntitlement({
     gate,
     membership: membershipRes.data,
@@ -76,9 +193,11 @@ export async function checkEntitlement(
     aiPaused,
   });
 
-  if (aiAvailability && !aiAvailability.enabled && featureKey === 'guide_chat') {
+  if (aiAvailability && !aiAvailability.enabled) {
     return {
       ...result,
+      allowed: false,
+      reason: 'ai_paused',
       message: aiAvailability.message || result.message,
       aiCode: aiAvailability.code,
     };
@@ -97,17 +216,68 @@ export async function consumeEntitlement(
     return { ...precheck, deduplicated: false };
   }
 
-  const { data, error } = await db.rpc('consume_feature_entitlement', {
-    p_user: userId,
-    p_feature: featureKey,
-    p_request_id: requestId,
-    p_use_trial: precheck.useTrialCredit,
-    p_daily_limit: precheck.dailyLimit,
-    p_trial_limit: precheck.trialCreditsTotal,
-    p_usage_date_ist: istDateKey(),
-  });
+  let rpcData: unknown = null;
+  let rpcError: unknown = null;
+  try {
+    const rpcPromise = db.rpc('consume_feature_entitlement', {
+      p_user: userId,
+      p_feature: featureKey,
+      p_request_id: requestId,
+      p_use_trial: precheck.useTrialCredit,
+      p_daily_limit: precheck.dailyLimit,
+      p_trial_limit: precheck.trialCreditsTotal,
+      p_usage_date_ist: istDateKey(),
+    });
+    const timeoutPromise = new Promise<{ data: null; error: Error }>((resolve) =>
+      setTimeout(() => resolve({ data: null, error: new Error('Entitlement RPC timeout') }), 5000),
+    );
+    const raced = (await Promise.race([rpcPromise, timeoutPromise])) as {
+      data: unknown;
+      error: unknown;
+    };
+    rpcData = raced.data;
+    rpcError = raced.error;
+  } catch (err) {
+    rpcError = err;
+  }
 
-  if (error || !Array.isArray(data) || !data[0]) {
+  if (rpcError || !Array.isArray(rpcData) || !rpcData[0]) {
+    // Narrow, verified Launch Pass fallback when ledger RPC transiently fails
+    const campaign = await readVerifiedLaunchPassActive(db);
+    const launchPassVerified =
+      precheck.accessSource === 'launch_pass' || precheck.accessSource === 'paid' || campaign.active;
+
+    if (
+      launchPassVerified &&
+      LAUNCH_PASS_COVERED_FEATURES.has(featureKey) &&
+      precheck.reason !== 'feature_disabled' &&
+      precheck.reason !== 'ai_paused'
+    ) {
+      await logActivity(db, {
+        userId,
+        feature: 'guide_mode',
+        action: 'entitlement:fallback',
+        status: 'completed',
+        summary: `Launch Pass fallback granted for ${featureKey}`.slice(0, 120),
+        metadata: { featureKey, reason: rpcError ? 'rpc_error' : 'empty_row' },
+      });
+      return {
+        ...precheck,
+        allowed: true,
+        reason: 'launch_pass_fallback',
+        deduplicated: false,
+      };
+    }
+
+    await logActivity(db, {
+      userId,
+      feature: 'guide_mode',
+      action: 'entitlement:error',
+      status: 'failed',
+      summary: `Entitlement check failed cleanly for ${featureKey}`.slice(0, 120),
+      metadata: { featureKey },
+    });
+
     return {
       ...precheck,
       allowed: false,
@@ -117,7 +287,7 @@ export async function consumeEntitlement(
     };
   }
 
-  const row = data[0] as {
+  const row = rpcData[0] as {
     allowed: boolean;
     reason: string;
     usage_kind: string;

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { BookOpen, Brain, FileQuestion, Loader2, MessageSquare, ShieldAlert, Sparkles, Swords } from 'lucide-react';
+import { GuideMarkdown } from './GuideMarkdown';
 import { TeachBackModal } from './TeachBackModal';
 
 interface ConceptNotePayload {
@@ -252,14 +253,7 @@ export function TopicDepthPanel({
       ) : section === 'notes' ? (
         noteData?.note ? (
           <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="rounded-full border border-[var(--border)] bg-[var(--bg)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-2)]">
-                {noteData.note.status === 'approved' ? 'Approved concept notes' : 'Draft awaiting review'}
-              </span>
-            </div>
-            <div className="type-notes whitespace-pre-wrap text-[var(--text)]">
-              {noteData.note.content}
-            </div>
+            <GuideMarkdown content={noteData.note.content} className="type-notes" />
             {noteData.note.sourceReferences?.length > 0 && (
               <p className="text-xs text-[var(--text-2)]">
                 Sources:{' '}

@@ -29,7 +29,7 @@ export const SITE_STRUCTURED_DATA = [
     '@type': 'Organization',
     name: 'LOCKD.IN',
     url: SITE_URL,
-    logo: `${SITE_URL}/lockdin-logo.webp`,
+    logo: `${SITE_URL}/lockdin-logo.png?v=2`,
     description: HOMEPAGE_DESCRIPTION,
   },
   {

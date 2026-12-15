@@ -63,9 +63,9 @@ class PdfWatermarkTests(unittest.TestCase):
             self.assertEqual(len(texts), 3)
             for page_text in texts:
                 self.assertIn('LOCKD.IN', page_text)
-                self.assertIn('Maaz Rafi', page_text)
-                self.assertIn('maaz@tapmi.edu.in', page_text)
                 self.assertIn('tapmi-lockd.in', page_text)
+                self.assertNotIn('Maaz Rafi', page_text)
+                self.assertNotIn('maaz@tapmi.edu.in', page_text)
 
     def test_large_graphics_and_image_multipage_pdf(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -92,7 +92,55 @@ class PdfWatermarkTests(unittest.TestCase):
             self.assertEqual(len(texts), 5)
             for page_text in texts:
                 self.assertIn('LOCKD.IN', page_text)
-                self.assertIn('priya@tapmi.edu.in', page_text)
+                self.assertNotIn('priya@tapmi.edu.in', page_text)
+
+    def test_pptx_docx_xlsx_and_image_brand_stamping_preserves_editability(self):
+        from pptx import Presentation
+        from docx import Document
+        from openpyxl import Workbook, load_workbook
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pptx_in = root / 'deck.pptx'
+            pptx_out = root / 'deck_stamped.pptx'
+            prs = Presentation()
+            slide = prs.slides.add_slide(prs.slide_layouts[1])
+            slide.shapes.title.text = 'Session 1 Slides'
+            prs.save(str(pptx_in))
+            res_pptx = pdf_watermark.watermark_pptx(pptx_in, pptx_out)
+            self.assertGreater(res_pptx['slides'], 0)
+            reopened_prs = Presentation(str(pptx_out))
+            self.assertEqual(reopened_prs.slides[0].shapes.title.text, 'Session 1 Slides')
+
+            docx_in = root / 'notes.docx'
+            docx_out = root / 'notes_stamped.docx'
+            d = Document()
+            d.add_paragraph('Editable study paragraph')
+            d.save(str(docx_in))
+            res_docx = pdf_watermark.watermark_docx(docx_in, docx_out)
+            self.assertGreater(res_docx['sections'], 0)
+            reopened_doc = Document(str(docx_out))
+            self.assertEqual(reopened_doc.paragraphs[0].text, 'Editable study paragraph')
+            self.assertIn('LOCKD.IN', reopened_doc.sections[0].header.paragraphs[0].text)
+
+            xlsx_in = root / 'sheet.xlsx'
+            xlsx_out = root / 'sheet_stamped.xlsx'
+            wb = Workbook()
+            ws = wb.active
+            ws['A1'] = 10
+            ws['A2'] = '=A1*2'
+            wb.save(str(xlsx_in))
+            res_xlsx = pdf_watermark.watermark_xlsx(xlsx_in, xlsx_out)
+            self.assertGreater(res_xlsx['sheets'], 0)
+            reopened_wb = load_workbook(str(xlsx_out), data_only=False)
+            self.assertEqual(reopened_wb.active['A2'].value, '=A1*2')
+            self.assertIn('LOCKD.IN', reopened_wb.active.oddFooter.left.text)
+
+            img_in = root / 'diagram.png'
+            img_out = root / 'diagram_stamped.png'
+            Image.new('RGB', (400, 300), (240, 240, 240)).save(img_in)
+            res_img = pdf_watermark.watermark_image(img_in, img_out)
+            self.assertGreater(res_img['bytes'], 0)
 
     def test_300_page_boundary_succeeds_and_301_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -39,7 +39,7 @@ export interface LearningResource {
   title: string;
   description: string;
   category: 'teacher' | 'student' | 'premium' | MaterialCategory;
-  file_kind: 'pdf' | 'ppt' | 'pptx' | 'jpeg' | 'png' | 'link';
+  file_kind: 'pdf' | 'ppt' | 'pptx' | 'docx' | 'xlsx' | 'jpeg' | 'png' | 'link';
   reference_url: string | null;
   source_attribution: string;
   distribution_approved: boolean;
@@ -52,6 +52,7 @@ export interface LearningResource {
   pending_version_id: string | null;
   accessible?: boolean;
   downloadable?: boolean;
+  download_enabled?: boolean;
 }
 export interface Entitlement {
   student_id: string;

@@ -6,15 +6,14 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import sharp from 'sharp';
 import { LearningError } from './server';
 import { logActivity } from './activity-log';
 import {
-  buildPreviewWatermarkSvg,
-  buildWatermarkCachePath,
-  formatIstAccessDate,
+  BRAND_WATERMARK_VERSION,
+  buildBrandWatermarkCachePath,
   isPdfPayload,
   MAX_WATERMARK_PDF_BYTES,
+  resolveStampFormat,
   sha256Hex,
   WATERMARK_CACHE_BUCKET,
 } from './watermarks.mjs';
@@ -32,105 +31,64 @@ function workerPythonBinary(): string | null {
   return null;
 }
 
-function watermarkSecret(): string {
-  return (
-    process.env.ADMIN_SESSION_SECRET ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    'lockdin-dev-watermark-key'
-  );
-}
-
-export function studentDisplayForWatermark(profile: Pick<Profile, 'full_name' | 'nickname' | 'email'>): string {
-  return (
-    profile.full_name?.trim() ||
-    profile.nickname?.trim() ||
-    profile.email.split('@')[0] ||
-    'Student'
-  );
-}
-
-/**
- * Composites a repeating diagonal student watermark (~10.5% opacity) onto a preview JPEG buffer.
- */
-export async function applyPreviewWatermarkToImageBuffer(
-  imageBuffer: Buffer,
-  options: { studentName: string; accessDateIst?: string },
-): Promise<Buffer> {
-  const pipeline = sharp(imageBuffer);
-  const meta = await pipeline.metadata();
-  const width = meta.width || 1600;
-  const height = meta.height || 2000;
-  const svg = Buffer.from(
-    buildPreviewWatermarkSvg({
-      width,
-      height,
-      studentName: options.studentName,
-      accessDateIst: options.accessDateIst ?? formatIstAccessDate(),
-    }),
-  );
-  return pipeline
-    .composite([{ input: svg }])
-    .jpeg({ quality: 82, progressive: true })
-    .toBuffer();
-}
-
-export async function watermarkPdfBufferWithWorker(
+export async function stampFileWithWorker(
   sourceBytes: Buffer,
   {
-    studentName,
-    studentEmail,
-    accessDateIst,
-  }: { studentName: string; studentEmail: string; accessDateIst: string },
+    format,
+    extension,
+  }: {
+    format: 'pdf' | 'pptx' | 'docx' | 'xlsx' | 'image';
+    extension: string;
+  },
 ): Promise<Buffer> {
-  if (!isPdfPayload('application/pdf', 'doc.pdf', sourceBytes)) {
+  if (format === 'pdf' && !isPdfPayload('application/pdf', 'doc.pdf', sourceBytes)) {
     throw new LearningError(422, 'The file is not a valid PDF document.', 'WATERMARK_INVALID_PDF');
   }
   if (sourceBytes.length > MAX_WATERMARK_PDF_BYTES) {
-    throw new LearningError(413, 'This PDF exceeds the 50 MB download processing limit.', 'WATERMARK_TOO_LARGE');
+    throw new LearningError(413, 'This file exceeds the 50 MB download processing limit.', 'WATERMARK_TOO_LARGE');
   }
 
   const python = workerPythonBinary();
   const script = resolve('worker/pdf_watermark.py');
+  const logo = resolve('public/lockdin-logo.png');
   if (!python || !existsSync(script)) {
     throw new LearningError(
       503,
-      'Personalized PDF watermarking is temporarily unavailable. Please try again shortly.',
+      'Download branding is temporarily unavailable. Please try again shortly.',
       'WATERMARK_UNAVAILABLE',
     );
   }
 
   const dir = await mkdtemp(join(tmpdir(), 'lockdin-wm-'));
-  const inFile = join(dir, 'source.pdf');
-  const outFile = join(dir, 'watermarked.pdf');
+  const inFile = join(dir, `source.${extension}`);
+  const outFile = join(dir, `stamped.${extension}`);
   try {
     await writeFile(inFile, sourceBytes);
     await execFileAsync(
       python,
       [
         script,
+        '--format',
+        format,
         '--input',
         inFile,
         '--output',
         outFile,
-        '--name',
-        studentName,
-        '--email',
-        studentEmail,
-        '--date',
-        accessDateIst,
+        '--logo',
+        logo,
       ],
       { timeout: 60_000, maxBuffer: 1024 * 1024, windowsHide: true },
     );
     const stamped = await readFile(outFile);
-    if (!stamped.length || !isPdfPayload('application/pdf', 'out.pdf', stamped)) {
-      throw new LearningError(503, 'Watermarked PDF output failed verification. Please try again.', 'WATERMARK_FAILED');
+    if (!stamped.length || (format === 'pdf' && !isPdfPayload('application/pdf', 'out.pdf', stamped))) {
+      throw new LearningError(503, 'Stamped output failed verification. Please try again.', 'WATERMARK_FAILED');
     }
     return stamped;
   } catch (err) {
     if (err instanceof LearningError) throw err;
     throw new LearningError(
       503,
-      'Personalized PDF watermarking could not complete right now. Please try again.',
+      'File download branding could not complete right now. Please try again.',
       'WATERMARK_FAILED',
     );
   } finally {
@@ -158,11 +116,10 @@ export function safeDownloadHeaders(fileName: string, contentType: string, byteL
 }
 
 /**
- * Serves a permitted student PDF download with mandatory fail-closed server watermarking,
- * student+date+version isolated cache in private bucket `learning-watermarked`,
- * and `activity_log` (`notes_download`) telemetry. Never returns clean original PDFs.
+ * Serves a permitted student file download with fail-closed LOCKD.IN brand-only stamping
+ * (NO personal student name/email on the file), shared checksum cache, and `activity_log` telemetry.
  */
-export async function serveWatermarkedPdf({
+export async function serveWatermarkedDownload({
   db,
   profile,
   sourceBucket,
@@ -170,6 +127,8 @@ export async function serveWatermarkedPdf({
   sourceId,
   versionOrChecksum,
   downloadName,
+  mimeType,
+  fileKind,
   signal,
   metadata = {},
 }: {
@@ -180,136 +139,137 @@ export async function serveWatermarkedPdf({
   sourceId: string;
   versionOrChecksum?: string | null;
   downloadName: string;
+  mimeType?: string | null;
+  fileKind?: string | null;
   signal: AbortSignal;
   metadata?: Record<string, unknown>;
 }): Promise<Response> {
-  const accessDateIst = formatIstAccessDate();
-  const studentName = studentDisplayForWatermark(profile);
-  const cleanName = downloadName.toLowerCase().endsWith('.pdf') ? downloadName : `${downloadName}.pdf`;
+  const format = resolveStampFormat(mimeType, downloadName, fileKind);
+  const ext = (downloadName.split('.').pop() || fileKind || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
+  const resolvedMime = mimeType || (format === 'pdf' ? 'application/pdf' : 'application/octet-stream');
 
-  const tryServe = async (versionKey: string, preloadedSource?: Buffer) => {
-    const cachePath = buildWatermarkCachePath({
+  if (!format) {
+    // Non-stampable formats pass through the authorized private pipeline unchanged
+    const original = await db.storage.from(sourceBucket).download(sourcePath, {}, { signal });
+    if (original.error || !original.data) {
+      throw new LearningError(503, 'The document is temporarily unavailable.', 'DOWNLOAD_SOURCE_UNAVAILABLE');
+    }
+    const buf = Buffer.from(await original.data.arrayBuffer());
+    await logActivity(db, {
+      userId: profile.id,
+      feature: 'notes_download',
+      action: 'download:file',
+      status: 'completed',
+      summary: `Downloaded ${downloadName}`.slice(0, 120),
+      metadata: { resourceId: sourceId, resourceTitle: downloadName, fileKind: ext, ...metadata },
+    });
+    return new Response(new Uint8Array(buf), {
+      headers: safeDownloadHeaders(downloadName, resolvedMime, buf.length),
+    });
+  }
+
+  const versionKey = versionOrChecksum ? `${versionOrChecksum}` : '';
+  if (versionKey) {
+    const cachePath = buildBrandWatermarkCachePath({
       sourceBucket,
       sourceId,
       versionOrChecksum: versionKey,
-      studentId: profile.id,
-      secret: watermarkSecret(),
+      extension: ext,
+      watermarkVersion: BRAND_WATERMARK_VERSION,
     });
-
     const cached = await db.storage.from(WATERMARK_CACHE_BUCKET).download(cachePath, {}, { signal }).catch(() => null);
     if (cached && !cached.error && cached.data) {
       const buf = Buffer.from(await cached.data.arrayBuffer());
-      if (isPdfPayload('application/pdf', cleanName, buf)) {
+      if (buf.length && (format !== 'pdf' || isPdfPayload('application/pdf', downloadName, buf))) {
         await logActivity(db, {
           userId: profile.id,
           feature: 'notes_download',
-          action: 'download:pdf',
+          action: `download:${format}`,
           status: 'completed',
-          summary: `Downloaded ${cleanName}`,
-          metadata: {
-            resourceId: sourceId,
-            resourceTitle: cleanName,
-            fileKind: 'pdf',
-            ...metadata,
-          },
+          summary: `Downloaded ${downloadName}`.slice(0, 120),
+          metadata: { resourceId: sourceId, resourceTitle: downloadName, fileKind: format, ...metadata },
         });
         return new Response(new Uint8Array(buf), {
-          headers: safeDownloadHeaders(cleanName, 'application/pdf', buf.length),
+          headers: safeDownloadHeaders(downloadName, resolvedMime, buf.length),
         });
       }
     }
-
-    let sourceBuf = preloadedSource;
-    if (!sourceBuf) {
-      const original = await db.storage.from(sourceBucket).download(sourcePath, {}, { signal });
-      if (original.error || !original.data) {
-        throw new LearningError(503, 'The document is temporarily unavailable.', 'DOWNLOAD_SOURCE_UNAVAILABLE');
-      }
-      sourceBuf = Buffer.from(await original.data.arrayBuffer());
-      const derivedChecksum = sha256Hex(sourceBuf).slice(0, 16);
-      if (derivedChecksum !== versionKey) {
-        // Re-key by actual source checksum if no strong checksum was supplied
-        const exactCachePath = buildWatermarkCachePath({
-          sourceBucket,
-          sourceId,
-          versionOrChecksum: `${versionKey}-${derivedChecksum}`,
-          studentId: profile.id,
-          secret: watermarkSecret(),
-        });
-        const secondHit = await db.storage.from(WATERMARK_CACHE_BUCKET).download(exactCachePath, {}, { signal }).catch(() => null);
-        if (secondHit && !secondHit.error && secondHit.data) {
-          const hitBuf = Buffer.from(await secondHit.data.arrayBuffer());
-          if (isPdfPayload('application/pdf', cleanName, hitBuf)) {
-            await logActivity(db, {
-              userId: profile.id,
-              feature: 'notes_download',
-              action: 'download:pdf',
-              status: 'completed',
-              summary: `Downloaded ${cleanName}`,
-              metadata: { resourceId: sourceId, resourceTitle: cleanName, fileKind: 'pdf', ...metadata },
-            });
-            return new Response(new Uint8Array(hitBuf), {
-              headers: safeDownloadHeaders(cleanName, 'application/pdf', hitBuf.length),
-            });
-          }
-        }
-        const stamped = await watermarkPdfBufferWithWorker(sourceBuf, {
-          studentName,
-          studentEmail: profile.email,
-          accessDateIst,
-        });
-        await db.storage
-          .from(WATERMARK_CACHE_BUCKET)
-          .upload(exactCachePath, stamped, { contentType: 'application/pdf', upsert: true })
-          .catch(() => {});
-        await logActivity(db, {
-          userId: profile.id,
-          feature: 'notes_download',
-          action: 'download:pdf',
-          status: 'completed',
-          summary: `Downloaded ${cleanName}`,
-          metadata: { resourceId: sourceId, resourceTitle: cleanName, fileKind: 'pdf', ...metadata },
-        });
-        return new Response(new Uint8Array(stamped), {
-          headers: safeDownloadHeaders(cleanName, 'application/pdf', stamped.length),
-        });
-      }
-    }
-
-    const stamped = await watermarkPdfBufferWithWorker(sourceBuf, {
-      studentName,
-      studentEmail: profile.email,
-      accessDateIst,
-    });
-    await db.storage
-      .from(WATERMARK_CACHE_BUCKET)
-      .upload(cachePath, stamped, { contentType: 'application/pdf', upsert: true })
-      .catch(() => {});
-    await logActivity(db, {
-      userId: profile.id,
-      feature: 'notes_download',
-      action: 'download:pdf',
-      status: 'completed',
-      summary: `Downloaded ${cleanName}`,
-      metadata: { resourceId: sourceId, resourceTitle: cleanName, fileKind: 'pdf', ...metadata },
-    });
-    return new Response(new Uint8Array(stamped), {
-      headers: safeDownloadHeaders(cleanName, 'application/pdf', stamped.length),
-    });
-  };
-
-  try {
-    return await tryServe(versionOrChecksum || 'v1');
-  } catch (err) {
-    const code = err instanceof LearningError ? err.code : 'WATERMARK_FAILED';
-    await logActivity(db, {
-      userId: profile.id,
-      feature: 'notes_download',
-      action: 'download:pdf',
-      status: 'failed',
-      summary: `Download failed for ${cleanName}`,
-      metadata: { resourceId: sourceId, resourceTitle: cleanName, fileKind: 'pdf', errorCode: code, ...metadata },
-    });
-    throw err;
   }
+
+  const original = await db.storage.from(sourceBucket).download(sourcePath, {}, { signal });
+  if (original.error || !original.data) {
+    throw new LearningError(503, 'The document is temporarily unavailable.', 'DOWNLOAD_SOURCE_UNAVAILABLE');
+  }
+  const sourceBuf = Buffer.from(await original.data.arrayBuffer());
+  const checksum = sha256Hex(sourceBuf).slice(0, 20);
+  const exactCachePath = buildBrandWatermarkCachePath({
+    sourceBucket,
+    sourceId,
+    versionOrChecksum: checksum,
+    extension: ext,
+    watermarkVersion: BRAND_WATERMARK_VERSION,
+  });
+
+  const stamped = await stampFileWithWorker(sourceBuf, { format, extension: ext });
+
+  await db.storage
+    .from(WATERMARK_CACHE_BUCKET)
+    .upload(exactCachePath, stamped, { contentType: resolvedMime, upsert: true })
+    .catch(() => {});
+
+  if (/^[0-9a-f-]{36}$/i.test(versionKey)) {
+    try {
+      await db
+        .from('brand_watermark_cache')
+        .upsert(
+          {
+            resource_id: sourceId,
+            version_id: versionKey,
+            source_checksum: checksum,
+            file_format: format,
+            watermark_version: BRAND_WATERMARK_VERSION,
+            object_path: exactCachePath,
+            file_size: stamped.length,
+          },
+          { onConflict: 'resource_id,version_id,source_checksum,file_format,watermark_version' },
+        );
+    } catch {
+      // Cache index write is best-effort
+    }
+  }
+
+  await logActivity(db, {
+    userId: profile.id,
+    feature: 'notes_download',
+    action: `download:${format}`,
+    status: 'completed',
+    summary: `Downloaded ${downloadName}`.slice(0, 120),
+    metadata: { resourceId: sourceId, resourceTitle: downloadName, fileKind: format, ...metadata },
+  });
+
+  return new Response(new Uint8Array(stamped), {
+    headers: safeDownloadHeaders(downloadName, resolvedMime, stamped.length),
+  });
+}
+
+export async function serveWatermarkedPdf(args: {
+  db: SupabaseClient;
+  profile: Profile;
+  sourceBucket: string;
+  sourcePath: string;
+  sourceId: string;
+  versionOrChecksum?: string | null;
+  downloadName: string;
+  signal: AbortSignal;
+  metadata?: Record<string, unknown>;
+}): Promise<Response> {
+  const cleanName = args.downloadName.toLowerCase().endsWith('.pdf')
+    ? args.downloadName
+    : `${args.downloadName}.pdf`;
+  return serveWatermarkedDownload({
+    ...args,
+    downloadName: cleanName,
+    mimeType: 'application/pdf',
+    fileKind: 'pdf',
+  });
 }

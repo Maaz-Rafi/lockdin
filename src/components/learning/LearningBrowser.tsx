@@ -108,7 +108,10 @@ export function LearningBrowser({
         method: 'PATCH',
         body: JSON.stringify({ completed }),
       });
-      if (kind === 'chapter') window.dispatchEvent(new Event('chapter-progress-saved'));
+      if (kind === 'chapter' || kind === 'topic') {
+        window.dispatchEvent(new Event('chapter-progress-saved'));
+        window.dispatchEvent(new Event('lockdin-progress-updated'));
+      }
       await refresh();
     } catch (error) {
       setSaveError(

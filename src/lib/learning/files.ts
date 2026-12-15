@@ -1,6 +1,6 @@
 import 'server-only';
 import { after } from 'next/server';
-import { previewHeaders, streamPreview } from './preview-stream';
+import { streamPreview } from './preview-stream';
 import { randomUUID } from 'node:crypto';
 import {
   adminContext,
@@ -15,16 +15,11 @@ import {
 } from './server';
 import { canPreview } from './policy.mjs';
 import { documentLimits } from './limits.mjs';
-import { canDownloadProfessor, isMaterialCategory } from './materials.mjs';
+import { canDownloadResource, isMaterialCategory } from './materials.mjs';
 import { storedObjectMatches } from './material-admin';
 import { triggerProductionWorker } from './trigger-worker';
 import { logActivity } from './activity-log';
-import {
-  applyPreviewWatermarkToImageBuffer,
-  serveWatermarkedPdf,
-  studentDisplayForWatermark,
-} from './watermarks-server';
-import { isPdfPayload } from './watermarks.mjs';
+import { serveWatermarkedDownload } from './watermarks-server';
 
 export async function resourceFile(
   request: Request,
@@ -277,10 +272,12 @@ export async function downloadProfessorOriginal(request: Request, id: string) {
   try {
     const context = await studentContext();
     const resource = await allowedResource(context, id);
-    if (resource.category !== 'professor' || !resource.unit_id)
+    if (!canDownloadResource(resource, context.paid))
       throw new LearningError(
         403,
-        'Original downloads are available only for authorised professor materials.',
+        resource.download_enabled === false
+          ? 'Downloads are turned off for this material.'
+          : 'An active subscription or permission is required to download this file.',
       );
     const { data: version, error } = await context.db
       .from('resource_versions')
@@ -288,67 +285,23 @@ export async function downloadProfessorOriginal(request: Request, id: string) {
       .eq('resource_id', resource.id)
       .eq('id', resource.active_version_id)
       .maybeSingle();
-    if (error)
+    if (error || !version?.original_path)
       throw new LearningError(
         503,
         'Download permission could not be verified.',
       );
-    if (!canDownloadProfessor(resource, version))
-      throw new LearningError(
-        403,
-        'The original file has no download permission.',
-      );
-    if (isPdfPayload(version!.mime_type, version!.file_name)) {
-      return await serveWatermarkedPdf({
-        db: context.db,
-        profile: context.profile,
-        sourceBucket: 'learning-originals',
-        sourcePath: version!.original_path,
-        sourceId: resource.id,
-        versionOrChecksum: version!.checksum || version!.id,
-        downloadName: version!.file_name,
-        signal: AbortSignal.any([request.signal, AbortSignal.timeout(120000)]),
-        metadata: { subjectId: resource.subject_id, chapterId: resource.unit_id },
-      });
-    }
-    const { data, error: signingError } = await context.db.storage
-      .from('learning-originals')
-      .createSignedUrl(version!.original_path, 60);
-    if (signingError)
-      throw new LearningError(
-        503,
-        'The original file is temporarily unavailable.',
-      );
-    const upstream = await fetch(data.signedUrl, {
-      cache: 'no-store',
-      redirect: 'error',
+    return await serveWatermarkedDownload({
+      db: context.db,
+      profile: context.profile,
+      sourceBucket: 'learning-originals',
+      sourcePath: version.original_path,
+      sourceId: resource.id,
+      versionOrChecksum: version.checksum || version.id,
+      downloadName: version.file_name,
+      mimeType: version.mime_type,
+      fileKind: resource.file_kind,
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(120000)]),
-    });
-    if (!upstream.ok || !upstream.body)
-      throw new LearningError(
-        503,
-        'The original file is temporarily unavailable.',
-      );
-    const filename = version!.file_name.replace(/[^\x20-\x7e]|["\\]/g, '_');
-    const encoded = encodeURIComponent(version!.file_name).replace(
-      /['()*]/g,
-      (char) => '%' + char.charCodeAt(0).toString(16).toUpperCase(),
-    );
-    await logActivity(context.db, {
-      userId: context.profile.id,
-      feature: 'notes_download',
-      action: 'download:file',
-      status: 'completed',
-      summary: `Downloaded ${version!.file_name}`,
-      metadata: { resourceId: resource.id, resourceTitle: resource.title, fileKind: resource.file_kind },
-    });
-    return new Response(upstream.body, {
-      headers: {
-        'Content-Type': 'application/octet-stream',
-        'Content-Disposition': `attachment; filename="${filename}"; filename*=UTF-8''${encoded}`,
-        'Cache-Control': 'private, no-store',
-        'X-Content-Type-Options': 'nosniff',
-      },
+      metadata: { subjectId: resource.subject_id, chapterId: resource.unit_id },
     });
   } catch (error) {
     return failure(error);
@@ -375,9 +328,6 @@ async function viewerContext(id: string, admin: boolean, page?: number) {
       context.paid ? 'RESOURCE_UNAVAILABLE' : 'SUBSCRIPTION_REQUIRED');
   return {
     db, context, ...record,
-    watermark: context
-      ? studentDisplayForWatermark(context.profile)
-      : null,
   };
 }
 export async function manifest(id: string, admin = false) {
@@ -433,28 +383,15 @@ export async function previewPage(
     const number = Number(page);
     if (!Number.isInteger(number) || number < 1 || number > 300)
       throw new LearningError(404, 'Page not found.');
-    const { db, resource, watermark, object_path, version_status } = await viewerContext(id, admin, number);
+    const { db, resource, object_path, version_status } = await viewerContext(id, admin, number);
     if (
       new URL(request.url).searchParams.get('version') !==
       resource.active_version_id
     )
       throw new LearningError(409, 'Document updated. Reload the viewer.');
     if (version_status !== 'ready' || !object_path) throw new LearningError(404, 'Page not found.');
-    if (!watermark) return await streamPreview(db, 'learning-previews', object_path, request.signal);
-    const { data, error: se } = await db.storage
-      .from('learning-previews')
-      .download(object_path);
-    if (se || !data)
-      throw new LearningError(503, 'Preview could not be loaded.');
-    let image = Buffer.from(await data.arrayBuffer());
-    if (watermark) {
-      image = Buffer.from(
-        await applyPreviewWatermarkToImageBuffer(image, { studentName: watermark }),
-      );
-    }
-    return new Response(new Uint8Array(image), {
-      headers: previewHeaders,
-    });
+    // Stage 1 Revised Policy: No watermark overlays on authenticated previews
+    return await streamPreview(db, 'learning-previews', object_path, request.signal);
   } catch (error) {
     return failure(error);
   }

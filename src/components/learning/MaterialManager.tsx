@@ -242,6 +242,7 @@ function EditMaterial({
   const [category, setCategory] = useState(resource.category);
   const [description, setDescription] = useState(resource.description);
   const [isAiEnabled, setIsAiEnabled] = useState(resource.is_ai_enabled);
+  const [downloadEnabled, setDownloadEnabled] = useState(resource.download_enabled !== false);
   const [permission, setPermission] = useState<Permission>(
     version?.permission || {
       approved: resource.distribution_approved,
@@ -261,6 +262,7 @@ function EditMaterial({
       category,
       description,
       isAiEnabled,
+      downloadEnabled,
       ...(publish ? { status: 'published' } : {}),
       ...(version || resource.file_kind === 'link' ? { permission } : {}),
     });
@@ -322,6 +324,16 @@ function EditMaterial({
           disabled={busy}
         />
       )}
+      <label className="flex min-h-10 items-center gap-2 text-sm text-[var(--text)]">
+        <input
+          type="checkbox"
+          checked={downloadEnabled}
+          disabled={busy}
+          onChange={(e) => setDownloadEnabled(e.target.checked)}
+          className="h-4 w-4 accent-[var(--blue)]"
+        />
+        <span>Downloadable by entitled students (with LOCKD.IN brand stamp)</span>
+      </label>
       <details className={muted}>
         <summary className="cursor-pointer">Advanced Settings</summary>
         <div className="mt-2 space-y-2">

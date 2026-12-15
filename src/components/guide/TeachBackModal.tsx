@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { CheckCircle2, Loader2, MessageSquare, RotateCcw, X } from 'lucide-react';
 import { Lockie } from '@/components/guide/Lockie';
+import { GuideMarkdown } from '@/components/guide/GuideMarkdown';
 
 interface TeachBackTurn {
   id: string;
@@ -228,7 +229,7 @@ export function TeachBackModal({
                   <p className="text-xs font-semibold text-[var(--text-2)] mb-1">
                     {turn.speaker === 'lockie' ? 'Lockie' : 'You'}
                   </p>
-                  <p className="whitespace-pre-wrap">{turn.message_content}</p>
+                  <GuideMarkdown content={turn.message_content} />
                 </div>
               ))}
 

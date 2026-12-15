@@ -1,11 +1,7 @@
 import { body, catalog, failure, json, LearningError, mutationOrigin, studentContext, type StudentContext } from '@/lib/learning/server';
 import { logActivity } from '@/lib/learning/activity-log';
-import {
-  applyPreviewWatermarkToImageBuffer,
-  serveWatermarkedPdf,
-  studentDisplayForWatermark,
-} from '@/lib/learning/watermarks-server';
-import { formatIstAccessDate, isPdfPayload } from '@/lib/learning/watermarks.mjs';
+import { serveWatermarkedPdf } from '@/lib/learning/watermarks-server';
+import { isPdfPayload } from '@/lib/learning/watermarks.mjs';
 import { checked, deliverFile, gate, requireOpen, rescueBucket, rescueFile, versionFor } from '@/lib/rescue/server';
 import { answersOf, id, int, studentPaper, uuidPattern } from '@/lib/rescue/validation';
 import { evaluate } from '@/lib/rescue/evaluation';
@@ -65,7 +61,7 @@ export async function GET(request:Request){
       }
       if(params.has('export')){
         if(row.state!=='submitted') throw new LearningError(403,'Submit your exam first.');
-        const footer = `Exported by ${studentDisplayForWatermark(context.profile)} · ${context.profile.email} · ${formatIstAccessDate()} · tapmi-lockd.in`;
+        const footer = 'LOCKD.IN · tapmi-lockd.in';
         const text=[paper.title,...paper.sections.flatMap(section=>section.questions.map(q=>
           q.text+' ('+q.marks+' marks)\n'+(row.answers[q.id]?.text||'Unanswered'))), footer].join('\n\n');
         await logActivity(db, {
@@ -117,11 +113,8 @@ export async function GET(request:Request){
         const previewPath = file+'/'+stored.render_lease+'/'+page+'.jpg';
         const imgDownload = await db.storage.from(rescueBucket).download(previewPath, {}, { signal: request.signal });
         if (imgDownload.error || !imgDownload.data) throw new LearningError(503, 'Preview page is temporarily unavailable.');
-        const stampedImg = await applyPreviewWatermarkToImageBuffer(
-          Buffer.from(await imgDownload.data.arrayBuffer()),
-          { studentName: studentDisplayForWatermark(context.profile) },
-        );
-        return new Response(new Uint8Array(stampedImg), {
+        const buf = new Uint8Array(await imgDownload.data.arrayBuffer());
+        return new Response(buf, {
           headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' },
         });
       }

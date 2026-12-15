@@ -6,7 +6,8 @@ import { getAdminAccess } from '@/lib/auth/admin';
 import { getStudentAccess } from '@/lib/auth/student';
 import { sameOrigin } from '@/lib/auth/password.mjs';
 import { canPreview } from './policy.mjs';
-import { canDownloadProfessor } from './materials.mjs';
+import { canDownloadResource } from './materials.mjs';
+import { getCanonicalChapterProgress } from './progress-server';
 import { isMissingSemesterTableError, sortSemesters } from './semesters.mjs';
 import { publishedCatalogTag } from './cache-tags';
 import type { AcademicSemester, Catalog, LearningResource, Entitlement, SemesterSubject } from './types';
@@ -251,12 +252,21 @@ export async function dashboardCatalog(context: StudentContext) {
   const contentRequest = readCatalogRevision(context.db).then((revision) => revision
     ? cachedMetadata('published-chapters', revision, publishedChapters)
     : publishedChapters(context.db));
-  const [content, progress] = await Promise.all([contentRequest, topicProgress(context)]);
+  const [content, progress, canonical] = await Promise.all([
+    contentRequest,
+    topicProgress(context),
+    getCanonicalChapterProgress(context.db, context.profile.id),
+  ]);
   if (progress.error) throw new LearningError(503, 'Progress could not be loaded.');
   const topicIds = new Set(content.topics.map((topic) => topic.id));
+  const completedChapterIds = canonical.chapters
+    .filter((c) => c.chapter_completed)
+    .map((c) => c.chapter_id);
   return {
     ...content,
     progress: (progress.data ?? []).map((topic) => topic.topic_id).filter((id) => topicIds.has(id)),
+    chapterProgress: completedChapterIds,
+    canonicalSummary: canonical.summary,
   };
 }
 
@@ -268,7 +278,7 @@ export async function vaultCatalog(context: StudentContext): Promise<Catalog> {
   const [content, { data, error }] = await Promise.all([
     contentRequest,
     db.from('resources')
-      .select('id,subject_id,unit_id,title,description,category,file_kind,reference_url,source_attribution,distribution_approved,distribution_permission,preview_enabled,requires_subscription,is_ai_enabled,status,active_version_id,pending_version_id,active_version:resource_versions!resource_active_version(id,status,permission)')
+      .select('id,subject_id,unit_id,title,description,category,file_kind,reference_url,source_attribution,distribution_approved,distribution_permission,preview_enabled,requires_subscription,is_ai_enabled,download_enabled,status,active_version_id,pending_version_id,active_version:resource_versions!resource_active_version(id,status,permission)')
       .eq('status', 'published').limit(5000),
   ]);
   if (error) throw new LearningError(503, 'Learning content could not be loaded.');
@@ -277,9 +287,8 @@ export async function vaultCatalog(context: StudentContext): Promise<Catalog> {
   const resources = data
     .filter((resource) => subjectIds.has(resource.subject_id) && (!resource.unit_id || chapterIds.has(resource.unit_id)))
     .map(({ active_version, ...resource }) => {
-      // The PostgREST relationship is to-one, but the untyped client may infer an array.
-      const version = Array.isArray(active_version) ? active_version[0] : active_version;
-      return catalogResource(resource, version, paid);
+      void active_version;
+      return catalogResource(resource as LearningResource, paid);
     });
   return {
     semesters: content.semesters, semesterSubjects: content.semesterSubjects,
@@ -289,10 +298,10 @@ export async function vaultCatalog(context: StudentContext): Promise<Catalog> {
   };
 }
 
-function catalogResource(resource: LearningResource, version: Parameters<typeof canDownloadProfessor>[1], paid: boolean): LearningResource {
+function catalogResource(resource: LearningResource, paid: boolean): LearningResource {
   return {
     ...resource,
-    downloadable: Boolean(resource.unit_id && canDownloadProfessor(resource, version)),
+    downloadable: canDownloadResource(resource, paid),
     accessible: resource.file_kind === 'link'
       ? paid && resource.preview_enabled && resource.distribution_approved
       : canPreview(resource, paid),
@@ -303,15 +312,15 @@ function catalogResource(resource: LearningResource, version: Parameters<typeof 
 export async function catalog(context: StudentContext, view: 'fresh' | 'student-list' = 'fresh'): Promise<Catalog> {
   // Shared metadata is an optional presentation optimization. Gates and AI source checks use fresh reads.
   const revision = view === 'student-list' ? readCatalogRevision(context.db) : Promise.resolve(null);
-  const [content, syllabus, resourceRows, progress, completedChapters] = await Promise.all([
+  const [content, syllabus, resourceRows, progress, canonical] = await Promise.all([
     revision.then((value) => value ? cachedMetadata('published-chapters', value, publishedChapters) : publishedChapters(context.db)),
     revision.then((value) => value ? cachedMetadata('published-syllabus', value, publishedSyllabus) : publishedSyllabus(context.db)),
-    context.db.from('resources').select('id,subject_id,unit_id,title,description,category,file_kind,reference_url,source_attribution,distribution_approved,distribution_permission,preview_enabled,requires_subscription,is_ai_enabled,status,active_version_id,pending_version_id').eq('status', 'published').limit(5000),
+    context.db.from('resources').select('id,subject_id,unit_id,title,description,category,file_kind,reference_url,source_attribution,distribution_approved,distribution_permission,preview_enabled,requires_subscription,is_ai_enabled,download_enabled,status,active_version_id,pending_version_id').eq('status', 'published').limit(5000),
     topicProgress(context),
-    context.db.from('student_chapter_progress').select('chapter_id').eq('student_id', context.profile.id),
+    getCanonicalChapterProgress(context.db, context.profile.id),
   ]);
   if (resourceRows.error) throw new LearningError(503, 'Learning content could not be loaded.');
-  if (progress.error || completedChapters.error) throw new LearningError(503, 'Progress could not be loaded.');
+  if (progress.error) throw new LearningError(503, 'Progress could not be loaded.');
   const subjectIds = new Set(content.subjects.map((subject) => subject.id));
   const chapterIds = new Set(content.chapters.map((chapter) => chapter.id));
   const topicIds = new Set(content.topics.map((topic) => topic.id));
@@ -323,25 +332,8 @@ export async function catalog(context: StudentContext, view: 'fresh' | 'student-
       subjectIds.has(r.subject_id) &&
       (!r.unit_id || chapterIds.has(r.unit_id)),
   );
-  const downloadableVersions = new Map();
-  const professorVersions = publishedResources
-    .filter((r) => r.category === 'professor' && r.active_version_id)
-    .map((r) => r.active_version_id);
-  for (let offset = 0; offset < professorVersions.length; offset += 100) {
-    const { data, error } = await context.db
-      .from('resource_versions')
-      .select('id,status,permission')
-      .in('id', professorVersions.slice(offset, offset + 100));
-    if (error)
-      throw new LearningError(
-        503,
-        'Material permissions could not be verified.',
-      );
-    for (const version of data || [])
-      downloadableVersions.set(version.id, version);
-  }
   const resources = publishedResources.map((resource) =>
-    catalogResource(resource, downloadableVersions.get(resource.active_version_id), context.paid));
+    catalogResource(resource as LearningResource, context.paid));
   return {
     ...content,
     syllabi,
@@ -349,7 +341,9 @@ export async function catalog(context: StudentContext, view: 'fresh' | 'student-
     resources,
     progress:
       progress.data?.map((p) => p.topic_id).filter((id) => topicIds.has(id)) || [],
-    chapterProgress: (completedChapters.data || []).map((p) => p.chapter_id).filter((id) => chapterIds.has(id)),
+    chapterProgress: canonical.chapters
+      .filter((c) => c.chapter_completed && chapterIds.has(c.chapter_id))
+      .map((c) => c.chapter_id),
     paid: context.paid,
     entitlement: context.entitlement,
   } as Catalog;

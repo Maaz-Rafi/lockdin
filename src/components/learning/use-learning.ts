@@ -46,7 +46,7 @@ export function useLearningCatalog(view?: 'vault') {
   return useLearningRead<Catalog>(view ? '/api/student/learning?view=vault' : '/api/student/learning');
 }
 export function useDashboardCatalog() {
-  return useLearningRead<Pick<Catalog, 'semesters' | 'semesterSubjects' | 'subjects' | 'chapters' | 'topics' | 'progress'>>('/api/student/learning?view=dashboard');
+  return useLearningRead<Pick<Catalog, 'semesters' | 'semesterSubjects' | 'subjects' | 'chapters' | 'topics' | 'progress' | 'chapterProgress'>>('/api/student/learning?view=dashboard');
 }
 function useLearningRead<T>(url: string) {
   const cached = catalogCache.get(url);
@@ -95,9 +95,17 @@ function useLearningRead<T>(url: string) {
       void refresh(false);
     };
     window.addEventListener('focus', listener);
+    const onProgressChanged = () => {
+      invalidateLearningCache();
+      void refresh(true);
+    };
+    window.addEventListener('chapter-progress-saved', onProgressChanged);
+    window.addEventListener('lockdin-progress-updated', onProgressChanged);
     return () => {
       active = false;
       window.removeEventListener('focus', listener);
+      window.removeEventListener('chapter-progress-saved', onProgressChanged);
+      window.removeEventListener('lockdin-progress-updated', onProgressChanged);
     };
   }, [refresh, url]);
   const resolvedData = state.url === url ? state.data : ((catalogCache.get(url)?.data as T) ?? null);

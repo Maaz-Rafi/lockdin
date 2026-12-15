@@ -34,11 +34,13 @@ export function DailyFocus({ hidden }: { hidden: boolean }) {
     load();
     window.addEventListener('focus', load);
     window.addEventListener('chapter-progress-saved', load);
+    window.addEventListener('lockdin-progress-updated', load);
     document.addEventListener('visibilitychange', visible);
     return () => {
       active?.abort();
       window.removeEventListener('focus', load);
       window.removeEventListener('chapter-progress-saved', load);
+      window.removeEventListener('lockdin-progress-updated', load);
       document.removeEventListener('visibilitychange', visible);
     };
   }, [hidden, profile.id, profile.semester]);

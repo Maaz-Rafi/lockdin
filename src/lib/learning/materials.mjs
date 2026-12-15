@@ -8,6 +8,8 @@ export const materialFormats = {
   pdf: 'application/pdf',
   ppt: 'application/vnd.ms-powerpoint',
   pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   jpeg: 'image/jpeg',
   png: 'image/png',
 };
@@ -27,8 +29,8 @@ export function materialGroup(category) {
 export function allowedMaterialFormat(category, kind) {
   if (!isMaterialCategory(category)) return false;
   return category === 'premium_lockdin'
-    ? ['pdf', 'ppt', 'pptx', 'jpeg', 'png'].includes(kind)
-    : ['pdf', 'ppt', 'pptx'].includes(kind);
+    ? ['pdf', 'ppt', 'pptx', 'docx', 'xlsx', 'jpeg', 'png'].includes(kind)
+    : ['pdf', 'ppt', 'pptx', 'docx', 'xlsx'].includes(kind);
 }
 
 export function materialFormat(fileName) {
@@ -53,4 +55,29 @@ export function canDownloadProfessor(resource, version) {
     version.permission.download === true &&
     Boolean(version.permission.recorded_at && version.permission.actor)
   );
+}
+
+/**
+ * Canonical download permission check (Stage 1 Revised Policy):
+ * - All uploaded non-link published files are downloadable by default (`download_enabled !== false`).
+ * - Admin can disable downloads per-file (`download_enabled === false`).
+ * - Premium/Launch Pass gating still applies (`paid` required when `requires_subscription` or premium category).
+ */
+export function canDownloadResource(resource, paid) {
+  if (!resource || resource.status !== 'published') return false;
+  if (resource.file_kind === 'link') return false;
+  if (!resource.active_version_id) return false;
+  if (resource.download_enabled === false) return false;
+  const requiresPaid =
+    Boolean(resource.requires_subscription) ||
+    resource.category === 'premium' ||
+    resource.category === 'premium_lockdin';
+  if (requiresPaid && !paid) return false;
+  if (isMaterialCategory(resource.category)) {
+    return Boolean(
+      resource.distribution_approved &&
+        allowedMaterialFormat(resource.category, resource.file_kind),
+    );
+  }
+  return Boolean(resource.distribution_approved && (paid || !resource.requires_subscription));
 }

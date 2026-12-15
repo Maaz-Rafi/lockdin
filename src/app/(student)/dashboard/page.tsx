@@ -56,19 +56,25 @@ export default function DashboardPage() {
   }, [featuredExam]);
 
   const { subjectStats, resumeTarget } = useMemo(() => {
-    const stats = new Map<string, { chapters: number; topics: number; completed: number }>();
+    const stats = new Map<string, { chapters: number; completedChapters: number; topics: number; completed: number }>();
     if (!learning) return { subjectStats: stats, resumeTarget: null };
 
     const subjectById = new Map(learning.subjects.map((s) => [s.id, s]));
     const chapterById = new Map(learning.chapters.map((c) => [c.id, c]));
     const completed = new Set(learning.progress);
+    const completedChaptersSet = new Set(
+      'chapterProgress' in learning && Array.isArray(learning.chapterProgress) ? learning.chapterProgress : [],
+    );
 
     for (const subject of learning.subjects) {
-      stats.set(subject.id, { chapters: 0, topics: 0, completed: 0 });
+      stats.set(subject.id, { chapters: 0, completedChapters: 0, topics: 0, completed: 0 });
     }
     for (const chapter of learning.chapters) {
       const entry = stats.get(chapter.subject_id);
-      if (entry) entry.chapters += 1;
+      if (entry) {
+        entry.chapters += 1;
+        if (completedChaptersSet.has(chapter.id)) entry.completedChapters += 1;
+      }
     }
 
     let nextIncomplete: { href: string; label: string; detail: string } | null = null;
@@ -210,7 +216,11 @@ export default function DashboardPage() {
               <div className="divide-y divide-[var(--line)] rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
                 {subjects.map((subj) => {
                   const stats = subjectStats.get(subj.id);
-                  const percent = stats?.topics ? Math.round((100 * stats.completed) / stats.topics) : 0;
+                  const percent = stats?.chapters
+                    ? Math.round((100 * stats.completedChapters) / stats.chapters)
+                    : stats?.topics
+                      ? Math.round((100 * stats.completed) / stats.topics)
+                      : 0;
                   return (
                     <Link
                       key={subj.id}
