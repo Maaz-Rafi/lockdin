@@ -1145,6 +1145,14 @@ export function LockieSessionChat() {
                       >
                         Rescue Kit
                       </Link>
+                      {activeSubject?.id && (
+                        <a
+                          href={`/api/guide/share-card?subjectId=${encodeURIComponent(activeSubject.id)}`}
+                          className="rounded-xl border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] hover:bg-[var(--accent)] hover:text-[#202B36]"
+                        >
+                          Download milestone card
+                        </a>
+                      )}
                     </div>
                   </div>
 

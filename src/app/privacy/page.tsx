@@ -80,7 +80,7 @@ export default function PrivacyPolicyPage() {
             <li>Student databases use PostgreSQL Row-Level Security (RLS) so each student can access only their own profile, progress, chats, and private uploads.</li>
             <li>All uploaded study documents, PDFs, and slide previews live in private, non-public storage buckets streamed exclusively through authenticated endpoints. Clean original files are never exposed directly through student routes.</li>
             <li>
-              <strong>Personalized document watermarks:</strong> In-app material previews display a diagonal watermark with your account name and access date. Student PDF downloads (including course notes, syllabus documents, and Rescue Kits) are watermarked on the server with repeating <code className="text-[var(--text)]">LOCKD.IN</code> text and a page footer containing your full name, verified email address, IST download date, and <code className="text-[var(--text)]">tapmi-lockd.in</code> to deter unauthorized redistribution. If you share a downloaded file outside LOCKD.IN, those identifying watermark details remain visible on every page.
+              <strong>Clean previews &amp; brand-only download stamps:</strong> In-app document previews render cleanly without personal watermarks so your reading stays uncluttered. Student downloads carry a compact brand-only <code className="text-[var(--text)]">LOCKD.IN · tapmi-lockd.in</code> stamp and never embed your name, email address, or personal identifiers inside downloaded files.
             </li>
           </ul>
         </section>
@@ -118,7 +118,7 @@ export default function PrivacyPolicyPage() {
               <Link href="/settings" className="text-[var(--blue)] hover:underline">Account Settings</Link>.
             </li>
             <li>
-              <strong>Personal sources:</strong> You can rename or permanently delete your private notes and uploaded documents directly in AI Study Companion.
+              <strong>Personal sources &amp; Lockie sessions:</strong> You can rename or permanently delete your private notes and uploaded documents in AI Study Companion. Lockie study session transcripts automatically expire and purge after 90 days, or you can permanently delete an active session anytime from the <em>Your progress</em> drawer inside Guide Mode.
             </li>
             <li>
               <strong>Account removal:</strong> To request full account deletion, submit a request through{' '}
