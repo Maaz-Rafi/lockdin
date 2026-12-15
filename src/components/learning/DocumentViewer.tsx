@@ -9,8 +9,10 @@ import {
   Minus,
   Plus,
   RefreshCw,
+  Sparkles,
   X,
 } from 'lucide-react';
+import { ExplainSlidePanel } from '@/components/guide/ExplainSlidePanel';
 import { learningRequest } from './use-learning';
 type Manifest = {
   id: string;
@@ -102,7 +104,9 @@ export function DocumentViewer({
     [display, setDisplay] = useState<{ url: string; page: number; scope: string } | null>(null),
     [error, setError] = useState(''),
     [fullscreen, setFullscreen] = useState(false),
-    [reload, setReload] = useState(0);
+    [reload, setReload] = useState(0),
+    [explainOpen, setExplainOpen] = useState(false);
+  const canExplain = !admin && !privateDocument;
   const base = admin
     ? `/api/admin/resources/${encodeURIComponent(resourceId)}`
     : `/api/student/${privateDocument ? 'study-documents' : 'resources'}/${encodeURIComponent(resourceId)}`;
@@ -201,7 +205,14 @@ export function DocumentViewer({
         ref={area}
         className="flex h-full min-h-0 flex-col bg-[var(--bg)]"
         onKeyDown={(event) => {
-          if (event.target instanceof HTMLInputElement) return;
+          const target = event.target as HTMLElement | null;
+          if (
+            target instanceof HTMLInputElement ||
+            target instanceof HTMLTextAreaElement ||
+            target?.isContentEditable
+          ) {
+            return;
+          }
           if (event.key === 'ArrowRight' && manifest) {
             event.preventDefault();
             navigate(Math.min(manifest.pageCount, page + 1));
@@ -297,7 +308,24 @@ export function DocumentViewer({
           >
             {fullscreen ? <Minimize size={16} /> : <Maximize size={16} />}
           </button>
+          {canExplain && (
+            <button
+              type="button"
+              aria-expanded={explainOpen}
+              aria-controls="doc-viewer-explain-panel"
+              onClick={() => setExplainOpen((v) => !v)}
+              className={`ml-1 inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                explainOpen
+                  ? 'border-[var(--blue)] bg-[var(--blue-soft)] text-[var(--text)]'
+                  : 'border-[var(--line)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--line-strong)]'
+              }`}
+            >
+              <Sparkles size={14} />
+              <span>Explain this slide</span>
+            </button>
+          )}
         </div>
+        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <div
           className="min-h-0 flex-1 overflow-auto overscroll-contain p-2 sm:p-5"
           aria-busy={loading}
@@ -357,6 +385,15 @@ export function DocumentViewer({
               />
             </div>
           )}
+        </div>
+        {canExplain && (
+          <ExplainSlidePanel
+            resourceId={resourceId}
+            pageNumber={page}
+            open={explainOpen}
+            onClose={() => setExplainOpen(false)}
+          />
+        )}
         </div>
       </div>
     </dialog>
