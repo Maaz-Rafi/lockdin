@@ -30,6 +30,8 @@ import { GuideMarkdown } from './GuideMarkdown';
 import { MindmapView, type MindmapEdgeData, type MindmapTopicNode } from './MindmapView';
 import { MistakeNotebookPanel } from './MistakeNotebookPanel';
 import { NudgeAndInsightsPanel } from './NudgeAndInsightsPanel';
+import { SamplePaperView } from './SamplePaperView';
+import { LastPointsView } from './LastPointsView';
 
 interface SubjectSummary {
   id: string;
@@ -190,7 +192,7 @@ export function LockieSessionChat() {
   const [speakingTurnId, setSpeakingTurnId] = useState<string | null>(null);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [drawerTab, setDrawerTab] = useState<'overview' | 'roadmap' | 'mindmap' | 'mistakes' | 'insights'>('overview');
+  const [drawerTab, setDrawerTab] = useState<'overview' | 'roadmap' | 'mindmap' | 'exam_prep' | 'mistakes' | 'insights'>('overview');
   const [planItems, setPlanItems] = useState<PlanMissionItem[]>([]);
   const [descriptiveDays, setDescriptiveDays] = useState<DescriptiveDaySummary[]>([]);
   const [whyThisPlan, setWhyThisPlan] = useState('');
@@ -368,7 +370,7 @@ export function LockieSessionChat() {
 
     if (action === 'open_sample_paper') {
       setDrawerOpen(true);
-      setDrawerTab('overview');
+      setDrawerTab('exam_prep');
       return;
     }
 
@@ -1069,6 +1071,7 @@ export function LockieSessionChat() {
                   { id: 'overview', label: 'Overview', icon: Compass },
                   { id: 'roadmap', label: 'Roadmap', icon: MapIcon },
                   { id: 'mindmap', label: 'Mindmap', icon: BookOpen },
+                  { id: 'exam_prep', label: 'Sample Paper & Points', icon: FileText },
                   { id: 'mistakes', label: 'Mistakes', icon: CheckCircle2 },
                   { id: 'insights', label: 'Nudges & Batch', icon: MessageSquare },
                 ] as const
@@ -1274,6 +1277,20 @@ export function LockieSessionChat() {
                       }}
                     />
                   )}
+                </div>
+              )}
+
+              {drawerTab === 'exam_prep' && (
+                <div className="space-y-6">
+                  <SamplePaperView
+                    subjectId={activeSubject?.id || ''}
+                    subjectName={activeSubject?.name || 'Subject'}
+                    onFixWeakTopic={(topicId) => {
+                      setDrawerOpen(false);
+                      void runAction('next_topic', { topicId });
+                    }}
+                  />
+                  {activeSubject?.id && <LastPointsView subjectId={activeSubject.id} />}
                 </div>
               )}
 
