@@ -37,6 +37,7 @@ const EMOJI_GUIDANCE = {
   expressive: 'Use 1 to 2 friendly emojis sparingly.',
 };
 
+/** @param {Record<string, any> | null | undefined} [raw] */
 export function normalizePersona(raw) {
   return {
     lockie_name: String(raw?.lockie_name || 'Lockie').trim().slice(0, 40) || 'Lockie',
@@ -52,6 +53,15 @@ export function normalizePersona(raw) {
   };
 }
 
+/**
+ * @param {{
+ *   persona?: Record<string, any> | null;
+ *   studentContextSummary: string;
+ *   hoursToNearestExam?: number | null;
+ *   questionsAskedInSession?: number;
+ *   canAskQuestion?: boolean;
+ * }} input
+ */
 export function buildLockieSystemInstructions({
   persona,
   studentContextSummary,
@@ -111,6 +121,12 @@ export function hashNormalizedQuestion(questionText) {
 
 /**
  * Enforces minimal-question limits (max 2 in first session, never repeat the same question).
+ * @param {{
+ *   questionsAskedCount?: number;
+ *   lastAskedHash?: string | null;
+ *   candidateQuestion?: string;
+ *   knownContextFields?: Record<string, boolean>;
+ * }} input
  */
 export function evaluateAssistantQuestionGuard({
   questionsAskedCount = 0,
@@ -144,6 +160,12 @@ export function evaluateAssistantQuestionGuard({
 
 /**
  * Enforces nudge rules: <= 2/session, <= 1/feature/24h, never repeat dismissed nudge.
+ * @param {{
+ *   events?: Array<Record<string, any>>;
+ *   sessionKey: string;
+ *   featureKey: string;
+ *   now?: Date;
+ * }} input
  */
 export function evaluateUpgradeNudgeEligibility({
   events = [],
