@@ -166,7 +166,7 @@ export function buildRoadmapPlan({
       generatedItems.push({
         topic_id: topic.id,
         mission_type: 'read',
-        title: `Read slides & notes: ${topic.name}`,
+        title: `Master core concepts: ${topic.name}`,
         scheduled_date: allocateSlot(readMinutes),
         estimated_minutes: readMinutes,
         status: 'pending',
@@ -180,7 +180,7 @@ export function buildRoadmapPlan({
       generatedItems.push({
         topic_id: topic.id,
         mission_type: 'learn',
-        title: `Core revision: ${topic.name}`,
+        title: `Lock intuition & formulas: ${topic.name}`,
         scheduled_date: allocateSlot(learnMinutes),
         estimated_minutes: learnMinutes,
         status: 'pending',
@@ -195,7 +195,7 @@ export function buildRoadmapPlan({
     generatedItems.push({
       topic_id: topic.id,
       mission_type: 'practice',
-      title: `Practice & recall: ${topic.name}`,
+      title: `Solve & spot traps: ${topic.name}`,
       scheduled_date: allocateSlot(practiceMinutes),
       estimated_minutes: practiceMinutes,
       status: 'pending',
@@ -331,6 +331,150 @@ export function replanRoadmap({
     version: (existingPlan?.version ?? 0) + 1,
     targetExamAt: nextPlan.targetExamAt,
     items: nextPlan.items,
+  };
+}
+
+export function describeReplanReason(reason) {
+  switch (reason) {
+    case 'missed_scheduled_work':
+      return 'Behind schedule — shifted missed sessions forward cleanly.';
+    case 'weak_topic_mastery':
+      return 'Weak topic spotted — added targeted revision before exam buffer.';
+    case 'manual_or_exam_shift':
+      return 'Exam window or syllabus focus updated — rebalanced remaining days.';
+    case 'initial_plan':
+      return 'Ordered prerequisites first, then pinned and high-weightage exam topics.';
+    default:
+      return 'Plan is synced with your latest progress.';
+  }
+}
+
+function classifyScheduleBlockType(missionType) {
+  if (missionType === 'checkpoint') return 'test';
+  if (missionType === 'practice') return 'practice';
+  if (missionType === 'read' || missionType === 'learn') return 'learn';
+  return 'revise';
+}
+
+function describeBlockOutcome(mission) {
+  const cleanTitle = String(mission.title || '').replace(/^[^:]+:\s*/, '').trim() || 'this topic';
+  if (mission.mission_type === 'checkpoint') {
+    return {
+      goal: `Timed recall test on ${cleanTitle}`,
+      outcome: 'Pass >= 80% without hints to mark topic exam-ready.',
+    };
+  }
+  if (mission.mission_type === 'practice') {
+    return {
+      goal: `Work through practice problems & traps in ${cleanTitle}`,
+      outcome: 'Resolve common mistakes and verify key formulas.',
+    };
+  }
+  return {
+    goal: `Build core understanding of ${cleanTitle} from slides`,
+    outcome: 'Explain the intuition cleanly and note key citations.',
+  };
+}
+
+/**
+ * Produces day-by-day descriptive roadmap blocks with Day N of M, time-boxes,
+ * measurable outcomes, rationale ("Why this plan?"), and buffer/sample-paper guidance.
+ * @param {Array<Record<string, any>>} [items]
+ * @param {Record<string, any> | null} [examEvent]
+ * @param {{ replanReason?: string; now?: Date }} [options]
+ */
+export function buildDescriptiveDaySchedule(items = [], examEvent = null, options = {}) {
+  const todayKey = istDateKey(options.now instanceof Date ? options.now : new Date());
+  const examDateKey = examEvent?.start_date ? String(examEvent.start_date).slice(0, 10) : null;
+  const replanReason = String(options.replanReason || 'initial_plan');
+  const sorted = [...items].sort((a, b) => {
+    const dCmp = String(a.scheduled_date || '').localeCompare(String(b.scheduled_date || ''));
+    if (dCmp !== 0) return dCmp;
+    return Number(a.display_order || 0) - Number(b.display_order || 0);
+  });
+
+  const byDate = new Map();
+  for (const item of sorted) {
+    const key = String(item.scheduled_date || todayKey).slice(0, 10);
+    const list = byDate.get(key) ?? [];
+    list.push(item);
+    byDate.set(key, list);
+  }
+
+  const dateKeys = [...byDate.keys()].sort();
+  const totalDays = Math.max(1, dateKeys.length);
+
+  const days = dateKeys.map((dateKey, idx) => {
+    const dayItems = byDate.get(dateKey) ?? [];
+    const totalMinutes = dayItems.reduce((acc, m) => acc + Number(m.estimated_minutes || 20), 0);
+    const completedInDay = dayItems.filter((m) => m.status === 'completed').length;
+    const daysRemaining = examDateKey ? diffDaysIst(dateKey, examDateKey) : null;
+    const isFinalPreExamDay = daysRemaining !== null && daysRemaining <= 1;
+
+    const blocks = dayItems.map((m) => {
+      const desc = describeBlockOutcome(m);
+      return {
+        id: m.id ?? `${dateKey}-${m.topic_id}-${m.mission_type}`,
+        topic_id: m.topic_id,
+        blockType: classifyScheduleBlockType(m.mission_type),
+        title: m.title,
+        goal: desc.goal,
+        measurableOutcome: desc.outcome,
+        estimatedMinutes: Number(m.estimated_minutes || 20),
+        status: m.status || 'pending',
+        resourceId: m.resource_id ?? null,
+        pageStart: m.page_start ?? null,
+        pageEnd: m.page_end ?? null,
+      };
+    });
+
+    if (totalMinutes >= 75) {
+      blocks.push({
+        id: `rest-${dateKey}`,
+        topic_id: null,
+        blockType: 'rest',
+        title: 'Healthy break & recall pause',
+        goal: 'Step away 10–15 minutes between heavy blocks',
+        measurableOutcome: 'Consolidate memory without burnout.',
+        estimatedMinutes: 15,
+        status: 'pending',
+        resourceId: null,
+        pageStart: null,
+        pageEnd: null,
+      });
+    }
+
+    const primaryTopics = dayItems
+      .slice(0, 2)
+      .map((m) => String(m.title || '').replace(/^[^:]+:\s*/, '').trim())
+      .filter(Boolean);
+
+    const dayGoal = isFinalPreExamDay
+      ? 'Light high-yield buffer: timed sample check + calm last-night summary.'
+      : primaryTopics.length
+        ? `Complete ${primaryTopics.join(' & ')} (${blocks.length} focused blocks).`
+        : 'Steady topic progress & recall.';
+
+    return {
+      date: dateKey,
+      dayNumber: idx + 1,
+      totalDays,
+      dayLabel: `Day ${idx + 1} of ${totalDays}`,
+      daysRemaining,
+      totalMinutes,
+      completedCount: completedInDay,
+      missionCount: dayItems.length,
+      dayGoal,
+      isBufferOrSampleDay: isFinalPreExamDay || dayItems.some((m) => m.mission_type === 'checkpoint'),
+      blocks,
+    };
+  });
+
+  return {
+    whyThisPlan: describeReplanReason(replanReason),
+    replanReason,
+    examDate: examDateKey,
+    days,
   };
 }
 

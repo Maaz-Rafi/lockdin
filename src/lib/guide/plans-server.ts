@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { LearningError } from '@/lib/learning/server';
 import { logActivity } from '@/lib/learning/activity-log';
 import { readApprovedSubjectGraph } from './topic-graph';
-import { buildRoadmapPlan, replanRoadmap } from './planner.mjs';
+import { buildDescriptiveDaySchedule, buildRoadmapPlan, replanRoadmap } from './planner.mjs';
 import { istDateKey } from './entitlements.mjs';
 
 export async function readNearestExamForSubject(
@@ -112,7 +112,12 @@ export async function ensureOrReadStudentPlan(
     .order('scheduled_date', { ascending: true })
     .order('display_order', { ascending: true });
 
-  return { plan, items: itemRows ?? [], graph, examEvent };
+  const items = itemRows ?? [];
+  const descriptiveSchedule = buildDescriptiveDaySchedule(items, examEvent, {
+    replanReason: plan?.replan_reason || 'initial_plan',
+  });
+
+  return { plan, items, descriptiveSchedule, graph, examEvent };
 }
 
 export async function runStudentReplan(

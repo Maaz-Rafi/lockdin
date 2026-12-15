@@ -144,7 +144,27 @@ interface PlanMissionItem {
   scheduled_date: string;
   estimated_minutes: number;
   status: string;
-  goal?: string;
+}
+
+interface DescriptiveDaySummary {
+  date: string;
+  dayNumber: number;
+  totalDays: number;
+  dayLabel: string;
+  daysRemaining: number | null;
+  totalMinutes: number;
+  dayGoal: string;
+  isBufferOrSampleDay: boolean;
+  blocks: Array<{
+    id: string;
+    topic_id: string | null;
+    blockType: string;
+    title: string;
+    goal: string;
+    measurableOutcome: string;
+    estimatedMinutes: number;
+    status: string;
+  }>;
 }
 
 function makeRequestId(prefix: string) {
@@ -172,10 +192,13 @@ export function LockieSessionChat() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<'overview' | 'roadmap' | 'mindmap' | 'mistakes' | 'insights'>('overview');
   const [planItems, setPlanItems] = useState<PlanMissionItem[]>([]);
+  const [descriptiveDays, setDescriptiveDays] = useState<DescriptiveDaySummary[]>([]);
+  const [whyThisPlan, setWhyThisPlan] = useState('');
   const [mindmapData, setMindmapData] = useState<{
     isLiveFallback?: boolean;
-    items?: Array<{ id: string; unitId: string | null; title: string; completed: boolean; masteryScore: number; examWeightage: number; isLiveMaterial?: boolean }>;
-    graph?: { topics?: unknown[]; prerequisites?: Array<{ topic_id: string; prerequisite_topic_id: string }>; masteryByTopic?: unknown };
+    chapters?: Array<{ id: string; unit_number: number; name: string }>;
+    nodes?: MindmapTopicNode[];
+    edges?: MindmapEdgeData[];
   } | null>(null);
 
   const [viewerDoc, setViewerDoc] = useState<{ resourceId: string; pageNumber: number } | null>(null);
@@ -255,6 +278,8 @@ export function LockieSessionChat() {
           if (res.ok) {
             const payload = await res.json();
             setPlanItems(payload.items ?? []);
+            setDescriptiveDays(payload.descriptiveSchedule?.days ?? []);
+            setWhyThisPlan(payload.descriptiveSchedule?.whyThisPlan ?? '');
           }
         } else if (tabToLoad === 'mindmap') {
           const res = await fetch(`/api/guide/session/${encodeURIComponent(session.id)}/map`);
@@ -501,34 +526,11 @@ export function LockieSessionChat() {
   };
 
   const mindmapFlowNodes = useMemo<MindmapTopicNode[]>(() => {
-    if (!mindmapData?.items?.length) return [];
-    return mindmapData.items.map((item, idx) => ({
-      id: item.id,
-      title: item.title,
-      description: item.isLiveMaterial ? 'Live course material chapter' : '',
-      level: 'topic',
-      parentTopicId: null,
-      unitId: item.unitId,
-      importance: 4,
-      examWeightage: item.examWeightage ?? 0,
-      adminPin: idx === 0,
-      pinNote: '',
-      sortOrder: idx,
-      masteryScore: item.masteryScore ?? 0,
-      visualState: item.completed ? 'strong' : item.masteryScore > 0 ? 'shaky' : idx === 0 ? 'focus_now' : 'untouched',
-      resources: [],
-      questionCount: 0,
-    }));
+    return mindmapData?.nodes ?? [];
   }, [mindmapData]);
 
   const mindmapEdges = useMemo<MindmapEdgeData[]>(() => {
-    const prereqs = mindmapData?.graph?.prerequisites ?? [];
-    return prereqs.map((p, i) => ({
-      id: `e-${i}`,
-      source: p.prerequisite_topic_id,
-      target: p.topic_id,
-      kind: 'prerequisite',
-    }));
+    return mindmapData?.edges ?? [];
   }, [mindmapData]);
 
   const latestLockieTurnId = useMemo(() => {
@@ -1163,8 +1165,63 @@ export function LockieSessionChat() {
               )}
 
               {drawerTab === 'roadmap' && (
-                <div className="space-y-3">
-                  {planItems.length === 0 ? (
+                <div className="space-y-4">
+                  {whyThisPlan && (
+                    <div className="rounded-xl border border-[var(--blue)]/40 bg-[var(--blue-soft)] p-3 text-xs text-[var(--text)]">
+                      <span className="font-bold text-[var(--blue-strong)]">Why this plan? </span>
+                      {whyThisPlan}
+                    </div>
+                  )}
+
+                  {descriptiveDays.length > 0 ? (
+                    descriptiveDays.map((day) => (
+                      <div
+                        key={day.date}
+                        className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3.5 space-y-2.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-display text-sm font-bold text-[var(--text)]">
+                            {day.dayLabel} · {day.date}
+                          </span>
+                          <span className="rounded-full bg-[var(--surface)] px-2 py-0.5 text-[11px] font-semibold text-[var(--blue-strong)]">
+                            {day.daysRemaining !== null ? `${day.daysRemaining}d before exam` : `${day.totalMinutes} min`}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[var(--text-2)]">{day.dayGoal}</p>
+                        <div className="space-y-2">
+                          {day.blocks.map((blk) => (
+                            <div
+                              key={blk.id}
+                              className="flex items-start justify-between gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2.5"
+                            >
+                              <div className="min-w-0">
+                                <span className="text-[10px] font-bold uppercase tracking-wide text-[var(--blue-strong)]">
+                                  {blk.blockType} · {blk.estimatedMinutes}m
+                                </span>
+                                <p className="text-xs font-semibold text-[var(--text)]">{blk.title}</p>
+                                <p className="text-[11px] text-[var(--text-2)]">{blk.goal}</p>
+                                <p className="text-[11px] text-[var(--text-2)] opacity-85">
+                                  Outcome: {blk.measurableOutcome}
+                                </p>
+                              </div>
+                              {blk.topic_id && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDrawerOpen(false);
+                                    void runAction('next_topic', { topicId: blk.topic_id });
+                                  }}
+                                  className="shrink-0 rounded-lg bg-[var(--accent)] px-2.5 py-1 text-[11px] font-bold text-[#202B36]"
+                                >
+                                  Study
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))
+                  ) : planItems.length === 0 ? (
                     <p className="text-sm text-[var(--text-2)]">
                       Start a Lockie session to generate your day-by-day study roadmap.
                     </p>
@@ -1208,8 +1265,9 @@ export function LockieSessionChat() {
                       subjectSlug={activeSubject?.slug}
                       nodes={mindmapFlowNodes}
                       edges={mindmapEdges}
+                      chapters={mindmapData?.chapters ?? []}
+                      isLiveFallback={Boolean(mindmapData?.isLiveFallback)}
                       exportAllowed={true}
-                      studentWatermark="LOCKD.IN · tapmi-lockd.in"
                       onStartMissionTopic={(topic) => {
                         setDrawerOpen(false);
                         void runAction('next_topic', { topicId: topic.id });

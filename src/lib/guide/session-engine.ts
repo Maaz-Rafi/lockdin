@@ -12,6 +12,7 @@ import { readRescueKitWindowState } from './content-server';
 import { checkEntitlement, consumeEntitlement } from './entitlements-server';
 import { istDateKey } from './entitlements.mjs';
 import { normalizePersona } from './persona.mjs';
+import { buildSubjectHierarchicalMindmap } from './mindmap-builder';
 import { ensureOrReadStudentPlan } from './plans-server';
 import { guideContext, guideDisabledResponse } from './server';
 import {
@@ -1722,16 +1723,24 @@ export async function getLockieSessionPlan(db: SupabaseClient, studentId: string
 
 export async function getLockieSessionMap(db: SupabaseClient, studentId: string, sessionId: string) {
   const { session } = await getLockieSession(db, studentId, sessionId);
-  if (!session.subject_id) return { nodes: [], edges: [], isLiveFallback: false };
-  const liveCompletedIds = Array.isArray(session.state?.liveCompletedIds)
-    ? (session.state.liveCompletedIds as string[])
-    : [];
-  const catalog = await loadSubjectLearningCatalog(db, session.subject_id, studentId, liveCompletedIds);
+  if (!session.subject_id) return { nodes: [], edges: [], chapters: [], isLiveFallback: false };
+  const [liveCompletedIds, mapData] = [
+    Array.isArray(session.state?.liveCompletedIds)
+      ? (session.state.liveCompletedIds as string[])
+      : [],
+    await buildSubjectHierarchicalMindmap(db, session.subject_id, studentId),
+  ];
+
+  // Reflect any live-material chapter ticks inside live fallback mindmap
+  const nodes = mapData.nodes.map((n) => {
+    const isCompletedLive = liveCompletedIds.some((id) => n.unitId && id.includes(n.unitId));
+    if (!isCompletedLive) return n;
+    return { ...n, masteryScore: 100, visualState: 'strong' as const };
+  });
+
   return {
-    isLiveFallback: catalog.isLiveFallback,
-    items: catalog.items,
-    graph: catalog.graph,
-    units: catalog.units,
+    ...mapData,
+    nodes,
   };
 }
 

@@ -28,6 +28,7 @@ export interface MindmapTopicNode {
   title: string;
   description: string;
   level: string;
+  tierDepth?: number;
   parentTopicId: string | null;
   unitId: string | null;
   importance: number;
@@ -37,6 +38,8 @@ export interface MindmapTopicNode {
   sortOrder: number;
   masteryScore: number;
   visualState: 'untouched' | 'shaky' | 'strong' | 'focus_now';
+  isLiveMaterial?: boolean;
+  keyPoints?: Array<{ kind: string; label: string; detail: string }>;
   resources: Array<{
     resourceId: string;
     title: string;
@@ -61,7 +64,9 @@ interface MindmapViewProps {
   nodes: MindmapTopicNode[];
   edges: MindmapEdgeData[];
   exportAllowed: boolean;
-  studentWatermark: string;
+  studentWatermark?: string;
+  isLiveFallback?: boolean;
+  chapters?: Array<{ id: string; unit_number: number; name: string }>;
   onStartMissionTopic?: (topic: MindmapTopicNode) => void;
 }
 
@@ -145,33 +150,61 @@ export function MindmapView({
   nodes,
   edges,
   exportAllowed,
-  studentWatermark,
+  isLiveFallback = false,
+  chapters = [],
   onStartMissionTopic,
 }: MindmapViewProps) {
   const [viewMode, setViewMode] = useState<'canvas' | 'list'>('canvas');
+  const [expandLevel, setExpandLevel] = useState<1 | 2 | 3>(3);
+  const [chapterFilter, setChapterFilter] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null | undefined>(undefined);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
 
+  const filteredNodes = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return nodes.filter((n) => {
+      const depth = n.tierDepth ?? (n.level === 'subject' ? 0 : n.level === 'chapter' ? 1 : 2);
+      if (expandLevel === 1 && depth > 1) return false;
+      if (chapterFilter !== 'all' && depth >= 1 && n.unitId && n.unitId !== chapterFilter) return false;
+      if (q) {
+        const kpText = (n.keyPoints ?? []).map((kp) => `${kp.label} ${kp.detail}`).join(' ').toLowerCase();
+        return (
+          n.title.toLowerCase().includes(q) ||
+          n.description.toLowerCase().includes(q) ||
+          kpText.includes(q)
+        );
+      }
+      return true;
+    });
+  }, [nodes, expandLevel, chapterFilter, searchQuery]);
+
+  const filteredEdges = useMemo(() => {
+    const ids = new Set(filteredNodes.map((n) => n.id));
+    return edges.filter((e) => ids.has(e.source) && ids.has(e.target));
+  }, [filteredNodes, edges]);
+
   const effectiveSelectedId =
     selectedId === null
       ? null
-      : selectedId && nodes.some((n) => n.id === selectedId)
+      : selectedId && filteredNodes.some((n) => n.id === selectedId)
         ? selectedId
-        : (nodes.find((n) => n.visualState === 'focus_now')?.id ?? nodes[0]?.id ?? null);
+        : (filteredNodes.find((n) => n.visualState === 'focus_now')?.id ?? filteredNodes[0]?.id ?? null);
 
-  const positions = useMemo(() => computeLayoutPositions(nodes, edges), [nodes, edges]);
+  const positions = useMemo(() => computeLayoutPositions(filteredNodes, filteredEdges), [filteredNodes, filteredEdges]);
   const selectedNode = useMemo(
-    () => (effectiveSelectedId ? nodes.find((n) => n.id === effectiveSelectedId) ?? null : null),
-    [nodes, effectiveSelectedId],
+    () => (effectiveSelectedId ? filteredNodes.find((n) => n.id === effectiveSelectedId) ?? null : null),
+    [filteredNodes, effectiveSelectedId],
   );
 
   const rfNodes: Node[] = useMemo(
     () =>
-      nodes.map((n) => {
+      filteredNodes.map((n) => {
         const meta = STATE_META[n.visualState];
         const coord = positions.get(n.id) ?? { x: 40, y: 40 };
         const isSelected = n.id === effectiveSelectedId;
+        const kpCount = Array.isArray(n.keyPoints) ? n.keyPoints.length : 0;
         return {
           id: n.id,
           position: coord,
@@ -180,19 +213,20 @@ export function MindmapView({
               <div className="text-left space-y-1">
                 <div className="flex items-center justify-between gap-1.5">
                   <span className="text-[11px] font-semibold uppercase tracking-wide opacity-80">
-                    {meta.label}
+                    {n.level === 'subject' ? 'Subject' : n.level === 'chapter' ? 'Chapter' : meta.label}
                   </span>
                   {n.adminPin && <Pin className="h-3 w-3 shrink-0" aria-hidden="true" />}
                 </div>
                 <div className="text-xs font-semibold leading-snug line-clamp-2">{n.title}</div>
                 <div className="text-[11px] font-mono tabular-nums opacity-85">
-                  Imp {n.importance}/5 · {n.masteryScore}%
+                  {n.examWeightage > 0 ? `Wt ${n.examWeightage}% · ` : ''}{n.masteryScore}%
+                  {expandLevel === 3 && kpCount > 0 ? ` · ${kpCount} pts` : ''}
                 </div>
               </div>
             ),
           },
           style: {
-            width: 215,
+            width: 220,
             borderRadius: 12,
             padding: 10,
             background: meta.bg,
@@ -203,12 +237,12 @@ export function MindmapView({
           },
         };
       }),
-    [nodes, positions, effectiveSelectedId],
+    [filteredNodes, positions, effectiveSelectedId, expandLevel],
   );
 
   const rfEdges: Edge[] = useMemo(
     () =>
-      edges.map((e) => ({
+      filteredEdges.map((e) => ({
         id: e.id,
         source: e.source,
         target: e.target,
@@ -223,7 +257,7 @@ export function MindmapView({
           color: e.kind === 'prerequisite' ? '#4F7391' : '#8A9CA8',
         },
       })),
-    [edges],
+    [filteredEdges],
   );
 
   const handleExportPng = useCallback(async () => {
@@ -312,10 +346,10 @@ export function MindmapView({
       }
       ctx.restore();
 
-      // Attribution footer
+      // Brand-only attribution footer (zero personal PII)
       ctx.fillStyle = isDark ? 'rgba(244, 246, 248, 0.55)' : 'rgba(32, 43, 54, 0.55)';
       ctx.font = '500 12px sans-serif';
-      ctx.fillText(`${subjectName} · ${studentWatermark}`, 20, canvas.height - 16);
+      ctx.fillText(`${subjectName} · LOCKD.IN · tapmi-lockd.in`, 20, canvas.height - 16);
 
       const url = canvas.toDataURL('image/png');
       const a = document.createElement('a');
@@ -327,14 +361,14 @@ export function MindmapView({
     } finally {
       setExporting(false);
     }
-  }, [exportAllowed, positions, edges, nodes, subjectName, subjectSlug, studentWatermark]);
+  }, [exportAllowed, positions, edges, nodes, subjectName, subjectSlug]);
 
   if (nodes.length === 0) {
     return (
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center space-y-2">
-        <p className="text-sm font-semibold text-[var(--text)]">No approved topic mindmap yet</p>
+        <p className="text-sm font-semibold text-[var(--text)]">Materials indexing in progress</p>
         <p className="text-sm text-[var(--text-2)]">
-          Your instructor or admin has not approved a topic graph for {subjectName} yet. You can still review notes in Subjects or The Vault.
+          Upload or publish course chapters in {subjectName} to populate the live concept map automatically.
         </p>
       </div>
     );
@@ -342,6 +376,64 @@ export function MindmapView({
 
   return (
     <div className="space-y-4">
+      {isLiveFallback && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--blue)]/40 bg-[var(--blue-soft)] px-3.5 py-2 text-xs">
+          <span className="font-bold uppercase tracking-wide text-[var(--blue-strong)]">
+            LIVE FROM MATERIALS
+          </span>
+          <span className="text-[var(--text-2)]">
+            Auto-mapped from your published chapters & uploaded course notes while official curation finishes.
+          </span>
+        </div>
+      )}
+
+      {/* Search, Hierarchy Levels & Chapter Scope */}
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="search"
+          aria-label="Search mindmap topics and formulas"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Search chapter, topic, formula..."
+          className="min-w-[180px] flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--blue)]"
+        />
+
+        {chapters.length > 0 && (
+          <select
+            aria-label="Filter by chapter"
+            value={chapterFilter}
+            onChange={(e) => setChapterFilter(e.target.value)}
+            className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--text)]"
+          >
+            <option value="all">Whole Subject</option>
+            {chapters.map((ch) => (
+              <option key={ch.id} value={ch.id}>
+                Ch {ch.unit_number}: {ch.name}
+              </option>
+            ))}
+          </select>
+        )}
+
+        <div role="group" aria-label="Expand hierarchy depth" className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs">
+          {([
+            { lvl: 1 as const, label: 'Chapters' },
+            { lvl: 2 as const, label: 'Topics' },
+            { lvl: 3 as const, label: 'All + Key Points' },
+          ]).map((opt) => (
+            <button
+              key={opt.lvl}
+              type="button"
+              onClick={() => setExpandLevel(opt.lvl)}
+              className={`rounded-lg px-2.5 py-1 font-semibold ${
+                expandLevel === opt.lvl ? 'bg-[var(--blue-strong)] text-white' : 'text-[var(--text-2)]'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Controls Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -526,6 +618,23 @@ export function MindmapView({
                 </div>
               </div>
 
+              {selectedNode.keyPoints && selectedNode.keyPoints.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="text-xs font-semibold text-[var(--text)]">Key points & formulas</div>
+                  <div className="space-y-1.5">
+                    {selectedNode.keyPoints.map((kp, kIdx) => (
+                      <div
+                        key={kIdx}
+                        className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-2.5 text-xs"
+                      >
+                        <span className="font-bold text-[var(--blue-strong)]">{kp.label}: </span>
+                        <span className="text-[var(--text-2)]">{kp.detail}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="space-y-1.5">
                 <div className="text-xs font-semibold text-[var(--text)] flex items-center gap-1.5">
                   <BookOpen className="h-3.5 w-3.5 text-[var(--blue)]" aria-hidden="true" />
@@ -557,10 +666,10 @@ export function MindmapView({
               <button
                 type="button"
                 onClick={() => onStartMissionTopic?.(selectedNode)}
-                className="w-full inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-hover)] transition-colors"
+                className="w-full inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-[#202B36] hover:bg-[var(--accent-hover)] transition-colors"
               >
                 <PlayCircle className="h-4 w-4" aria-hidden="true" />
-                <span>Start mission</span>
+                <span>Study this with Lockie</span>
               </button>
             </>
           ) : (
