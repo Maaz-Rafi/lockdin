@@ -10,6 +10,7 @@ import {
 } from './question-generation';
 import { provider } from '@/lib/ai/provider';
 import { recordQuizOrBattleMasteryFeedback } from '@/lib/guide/content-server';
+import { recordMistakeFromQuizAnswer } from '@/lib/guide/mistakes-server';
 import { logActivity } from './activity-log';
 import { catalog, LearningError, rateLimit, studentContext } from './server';
 import { studyUuid } from './study-sources';
@@ -96,7 +97,25 @@ export async function scoreQuiz(context: Context, raw: Record<string, unknown>) 
       metadata: { questionCount: result.questions.length },
     });
   }
-  return action === 'answer' ? feedback(result, Number(index), submitted.data.choice) : submitted.data;
+  if (action === 'answer') {
+    const fb = feedback(result, Number(index), submitted.data.choice);
+    const q = result.questions[Number(index)];
+    if (q && submitted.data.choice !== q.correctIndex) {
+      await recordMistakeFromQuizAnswer(context.db, {
+        userId: context.profile.id,
+        requestId,
+        questionIndex: Number(index),
+        chapterId: fb.source?.chapter ?? null,
+        questionText: q.question,
+        incorrectOption: q.options[submitted.data.choice] ?? String(submitted.data.choice),
+        correctOption: q.options[q.correctIndex] ?? String(q.correctIndex),
+        explanation: q.explanation,
+        source: fb.source,
+      }).catch(() => {});
+    }
+    return fb;
+  }
+  return submitted.data;
 }
 
 export async function quizStatus(context: Context) {

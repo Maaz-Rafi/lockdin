@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { BookOpen, Brain, FileQuestion, Loader2, ShieldAlert, Sparkles, Swords } from 'lucide-react';
+import { BookOpen, Brain, FileQuestion, Loader2, MessageSquare, ShieldAlert, Sparkles, Swords } from 'lucide-react';
+import { TeachBackModal } from './TeachBackModal';
 
 interface ConceptNotePayload {
   topic: { id: string; name: string; subjectName: string; subjectSlug: string; chapterId: string | null };
@@ -45,6 +46,7 @@ export function TopicDepthPanel({
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [handoffBusy, setHandoffBusy] = useState<'quiz' | 'battle' | null>(null);
+  const [teachBackOpen, setTeachBackOpen] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -153,6 +155,14 @@ export function TopicDepthPanel({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setTeachBackOpen(true)}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--blue)]"
+          >
+            <MessageSquare size={14} />
+            Teach it to Lockie
+          </button>
           <button
             type="button"
             disabled={handoffBusy !== null}
@@ -312,6 +322,13 @@ export function TopicDepthPanel({
             Draft likely exam questions
           </button>
         </div>
+      )}
+      {teachBackOpen && topicId && (
+        <TeachBackModal
+          topicId={topicId}
+          topicTitle={topicTitle || noteData?.topic.name || 'Topic'}
+          onClose={() => setTeachBackOpen(false)}
+        />
       )}
     </section>
   );
