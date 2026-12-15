@@ -259,6 +259,7 @@ export function Lockie({
               L
             </div>
           ) : (
+            // eslint-disable-next-line @next/next/no-img-element
             <img
               key={asset.src}
               src={asset.src!}

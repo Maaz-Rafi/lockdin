@@ -234,7 +234,7 @@ export async function handleGuideChatRequest(request: Request) {
           content: t.content,
         }));
         let finalRawText = '';
-        let totalUsageTokens = { input: 0, output: 0 };
+        const totalUsageTokens = { input: 0, output: 0 };
 
         for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
           const responseStream = await client.responses.create(

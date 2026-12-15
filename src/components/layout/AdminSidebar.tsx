@@ -17,6 +17,7 @@ import {
   Settings,
   ScrollText,
   ArrowLeft,
+  Compass,
 } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import { cn } from '@/lib/utils';
@@ -53,6 +54,7 @@ export const ADMIN_GROUPS = [
     items: [
       { title: 'AI Management', href: '/admin/ai-management', icon: Sparkles },
       { title: 'AI Study Companion', href: '/admin/study-companion', icon: Sparkles },
+      { title: 'Guide Mode & Lockie', href: '/admin/guide', icon: Compass },
       { title: 'AI Questions Bank', href: '/admin/questions', icon: Brain },
       { title: 'Battle Room Controls', href: '/admin/battles', icon: Swords },
     ],
