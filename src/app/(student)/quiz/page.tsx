@@ -52,8 +52,14 @@ function QuizArena() {
     return () => status.abort();
   }, [accessRefresh]);
   useEffect(() => () => controller.current?.abort(), []);
-  const [difficulty, setDifficulty] = useState<Difficulty>('medium');
-  const [questionCount, setQuestionCount] = useState<number>(5);
+  const paramDifficulty = search.get('difficulty');
+  const paramCount = Number(search.get('count') || '');
+  const [difficulty, setDifficulty] = useState<Difficulty>(
+    paramDifficulty === 'easy' || paramDifficulty === 'hard' ? paramDifficulty : 'medium',
+  );
+  const [questionCount, setQuestionCount] = useState<number>(
+    Number.isInteger(paramCount) && paramCount >= 1 && paramCount <= 60 ? paramCount : 5,
+  );
 
   // Active quiz state
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -185,18 +191,27 @@ function QuizArena() {
               <h2 className="text-base font-bold text-[var(--text)]">Configure Your Practice Session</h2>
               <p className="text-xs text-[var(--text-2)]">Select your topic, difficulty, and question count.</p>
             </div>
+            {(search.get('topic') || search.get('chapter')) && (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--blue)]/30 bg-[var(--blue-soft)] px-3 py-2 text-xs text-[var(--text)]">
+                <span>Prefilled from Guide Mode</span>
+                <Link href="/quiz" className="font-semibold text-[var(--blue-strong)] underline">
+                  Reset
+                </Link>
+              </div>
+            )}
 
             <div className="space-y-4">
               <div>
-                <label className="text-xs font-semibold text-[var(--text-2)] block mb-1.5">
+                <label htmlFor="quiz-subject-select" className="text-xs font-semibold text-[var(--text-2)] block mb-1.5">
                   Subject & Syllabus
                 </label>
                 <select
+                  id="quiz-subject-select"
                   aria-label="Subject"
                   disabled={generating}
                   value={subjectId}
                   onChange={(e) => { setSelectedSubject(e.target.value); setChapterId('all'); if (questionCount > 15) setQuestionCount(15); }}
-                  className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3 py-2 text-xs text-[var(--text)] focus:outline-none"
+                  className="min-h-11 w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3 py-2 text-xs text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--blue)]"
                 >
                   {course?.subjects.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -207,10 +222,10 @@ function QuizArena() {
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-[var(--text-2)] block mb-1.5">
+                <label htmlFor="quiz-chapter-select" className="text-xs font-semibold text-[var(--text-2)] block mb-1.5">
                   Chapter
                 </label>
-                <select aria-label="Chapter" className="w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-xs"
+                <select id="quiz-chapter-select" aria-label="Chapter" className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-xs focus-visible:outline-2 focus-visible:outline-[var(--blue)]"
                   value={selectedChapter} disabled={generating || !chapters.length} onChange={event => {
                     setChapterId(event.target.value);
                     if (event.target.value !== 'all' && questionCount > 15) setQuestionCount(15);
@@ -224,16 +239,17 @@ function QuizArena() {
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-[var(--text-2)] block mb-1.5">
+                <span id="quiz-difficulty-label" className="text-xs font-semibold text-[var(--text-2)] block mb-1.5">
                   Difficulty
-                </label>
-                <div className="grid grid-cols-3 gap-2">
+                </span>
+                <div role="radiogroup" aria-labelledby="quiz-difficulty-label" className="grid grid-cols-3 gap-2">
                   {(['easy', 'medium', 'hard'] as Difficulty[]).map((d) => (
                     <button
                       key={d}
                       type="button"
+                      aria-pressed={difficulty === d}
                       disabled={generating} onClick={() => setDifficulty(d)}
-                      className={`py-2 px-3 rounded-xl text-xs font-bold uppercase transition-all ${
+                      className={`min-h-11 py-2 px-3 rounded-xl text-xs font-bold uppercase transition-all ${
                         difficulty === d
                           ? 'bg-[var(--accent)] text-[var(--on-accent)] shadow-sm'
                           : 'bg-[var(--bg)] border border-[var(--line)] text-[var(--text-2)] hover:text-[var(--text)]'
@@ -246,16 +262,17 @@ function QuizArena() {
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-[var(--text-2)] block mb-1.5">
+                <span id="quiz-count-label" className="text-xs font-semibold text-[var(--text-2)] block mb-1.5">
                   Question Count
-                </label>
-                <div className="grid grid-cols-3 gap-2">
+                </span>
+                <div role="radiogroup" aria-labelledby="quiz-count-label" className="grid grid-cols-3 gap-2">
                   {[5, 10, 15, ...(minimum > 15 && minimum <= 60 ? [minimum] : [])].map((cnt) => (
                     <button
                       key={cnt}
                       type="button"
+                      aria-pressed={questionCount === cnt}
                       disabled={generating} onClick={() => setQuestionCount(cnt)}
-                      className={`py-2 px-3 rounded-xl text-xs font-bold transition-all ${
+                      className={`min-h-11 py-2 px-3 rounded-xl text-xs font-bold transition-all ${
                         questionCount === cnt
                           ? 'bg-[var(--accent)] text-[var(--on-accent)] shadow-sm'
                           : 'bg-[var(--bg)] border border-[var(--line)] text-[var(--text-2)] hover:text-[var(--text)]'
@@ -476,8 +493,8 @@ function QuizArena() {
                 Practice Again
               </button>
               <Link
-                href="/arena/create?subject=accounting"
-                className="flex-1 py-3 rounded-xl bg-[var(--accent)] text-[var(--on-accent)] font-bold text-xs hover:bg-[var(--accent)]/90 transition-colors flex items-center justify-center gap-1.5"
+                href={subjectId ? `/arena/create?subject=${encodeURIComponent(subjectId)}` : '/arena/create'}
+                className="flex-1 min-h-11 py-3 rounded-xl bg-[var(--accent)] text-[var(--on-accent)] font-bold text-xs hover:bg-[var(--accent)]/90 transition-colors flex items-center justify-center gap-1.5"
               >
                 <Swords className="w-4 h-4" />
                 <span>Try 1v1 Battle</span>

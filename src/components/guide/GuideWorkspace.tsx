@@ -24,6 +24,7 @@ import { studentDisplayName } from '@/lib/auth/display-name';
 import { PageShell } from '@/components/layout/PageShell';
 import { Lockie, type LockieState, type MotionIntensity } from './Lockie';
 import { MindmapView, type MindmapEdgeData, type MindmapTopicNode } from './MindmapView';
+import { TopicDepthPanel } from './TopicDepthPanel';
 
 interface GuideMission {
   id: string;
@@ -76,6 +77,7 @@ interface BootstrapPayload {
   todayMissions: GuideMission[];
   readiness: { totalTopics: number; strongCount: number; shakyCount: number; untouchedCount: number; readinessPercent: number } | null;
   recentActivity: Array<{ id: string; action: string; summary: string; created_at: string }>;
+  rescueKit?: { status: string; available: boolean; isOpen?: boolean } | null;
 }
 
 function daysUntilDate(dateStr?: string | null): number | null {
@@ -800,6 +802,12 @@ export function GuideWorkspace() {
         )}
 
         {/* Quick links keeping Vault, Rescue Kit, Quiz & Battle Arena accessible */}
+        <TopicDepthPanel
+          topicId={nextPendingMission?.topic_id ?? mindmapData?.nodes?.[0]?.id ?? null}
+          topicTitle={nextPendingMission?.title ?? mindmapData?.nodes?.[0]?.title ?? null}
+          rescueKit={data?.rescueKit ?? null}
+        />
+
         <section aria-label="Study tools and recent progress" className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-2">
             <h2 className="text-sm font-bold text-[var(--text)]">Recent Guide progress</h2>

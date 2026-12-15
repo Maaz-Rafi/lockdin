@@ -90,13 +90,13 @@ export function BattleLobby(){
   </div>;
 }
 
-export function CreateBattle({initialSubject='',initialCount='5'}:{initialSubject?:string;initialCount?:string}){
+export function CreateBattle({initialSubject='',initialChapter='',initialDifficulty='medium',initialCount='5'}:{initialSubject?:string;initialChapter?:string;initialDifficulty?:string;initialCount?:string}){
   const {data,error}=useLobby();
   const {data:course,error:courseError}=useLearningCatalog();
   const {profile}=useStudent();
   const router=useRouter();
   const [subject,setSubject]=useState(initialSubject);
-  const [chapter,setChapter]=useState('');
+  const [chapter,setChapter]=useState(initialChapter);
   const [busy,setBusy]=useState(false);
   const [problem,setProblem]=useState('');
   const request=useRef<{signature:string;id:string}|null>(null);
@@ -136,7 +136,7 @@ export function CreateBattle({initialSubject='',initialCount='5'}:{initialSubjec
         <Label text="Chapter"><select className={field} value={chapter} onChange={event=>setChapter(event.target.value)}>
           <option value="">Any published chapter</option>{course?.chapters.filter(item=>item.subject_id===subject).map(item=>
             <option key={item.id} value={item.id}>{item.display_label?.trim()||item.unit_number} · {item.name}</option>)}</select></Label>
-        <Label text="Difficulty"><select className={field} name="difficulty" defaultValue="medium">
+        <Label text="Difficulty"><select className={field} name="difficulty" defaultValue={initialDifficulty}>
           <option value="easy">Easy · Fundamentals</option><option value="medium">Medium · Application</option><option value="hard">Hard · Multi-step reasoning</option></select></Label>
         <Label text="Question count"><select className={field} name="count" defaultValue={initialCount}><option>5</option><option>10</option><option>15</option></select></Label>
         <Label text="Seconds per question"><select className={field} name="timer" defaultValue="30"><option>30</option><option>45</option><option>60</option></select></Label>

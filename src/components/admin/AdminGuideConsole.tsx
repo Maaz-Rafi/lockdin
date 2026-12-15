@@ -14,9 +14,10 @@ import {
   ThumbsDown,
 } from 'lucide-react';
 import { Lockie } from '@/components/guide/Lockie';
+import { AdminGuideContentQueue } from './AdminGuideContentQueue';
 import { sanitizeLockieText } from '@/lib/guide/persona.mjs';
 
-type AdminTab = 'settings' | 'persona' | 'gates' | 'graph' | 'analytics' | 'feedback';
+type AdminTab = 'settings' | 'persona' | 'gates' | 'graph' | 'content' | 'analytics' | 'feedback';
 
 export function AdminGuideConsole() {
   const [tab, setTab] = useState<AdminTab>('settings');
@@ -241,6 +242,7 @@ export function AdminGuideConsole() {
           { key: 'persona', label: 'Persona & Preview', Icon: Sparkles },
           { key: 'gates', label: 'Feature Gates', Icon: Shield },
           { key: 'graph', label: 'Topic Graph', Icon: GitBranch },
+          { key: 'content', label: 'Premium Content', Icon: Sparkles },
           { key: 'analytics', label: 'Analytics', Icon: History },
           { key: 'feedback', label: 'Quality Queue', Icon: ThumbsDown },
         ].map(({ key, label, Icon }) => (
@@ -710,6 +712,16 @@ export function AdminGuideConsole() {
             )}
           </div>
         </section>
+      )}
+
+      {tab === 'content' && (
+        <AdminGuideContentQueue
+          onNotice={flash}
+          onError={(m) => {
+            setStatusMsg('');
+            setErrMsg(m);
+          }}
+        />
       )}
 
       {tab === 'feedback' && (

@@ -9,6 +9,7 @@ import {
   type Result,
 } from './question-generation';
 import { provider } from '@/lib/ai/provider';
+import { recordQuizOrBattleMasteryFeedback } from '@/lib/guide/content-server';
 import { logActivity } from './activity-log';
 import { catalog, LearningError, rateLimit, studentContext } from './server';
 import { studyUuid } from './study-sources';
@@ -75,12 +76,22 @@ export async function scoreQuiz(context: Context, raw: Record<string, unknown>) 
     throw submitted.error;
   }
   if (action === 'finish' && submitted.data?.completed) {
+    const score = Number(submitted.data.completed.score ?? 0);
+    await recordQuizOrBattleMasteryFeedback(context.db, {
+      userId: context.profile.id,
+      sourceKind: 'quiz_arena',
+      sourceRef: requestId,
+      subjectId: null,
+      chapterIds: result.chapterIds ?? [],
+      score,
+      total: result.questions.length,
+    }).catch(() => {});
     await logActivity(context.db, {
       userId: context.profile.id,
       feature: 'quiz_arena',
       action: 'quiz:finish',
       status: 'completed',
-      summary: `Completed Quiz Arena (${Number(submitted.data.completed.score ?? 0)}/${result.questions.length})`,
+      summary: `Completed Quiz Arena (${score}/${result.questions.length})`,
       correlationId: `quiz:finish:${requestId}`,
       metadata: { questionCount: result.questions.length },
     });

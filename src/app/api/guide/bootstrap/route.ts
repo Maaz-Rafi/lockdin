@@ -1,6 +1,7 @@
 import { failure, json } from '@/lib/learning/server';
 import { getStudentAIAvailability } from '@/lib/ai/gateway';
 import { readAllFeatureGates, checkEntitlement } from '@/lib/guide/entitlements-server';
+import { readRescueKitWindowState } from '@/lib/guide/content-server';
 import { guideContext, guideDisabledResponse } from '@/lib/guide/server';
 import { ensureOrReadStudentPlan, readNearestExamForSubject } from '@/lib/guide/plans-server';
 import { normalizePersona } from '@/lib/guide/persona.mjs';
@@ -16,7 +17,7 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const requestedSubject = url.searchParams.get('subjectId');
 
-    const [subjectsRes, personaRes, gates, aiAvailability, chatEntitlement, activityRes] =
+    const [subjectsRes, personaRes, gates, aiAvailability, chatEntitlement, activityRes, rescueKit] =
       await Promise.all([
         context.db
           .from('subjects')
@@ -38,6 +39,7 @@ export async function GET(request: Request) {
           .eq('feature', 'guide_mode')
           .order('created_at', { ascending: false })
           .limit(6),
+        readRescueKitWindowState(context.db),
       ]);
 
     const subjects = (subjectsRes.data ?? []).filter(
@@ -89,6 +91,7 @@ export async function GET(request: Request) {
       todayMissions: todayMissions.length ? todayMissions.slice(0, 8) : planState.items.slice(0, 6),
       readiness: planState.graph.readiness,
       recentActivity: activityRes.data ?? [],
+      rescueKit,
     });
   } catch (error) {
     return failure(error);
