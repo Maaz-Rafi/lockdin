@@ -15,11 +15,11 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: 'Invalid request.' }, { status: 400 });
   }
 
-  const allowedKeys = ['nickname', 'is_public', 'theme_preference'];
+  const allowedKeys = ['nickname', 'is_public', 'theme_preference', 'preferred_mode'];
   const keys = body && typeof body === 'object' ? Object.keys(body) : [];
   if (!keys.length || keys.some((key) => !allowedKeys.includes(key))) {
     return NextResponse.json(
-      { error: 'Only nickname, leaderboard privacy, and theme preferences can be updated.' },
+      { error: 'Only nickname, leaderboard privacy, theme, and study mode preferences can be updated.' },
       { status: 400 },
     );
   }
@@ -43,6 +43,12 @@ export async function PATCH(request: Request) {
     }
     update.theme_preference = body.theme_preference;
   }
+  if ('preferred_mode' in body) {
+    if (body.preferred_mode !== 'guide' && body.preferred_mode !== 'classic') {
+      return NextResponse.json({ error: 'Study mode preference must be guide or classic.' }, { status: 400 });
+    }
+    update.preferred_mode = body.preferred_mode;
+  }
 
   const supabase = await createServerSupabaseClient();
   const { data, error } = await supabase
@@ -53,10 +59,11 @@ export async function PATCH(request: Request) {
     .single();
 
   if (error) {
-    // If theme_preference column has not been migrated in this environment yet, preserve other updates gracefully.
-    if ((error.code === '42703' || error.code === 'PGRST204') && 'theme_preference' in update) {
-      const { theme_preference: _ignored, ...fallbackUpdate } = update;
-      void _ignored;
+    // If theme_preference or preferred_mode column has not been migrated in this environment yet, preserve other updates gracefully.
+    if ((error.code === '42703' || error.code === 'PGRST204') && ('theme_preference' in update || 'preferred_mode' in update)) {
+      const { theme_preference: _ignoredTheme, preferred_mode: _ignoredMode, ...fallbackUpdate } = update;
+      void _ignoredTheme;
+      void _ignoredMode;
       if (Object.keys(fallbackUpdate).length === 0) {
         return NextResponse.json({ profile: access.profile, syncedToProfile: false }, { headers: { 'Cache-Control': 'private, no-store' } });
       }

@@ -16,11 +16,13 @@ import {
   Swords,
   Medal,
   Crown,
+  Compass,
   PanelLeftClose,
   PanelLeftOpen,
 } from 'lucide-react';
 import { DailyFocus } from '@/components/learning/DailyFocus';
 import { useMembershipTier } from '@/components/billing/MembershipIdentity';
+import { useStudent } from '@/components/auth/StudentProvider';
 import { useLayoutPreference } from './use-layout-preference';
 import styles from './Sidebar.module.css';
 import { DocumentLink } from './DocumentLink';
@@ -77,8 +79,20 @@ export function Sidebar() {
   );
   const toggleSidebar = () => setCollapsed((previous) => !previous);
   const { tier } = useMembershipTier();
+  const { effectiveMode, guideEnabled } = useStudent();
   const lockdActive = pathname === '/premium' || pathname === '/my-subscription';
   const lockdLabel = tier !== 'free' ? 'Your unlocks' : 'LOCKD+';
+  const groups = React.useMemo(() => {
+    if (!guideEnabled || effectiveMode !== 'guide') return NAV_GROUPS;
+    return NAV_GROUPS.map((group, idx) =>
+      idx === 0
+        ? {
+            ...group,
+            items: [{ title: 'Guide Home', href: '/guide', icon: Compass }, ...group.items],
+          }
+        : group,
+    );
+  }, [guideEnabled, effectiveMode]);
 
   return (
     <aside
@@ -110,7 +124,11 @@ export function Sidebar() {
           aria-controls="student-navigation"
           title={collapsed ? 'Expand navigation' : 'Collapse navigation'}
         >
-          {collapsed ? <PanelLeftOpen size={20} strokeWidth={1.5} /> : <PanelLeftClose size={20} strokeWidth={1.5} />}
+          {collapsed ? (
+            <PanelLeftOpen size={20} strokeWidth={1.5} aria-hidden="true" />
+          ) : (
+            <PanelLeftClose size={20} strokeWidth={1.5} aria-hidden="true" />
+          )}
         </button>
       </div>
 
@@ -120,7 +138,7 @@ export function Sidebar() {
         aria-label="Main navigation"
         className="flex-1 overflow-y-auto px-3 py-4 space-y-5"
       >
-        {NAV_GROUPS.map((group) => (
+        {groups.map((group) => (
           <div key={group.label} className="space-y-1">
             {!collapsed && (
               <div className="px-3 pb-1 text-xs font-semibold text-[var(--text-3)]">

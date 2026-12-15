@@ -271,6 +271,10 @@ pre {
   outline-offset: 2px;
 }
 
+html {
+  scroll-padding-block-start: 4rem;
+}
+
 a {
   text-underline-offset: 3px;
 }

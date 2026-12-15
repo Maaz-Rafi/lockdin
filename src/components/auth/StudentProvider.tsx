@@ -1,16 +1,73 @@
 'use client';
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { InboxProvider } from '@/components/updates/Inbox';
 import { StudentPresenceProvider } from '@/components/updates/StudentPresence';
 import { useTheme, type ThemePreference } from '@/components/theme/ThemeProvider';
+import { resolveStudentMode } from '@/lib/guide/mode.mjs';
+import { useLockieMotionIntensity, setLockieMotionIntensity, type MotionIntensity } from '@/components/guide/Lockie';
 import type { Profile } from '@/types';
 
-const StudentContext = createContext<{ profile: Profile; setProfile: (profile: Profile) => void; xp: number | null } | null>(null);
+export interface GuideRuntimeConfig {
+  enabled: boolean;
+  rolloutAt: string;
+  motionDefault: MotionIntensity;
+}
 
-export function StudentProvider({ profile: initialProfile, children }: { profile: Profile; children: React.ReactNode }) {
+interface StudentContextValue {
+  profile: Profile;
+  setProfile: (profile: Profile) => void;
+  xp: number | null;
+  effectiveMode: 'guide' | 'classic';
+  guideEnabled: boolean;
+  setPreferredMode: (next: 'guide' | 'classic') => Promise<void>;
+  motionIntensity: MotionIntensity;
+  setMotionIntensity: (next: MotionIntensity) => void;
+}
+
+const StudentContext = createContext<StudentContextValue | null>(null);
+
+export function StudentProvider({
+  profile: initialProfile,
+  guideConfig = { enabled: false, rolloutAt: '2099-01-01T00:00:00Z', motionDefault: 'full' },
+  children,
+}: {
+  profile: Profile;
+  guideConfig?: GuideRuntimeConfig;
+  children: React.ReactNode;
+}) {
+  const router = useRouter();
   const [profile, setProfile] = useState(initialProfile);
   const [xp, setXp] = useState<number | null>(null);
   const { adoptProfilePreference, registerProfileSync } = useTheme();
+  const motionIntensity = useLockieMotionIntensity(guideConfig.motionDefault);
+
+  const modeState = useMemo(
+    () =>
+      resolveStudentMode({
+        profile,
+        guideSettings: { enabled: guideConfig.enabled, rollout_at: guideConfig.rolloutAt },
+      }),
+    [profile, guideConfig.enabled, guideConfig.rolloutAt],
+  );
+
+  const setPreferredMode = useCallback(
+    async (next: 'guide' | 'classic') => {
+      if (!guideConfig.enabled) return;
+      setProfile((current) => ({ ...current, preferred_mode: next }));
+      try {
+        await fetch('/api/student/profile', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ preferred_mode: next }),
+        });
+      } catch {
+        // Non-blocking: local state updated and server profile will sync next focus
+      }
+      router.push(next === 'guide' ? '/guide' : '/dashboard');
+    },
+    [guideConfig.enabled, router],
+  );
   useEffect(() => {
     adoptProfilePreference(profile.theme_preference);
   }, [profile.theme_preference, adoptProfilePreference]);
@@ -87,7 +144,18 @@ export function StudentProvider({ profile: initialProfile, children }: { profile
     return () => { active = false; pending?.abort(); window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onFocus); window.clearInterval(interval); };
   }, [initialProfile.id]);
   return (
-    <StudentContext.Provider value={{ profile, setProfile, xp }}>
+    <StudentContext.Provider
+      value={{
+        profile,
+        setProfile,
+        xp,
+        effectiveMode: modeState.mode as 'guide' | 'classic',
+        guideEnabled: modeState.globallyEnabled,
+        setPreferredMode,
+        motionIntensity,
+        setMotionIntensity: setLockieMotionIntensity,
+      }}
+    >
       <StudentPresenceProvider key={`presence:${profile.id}`} studentId={profile.id}>
         <InboxProvider key={profile.id} owner={profile.id}>{children}</InboxProvider>
       </StudentPresenceProvider>

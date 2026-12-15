@@ -18,6 +18,7 @@ export interface Profile {
   onboarding_completed: boolean;
   is_public: boolean;
   theme_preference?: 'light' | 'dark' | null;
+  preferred_mode?: 'guide' | 'classic' | null;
   created_at: string;
   updated_at: string;
 }

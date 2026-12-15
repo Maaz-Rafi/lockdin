@@ -23,6 +23,7 @@ import { LivePresencePill } from '@/components/updates/StudentPresence';
 import { GlobalSearch } from './GlobalSearch';
 import { BrandMark } from './BrandMark';
 import { ThemeToggle } from '@/components/theme/ThemeProvider';
+import { ModeSwitch } from '@/components/guide/ModeSwitch';
 import { useMembershipTier } from '@/components/billing/MembershipIdentity';
 import { useStudent } from '@/components/auth/StudentProvider';
 
@@ -32,7 +33,7 @@ interface NavbarProps {
 
 export function Navbar({ onMobileMenuOpen }: NavbarProps) {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-  const { profile, xp } = useStudent();
+  const { profile, xp, effectiveMode, guideEnabled } = useStudent();
   const { tier } = useMembershipTier();
   const pathname = usePathname();
   const account = useRef<HTMLDivElement>(null);
@@ -70,26 +71,30 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
   };
 
   return (
-    <header className="glass-bar sticky top-0 z-30 h-16 border-b border-[var(--line)] px-3 sm:px-4 md:px-6 lg:px-8 flex items-center justify-between gap-2">
+    <header className="glass-bar sticky top-0 z-30 h-16 border-b border-[var(--line)] px-2 sm:px-4 md:px-6 lg:px-8 flex items-center justify-between gap-1.5 sm:gap-2">
       {logoutError && (
-        <p role="alert" className="text-xs text-[var(--danger-text)]">
+        <p role="alert" className="sr-only sm:not-sr-only text-xs text-[var(--danger-text)]">
           Sign-out failed. Please retry.
         </p>
       )}
 
       {/* Mobile menu toggle & brand */}
-      <div className="flex shrink-0 items-center gap-2 md:hidden">
+      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 md:hidden">
         <button
           type="button"
           onClick={onMobileMenuOpen}
           aria-label="Open navigation menu"
-          className="grid min-h-11 min-w-11 place-items-center rounded-xl border border-[var(--line)] bg-[var(--surface-2)] text-[var(--text)] transition-colors hover:border-[var(--line-strong)]"
+          className="grid min-h-11 min-w-10 place-items-center rounded-xl border border-[var(--line)] bg-[var(--surface-2)] text-[var(--text)] transition-colors hover:border-[var(--line-strong)]"
         >
           <Menu size={20} strokeWidth={1.5} aria-hidden="true" />
         </button>
-        <Link href="/dashboard" className="flex items-center gap-2 min-h-11">
+        <Link
+          href={effectiveMode === 'guide' ? '/guide' : '/dashboard'}
+          aria-label="LOCKD.IN home"
+          className={guideEnabled ? 'hidden sm:flex items-center gap-2 min-h-11' : 'flex items-center gap-2 min-h-11'}
+        >
           <BrandMark size={32} />
-          <span className="hidden min-[390px]:inline font-display font-extrabold text-sm tracking-tight text-[var(--text)]">
+          <span className="hidden sm:inline font-display font-extrabold text-sm tracking-tight text-[var(--text)]">
             LOCKD.IN
           </span>
         </Link>
@@ -98,27 +103,31 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
       <GlobalSearch />
 
       {/* Right controls */}
-      <div className="flex items-center gap-1.5 sm:gap-3">
-        <LivePresencePill variant="topbar" />
+      <div className="flex items-center gap-1 sm:gap-2 lg:gap-2.5 shrink-0">
+        <div className="hidden lg:flex">
+          <LivePresencePill variant="topbar" />
+        </div>
         {/* XP chip (Amber highlight) */}
-        <div className="hidden min-[390px]:flex min-h-9 items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--accent-soft)] border border-[var(--accent)] text-xs">
+        <div className="hidden md:flex min-h-9 items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--accent-soft)] border border-[var(--accent)] text-xs">
           <Zap size={14} strokeWidth={1.75} className="text-[var(--amber-soft-text)]" aria-hidden="true" />
           <span data-testid="navbar-total-xp" className="font-mono font-semibold tabular-nums text-[var(--amber-soft-text)]">
             {xp ?? '—'}
           </span>
-          <span className="text-xs text-[var(--amber-soft-text)] font-medium hidden sm:inline">XP</span>
+          <span className="text-xs text-[var(--amber-soft-text)] font-medium hidden xl:inline">XP</span>
         </div>
 
         {/* Outlined New battle button */}
         <Link
           href="/arena/create"
-          className="hidden md:inline-flex min-h-11 items-center gap-1.5 px-3.5 rounded-xl border border-[var(--line-strong)] bg-transparent text-[var(--text)] text-xs font-semibold transition-colors hover:border-[var(--blue)] hover:bg-[var(--blue-soft)]"
+          className="hidden xl:inline-flex min-h-11 items-center gap-1.5 px-3.5 rounded-xl border border-[var(--line-strong)] bg-transparent text-[var(--text)] text-xs font-semibold transition-colors hover:border-[var(--blue)] hover:bg-[var(--blue-soft)]"
         >
           <Swords size={16} strokeWidth={1.5} aria-hidden="true" />
           <span>New battle</span>
         </Link>
 
         <NotificationBell />
+
+        <ModeSwitch compact />
 
         <ThemeToggle compact />
 
@@ -152,7 +161,7 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
             </div>
             <div className="hidden lg:block text-left">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text)] leading-none">
-                <span>{studentDisplayName(profile)}</span>
+                <span className="max-w-[7.5rem] truncate">{studentDisplayName(profile)}</span>
                 {tier !== 'free' && (
                   <span
                     style={{ background: 'var(--gold-bg)', color: 'var(--gold)' }}

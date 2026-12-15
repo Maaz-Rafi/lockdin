@@ -11,11 +11,14 @@ import {
   Menu,
   X,
   Crown,
+  Compass,
 } from 'lucide-react';
 import { DocumentLink } from './DocumentLink';
 import { NAV_GROUPS } from './Sidebar';
 import { DailyFocus } from '@/components/learning/DailyFocus';
 import { useMembershipTier } from '@/components/billing/MembershipIdentity';
+import { useStudent } from '@/components/auth/StudentProvider';
+import { ModeSwitch } from '@/components/guide/ModeSwitch';
 import { BrandMark } from './BrandMark';
 import { cn } from '@/lib/utils';
 import { APP_NAME } from '@/lib/constants';
@@ -40,8 +43,23 @@ export function MobileNav({
     return () => window.removeEventListener('keydown', onKey);
   }, [drawerOpen, setDrawerOpen]);
 
+  const { effectiveMode, guideEnabled } = useStudent();
+  const groups = React.useMemo(() => {
+    if (!guideEnabled || effectiveMode !== 'guide') return NAV_GROUPS;
+    return NAV_GROUPS.map((group, idx) =>
+      idx === 0
+        ? {
+            ...group,
+            items: [{ title: 'Guide Home', href: '/guide', icon: Compass }, ...group.items],
+          }
+        : group,
+    );
+  }, [guideEnabled, effectiveMode]);
+
   const mainTabs = [
-    { title: 'Home', href: '/dashboard', icon: LayoutDashboard },
+    guideEnabled && effectiveMode === 'guide'
+      ? { title: 'Guide', href: '/guide', icon: Compass }
+      : { title: 'Home', href: '/dashboard', icon: LayoutDashboard },
     { title: 'Subjects', href: '/subjects', icon: BookOpen },
     { title: 'Vault', href: '/vault', icon: Archive },
     { title: 'Arena', href: '/arena', icon: Swords },
@@ -89,8 +107,15 @@ export function MobileNav({
               </button>
             </div>
 
+            {guideEnabled && (
+              <div className="border-b border-[var(--line)] px-4 py-3 flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[var(--text-2)]">Study Mode</span>
+                <ModeSwitch compact />
+              </div>
+            )}
+
             <nav aria-label="Mobile navigation" className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
-              {NAV_GROUPS.map((group) => (
+              {groups.map((group) => (
                 <div key={group.label} className="space-y-1">
                   <div className="px-3 pb-1 text-xs font-semibold text-[var(--text-3)]">
                     {group.label}

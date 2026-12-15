@@ -4,6 +4,8 @@ import { adminConfig, googleConfigured, safeAdminDestination } from '@/lib/auth/
 import { effectiveOrigin, isAllowedGoogleUser } from '@/lib/auth/password.mjs';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { COMMUNITY_INVITE_COOKIE, communityInviteDestination, studentDecision } from '@/lib/auth/student-policy.mjs';
+import { readGuideSettings } from '@/lib/guide/server';
+import { resolveStudentMode } from '@/lib/guide/mode.mjs';
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -29,7 +31,16 @@ export async function GET(request: Request) {
       const { data: profile, error: profileError } = await supabase.from('profiles').select('*').eq('id', user.id).maybeSingle();
       const decision = studentDecision(user, profile, Boolean(profileError));
       if (!decision.authorized) destination = '/access-pending';
-      else destination = communityInviteDestination((await cookies()).get(COMMUNITY_INVITE_COOKIE)?.value) ?? destination;
+      else {
+        const inviteDest = communityInviteDestination((await cookies()).get(COMMUNITY_INVITE_COOKIE)?.value);
+        if (inviteDest) {
+          destination = inviteDest;
+        } else {
+          const guideSettings = await readGuideSettings();
+          const modeState = resolveStudentMode({ profile, guideSettings });
+          destination = modeState.mode === 'guide' ? '/guide' : '/dashboard';
+        }
+      }
     }
     const response = NextResponse.redirect(new URL(destination, origin));
     if (!adminFlow) response.cookies.delete(COMMUNITY_INVITE_COOKIE);
