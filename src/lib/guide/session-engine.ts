@@ -1,0 +1,1781 @@
+import 'server-only';
+import { randomUUID } from 'node:crypto';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import OpenAI from 'openai';
+import { getStudentAIAvailability } from '@/lib/ai/gateway';
+import { openAIModels, openAIUsage } from '@/lib/ai/openai-responses.mjs';
+import { checkMinorPromptSafety } from '@/lib/ai/safety.mjs';
+import { logActivity } from '@/lib/learning/activity-log';
+import { getCanonicalChapterProgress } from '@/lib/learning/progress-server';
+import { LearningError, rateLimit } from '@/lib/learning/server';
+import { readRescueKitWindowState } from './content-server';
+import { checkEntitlement, consumeEntitlement } from './entitlements-server';
+import { istDateKey } from './entitlements.mjs';
+import { normalizePersona } from './persona.mjs';
+import { ensureOrReadStudentPlan } from './plans-server';
+import { guideContext, guideDisabledResponse } from './server';
+import {
+  evaluateSessionMasteryOutcome,
+  gradeSessionQuestion,
+  isValidSessionTransition,
+  resolveConfidencePathStage,
+} from './session-machine.mjs';
+import { readApprovedSubjectGraph, type GuideTopicRow } from './topic-graph';
+
+export type SessionStage =
+  | 'exam_select'
+  | 'scope_select'
+  | 'confidence_check'
+  | 'learn'
+  | 'topic_mastery_check'
+  | 'topic_complete'
+  | 'chapter_test'
+  | 'completed';
+
+export type ConfidencePath = 'new' | 'know_a_bit' | 'got_this';
+
+export interface LockieCitation {
+  resourceId: string;
+  title: string;
+  label: string;
+  pageNumber: number | null;
+}
+
+export interface LockieSessionChip {
+  id: string;
+  label: string;
+  action: string;
+  payload?: Record<string, unknown>;
+  variant?: 'primary' | 'secondary' | 'ghost';
+}
+
+export interface LockieQuestionCardData {
+  questionId: string;
+  topicId: string | null;
+  topicTitle: string;
+  questionType: 'mcq' | 'numeric' | 'short_answer' | 'step_math';
+  prompt: string;
+  options?: string[];
+  correctIndex?: number;
+  expectedNumber?: string;
+  tolerance?: number;
+  keywords?: string[];
+  explanation: string;
+  hint?: string;
+  sourceLabel?: string;
+  index: number;
+  total: number;
+}
+
+export interface LockieSessionCard {
+  type:
+    | 'exam_banner'
+    | 'scope_chapters'
+    | 'concept'
+    | 'question'
+    | 'feedback'
+    | 'progress'
+    | 'break_reminder'
+    | 'summary'
+    | 'upgrade';
+  title: string;
+  subtitle?: string;
+  body?: string;
+  badge?: string;
+  data?: Record<string, unknown>;
+}
+
+export interface LockieSessionRecord {
+  id: string;
+  user_id: string;
+  exam_id: string | null;
+  subject_id: string | null;
+  exam_type: 'mid_sem' | 'end_sem' | 'general';
+  status: 'active' | 'paused_for_day' | 'completed' | 'abandoned';
+  current_stage: SessionStage;
+  current_chapter_id: string | null;
+  current_topic_id: string | null;
+  confidence_path: ConfidencePath | null;
+  session_day: number;
+  state: Record<string, unknown>;
+  plan_id: string | null;
+  started_at: string;
+  last_activity_at: string;
+  completed_at: string | null;
+  expires_at: string;
+}
+
+export interface LockieSessionTurnRecord {
+  id: string;
+  session_id: string;
+  speaker: 'lockie' | 'student';
+  stage: string;
+  content: string;
+  cards: LockieSessionCard[];
+  citations: LockieCitation[];
+  chips: LockieSessionChip[];
+  lockie_state: string;
+  turn_index: number;
+  created_at: string;
+}
+
+interface GuideSessionSettingsRow {
+  mastery_threshold: number;
+  daily_free_limit: number;
+  break_interval_minutes: number;
+}
+
+interface MaterialUnitTopic {
+  id: string;
+  unitId: string | null;
+  title: string;
+  description: string;
+  importance: number;
+  examWeightage: number;
+  adminPin: boolean;
+  isLiveMaterial: boolean;
+  completed: boolean;
+  masteryScore: number;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function isUuid(value: unknown): value is string {
+  return typeof value === 'string' && UUID_RE.test(value);
+}
+
+function resolveGuideSessionModel(): string {
+  const configured = process.env.OPENAI_GUIDE_MODEL?.trim();
+  if (configured) return configured;
+  return openAIModels[0];
+}
+
+function studentGreetingName(profile: { full_name?: string | null; nickname?: string | null }) {
+  const raw = String(profile.nickname || profile.full_name || '').trim();
+  if (!raw) return 'there';
+  return raw.split(/\s+/)[0] || 'there';
+}
+
+function daysUntilIstDate(dateStr?: string | null): number | null {
+  if (!dateStr) return null;
+  const nowIst = istDateKey();
+  const diff = Math.round(
+    (Date.parse(`${String(dateStr).slice(0, 10)}T00:00:00Z`) - Date.parse(`${nowIst}T00:00:00Z`)) /
+      86_400_000,
+  );
+  return Number.isFinite(diff) && diff >= 0 ? diff : null;
+}
+
+async function computeCanonicalSubjectProgress(
+  db: SupabaseClient,
+  studentId: string,
+  subjectId: string,
+) {
+  const { summary } = await getCanonicalChapterProgress(db, studentId, subjectId);
+  return {
+    completionPercent: summary.completionPercent,
+    completedItems: summary.completedChapters,
+    totalItems: summary.totalChapters,
+    readinessPercent: summary.readinessPercent,
+  };
+}
+
+async function readSessionSettings(db: SupabaseClient): Promise<GuideSessionSettingsRow> {
+  try {
+    const { data, error } = await db
+      .from('guide_session_settings')
+      .select('mastery_threshold, daily_free_limit, break_interval_minutes')
+      .eq('singleton', true)
+      .maybeSingle();
+    if (!error && data) {
+      return {
+        mastery_threshold: Number(data.mastery_threshold) || 80,
+        daily_free_limit: Number(data.daily_free_limit) || 2,
+        break_interval_minutes: Number(data.break_interval_minutes) || 25,
+      };
+    }
+  } catch {
+    // Stage 4 table may not exist yet before Stage 4 migration runs
+  }
+  return {
+    mastery_threshold: 80,
+    daily_free_limit: 2,
+    break_interval_minutes: 25,
+  };
+}
+
+async function loadSubjectLearningCatalog(
+  db: SupabaseClient,
+  subjectId: string,
+  studentId: string,
+  liveCompletedIds: string[] = [],
+) {
+  const [graph, unitsRes, resourcesRes] = await Promise.all([
+    readApprovedSubjectGraph(db, subjectId, studentId),
+    db
+      .from('units')
+      .select('id, name, unit_number, status')
+      .eq('subject_id', subjectId)
+      .eq('status', 'published')
+      .order('unit_number', { ascending: true }),
+    db
+      .from('resources')
+      .select('id, title, unit_id, file_kind, active_version_id, status, preview_enabled')
+      .eq('subject_id', subjectId)
+      .eq('status', 'published')
+      .limit(20),
+  ]);
+
+  const units = (unitsRes.data ?? []) as Array<{ id: string; name: string; unit_number: number }>;
+  const resources = (resourcesRes.data ?? []) as Array<{
+    id: string;
+    title: string;
+    unit_id: string | null;
+    file_kind: string;
+    active_version_id: string | null;
+  }>;
+
+  const isLiveFallback = graph.topics.length === 0;
+  let items: MaterialUnitTopic[] = [];
+
+  if (!isLiveFallback) {
+    items = graph.topics
+      .filter((t) => t.level === 'topic' || t.level === 'subtopic' || graph.topics.length <= 4)
+      .map((t: GuideTopicRow) => {
+        const mastery = graph.masteryByTopic.get(t.id);
+        return {
+          id: t.id,
+          unitId: t.unit_id,
+          title: t.name,
+          description: t.description || '',
+          importance: t.importance ?? 3,
+          examWeightage: Number(t.exam_weightage ?? 0),
+          adminPin: Boolean(t.admin_pin),
+          isLiveMaterial: false,
+          completed: graph.completedTopicIds.has(t.id),
+          masteryScore: mastery?.mastery_score ?? (graph.completedTopicIds.has(t.id) ? 100 : 0),
+        };
+      });
+  } else {
+    // Live from uploaded course materials so no subject ever stalls
+    items = units.map((u, idx) => ({
+      id: `live-unit-${u.id}`,
+      unitId: u.id,
+      title: `Chapter ${u.unit_number}: ${u.name}`,
+      description: `Live course material track for ${u.name}`,
+      importance: 4,
+      examWeightage: Math.round(100 / Math.max(1, units.length)),
+      adminPin: idx === 0,
+      isLiveMaterial: true,
+      completed: liveCompletedIds.includes(`live-unit-${u.id}`),
+      masteryScore: liveCompletedIds.includes(`live-unit-${u.id}`) ? 100 : 0,
+    }));
+  }
+
+  return {
+    isLiveFallback,
+    graph,
+    units,
+    resources,
+    items,
+  };
+}
+
+async function gatherSubjectCitationsAndPassages(
+  db: SupabaseClient,
+  subjectId: string,
+  unitId: string | null,
+  topicId: string | null,
+  queryHint: string,
+) {
+  let resourceIds: string[] = [];
+  if (isUuid(topicId)) {
+    const { data: links } = await db
+      .from('topic_resources')
+      .select('resource_id')
+      .eq('topic_id', topicId)
+      .limit(8);
+    resourceIds = (links ?? []).map((l) => String(l.resource_id));
+  }
+
+  let resQuery = db
+    .from('resources')
+    .select('id, title, unit_id, active_version_id, file_kind, is_ai_enabled')
+    .eq('subject_id', subjectId)
+    .eq('status', 'published')
+    .eq('is_ai_enabled', true);
+
+  if (resourceIds.length > 0) {
+    resQuery = resQuery.in('id', resourceIds);
+  } else if (isUuid(unitId)) {
+    resQuery = resQuery.eq('unit_id', unitId);
+  }
+
+  const { data: resources } = await resQuery.limit(6);
+  const valid = (resources ?? []).filter((r) => Boolean(r.active_version_id));
+  if (valid.length === 0) {
+    // Fallback across entire subject if unit had no linked chunks
+    const { data: subjectResources } = await db
+      .from('resources')
+      .select('id, title, unit_id, active_version_id, file_kind, is_ai_enabled')
+      .eq('subject_id', subjectId)
+      .eq('status', 'published')
+      .eq('is_ai_enabled', true)
+      .limit(6);
+    valid.push(...(subjectResources ?? []).filter((r) => Boolean(r.active_version_id)));
+  }
+
+  const uniqueResources = Array.from(new Map(valid.map((r) => [r.id, r])).values());
+  if (!uniqueResources.length) return { passages: [] as string[], citations: [] as LockieCitation[] };
+
+  const versionIds = uniqueResources.map((r) => String(r.active_version_id));
+  const resById = new Map(uniqueResources.map((r) => [String(r.id), r]));
+
+  const { data: chunks } = await db
+    .from('document_chunks')
+    .select('resource_id, page_number, content')
+    .in('version_id', versionIds)
+    .order('page_number', { ascending: true })
+    .limit(24);
+
+  const terms = queryHint
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((w) => w.length >= 4)
+    .slice(0, 6);
+
+  const scored = (chunks ?? [])
+    .map((chunk) => {
+      const text = String(chunk.content || '').trim();
+      const lower = text.toLowerCase();
+      const hits = terms.reduce((acc, term) => (lower.includes(term) ? acc + 1 : acc), 0);
+      return { chunk, text, hits };
+    })
+    .filter((item) => item.text.length >= 25)
+    .sort((a, b) => b.hits - a.hits)
+    .slice(0, 8);
+
+  const passages: string[] = [];
+  const citations: LockieCitation[] = [];
+  const seen = new Set<string>();
+
+  for (const item of scored) {
+    const res = resById.get(String(item.chunk.resource_id));
+    if (!res) continue;
+    const pageNum = Number(item.chunk.page_number) || 1;
+    passages.push(`[${res.title} · page ${pageNum}]\n${item.text.slice(0, 850)}`);
+    const key = `${res.id}:${pageNum}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      citations.push({
+        resourceId: String(res.id),
+        title: String(res.title),
+        label: `${res.title} · page ${pageNum}`,
+        pageNumber: pageNum,
+      });
+    }
+  }
+
+  return { passages, citations };
+}
+
+async function fetchSessionQuestions(
+  db: SupabaseClient,
+  subjectId: string,
+  unitId: string | null,
+  topicId: string | null,
+  topicTitle: string,
+  passages: string[],
+  limit = 3,
+): Promise<LockieQuestionCardData[]> {
+  let query = db
+    .from('battle_bank')
+    .select('id, topic_id, chapter_id, difficulty, question, options, correct, explanation, source')
+    .eq('subject_id', subjectId)
+    .eq('status', 'approved');
+
+  if (isUuid(topicId)) {
+    query = query.eq('topic_id', topicId);
+  } else if (isUuid(unitId)) {
+    query = query.eq('chapter_id', unitId);
+  }
+
+  const { data: bankRows } = await query.limit(12);
+  let rows = (bankRows ?? []) as Array<{
+    id: string;
+    topic_id: string | null;
+    question: string;
+    options: string[];
+    correct: number;
+    explanation: string;
+    source?: Record<string, unknown>;
+  }>;
+
+  if (rows.length === 0 && isUuid(topicId)) {
+    // Fallback to chapter-level approved bank if topic has none linked yet
+    const fallbackRes = await db
+      .from('battle_bank')
+      .select('id, topic_id, question, options, correct, explanation, source')
+      .eq('subject_id', subjectId)
+      .eq('status', 'approved')
+      .limit(limit);
+    rows = (fallbackRes.data ?? []) as typeof rows;
+  }
+
+  if (rows.length > 0) {
+    return rows.slice(0, limit).map((row, idx) => {
+      const src = row.source && typeof row.source === 'object' ? row.source : {};
+      const srcLabel =
+        typeof src.label === 'string'
+          ? src.label
+          : typeof src.title === 'string'
+            ? src.title
+            : 'Approved course bank';
+      return {
+        questionId: row.id,
+        topicId: row.topic_id || (isUuid(topicId) ? topicId : null),
+        topicTitle,
+        questionType: 'mcq',
+        prompt: row.question,
+        options: Array.isArray(row.options) ? row.options : [],
+        correctIndex: Number(row.correct) || 0,
+        explanation: row.explanation || 'Review the course slide cited above.',
+        hint: row.explanation ? `Hint: think about ${topicTitle} — ${row.explanation.slice(0, 90)}...` : undefined,
+        sourceLabel: srcLabel,
+        index: idx + 1,
+        total: Math.min(limit, rows.length),
+      };
+    });
+  }
+
+  // Deterministic grounded fallback check from passages (or short comprehension check) when bank has 0 questions
+  const firstSnippet = passages[0]?.replace(/^\[[^\]]+\]\s*/, '').slice(0, 180) || topicTitle;
+  const keywords = topicTitle
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((w) => w.length >= 4)
+    .slice(0, 3);
+
+  return [
+    {
+      questionId: `synth-${randomUUID()}`,
+      topicId: isUuid(topicId) ? topicId : null,
+      topicTitle,
+      questionType: 'short_answer',
+      prompt: `In your own words, explain the core idea of **${topicTitle}** based on the notes excerpt ("${firstSnippet.slice(0, 100)}...") and give one real business or exam point.`,
+      keywords,
+      explanation: `Key points for ${topicTitle}: focus on its core definition, formula/rule, and where it applies in your syllabus.`,
+      hint: `Try mentioning key concepts from ${topicTitle} in 2–3 clear lines.`,
+      sourceLabel: 'Course notes check',
+      index: 1,
+      total: 1,
+    },
+  ];
+}
+
+async function generateGroundedTutorText(params: {
+  db: SupabaseClient;
+  studentId: string;
+  personaRow: Record<string, unknown> | null;
+  subjectName: string;
+  topicTitle: string;
+  passages: string[];
+  promptInstruction: string;
+  fallbackText: string;
+}): Promise<{ text: string; aiUsed: boolean }> {
+  const aiStatus = await getStudentAIAvailability(params.db, params.studentId);
+  const apiKey = process.env.OPENAI_API_KEY?.trim();
+  if (!aiStatus.enabled || !apiKey) {
+    return { text: params.fallbackText, aiUsed: false };
+  }
+
+  const persona = normalizePersona(params.personaRow);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort('timeout'), 16000);
+
+  try {
+    const client = new OpenAI({ apiKey });
+    const contextBlock = params.passages.length
+      ? `APPROVED COURSE SOURCES:\n${params.passages.join('\n\n')}`
+      : 'No uploaded passage chunks matched directly. Keep explanation strictly aligned with the topic title and explicitly note when checking slides is helpful.';
+
+    const instructions = [
+      `You are ${persona.lockie_name}, an encouraging Gen-Z personal study tutor for first-year TAPMI BBA students.`,
+      `Tone dial: ${persona.tone_dial}. Hinglish allowed: ${persona.hinglish_enabled ? 'yes (light)' : 'no, crisp English'}.`,
+      `Write 2-4 crisp, clear sentences first, using LaTeX ($...$ or $$...$$) only for genuine math expressions. Never show system tags or internal draft labels.`,
+      `Cite exact source titles and page numbers ONLY from the provided sources, e.g. [Title · page 4]. Never invent citations or exam guarantees.`,
+    ].join('\n');
+
+    const response = await client.responses.create(
+      {
+        model: resolveGuideSessionModel(),
+        instructions,
+        input: `Subject: ${params.subjectName}\nTopic: ${params.topicTitle}\n\n${contextBlock}\n\nTask: ${params.promptInstruction}`,
+        max_output_tokens: 420,
+      },
+      { signal: controller.signal },
+    );
+
+    const outputText = String(response.output_text || '').trim();
+    if (!outputText) {
+      return { text: params.fallbackText, aiUsed: false };
+    }
+
+    const usage = openAIUsage(response);
+    await logActivity(params.db, {
+      userId: params.studentId,
+      feature: 'guide_mode',
+      action: 'session:ai_turn',
+      status: 'completed',
+      summary: `${params.subjectName}: ${params.topicTitle}`.slice(0, 120),
+      metadata: { tokens: Number(usage?.totalTokenCount ?? 0) },
+    });
+
+    return { text: outputText, aiUsed: true };
+  } catch {
+    return { text: params.fallbackText, aiUsed: false };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function appendTurn(
+  db: SupabaseClient,
+  sessionId: string,
+  userId: string,
+  turn: {
+    speaker: 'lockie' | 'student';
+    stage: string;
+    content: string;
+    cards?: LockieSessionCard[];
+    citations?: LockieCitation[];
+    chips?: LockieSessionChip[];
+    lockieState?: string;
+    requestId?: string | null;
+  },
+): Promise<LockieSessionTurnRecord> {
+  const { data: latest } = await db
+    .from('guide_session_turns')
+    .select('turn_index')
+    .eq('session_id', sessionId)
+    .order('turn_index', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  const nextIdx = latest ? Number(latest.turn_index) + 1 : 0;
+
+  const { data, error } = await db
+    .from('guide_session_turns')
+    .insert({
+      session_id: sessionId,
+      user_id: userId,
+      speaker: turn.speaker,
+      stage: turn.stage,
+      content: String(turn.content || '').slice(0, 12000),
+      cards: turn.cards ?? [],
+      citations: turn.citations ?? [],
+      chips: turn.chips ?? [],
+      lockie_state: turn.lockieState || (turn.speaker === 'lockie' ? 'talking' : 'focused'),
+      turn_index: nextIdx,
+      request_id: turn.requestId ? turn.requestId.slice(0, 120) : null,
+    })
+    .select('*')
+    .single();
+
+  if (error || !data) {
+    throw new LearningError(500, 'Could not record session message cleanly.');
+  }
+
+  return data as LockieSessionTurnRecord;
+}
+
+async function awardTopicXpOnce(
+  db: SupabaseClient,
+  studentId: string,
+  topicId: string,
+  points = 25,
+): Promise<{ awarded: boolean; points: number }> {
+  if (!isUuid(topicId)) return { awarded: false, points: 0 };
+  const { error } = await db.from('student_xp_awards').insert({
+    kind: 'mission',
+    source_id: topicId,
+    student_id: studentId,
+    points,
+  });
+
+  if (!error) return { awarded: true, points };
+  if (error.code === '23505') return { awarded: false, points: 0 };
+  return { awarded: false, points: 0 };
+}
+
+export async function bootstrapLockieSession(
+  db: SupabaseClient,
+  profile: { id: string; full_name?: string | null; nickname?: string | null; semester: number },
+  requestedSubjectId?: string | null,
+) {
+  const todayIst = istDateKey();
+  const [
+    subjectsRes,
+    examsRes,
+    personaRes,
+    aiAvailability,
+    sessionEntitlement,
+    activeSessionRes,
+    dueMistakesRes,
+    rescueKit,
+    settings,
+  ] = await Promise.all([
+    db
+      .from('subjects')
+      .select('id, name, code, slug, semester, sort_order, status')
+      .eq('status', 'published')
+      .order('sort_order'),
+    db
+      .from('exam_events')
+      .select('id, name, semester, exam_type, start_date, start_time, end_date, featured, active, status')
+      .eq('status', 'published')
+      .eq('active', true)
+      .gte('start_date', todayIst)
+      .order('start_date', { ascending: true })
+      .limit(12),
+    db
+      .from('guide_persona_versions')
+      .select('lockie_name, tone_dial, emoji_level, hinglish_enabled, greeting_template, style_instructions')
+      .eq('is_active', true)
+      .maybeSingle(),
+    getStudentAIAvailability(db, profile.id),
+    checkEntitlement(db, profile.id, 'guide_session'),
+    db
+      .from('guide_sessions')
+      .select('*')
+      .eq('user_id', profile.id)
+      .in('status', ['active', 'paused_for_day'])
+      .gt('expires_at', new Date().toISOString())
+      .order('last_activity_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    db
+      .from('mistake_items')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', profile.id)
+      .eq('status', 'active')
+      .lte('next_review_at', new Date().toISOString()),
+    readRescueKitWindowState(db),
+    readSessionSettings(db),
+  ]);
+
+  const allSubjects = (subjectsRes.data ?? []) as Array<{
+    id: string;
+    name: string;
+    code: string;
+    slug: string;
+    semester: number;
+  }>;
+  const semesterSubjects = allSubjects.filter((s) => !s.semester || s.semester === profile.semester);
+  const subjects = semesterSubjects.length ? semesterSubjects : allSubjects;
+
+  const activeSession = (activeSessionRes.data as LockieSessionRecord | null) ?? null;
+  const chosenSubject =
+    subjects.find((s) => s.id === (requestedSubjectId || activeSession?.subject_id)) ??
+    subjects[0] ??
+    null;
+
+  let turns: LockieSessionTurnRecord[] = [];
+  if (activeSession) {
+    const { data: turnRows } = await db
+      .from('guide_session_turns')
+      .select('*')
+      .eq('session_id', activeSession.id)
+      .eq('user_id', profile.id)
+      .order('turn_index', { ascending: true })
+      .limit(80);
+    turns = (turnRows ?? []) as LockieSessionTurnRecord[];
+  }
+
+  const subjectProgress = chosenSubject
+    ? await computeCanonicalSubjectProgress(db, profile.id, chosenSubject.id)
+    : null;
+
+  const exams = (examsRes.data ?? []).filter(
+    (e) => !e.semester || e.semester === profile.semester,
+  );
+  const nearestExam = exams.find((e) => e.featured) ?? exams[0] ?? null;
+  const daysLeft = nearestExam ? daysUntilIstDate(nearestExam.start_date) : null;
+
+  return {
+    student: {
+      id: profile.id,
+      firstName: studentGreetingName(profile),
+      semester: profile.semester,
+    },
+    persona: normalizePersona(personaRes.data),
+    ai: aiAvailability,
+    entitlement: sessionEntitlement,
+    settings,
+    subjects,
+    activeSubject: chosenSubject,
+    subjectProgress,
+    exams: exams.map((e) => ({
+      ...e,
+      daysRemaining: daysUntilIstDate(e.start_date),
+    })),
+    nearestExam: nearestExam ? { ...nearestExam, daysRemaining: daysLeft } : null,
+    activeSession,
+    turns,
+    dueMistakesCount: dueMistakesRes.count ?? 0,
+    rescueKit,
+  };
+}
+
+export async function startLockieSession(
+  db: SupabaseClient,
+  profile: { id: string; full_name?: string | null; nickname?: string | null; semester: number },
+  input: {
+    examId?: string | null;
+    subjectId?: string | null;
+    examType?: 'mid_sem' | 'end_sem' | 'general';
+    forceNew?: boolean;
+    requestId?: string | null;
+  },
+) {
+  await rateLimit(db, `guide-session-start:${profile.id}`, 10);
+
+  const requestId = input.requestId?.trim() || randomUUID();
+
+  // Check for existing active/paused session to avoid burning a daily session slot on resume
+  if (!input.forceNew) {
+    const { data: existing } = await db
+      .from('guide_sessions')
+      .select('*')
+      .eq('user_id', profile.id)
+      .in('status', ['active', 'paused_for_day'])
+      .gt('expires_at', new Date().toISOString())
+      .order('last_activity_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (
+      existing &&
+      (!input.subjectId || existing.subject_id === input.subjectId) &&
+      (!input.examId || existing.exam_id === input.examId)
+    ) {
+      if (existing.status === 'paused_for_day') {
+        await db
+          .from('guide_sessions')
+          .update({ status: 'active', last_activity_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+          .eq('id', existing.id)
+          .eq('user_id', profile.id);
+      }
+      const { data: turns } = await db
+        .from('guide_session_turns')
+        .select('*')
+        .eq('session_id', existing.id)
+        .eq('user_id', profile.id)
+        .order('turn_index', { ascending: true });
+      return {
+        session: { ...existing, status: 'active' } as LockieSessionRecord,
+        turns: (turns ?? []) as LockieSessionTurnRecord[],
+        resumed: true,
+      };
+    }
+  }
+
+  // Starting a brand-new session uses canonical guide_session entitlement once
+  const ent = await consumeEntitlement(db, profile.id, 'guide_session', `start:${requestId}`);
+  if (!ent.allowed) {
+    return {
+      blocked: true,
+      entitlement: ent,
+      card: {
+        type: 'upgrade',
+        title: 'Daily free session limit reached',
+        subtitle: ent.reason,
+        body: 'You have used today’s free Lockie sessions. Unlock unlimited sessions anytime, or come back tomorrow.',
+        data: { ctaHref: '/memberships', ctaLabel: 'View Launch Pass & LOCKD+' },
+      } satisfies LockieSessionCard,
+    };
+  }
+
+  const todayIst = istDateKey();
+  const [subjectsRes, examsRes] = await Promise.all([
+    db
+      .from('subjects')
+      .select('id, name, code, slug, semester, sort_order')
+      .eq('status', 'published')
+      .order('sort_order'),
+    db
+      .from('exam_events')
+      .select('id, name, semester, exam_type, start_date, featured')
+      .eq('status', 'published')
+      .eq('active', true)
+      .gte('start_date', todayIst)
+      .order('start_date', { ascending: true })
+      .limit(10),
+  ]);
+
+  const subjects = (subjectsRes.data ?? []) as Array<{ id: string; name: string; code: string; slug: string; semester: number }>;
+  const pickedSubject =
+    subjects.find((s) => s.id === input.subjectId) ??
+    subjects.find((s) => s.semester === profile.semester) ??
+    subjects[0] ??
+    null;
+
+  if (!pickedSubject) {
+    throw new LearningError(404, 'No published subjects available yet.');
+  }
+
+  const pickedExam =
+    (examsRes.data ?? []).find((e) => e.id === input.examId) ??
+    (examsRes.data ?? []).find((e) => !e.semester || e.semester === profile.semester) ??
+    null;
+
+  const catalog = await loadSubjectLearningCatalog(db, pickedSubject.id, profile.id);
+  const planResult = catalog.isLiveFallback
+    ? { plan: null, items: [] }
+    : await ensureOrReadStudentPlan(db, profile.id, pickedSubject.id, profile.semester);
+
+  const firstName = studentGreetingName(profile);
+  const daysLeft = pickedExam ? daysUntilIstDate(pickedExam.start_date) : null;
+  const resolvedExamType =
+    input.examType ??
+    (pickedExam?.exam_type === 'mid_sem' || pickedExam?.exam_type === 'end_sem'
+      ? pickedExam.exam_type
+      : 'general');
+
+  const nextTopic = catalog.items.find((t) => !t.completed) ?? catalog.items[0] ?? null;
+
+  const { data: sessionRow, error: createErr } = await db
+    .from('guide_sessions')
+    .insert({
+      user_id: profile.id,
+      exam_id: pickedExam?.id ?? null,
+      subject_id: pickedSubject.id,
+      exam_type: resolvedExamType,
+      status: 'active',
+      current_stage: 'scope_select',
+      current_chapter_id: nextTopic?.unitId ?? null,
+      current_topic_id: nextTopic && !nextTopic.isLiveMaterial ? nextTopic.id : null,
+      plan_id: planResult.plan?.id ?? null,
+      session_day: 1,
+      state: {
+        subjectName: pickedSubject.name,
+        subjectCode: pickedSubject.code,
+        isLiveFallback: catalog.isLiveFallback,
+        liveCompletedIds: [],
+        selectedChapterIds: catalog.units.map((u) => u.id),
+        activeTopicKey: nextTopic?.id ?? null,
+        turnsSinceBreak: 0,
+        wrongCount: 0,
+      },
+    })
+    .select('*')
+    .single();
+
+  if (createErr || !sessionRow) {
+    throw new LearningError(500, 'Could not start Lockie session cleanly.');
+  }
+
+  const countdownLine = pickedExam && daysLeft !== null
+    ? `**${pickedExam.name}** is in **${daysLeft} day${daysLeft === 1 ? '' : 's'}** (${pickedSubject.name}).`
+    : `We're locking in **${pickedSubject.name}**.`;
+
+  const scopeCard: LockieSessionCard = {
+    type: 'scope_chapters',
+    title: `${pickedSubject.code} · Choose your exam scope`,
+    subtitle: catalog.isLiveFallback
+      ? 'LIVE FROM MATERIALS — synced directly from your uploaded chapters'
+      : `${catalog.items.filter((i) => !i.completed).length} of ${catalog.items.length} topics remaining`,
+    data: {
+      subjectId: pickedSubject.id,
+      chapters: catalog.units.map((u) => ({
+        id: u.id,
+        unitNumber: u.unit_number,
+        name: u.name,
+      })),
+    },
+  };
+
+  const chips: LockieSessionChip[] = [
+    { id: 'scope-full', label: 'Full syllabus', action: 'set_scope', payload: { scopeMode: 'full' }, variant: 'primary' },
+    { id: 'scope-high', label: 'High-weightage first', action: 'set_scope', payload: { scopeMode: 'high_weightage' }, variant: 'secondary' },
+    { id: 'scope-weak', label: 'Weakest topics', action: 'set_scope', payload: { scopeMode: 'weakest' }, variant: 'secondary' },
+    { id: 'scope-skip', label: 'Skip / you decide', action: 'set_scope', payload: { scopeMode: 'auto' }, variant: 'ghost' },
+  ];
+
+  const welcomeTurn = await appendTurn(db, sessionRow.id, profile.id, {
+    speaker: 'lockie',
+    stage: 'scope_select',
+    content: `Hey ${firstName}! ${countdownLine} How should we scope today's session?`,
+    cards: [scopeCard],
+    chips,
+    lockieState: 'greeting',
+  });
+
+  await logActivity(db, {
+    userId: profile.id,
+    feature: 'guide_mode',
+    action: 'session:start',
+    status: 'completed',
+    summary: `Started Lockie session (${pickedSubject.code})`.slice(0, 120),
+    metadata: { sessionId: sessionRow.id, subjectId: pickedSubject.id },
+  });
+
+  return {
+    session: sessionRow as LockieSessionRecord,
+    turns: [welcomeTurn],
+    resumed: false,
+  };
+}
+
+export async function getLockieSession(db: SupabaseClient, studentId: string, sessionId: string) {
+  const { data: session } = await db
+    .from('guide_sessions')
+    .select('*')
+    .eq('id', sessionId)
+    .eq('user_id', studentId)
+    .maybeSingle();
+
+  if (!session) throw new LearningError(404, 'Study session not found.');
+
+  const { data: turns } = await db
+    .from('guide_session_turns')
+    .select('*')
+    .eq('session_id', sessionId)
+    .eq('user_id', studentId)
+    .order('turn_index', { ascending: true });
+
+  return {
+    session: session as LockieSessionRecord,
+    turns: (turns ?? []) as LockieSessionTurnRecord[],
+  };
+}
+
+export async function transitionLockieSession(
+  db: SupabaseClient,
+  profile: { id: string; full_name?: string | null; nickname?: string | null; semester: number },
+  sessionId: string,
+  input: {
+    toStage: SessionStage;
+    confidencePath?: ConfidencePath;
+    topicId?: string | null;
+    chapterIds?: string[];
+    scopeMode?: string;
+    requestId?: string | null;
+  },
+) {
+  const { data: session } = await db
+    .from('guide_sessions')
+    .select('*')
+    .eq('id', sessionId)
+    .eq('user_id', profile.id)
+    .maybeSingle();
+
+  if (!session) throw new LearningError(404, 'Study session not found.');
+  const typedSession = session as LockieSessionRecord;
+
+  if (!isValidSessionTransition(typedSession.current_stage, input.toStage)) {
+    throw new LearningError(400, `Cannot transition cleanly from ${typedSession.current_stage} to ${input.toStage}.`);
+  }
+
+  const requestId = input.requestId?.trim() || null;
+  if (requestId) {
+    const { data: dup } = await db
+      .from('guide_session_turns')
+      .select('*')
+      .eq('session_id', sessionId)
+      .eq('user_id', profile.id)
+      .eq('request_id', `tr:${requestId}`)
+      .maybeSingle();
+    if (dup) {
+      return { session: typedSession, turn: dup as LockieSessionTurnRecord, idempotent: true };
+    }
+  }
+
+  const subjectId = typedSession.subject_id;
+  if (!subjectId) throw new LearningError(400, 'Session has no subject selected.');
+
+  const liveCompletedIds = Array.isArray(typedSession.state?.liveCompletedIds)
+    ? (typedSession.state.liveCompletedIds as string[])
+    : [];
+  const catalog = await loadSubjectLearningCatalog(db, subjectId, profile.id, liveCompletedIds);
+  const subjectName = String(typedSession.state?.subjectName || 'this subject');
+
+  const selectedChapters =
+    Array.isArray(input.chapterIds) && input.chapterIds.length
+      ? input.chapterIds
+      : Array.isArray(typedSession.state?.selectedChapterIds)
+        ? (typedSession.state.selectedChapterIds as string[])
+        : catalog.units.map((u) => u.id);
+
+  let pool = catalog.items.filter(
+    (item) => !item.unitId || selectedChapters.length === 0 || selectedChapters.includes(item.unitId),
+  );
+  if (!pool.length) pool = catalog.items;
+
+  if (input.scopeMode === 'high_weightage') {
+    pool = [...pool].sort((a, b) => b.examWeightage - a.examWeightage || b.importance - a.importance);
+  } else if (input.scopeMode === 'weakest') {
+    pool = [...pool].sort((a, b) => a.masteryScore - b.masteryScore);
+  }
+
+  const pickedTopic =
+    (input.topicId ? catalog.items.find((i) => i.id === input.topicId) : null) ??
+    pool.find((i) => !i.completed) ??
+    pool[0] ??
+    null;
+
+  const targetStage =
+    input.toStage === 'confidence_check' && input.confidencePath
+      ? (resolveConfidencePathStage(input.confidencePath) as SessionStage)
+      : input.toStage;
+
+  let lockieText = '';
+  let lockieState = 'talking';
+  const cards: LockieSessionCard[] = [];
+  let citations: LockieCitation[] = [];
+  let chips: LockieSessionChip[] = [];
+  const nextState: Record<string, unknown> = {
+    ...typedSession.state,
+    selectedChapterIds: selectedChapters,
+    scopeMode: input.scopeMode || typedSession.state?.scopeMode || 'full',
+    activeTopicKey: pickedTopic?.id ?? null,
+    activeTopicTitle: pickedTopic?.title ?? subjectName,
+  };
+
+  if (targetStage === 'confidence_check') {
+    lockieText = pickedTopic
+      ? `Up next: **${pickedTopic.title}**. Where are you at with it right now?`
+      : `Ready to start **${subjectName}**. How confident do you feel on the first chapter?`;
+    lockieState = 'pointing';
+    chips = [
+      { id: 'conf-new', label: 'Never seen this', action: 'set_confidence', payload: { confidencePath: 'new' }, variant: 'primary' },
+      { id: 'conf-bit', label: 'Know a bit', action: 'set_confidence', payload: { confidencePath: 'know_a_bit' }, variant: 'secondary' },
+      { id: 'conf-got', label: 'Got this — test me', action: 'set_confidence', payload: { confidencePath: 'got_this' }, variant: 'secondary' },
+      { id: 'conf-skip', label: 'Skip / you decide', action: 'set_confidence', payload: { confidencePath: 'new' }, variant: 'ghost' },
+    ];
+  } else if (targetStage === 'learn') {
+    const topicTitle = pickedTopic?.title || subjectName;
+    const { passages, citations: foundCitations } = await gatherSubjectCitationsAndPassages(
+      db,
+      subjectId,
+      pickedTopic?.unitId ?? null,
+      pickedTopic && !pickedTopic.isLiveMaterial ? pickedTopic.id : null,
+      topicTitle,
+    );
+    citations = foundCitations;
+
+    const { data: personaRow } = await db
+      .from('guide_persona_versions')
+      .select('lockie_name, tone_dial, emoji_level, hinglish_enabled, greeting_template, style_instructions')
+      .eq('is_active', true)
+      .maybeSingle();
+
+    const fallbackTeach = passages.length
+      ? `Here's the core of **${topicTitle}** directly from your TAPMI slides:\n\n${passages[0].slice(0, 650)}\n\nTap a source pill below to open the slide, or try a quick check whenever you're ready.`
+      : `Let's lock down **${topicTitle}**. Break it into: (1) core definition, (2) governing formula or rule, and (3) one exam application.`;
+
+    const aiTeach = await generateGroundedTutorText({
+      db,
+      studentId: profile.id,
+      personaRow,
+      subjectName,
+      topicTitle,
+      passages,
+      promptInstruction: `Teach ${topicTitle} cleanly for a TAPMI BBA exam. Give the intuition + key formula/rule + 1 exam watch-out in concise markdown.`,
+      fallbackText: fallbackTeach,
+    });
+
+    lockieText = `Alright, let's break down **${topicTitle}**.`;
+    lockieState = 'talking';
+    cards.push({
+      type: 'concept',
+      title: topicTitle,
+      subtitle: citations[0]?.label || 'Course study concept',
+      body: aiTeach.text,
+      badge: catalog.isLiveFallback ? 'Live from materials' : 'Core concept',
+    });
+    chips = [
+      { id: 'chk-ready', label: 'Check my understanding', action: 'start_mastery_check', variant: 'primary' },
+      { id: 'chk-example', label: 'Give me an example', action: 'ask_quick', payload: { prompt: `Give one practical business example for ${topicTitle}` }, variant: 'secondary' },
+      { id: 'chk-done-day', label: 'Done for today', action: 'done_for_today', variant: 'ghost' },
+    ];
+  } else if (targetStage === 'topic_mastery_check' || targetStage === 'chapter_test') {
+    const topicTitle = pickedTopic?.title || subjectName;
+    const { passages, citations: foundCitations } = await gatherSubjectCitationsAndPassages(
+      db,
+      subjectId,
+      pickedTopic?.unitId ?? null,
+      pickedTopic && !pickedTopic.isLiveMaterial ? pickedTopic.id : null,
+      topicTitle,
+    );
+    citations = foundCitations;
+    const countNeeded = targetStage === 'chapter_test' ? 5 : 3;
+    const questions = await fetchSessionQuestions(
+      db,
+      subjectId,
+      pickedTopic?.unitId ?? null,
+      pickedTopic && !pickedTopic.isLiveMaterial ? pickedTopic.id : null,
+      topicTitle,
+      passages,
+      countNeeded,
+    );
+
+    nextState.activeCheck = {
+      mode: targetStage,
+      topicId: pickedTopic?.id ?? null,
+      topicTitle,
+      questions,
+      currentIndex: 0,
+      correctCount: 0,
+      answeredCount: 0,
+    };
+
+    const q0 = questions[0];
+    lockieText =
+      targetStage === 'chapter_test'
+        ? `Challenge accepted. Let's run a **${questions.length}-question chapter test** on **${topicTitle}**. Question 1 of ${questions.length}:`
+        : `Quick mastery check on **${topicTitle}** (${questions.length} question${questions.length === 1 ? '' : 's'}). Question 1:`;
+    lockieState = 'focused';
+    cards.push({
+      type: 'question',
+      title: `Question ${q0.index} of ${q0.total}`,
+      subtitle: q0.sourceLabel,
+      body: q0.prompt,
+      data: q0 as unknown as Record<string, unknown>,
+    });
+    chips = [
+      { id: 'q-hint', label: 'Need a hint', action: 'hint', variant: 'secondary' },
+      { id: 'q-skip', label: 'Skip / review notes', action: 'go_learn', variant: 'ghost' },
+    ];
+  }
+
+  const { data: updatedSession } = await db
+    .from('guide_sessions')
+    .update({
+      current_stage: targetStage,
+      current_chapter_id: pickedTopic?.unitId ?? typedSession.current_chapter_id,
+      current_topic_id: pickedTopic && !pickedTopic.isLiveMaterial ? pickedTopic.id : null,
+      confidence_path: input.confidencePath ?? typedSession.confidence_path,
+      state: nextState,
+      last_activity_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', sessionId)
+    .eq('user_id', profile.id)
+    .select('*')
+    .single();
+
+  const turn = await appendTurn(db, sessionId, profile.id, {
+    speaker: 'lockie',
+    stage: targetStage,
+    content: lockieText,
+    cards,
+    citations,
+    chips,
+    lockieState,
+    requestId: requestId ? `tr:${requestId}` : null,
+  });
+
+  return {
+    session: (updatedSession || typedSession) as LockieSessionRecord,
+    turn,
+  };
+}
+
+export async function respondLockieSession(
+  db: SupabaseClient,
+  profile: { id: string; full_name?: string | null; nickname?: string | null; semester: number },
+  sessionId: string,
+  input: {
+    message?: string;
+    answer?: string | number | null;
+    questionId?: string | null;
+    requestId?: string | null;
+  },
+) {
+  await rateLimit(db, `guide-session-respond:${profile.id}`, 16);
+
+  const requestId = input.requestId?.trim() || randomUUID();
+  const { data: existingTurn } = await db
+    .from('guide_session_turns')
+    .select('*')
+    .eq('session_id', sessionId)
+    .eq('user_id', profile.id)
+    .eq('request_id', `resp:${requestId}`)
+    .maybeSingle();
+
+  const { data: sessionRow } = await db
+    .from('guide_sessions')
+    .select('*')
+    .eq('id', sessionId)
+    .eq('user_id', profile.id)
+    .maybeSingle();
+  if (!sessionRow) throw new LearningError(404, 'Study session not found.');
+  const session = sessionRow as LockieSessionRecord;
+
+  if (existingTurn) {
+    return {
+      session,
+      lockieTurn: existingTurn as LockieSessionTurnRecord,
+      idempotent: true,
+    };
+  }
+
+  const aiStatus = await getStudentAIAvailability(db, profile.id);
+  const rawMessage = typeof input.message === 'string' ? input.message.trim().slice(0, 2000) : '';
+  if (rawMessage && aiStatus.pathway === 'minor') {
+    const safety = checkMinorPromptSafety(rawMessage);
+    if (!safety.safe) {
+      throw new LearningError(422, safety.reason ?? 'Please keep questions focused on your coursework.');
+    }
+  }
+
+  const settings = await readSessionSettings(db);
+  const nextState = { ...(session.state || {}) } as Record<string, unknown>;
+  const turnsSinceBreak = Number(nextState.turnsSinceBreak || 0) + 1;
+  nextState.turnsSinceBreak = turnsSinceBreak;
+
+  // Case 1: Grading an answer to an active check question
+  const activeCheck = nextState.activeCheck as
+    | {
+        mode: SessionStage;
+        topicId: string | null;
+        topicTitle: string;
+        questions: LockieQuestionCardData[];
+        currentIndex: number;
+        correctCount: number;
+        answeredCount: number;
+      }
+    | undefined;
+
+  if (input.answer !== undefined && input.answer !== null && activeCheck?.questions?.length) {
+    const currentQ = activeCheck.questions[activeCheck.currentIndex];
+    if (!currentQ) {
+      throw new LearningError(400, 'No active question to grade.');
+    }
+
+    const displayStudentText =
+      currentQ.questionType === 'mcq' && Array.isArray(currentQ.options)
+        ? `Selected: ${currentQ.options[Number(input.answer)] ?? String(input.answer)}`
+        : String(input.answer);
+
+    const studentTurn = await appendTurn(db, sessionId, profile.id, {
+      speaker: 'student',
+      stage: session.current_stage,
+      content: displayStudentText,
+    });
+
+    const graded = gradeSessionQuestion({ question: currentQ, studentAnswer: input.answer });
+    const updatedCorrect = activeCheck.correctCount + (graded.correct ? 1 : 0);
+    const updatedAnswered = activeCheck.answeredCount + 1;
+
+    if (!graded.correct) {
+      // Save mistake safely to Mistake Notebook
+      try {
+        await db.from('mistake_items').insert({
+          user_id: profile.id,
+          topic_id: isUuid(activeCheck.topicId) ? activeCheck.topicId : null,
+          subject_id: session.subject_id,
+          question_id: isUuid(currentQ.questionId) ? currentQ.questionId : null,
+          source_kind: 'other',
+          source_ref: currentQ.sourceLabel || 'Lockie Session',
+          source_reference: { sessionId, topicTitle: activeCheck.topicTitle },
+          original_question: currentQ.prompt.slice(0, 800),
+          incorrect_answer: displayStudentText.slice(0, 300),
+          misconception_summary: `Missed ${activeCheck.topicTitle}: ${currentQ.prompt.slice(0, 140)}`,
+          correct_concept_summary: currentQ.explanation.slice(0, 500),
+        });
+      } catch {
+        // Non-fatal
+      }
+    }
+
+    const cards: LockieSessionCard[] = [
+      {
+        type: 'feedback',
+        title: graded.correct ? 'Spot on!' : 'Not quite — here’s the fix',
+        badge: graded.correct ? 'Correct' : 'Saved to Mistake Notebook',
+        body: graded.feedback || currentQ.explanation,
+        data: { correct: graded.correct, topicTitle: activeCheck.topicTitle },
+      },
+    ];
+
+    const hasMore = activeCheck.currentIndex + 1 < activeCheck.questions.length;
+    if (hasMore) {
+      const nextIdx = activeCheck.currentIndex + 1;
+      const nextQ = activeCheck.questions[nextIdx];
+      nextState.activeCheck = {
+        ...activeCheck,
+        currentIndex: nextIdx,
+        correctCount: updatedCorrect,
+        answeredCount: updatedAnswered,
+      };
+      cards.push({
+        type: 'question',
+        title: `Question ${nextQ.index} of ${nextQ.total}`,
+        subtitle: nextQ.sourceLabel,
+        body: nextQ.prompt,
+        data: nextQ as unknown as Record<string, unknown>,
+      });
+
+      await db
+        .from('guide_sessions')
+        .update({ state: nextState, last_activity_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+        .eq('id', sessionId)
+        .eq('user_id', profile.id);
+
+      const lockieTurn = await appendTurn(db, sessionId, profile.id, {
+        speaker: 'lockie',
+        stage: session.current_stage,
+        content: graded.correct
+          ? `Nice! That's ${updatedCorrect}/${updatedAnswered} so far. Next question:`
+          : `Good attempt — saved that point to your Mistake Notebook so we reinforce it. Next question:`,
+        cards,
+        chips: [
+          { id: 'q-hint', label: 'Need a hint', action: 'hint', variant: 'secondary' },
+          { id: 'q-done', label: 'Done for today', action: 'done_for_today', variant: 'ghost' },
+        ],
+        lockieState: graded.correct ? 'thumbsup' : 'concerned',
+        requestId: `resp:${requestId}`,
+      });
+
+      return { session, studentTurn, lockieTurn };
+    }
+
+    // Topic check finished -> evaluate mastery outcome
+    const outcome = evaluateSessionMasteryOutcome({
+      correctCount: updatedCorrect,
+      totalCount: updatedAnswered,
+      thresholdPercent: settings.mastery_threshold,
+    });
+
+    let xpEarned = 0;
+    const topicId = activeCheck.topicId;
+
+    if (isUuid(topicId)) {
+      await db.from('topic_mastery').upsert(
+        {
+          user_id: profile.id,
+          topic_id: topicId,
+          mastery_score: outcome.scorePct,
+          mastery_level: outcome.locked ? 'strong' : 'shaky',
+          confidence: Math.min(1, outcome.scorePct / 100),
+          last_assessed_at: new Date().toISOString(),
+          evidence_metadata: { source: 'lockie_session', sessionId, scorePct: outcome.scorePct },
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'user_id,topic_id' },
+      );
+
+      if (outcome.locked) {
+        await db.from('student_topic_progress').upsert(
+          {
+            student_id: profile.id,
+            topic_id: topicId,
+            completed: true,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'student_id,topic_id' },
+        );
+        await db
+          .from('plan_items')
+          .update({ status: 'completed', completed_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+          .eq('user_id', profile.id)
+          .eq('topic_id', topicId)
+          .neq('status', 'completed');
+
+        const xpRes = await awardTopicXpOnce(db, profile.id, topicId, 25);
+        xpEarned = xpRes.points;
+      }
+    } else if (outcome.locked && topicId) {
+      const prevLive = Array.isArray(nextState.liveCompletedIds)
+        ? (nextState.liveCompletedIds as string[])
+        : [];
+      if (!prevLive.includes(topicId)) {
+        nextState.liveCompletedIds = [...prevLive, topicId];
+      }
+    }
+
+    delete nextState.activeCheck;
+
+    const canonical = session.subject_id
+      ? await computeCanonicalSubjectProgress(db, profile.id, session.subject_id)
+      : null;
+
+    cards.push({
+      type: 'progress',
+      title: outcome.locked ? `${activeCheck.topicTitle} locked!` : `${activeCheck.topicTitle} needs one more round`,
+      badge: outcome.locked ? `${outcome.scorePct}% · Locked${xpEarned ? ` · +${xpEarned} XP` : ''}` : `${outcome.scorePct}% score`,
+      body: outcome.locked
+        ? `You scored ${updatedCorrect}/${updatedAnswered} (threshold ${settings.mastery_threshold}%). Your subject progress is now ${canonical?.completionPercent ?? outcome.scorePct}%.`
+        : `You got ${updatedCorrect}/${updatedAnswered}. Let's quickly revisit the key idea or try one more check.`,
+      data: {
+        locked: outcome.locked,
+        scorePct: outcome.scorePct,
+        xpEarned,
+        completionPercent: canonical?.completionPercent ?? null,
+      },
+    });
+
+    if (turnsSinceBreak >= 12) {
+      cards.push({
+        type: 'break_reminder',
+        title: 'Quick breather check',
+        body: 'You’ve put in a solid streak here. Grab water or take a 5-minute stretch if you want — your progress is saved.',
+      });
+      nextState.turnsSinceBreak = 0;
+    }
+
+    const nextStage: SessionStage = outcome.locked ? 'topic_complete' : 'learn';
+    await db
+      .from('guide_sessions')
+      .update({
+        current_stage: nextStage,
+        state: nextState,
+        last_activity_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', sessionId)
+      .eq('user_id', profile.id);
+
+    const chips: LockieSessionChip[] = outcome.locked
+      ? [
+          { id: 'next-topic', label: 'Next topic', action: 'next_topic', variant: 'primary' },
+          { id: 'chap-test', label: 'Try chapter test', action: 'start_chapter_test', variant: 'secondary' },
+          { id: 'done-day', label: 'Done for today', action: 'done_for_today', variant: 'ghost' },
+        ]
+      : [
+          { id: 'rev-notes', label: 'Review this concept', action: 'go_learn', variant: 'primary' },
+          { id: 'retry-chk', label: 'Retry mastery check', action: 'start_mastery_check', variant: 'secondary' },
+          { id: 'done-day', label: 'Done for today', action: 'done_for_today', variant: 'ghost' },
+        ];
+
+    const lockieTurn = await appendTurn(db, sessionId, profile.id, {
+      speaker: 'lockie',
+      stage: nextStage,
+      content: outcome.locked
+        ? `Locked in! ${xpEarned > 0 ? `+${xpEarned} XP added cleanly.` : 'Topic mastery updated.'} Ready for the next one?`
+        : `Almost there (${updatedCorrect}/${updatedAnswered}). Want me to break down the tricky piece again before we retry?`,
+      cards,
+      chips,
+      lockieState: outcome.lockieState,
+      requestId: `resp:${requestId}`,
+    });
+
+    return { session: { ...session, current_stage: nextStage, state: nextState }, studentTurn, lockieTurn };
+  }
+
+  // Case 2: Student asked a free-text question
+  if (!rawMessage) {
+    throw new LearningError(400, 'Enter a question or select an answer.');
+  }
+
+  const studentTurn = await appendTurn(db, sessionId, profile.id, {
+    speaker: 'student',
+    stage: session.current_stage,
+    content: rawMessage,
+  });
+
+  const topicTitle = String(session.state?.activeTopicTitle || session.state?.subjectName || 'Course Topic');
+  const subjectName = String(session.state?.subjectName || 'this subject');
+  const { passages, citations } = await gatherSubjectCitationsAndPassages(
+    db,
+    session.subject_id || '',
+    session.current_chapter_id,
+    session.current_topic_id,
+    `${topicTitle} ${rawMessage}`,
+  );
+
+  const { data: personaRow } = await db
+    .from('guide_persona_versions')
+    .select('lockie_name, tone_dial, emoji_level, hinglish_enabled, greeting_template, style_instructions')
+    .eq('is_active', true)
+    .maybeSingle();
+
+  const deterministicFallback = passages.length
+    ? `From your course notes (${citations[0]?.label || 'attached slides'}):\n\n${passages[0].slice(0, 620)}`
+    : `AI explanations are currently paused, and no slide excerpt matched directly. Open **Subjects** or **Notes Vault** for ${subjectName}, or tap **Check my understanding** to keep practising!`;
+
+  const aiResult = await generateGroundedTutorText({
+    db,
+    studentId: profile.id,
+    personaRow,
+    subjectName,
+    topicTitle,
+    passages,
+    promptInstruction: `Student question inside ${topicTitle}: "${rawMessage}". Answer directly from the sources with crisp clarity.`,
+    fallbackText: deterministicFallback,
+  });
+
+  const lockieTurn = await appendTurn(db, sessionId, profile.id, {
+    speaker: 'lockie',
+    stage: session.current_stage,
+    content: aiResult.text,
+    citations,
+    chips: [
+      { id: 'cont-check', label: 'Check my understanding', action: 'start_mastery_check', variant: 'primary' },
+      { id: 'cont-next', label: 'Next topic', action: 'next_topic', variant: 'secondary' },
+      { id: 'cont-done', label: 'Done for today', action: 'done_for_today', variant: 'ghost' },
+    ],
+    lockieState: aiResult.aiUsed ? 'talking' : 'concerned',
+    requestId: `resp:${requestId}`,
+  });
+
+  await db
+    .from('guide_sessions')
+    .update({ state: nextState, last_activity_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+    .eq('id', sessionId)
+    .eq('user_id', profile.id);
+
+  return { session, studentTurn, lockieTurn };
+}
+
+export async function actionLockieSession(
+  db: SupabaseClient,
+  profile: { id: string; full_name?: string | null; nickname?: string | null; semester: number },
+  sessionId: string,
+  input: {
+    action: string;
+    payload?: Record<string, unknown>;
+    requestId?: string | null;
+  },
+) {
+  const action = String(input.action || '').trim();
+  const payload = input.payload ?? {};
+
+  if (action === 'set_scope') {
+    const scopeMode = typeof payload.scopeMode === 'string' ? payload.scopeMode : 'full';
+    const chapterIds = Array.isArray(payload.chapterIds)
+      ? payload.chapterIds.filter((c): c is string => typeof c === 'string')
+      : undefined;
+    return transitionLockieSession(db, profile, sessionId, {
+      toStage: 'confidence_check',
+      scopeMode,
+      chapterIds,
+      requestId: input.requestId,
+    });
+  }
+
+  if (action === 'set_confidence') {
+    const confidencePath =
+      payload.confidencePath === 'know_a_bit' || payload.confidencePath === 'got_this'
+        ? payload.confidencePath
+        : 'new';
+    return transitionLockieSession(db, profile, sessionId, {
+      toStage: 'confidence_check',
+      confidencePath,
+      requestId: input.requestId,
+    });
+  }
+
+  if (action === 'start_mastery_check' || action === 'start_chapter_test') {
+    return transitionLockieSession(db, profile, sessionId, {
+      toStage: action === 'start_chapter_test' ? 'chapter_test' : 'topic_mastery_check',
+      requestId: input.requestId,
+    });
+  }
+
+  if (action === 'go_learn') {
+    return transitionLockieSession(db, profile, sessionId, {
+      toStage: 'learn',
+      requestId: input.requestId,
+    });
+  }
+
+  if (action === 'next_topic') {
+    const topicId = typeof payload.topicId === 'string' ? payload.topicId : null;
+    return transitionLockieSession(db, profile, sessionId, {
+      toStage: 'confidence_check',
+      topicId,
+      requestId: input.requestId,
+    });
+  }
+
+  if (action === 'ask_quick') {
+    const prompt = typeof payload.prompt === 'string' ? payload.prompt : 'Explain this step clearly.';
+    return respondLockieSession(db, profile, sessionId, {
+      message: prompt,
+      requestId: input.requestId,
+    });
+  }
+
+  if (action === 'hint') {
+    const { session } = await getLockieSession(db, profile.id, sessionId);
+    const activeCheck = session.state?.activeCheck as
+      | { questions: LockieQuestionCardData[]; currentIndex: number }
+      | undefined;
+    const q = activeCheck?.questions?.[activeCheck.currentIndex];
+    const hintText =
+      q?.hint || 'Check the key formula or definition in the cited slide pill just above.';
+    const turn = await appendTurn(db, sessionId, profile.id, {
+      speaker: 'lockie',
+      stage: session.current_stage,
+      content: hintText,
+      lockieState: 'pointing',
+    });
+    return { session, turn };
+  }
+
+  if (action === 'done_for_today') {
+    const { session } = await getLockieSession(db, profile.id, sessionId);
+    const subjectName = String(session.state?.subjectName || 'your subject');
+    const activeTitle = String(session.state?.activeTopicTitle || subjectName);
+    const canonical = session.subject_id
+      ? await computeCanonicalSubjectProgress(db, profile.id, session.subject_id)
+      : null;
+
+    await db
+      .from('guide_sessions')
+      .update({
+        status: 'paused_for_day',
+        last_activity_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', sessionId)
+      .eq('user_id', profile.id);
+
+    const summaryCard: LockieSessionCard = {
+      type: 'summary',
+      title: 'Today’s 3-line wrap-up',
+      subtitle: subjectName,
+      body: [
+        `• Worked through **${activeTitle}** inside ${subjectName}.`,
+        `• Current completion: **${canonical?.completionPercent ?? 0}%** (${canonical?.completedItems ?? 0}/${canonical?.totalItems ?? 0} syllabus units).`,
+        `• Saved cleanly — tap **Resume session** anytime to pick up right from here without losing a beat.`,
+      ].join('\n'),
+    };
+
+    const turn = await appendTurn(db, sessionId, profile.id, {
+      speaker: 'lockie',
+      stage: session.current_stage,
+      content: 'Nice shift today! Rest up — your place is saved.',
+      cards: [summaryCard],
+      chips: [
+        { id: 'resume-btn', label: 'Resume session', action: 'resume_session', variant: 'primary' },
+        { id: 'new-sess-btn', label: 'Switch subject', action: 'switch_subject', variant: 'secondary' },
+      ],
+      lockieState: 'sleeping',
+    });
+
+    return { session: { ...session, status: 'paused_for_day' as const }, turn };
+  }
+
+  throw new LearningError(400, `Unsupported session action: ${action}`);
+}
+
+export async function completeLockieSession(
+  db: SupabaseClient,
+  studentId: string,
+  sessionId: string,
+) {
+  const { session } = await getLockieSession(db, studentId, sessionId);
+  const canonical = session.subject_id
+    ? await computeCanonicalSubjectProgress(db, studentId, session.subject_id)
+    : null;
+
+  const subjectName = String(session.state?.subjectName || 'this subject');
+  const testedReady =
+    canonical?.readinessPercent !== null && canonical?.readinessPercent !== undefined
+      ? `${canonical.readinessPercent}% weightage assessed`
+      : 'Not yet formally tested across topics';
+
+  const { data: updated } = await db
+    .from('guide_sessions')
+    .update({
+      status: 'completed',
+      current_stage: 'completed',
+      completed_at: new Date().toISOString(),
+      last_activity_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', sessionId)
+    .eq('user_id', studentId)
+    .select('*')
+    .single();
+
+  const turn = await appendTurn(db, sessionId, studentId, {
+    speaker: 'lockie',
+    stage: 'completed',
+    content: `Session wrapped for **${subjectName}**! Honest readiness check: **${testedReady}** (${canonical?.completionPercent ?? 0}% syllabus completed).`,
+    cards: [
+      {
+        type: 'summary',
+        title: `${subjectName} session summary`,
+        body: `Completion: **${canonical?.completionPercent ?? 0}%** · Weightage tested: **${testedReady}**.`,
+      },
+    ],
+    chips: [
+      { id: 'go-sample', label: 'Try timed sample paper', action: 'open_sample_paper', variant: 'primary' },
+      { id: 'go-start-new', label: 'Start another session', action: 'new_session', variant: 'secondary' },
+    ],
+    lockieState: 'celebrating',
+  });
+
+  return { session: (updated || session) as LockieSessionRecord, turn };
+}
+
+export async function getLockieSessionPlan(db: SupabaseClient, studentId: string, semester: number, sessionId: string) {
+  const { session } = await getLockieSession(db, studentId, sessionId);
+  if (!session.subject_id) return { plan: null, items: [], readiness: null };
+  return ensureOrReadStudentPlan(db, studentId, session.subject_id, semester);
+}
+
+export async function getLockieSessionMap(db: SupabaseClient, studentId: string, sessionId: string) {
+  const { session } = await getLockieSession(db, studentId, sessionId);
+  if (!session.subject_id) return { nodes: [], edges: [], isLiveFallback: false };
+  const liveCompletedIds = Array.isArray(session.state?.liveCompletedIds)
+    ? (session.state.liveCompletedIds as string[])
+    : [];
+  const catalog = await loadSubjectLearningCatalog(db, session.subject_id, studentId, liveCompletedIds);
+  return {
+    isLiveFallback: catalog.isLiveFallback,
+    items: catalog.items,
+    graph: catalog.graph,
+    units: catalog.units,
+  };
+}
+
+export async function resumeLockieSession(db: SupabaseClient, studentId: string, sessionId: string) {
+  const { session, turns } = await getLockieSession(db, studentId, sessionId);
+  const { data: updated } = await db
+    .from('guide_sessions')
+    .update({
+      status: 'active',
+      last_activity_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', sessionId)
+    .eq('user_id', studentId)
+    .select('*')
+    .single();
+
+  return {
+    session: (updated || { ...session, status: 'active' }) as LockieSessionRecord,
+    turns,
+  };
+}
+
+export async function deleteLockieSession(db: SupabaseClient, studentId: string, sessionId: string) {
+  const { error } = await db
+    .from('guide_sessions')
+    .delete()
+    .eq('id', sessionId)
+    .eq('user_id', studentId);
+  if (error) throw new LearningError(500, 'Could not delete study session.');
+  await logActivity(db, {
+    userId: studentId,
+    feature: 'guide_mode',
+    action: 'session:delete',
+    status: 'completed',
+    summary: 'Deleted Lockie session by user request',
+  });
+  return { deleted: true };
+}
+
+export async function requireGuideSessionContext() {
+  const ctx = await guideContext();
+  if (!ctx.guideSettings.enabled) {
+    return { ctx: null, disabledResponse: guideDisabledResponse() };
+  }
+  return { ctx, disabledResponse: null };
+}

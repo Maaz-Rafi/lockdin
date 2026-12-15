@@ -1,0 +1,1239 @@
+'use client';
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import {
+  BookOpen,
+  CalendarClock,
+  CheckCircle2,
+  Compass,
+  FileText,
+  Flame,
+  LayoutList,
+  Map as MapIcon,
+  MessageSquare,
+  PauseCircle,
+  Play,
+  RefreshCw,
+  Send,
+  Sparkles,
+  Trash2,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import { PageShell } from '@/components/layout/PageShell';
+import { DocumentViewer } from '@/components/learning/LazyDocumentViewer';
+import { defaultTTSProvider } from '@/lib/guide/tts';
+import { Lockie, type LockieState } from './Lockie';
+import { GuideMarkdown } from './GuideMarkdown';
+import { MindmapView, type MindmapEdgeData, type MindmapTopicNode } from './MindmapView';
+import { MistakeNotebookPanel } from './MistakeNotebookPanel';
+import { NudgeAndInsightsPanel } from './NudgeAndInsightsPanel';
+
+interface SubjectSummary {
+  id: string;
+  name: string;
+  code: string;
+  slug: string;
+  semester: number;
+}
+
+interface ExamSummary {
+  id: string;
+  name: string;
+  exam_type: string;
+  start_date: string;
+  daysRemaining: number | null;
+}
+
+interface SessionCard {
+  type:
+    | 'exam_banner'
+    | 'scope_chapters'
+    | 'concept'
+    | 'question'
+    | 'feedback'
+    | 'progress'
+    | 'break_reminder'
+    | 'summary'
+    | 'upgrade';
+  title: string;
+  subtitle?: string;
+  body?: string;
+  badge?: string;
+  data?: Record<string, unknown>;
+}
+
+interface SessionChip {
+  id: string;
+  label: string;
+  action: string;
+  payload?: Record<string, unknown>;
+  variant?: 'primary' | 'secondary' | 'ghost';
+}
+
+interface SessionCitation {
+  resourceId: string;
+  title: string;
+  label: string;
+  pageNumber?: number | null;
+}
+
+interface SessionTurn {
+  id: string;
+  speaker: 'lockie' | 'student';
+  stage: string;
+  content: string;
+  cards?: SessionCard[];
+  citations?: SessionCitation[];
+  chips?: SessionChip[];
+  lockie_state?: string;
+  turn_index: number;
+}
+
+interface SessionRecord {
+  id: string;
+  exam_id: string | null;
+  subject_id: string | null;
+  status: 'active' | 'paused_for_day' | 'completed' | 'abandoned';
+  current_stage: string;
+  current_chapter_id: string | null;
+  current_topic_id: string | null;
+  state: Record<string, unknown>;
+}
+
+interface QuestionPayload {
+  questionId: string;
+  topicId?: string | null;
+  topicTitle?: string;
+  questionType: 'mcq' | 'numeric' | 'short_answer' | 'step_math';
+  prompt: string;
+  options?: string[];
+  sourceLabel?: string;
+  index: number;
+  total: number;
+}
+
+interface BootstrapState {
+  student: { id: string; firstName: string; semester: number };
+  persona: { lockie_name: string; tone_dial: string };
+  ai: { enabled: boolean; message: string | null };
+  entitlement: { allowed: boolean; remainingDaily?: number | null; reason?: string };
+  subjects: SubjectSummary[];
+  activeSubject: SubjectSummary | null;
+  subjectProgress: {
+    completionPercent: number;
+    completedItems: number;
+    totalItems: number;
+    readinessPercent: number | null;
+  } | null;
+  exams: ExamSummary[];
+  nearestExam: ExamSummary | null;
+  activeSession: SessionRecord | null;
+  turns: SessionTurn[];
+  dueMistakesCount: number;
+  rescueKit?: { status?: string; available?: boolean; isOpen?: boolean } | null;
+}
+
+interface PlanMissionItem {
+  id: string;
+  topic_id: string;
+  mission_type: string;
+  title: string;
+  scheduled_date: string;
+  estimated_minutes: number;
+  status: string;
+  goal?: string;
+}
+
+function makeRequestId(prefix: string) {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}-${crypto.randomUUID()}`;
+  }
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function LockieSessionChat() {
+  const [boot, setBoot] = useState<BootstrapState | null>(null);
+  const [selectedSubjectId, setSelectedSubjectId] = useState<string>('');
+  const [session, setSession] = useState<SessionRecord | null>(null);
+  const [turns, setTurns] = useState<SessionTurn[]>([]);
+  const [lockieState, setLockieState] = useState<LockieState>('greeting');
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [errorBanner, setErrorBanner] = useState('');
+
+  const [composer, setComposer] = useState('');
+  const [answerDrafts, setAnswerDrafts] = useState<Record<string, string>>({});
+  const [selectedChapters, setSelectedChapters] = useState<string[]>([]);
+  const [speakingTurnId, setSpeakingTurnId] = useState<string | null>(null);
+
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<'overview' | 'roadmap' | 'mindmap' | 'mistakes' | 'insights'>('overview');
+  const [planItems, setPlanItems] = useState<PlanMissionItem[]>([]);
+  const [mindmapData, setMindmapData] = useState<{
+    isLiveFallback?: boolean;
+    items?: Array<{ id: string; unitId: string | null; title: string; completed: boolean; masteryScore: number; examWeightage: number; isLiveMaterial?: boolean }>;
+    graph?: { topics?: unknown[]; prerequisites?: Array<{ topic_id: string; prerequisite_topic_id: string }>; masteryByTopic?: unknown };
+  } | null>(null);
+
+  const [viewerDoc, setViewerDoc] = useState<{ resourceId: string; pageNumber: number } | null>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+
+  const applyBootstrapPayload = useCallback((data: BootstrapState) => {
+    setBoot(data);
+    setSelectedSubjectId(data.activeSubject?.id ?? '');
+    setSession(data.activeSession);
+    setTurns(data.turns ?? []);
+    if (data.activeSession?.status === 'paused_for_day') {
+      setLockieState('sleeping');
+    } else if (data.activeSession) {
+      const last = data.turns?.[data.turns.length - 1];
+      setLockieState((last?.lockie_state as LockieState) || 'talking');
+    } else {
+      setLockieState('greeting');
+    }
+  }, []);
+
+  const loadBootstrap = useCallback(
+    async (subjectOverride?: string) => {
+      setLoading(true);
+      setErrorBanner('');
+      try {
+        const qs = subjectOverride ? `?subjectId=${encodeURIComponent(subjectOverride)}` : '';
+        const res = await fetch(`/api/guide/session/bootstrap${qs}`, { cache: 'no-store' });
+        const data = (await res.json()) as BootstrapState & { error?: string };
+        if (!res.ok) throw new Error(data.error || 'Could not load Lockie Session.');
+        applyBootstrapPayload(data);
+      } catch (err) {
+        setErrorBanner(err instanceof Error ? err.message : 'Unable to reach Lockie right now.');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [applyBootstrapPayload],
+  );
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/guide/session/bootstrap', { cache: 'no-store' })
+      .then(async (res) => {
+        const data = (await res.json()) as BootstrapState & { error?: string };
+        if (!active) return;
+        if (!res.ok) throw new Error(data.error || 'Could not load Lockie Session.');
+        applyBootstrapPayload(data);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setErrorBanner(err instanceof Error ? err.message : 'Unable to reach Lockie right now.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+      defaultTTSProvider.stop();
+    };
+  }, [applyBootstrapPayload]);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [turns.length, busy]);
+
+  const activeSubject = useMemo(
+    () => boot?.subjects.find((s) => s.id === (session?.subject_id || selectedSubjectId)) ?? boot?.activeSubject ?? null,
+    [boot, session, selectedSubjectId],
+  );
+
+  const loadDrawerExtras = useCallback(
+    async (tabToLoad: 'roadmap' | 'mindmap') => {
+      if (!session?.id) return;
+      try {
+        if (tabToLoad === 'roadmap') {
+          const res = await fetch(`/api/guide/session/${encodeURIComponent(session.id)}/plan`);
+          if (res.ok) {
+            const payload = await res.json();
+            setPlanItems(payload.items ?? []);
+          }
+        } else if (tabToLoad === 'mindmap') {
+          const res = await fetch(`/api/guide/session/${encodeURIComponent(session.id)}/map`);
+          if (res.ok) {
+            const payload = await res.json();
+            setMindmapData(payload);
+          }
+        }
+      } catch {
+        // Secondary drawer
+      }
+    },
+    [session],
+  );
+
+  const startSession = async (opts: { examId?: string | null; subjectId?: string | null; forceNew?: boolean } = {}) => {
+    if (busy) return;
+    setBusy(true);
+    setErrorBanner('');
+    setLockieState('working');
+    try {
+      const res = await fetch('/api/guide/session/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          examId: opts.examId ?? null,
+          subjectId: opts.subjectId ?? selectedSubjectId ?? null,
+          forceNew: Boolean(opts.forceNew),
+          requestId: makeRequestId('start'),
+        }),
+      });
+      const json = await res.json();
+      if (res.status === 402 && json.card) {
+        setLockieState('concerned');
+        setTurns((prev) => [
+          ...prev,
+          {
+            id: makeRequestId('upgrade'),
+            speaker: 'lockie',
+            stage: 'upgrade',
+            content: json.card.body || 'Daily session limit reached.',
+            cards: [json.card],
+            turn_index: prev.length,
+          },
+        ]);
+        return;
+      }
+      if (!res.ok) throw new Error(json.error || 'Could not start session.');
+      setSession(json.session);
+      setTurns(json.turns ?? []);
+      const last = json.turns?.[json.turns.length - 1];
+      setLockieState((last?.lockie_state as LockieState) || 'greeting');
+    } catch (err) {
+      setLockieState('concerned');
+      setErrorBanner(err instanceof Error ? err.message : 'Something slipped — please retry.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const runAction = async (action: string, payload: Record<string, unknown> = {}) => {
+    if (action === 'resume_session' && session?.id) {
+      setBusy(true);
+      try {
+        const res = await fetch(`/api/guide/session/${encodeURIComponent(session.id)}/resume`, {
+          method: 'POST',
+        });
+        const data = await res.json();
+        if (res.ok) {
+          setSession(data.session);
+          setTurns(data.turns ?? []);
+          setLockieState('greeting');
+        }
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
+    if (action === 'switch_subject' || action === 'new_session') {
+      setSession(null);
+      setTurns([]);
+      setLockieState('greeting');
+      return;
+    }
+
+    if (action === 'open_sample_paper') {
+      setDrawerOpen(true);
+      setDrawerTab('overview');
+      return;
+    }
+
+    if (!session?.id || busy) return;
+    setBusy(true);
+    setErrorBanner('');
+    setLockieState('thinking');
+
+    try {
+      const mergedPayload =
+        action === 'set_scope' && selectedChapters.length > 0
+          ? { ...payload, chapterIds: selectedChapters }
+          : payload;
+
+      const res = await fetch(`/api/guide/session/${encodeURIComponent(session.id)}/action`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action,
+          payload: mergedPayload,
+          requestId: makeRequestId('act'),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Action could not complete. Try again.');
+      if (json.session) setSession(json.session);
+      if (json.turn) {
+        setTurns((prev) => [...prev, json.turn]);
+        setLockieState((json.turn.lockie_state as LockieState) || 'talking');
+      } else if (json.lockieTurn) {
+        setTurns((prev) => [...prev, ...(json.studentTurn ? [json.studentTurn] : []), json.lockieTurn]);
+        setLockieState((json.lockieTurn.lockie_state as LockieState) || 'talking');
+      }
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('lockdin-progress-updated'));
+      }
+    } catch (err) {
+      setLockieState('concerned');
+      setErrorBanner(err instanceof Error ? err.message : 'Lockie hit a snag — please tap retry.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitAnswer = async (question: QuestionPayload, studentAnswer: string | number) => {
+    if (!session?.id || busy) return;
+    setBusy(true);
+    setErrorBanner('');
+    setLockieState('thinking');
+    try {
+      const res = await fetch(`/api/guide/session/${encodeURIComponent(session.id)}/respond`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          answer: studentAnswer,
+          questionId: question.questionId,
+          requestId: makeRequestId('ans'),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Answer check could not complete cleanly.');
+      if (json.session) setSession(json.session);
+      setTurns((prev) => [
+        ...prev,
+        ...(json.studentTurn ? [json.studentTurn] : []),
+        ...(json.lockieTurn ? [json.lockieTurn] : []),
+      ]);
+      if (json.lockieTurn?.lockie_state) {
+        setLockieState(json.lockieTurn.lockie_state as LockieState);
+      }
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('lockdin-progress-updated'));
+      }
+    } catch (err) {
+      setLockieState('concerned');
+      setErrorBanner(err instanceof Error ? err.message : 'Could not grade right now. Please retry.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const sendFreeMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = composer.trim();
+    if (!clean || busy) return;
+
+    if (!session?.id) {
+      await startSession({ subjectId: selectedSubjectId || null });
+      return;
+    }
+
+    setComposer('');
+    setBusy(true);
+    setErrorBanner('');
+    setLockieState('thinking');
+    try {
+      const res = await fetch(`/api/guide/session/${encodeURIComponent(session.id)}/respond`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: clean,
+          requestId: makeRequestId('msg'),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Could not reach Lockie right now.');
+      if (json.session) setSession(json.session);
+      setTurns((prev) => [
+        ...prev,
+        ...(json.studentTurn ? [json.studentTurn] : []),
+        ...(json.lockieTurn ? [json.lockieTurn] : []),
+      ]);
+      setLockieState((json.lockieTurn?.lockie_state as LockieState) || 'talking');
+    } catch (err) {
+      setLockieState('concerned');
+      setErrorBanner(err instanceof Error ? err.message : 'Request timed out — tap Send to retry.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteSession = async () => {
+    if (!session?.id || busy) return;
+    if (!window.confirm('Delete this Lockie session history permanently? Your course XP and chapter ticks stay safe.')) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/guide/session/${encodeURIComponent(session.id)}`, {
+        method: 'DELETE',
+      });
+      if (res.ok) {
+        setSession(null);
+        setTurns([]);
+        setDrawerOpen(false);
+        setLockieState('greeting');
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleSpeakTurn = (turn: SessionTurn) => {
+    if (speakingTurnId === turn.id) {
+      defaultTTSProvider.stop();
+      setSpeakingTurnId(null);
+      return;
+    }
+    setSpeakingTurnId(turn.id);
+    const fullText = [turn.content, ...(turn.cards?.map((c) => c.body || c.title) ?? [])].join('. ');
+    defaultTTSProvider.speak(fullText, {
+      onEnd: () => setSpeakingTurnId(null),
+      onError: () => setSpeakingTurnId(null),
+    });
+  };
+
+  const mindmapFlowNodes = useMemo<MindmapTopicNode[]>(() => {
+    if (!mindmapData?.items?.length) return [];
+    return mindmapData.items.map((item, idx) => ({
+      id: item.id,
+      title: item.title,
+      description: item.isLiveMaterial ? 'Live course material chapter' : '',
+      level: 'topic',
+      parentTopicId: null,
+      unitId: item.unitId,
+      importance: 4,
+      examWeightage: item.examWeightage ?? 0,
+      adminPin: idx === 0,
+      pinNote: '',
+      sortOrder: idx,
+      masteryScore: item.masteryScore ?? 0,
+      visualState: item.completed ? 'strong' : item.masteryScore > 0 ? 'shaky' : idx === 0 ? 'focus_now' : 'untouched',
+      resources: [],
+      questionCount: 0,
+    }));
+  }, [mindmapData]);
+
+  const mindmapEdges = useMemo<MindmapEdgeData[]>(() => {
+    const prereqs = mindmapData?.graph?.prerequisites ?? [];
+    return prereqs.map((p, i) => ({
+      id: `e-${i}`,
+      source: p.prerequisite_topic_id,
+      target: p.topic_id,
+      kind: 'prerequisite',
+    }));
+  }, [mindmapData]);
+
+  const latestLockieTurnId = useMemo(() => {
+    const rev = [...turns].reverse().find((t) => t.speaker === 'lockie');
+    return rev?.id ?? null;
+  }, [turns]);
+
+  return (
+    <PageShell>
+      <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 pb-8">
+        {/* Clean compact session header */}
+        <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 shadow-sm">
+          <div className="flex items-center gap-3">
+            <Lockie state={lockieState} size="sm" />
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="font-display text-lg font-bold text-[var(--text)]">
+                  {boot?.persona?.lockie_name || 'Lockie'} Session
+                </h1>
+                {boot?.nearestExam && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--on-accent-soft)]">
+                    <CalendarClock className="h-3.5 w-3.5 text-[var(--accent-strong)]" />
+                    {boot.nearestExam.name} ·{' '}
+                    {boot.nearestExam.daysRemaining === 0
+                      ? 'Today'
+                      : `${boot.nearestExam.daysRemaining}d left`}
+                  </span>
+                )}
+                {!boot?.ai?.enabled && (
+                  <span className="inline-flex items-center rounded-full border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-2)]">
+                    Study notes mode
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-[var(--text-2)]">
+                {activeSubject
+                  ? `${activeSubject.code} · ${activeSubject.name}`
+                  : 'Personalised step-by-step exam prep'}
+                {boot?.subjectProgress
+                  ? ` · ${boot.subjectProgress.completionPercent}% syllabus done`
+                  : ''}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {boot && boot.subjects.length > 0 && (
+              <select
+                aria-label="Choose subject"
+                value={session?.subject_id || selectedSubjectId}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setSelectedSubjectId(nextId);
+                  if (session) {
+                    void startSession({ subjectId: nextId, forceNew: true });
+                  } else {
+                    void loadBootstrap(nextId);
+                  }
+                }}
+                className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs font-medium text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--blue)]"
+              >
+                {boot.subjects.map((sub) => (
+                  <option key={sub.id} value={sub.id}>
+                    {sub.code} — {sub.name}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setDrawerOpen(true);
+                void loadDrawerExtras('roadmap');
+                void loadDrawerExtras('mindmap');
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs font-semibold text-[var(--text)] hover:border-[var(--blue)]"
+            >
+              <LayoutList className="h-4 w-4 text-[var(--blue)]" />
+              Your progress
+              {(boot?.dueMistakesCount ?? 0) > 0 && (
+                <span className="rounded-full bg-[var(--accent)] px-1.5 py-0.5 text-[10px] font-bold text-[#202B36]">
+                  {boot?.dueMistakesCount}
+                </span>
+              )}
+            </button>
+
+            {session && (
+              <button
+                type="button"
+                onClick={() => void runAction('done_for_today')}
+                disabled={busy}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs font-medium text-[var(--text-2)] hover:text-[var(--text)]"
+                title="Save spot & get today's wrap-up"
+              >
+                <PauseCircle className="h-4 w-4" />
+                <span className="hidden sm:inline">Done for today</span>
+              </button>
+            )}
+          </div>
+        </header>
+
+        {errorBanner && (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-3 rounded-xl border border-[var(--danger)]/40 bg-[var(--danger-soft)] px-4 py-2.5 text-sm text-[var(--text)]"
+          >
+            <span>{errorBanner}</span>
+            <button
+              type="button"
+              onClick={() => setErrorBanner('')}
+              className="text-xs font-semibold underline"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {/* Main Continuous Chat Surface */}
+        <section className="flex min-h-[540px] flex-col justify-between rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-sm">
+          <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">
+            {loading ? (
+              <div className="flex flex-col items-center justify-center py-16 text-center">
+                <Lockie state="working" size="md" />
+                <p className="mt-3 text-sm font-medium text-[var(--text-2)]">
+                  Checking your exam schedule and study spot...
+                </p>
+              </div>
+            ) : !session || turns.length === 0 ? (
+              /* Clean onboarding / exam selector landing state */
+              <div className="mx-auto max-w-2xl py-6 text-center">
+                <div className="mx-auto flex justify-center">
+                  <Lockie state="greeting" size="lg" />
+                </div>
+                <h2 className="mt-3 font-display text-2xl font-bold text-[var(--text)]">
+                  Hey {boot?.student?.firstName || 'there'}, ready to lock in?
+                </h2>
+                <p className="mx-auto mt-2 max-w-lg text-sm text-[var(--text-2)]">
+                  Pick your target exam or jump straight into {activeSubject?.name || 'your subject'}. I’ll handle the plan, teach straight from your slides, and test you right here.
+                </p>
+
+                <div className="mt-6 grid gap-3 text-left sm:grid-cols-2">
+                  {boot?.exams && boot.exams.length > 0 ? (
+                    boot.exams.slice(0, 4).map((exam, idx) => (
+                      <button
+                        key={exam.id}
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void startSession({ examId: exam.id, subjectId: selectedSubjectId })}
+                        className={`flex flex-col justify-between rounded-2xl border p-4 text-left transition ${
+                          idx === 0
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)]/50 hover:bg-[var(--accent-soft)]'
+                            : 'border-[var(--border)] bg-[var(--surface-2)] hover:border-[var(--blue)]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold uppercase tracking-wide text-[var(--blue-strong)]">
+                            {exam.exam_type === 'mid_sem' ? 'Mid-Sem' : 'End-Sem'}
+                          </span>
+                          <span className="rounded-full bg-[var(--surface)] px-2 py-0.5 text-xs font-bold text-[var(--text)]">
+                            {exam.daysRemaining === 0 ? 'Today' : `${exam.daysRemaining ?? '—'} days left`}
+                          </span>
+                        </div>
+                        <p className="mt-2 font-display text-base font-bold text-[var(--text)]">
+                          {exam.name}
+                        </p>
+                        <span className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[var(--blue-strong)]">
+                          <Play className="h-3.5 w-3.5" /> Lock in for this exam
+                        </span>
+                      </button>
+                    ))
+                  ) : (
+                    <div className="col-span-full rounded-2xl border border-dashed border-[var(--border)] bg-[var(--surface-2)] p-4 text-center text-sm text-[var(--text-2)]">
+                      No upcoming exams listed right now — we can still study any subject at your pace.
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void startSession({ subjectId: selectedSubjectId })}
+                    className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-5 py-2.5 text-sm font-bold text-[#202B36] shadow-sm transition hover:bg-[var(--accent-hover)] disabled:opacity-60"
+                  >
+                    <Sparkles className="h-4 w-4" />
+                    Start {activeSubject?.code || ''} Session
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void startSession({ subjectId: selectedSubjectId })}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-4 py-2.5 text-sm font-medium text-[var(--text-2)] hover:border-[var(--blue)] hover:text-[var(--text)]"
+                  >
+                    Skip / you decide
+                  </button>
+                </div>
+              </div>
+            ) : (
+              /* Active Session Timeline */
+              <div className="space-y-5">
+                {turns.map((turn) => {
+                  const isLockie = turn.speaker === 'lockie';
+                  const isLatest = turn.id === latestLockieTurnId;
+                  return (
+                    <div
+                      key={turn.id}
+                      className={`flex flex-col ${isLockie ? 'items-start' : 'items-end'}`}
+                    >
+                      <div
+                        className={`max-w-[92%] rounded-2xl px-4 py-3 sm:max-w-[84%] ${
+                          isLockie
+                            ? 'border border-[var(--border)] bg-[var(--surface-2)] text-[var(--text)]'
+                            : 'bg-[var(--blue-strong)] text-white'
+                        }`}
+                      >
+                        <div className="mb-1 flex items-center justify-between gap-4">
+                          <span className="text-[11px] font-semibold uppercase tracking-wide opacity-75">
+                            {isLockie ? boot?.persona?.lockie_name || 'Lockie' : 'You'}
+                          </span>
+                          {isLockie && defaultTTSProvider.isSupported() && (
+                            <button
+                              type="button"
+                              onClick={() => toggleSpeakTurn(turn)}
+                              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-2)] hover:bg-[var(--surface)]"
+                              aria-label={speakingTurnId === turn.id ? 'Stop read aloud' : 'Read aloud'}
+                            >
+                              {speakingTurnId === turn.id ? (
+                                <>
+                                  <VolumeX className="h-3.5 w-3.5 text-[var(--accent-strong)]" />
+                                  Stop
+                                </>
+                              ) : (
+                                <>
+                                  <Volume2 className="h-3.5 w-3.5" />
+                                  Listen
+                                </>
+                              )}
+                            </button>
+                          )}
+                        </div>
+
+                        {isLockie ? (
+                          <div className="prose-sm text-sm leading-relaxed text-[var(--text)]">
+                            <GuideMarkdown content={turn.content} />
+                          </div>
+                        ) : (
+                          <p className="text-sm leading-relaxed">{turn.content}</p>
+                        )}
+
+                        {/* Structured Cards inside Turn */}
+                        {Array.isArray(turn.cards) && turn.cards.length > 0 && (
+                          <div className="mt-3 space-y-3">
+                            {turn.cards.map((card, idx) => {
+                              if (card.type === 'scope_chapters') {
+                                const chapters = Array.isArray(card.data?.chapters)
+                                  ? (card.data.chapters as Array<{ id: string; unitNumber: number; name: string }>)
+                                  : [];
+                                return (
+                                  <div
+                                    key={idx}
+                                    className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5"
+                                  >
+                                    <div className="flex items-center justify-between gap-2">
+                                      <h3 className="text-sm font-bold text-[var(--text)]">{card.title}</h3>
+                                      {card.subtitle && (
+                                        <span className="text-[11px] font-medium text-[var(--blue-strong)]">
+                                          {card.subtitle}
+                                        </span>
+                                      )}
+                                    </div>
+                                    {chapters.length > 0 && (
+                                      <div className="mt-2.5 grid gap-1.5 sm:grid-cols-2">
+                                        {chapters.map((ch) => {
+                                          const checked = selectedChapters.includes(ch.id);
+                                          return (
+                                            <label
+                                              key={ch.id}
+                                              className="flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1.5 text-xs text-[var(--text)]"
+                                            >
+                                              <input
+                                                type="checkbox"
+                                                checked={checked}
+                                                onChange={(e) => {
+                                                  setSelectedChapters((prev) =>
+                                                    e.target.checked
+                                                      ? [...prev, ch.id]
+                                                      : prev.filter((id) => id !== ch.id),
+                                                  );
+                                                }}
+                                              />
+                                              <span className="truncate">
+                                                Ch {ch.unitNumber}: {ch.name}
+                                              </span>
+                                            </label>
+                                          );
+                                        })}
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              }
+
+                              if (card.type === 'question' && card.data) {
+                                const q = card.data as unknown as QuestionPayload;
+                                const draft = answerDrafts[q.questionId] ?? '';
+                                return (
+                                  <div
+                                    key={idx}
+                                    className="rounded-xl border border-[var(--blue)]/40 bg-[var(--surface)] p-4"
+                                  >
+                                    <div className="flex items-center justify-between gap-2 text-xs text-[var(--text-2)]">
+                                      <span className="font-bold text-[var(--blue-strong)]">{card.title}</span>
+                                      {card.subtitle && <span>{card.subtitle}</span>}
+                                    </div>
+                                    <div className="mt-2 text-sm text-[var(--text)]">
+                                      <GuideMarkdown content={q.prompt} />
+                                    </div>
+
+                                    {q.questionType === 'mcq' && Array.isArray(q.options) ? (
+                                      <div className="mt-3 grid gap-2">
+                                        {q.options.map((opt, optIdx) => (
+                                          <button
+                                            key={optIdx}
+                                            type="button"
+                                            disabled={!isLatest || busy}
+                                            onClick={() => void submitAnswer(q, optIdx)}
+                                            className="flex items-center gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-left text-xs font-medium text-[var(--text)] transition hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] disabled:cursor-not-allowed disabled:opacity-60"
+                                          >
+                                            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[var(--border)] text-[11px] font-bold">
+                                              {String.fromCharCode(65 + optIdx)}
+                                            </span>
+                                            <span>{opt}</span>
+                                          </button>
+                                        ))}
+                                      </div>
+                                    ) : (
+                                      <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                                        <input
+                                          type="text"
+                                          disabled={!isLatest || busy}
+                                          value={draft}
+                                          onChange={(e) =>
+                                            setAnswerDrafts((prev) => ({
+                                              ...prev,
+                                              [q.questionId]: e.target.value,
+                                            }))
+                                          }
+                                          placeholder={
+                                            q.questionType === 'numeric' || q.questionType === 'step_math'
+                                              ? 'Enter number or fraction (e.g. 12.5 or 3/4)...'
+                                              : 'Type your explanation in simple words...'
+                                          }
+                                          className="flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--blue)]"
+                                        />
+                                        <button
+                                          type="button"
+                                          disabled={!isLatest || busy || !draft.trim()}
+                                          onClick={() => void submitAnswer(q, draft)}
+                                          className="rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-bold text-[#202B36] hover:bg-[var(--accent-hover)] disabled:opacity-50"
+                                        >
+                                          Submit answer
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              }
+
+                              if (card.type === 'upgrade') {
+                                const ctaHref =
+                                  typeof card.data?.ctaHref === 'string' ? card.data.ctaHref : '/memberships';
+                                return (
+                                  <div
+                                    key={idx}
+                                    className="rounded-xl border border-[var(--accent)] bg-[var(--accent-soft)] p-3.5"
+                                  >
+                                    <p className="text-sm font-bold text-[var(--text)]">{card.title}</p>
+                                    {card.body && <p className="mt-1 text-xs text-[var(--text-2)]">{card.body}</p>}
+                                    <Link
+                                      href={ctaHref}
+                                      className="mt-2.5 inline-flex items-center gap-1 rounded-xl bg-[var(--accent)] px-3.5 py-1.5 text-xs font-bold text-[#202B36]"
+                                    >
+                                      {String(card.data?.ctaLabel || 'Explore Launch Pass')}
+                                    </Link>
+                                  </div>
+                                );
+                              }
+
+                              return (
+                                <div
+                                  key={idx}
+                                  className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5"
+                                >
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <h3 className="text-sm font-bold text-[var(--text)]">{card.title}</h3>
+                                    {card.badge && (
+                                      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--blue-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--blue-strong)]">
+                                        {card.type === 'progress' && <Flame className="h-3 w-3 text-[var(--accent-strong)]" />}
+                                        {card.badge}
+                                      </span>
+                                    )}
+                                  </div>
+                                  {card.subtitle && (
+                                    <p className="mt-0.5 text-[11px] text-[var(--text-2)]">{card.subtitle}</p>
+                                  )}
+                                  {card.body && (
+                                    <div className="mt-2 text-sm text-[var(--text)]">
+                                      <GuideMarkdown content={card.body} />
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {/* Clickable Source Citations opening exact slide in DocumentViewer */}
+                        {Array.isArray(turn.citations) && turn.citations.length > 0 && (
+                          <div className="mt-3 flex flex-wrap gap-1.5 border-t border-[var(--border)]/60 pt-2.5">
+                            {turn.citations.map((cit, cIdx) => (
+                              <button
+                                key={`${cit.resourceId}-${cIdx}`}
+                                type="button"
+                                onClick={() =>
+                                  setViewerDoc({
+                                    resourceId: cit.resourceId,
+                                    pageNumber: Number(cit.pageNumber) || 1,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--blue-strong)] hover:border-[var(--blue)]"
+                              >
+                                <FileText className="h-3 w-3" />
+                                {cit.label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
+                        {/* Tap-Chips below the latest Lockie turn */}
+                        {isLockie && isLatest && Array.isArray(turn.chips) && turn.chips.length > 0 && (
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            {turn.chips.map((chip) => (
+                              <button
+                                key={chip.id}
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void runAction(chip.action, chip.payload)}
+                                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
+                                  chip.variant === 'primary'
+                                    ? 'bg-[var(--accent)] text-[#202B36] hover:bg-[var(--accent-hover)]'
+                                    : chip.variant === 'ghost'
+                                      ? 'border border-dashed border-[var(--border)] bg-transparent text-[var(--text-2)] hover:text-[var(--text)]'
+                                      : 'border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--blue)]'
+                                }`}
+                              >
+                                {chip.label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {busy && (
+                  <div className="flex items-center gap-2 text-xs text-[var(--text-2)]">
+                    <RefreshCw className="h-3.5 w-3.5 animate-spin text-[var(--blue)]" />
+                    Lockie is working on it...
+                  </div>
+                )}
+              </div>
+            )}
+            <div ref={endRef} />
+          </div>
+
+          {/* Persistent Bottom Composer */}
+          <form
+            onSubmit={sendFreeMessage}
+            className="flex items-center gap-2 border-t border-[var(--border)] bg-[var(--surface-2)] px-4 py-3 rounded-b-2xl"
+          >
+            <input
+              type="text"
+              value={composer}
+              onChange={(e) => setComposer(e.target.value)}
+              disabled={busy || loading}
+              placeholder={
+                session
+                  ? 'Ask Lockie anything about this topic (optional — or just tap a chip)...'
+                  : 'Or type what you want to revise today...'
+              }
+              className="flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--text-2)] focus:outline-none focus:ring-2 focus:ring-[var(--blue)]"
+            />
+            <button
+              type="submit"
+              disabled={busy || loading || !composer.trim()}
+              aria-label="Send message to Lockie"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent)] text-[#202B36] transition hover:bg-[var(--accent-hover)] disabled:opacity-50"
+            >
+              <Send className="h-4 w-4" />
+            </button>
+          </form>
+        </section>
+      </div>
+
+      {/* "Your progress" Slide-Over Drawer */}
+      {drawerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Your study progress drawer"
+        >
+          <div className="flex h-full w-full max-w-2xl flex-col bg-[var(--surface)] shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4">
+              <div>
+                <h2 className="font-display text-lg font-bold text-[var(--text)]">Your progress</h2>
+                <p className="text-xs text-[var(--text-2)]">
+                  Roadmap, mindmap, mistakes, batch insights, and optional practice arenas.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(false)}
+                aria-label="Close progress drawer"
+                className="rounded-lg border border-[var(--border)] p-1.5 text-[var(--text-2)] hover:text-[var(--text)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5 border-b border-[var(--border)] bg-[var(--surface-2)] px-5 py-2.5">
+              {(
+                [
+                  { id: 'overview', label: 'Overview', icon: Compass },
+                  { id: 'roadmap', label: 'Roadmap', icon: MapIcon },
+                  { id: 'mindmap', label: 'Mindmap', icon: BookOpen },
+                  { id: 'mistakes', label: 'Mistakes', icon: CheckCircle2 },
+                  { id: 'insights', label: 'Nudges & Batch', icon: MessageSquare },
+                ] as const
+              ).map(({ id, label, icon: Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    setDrawerTab(id);
+                    if (id === 'roadmap' || id === 'mindmap') {
+                      void loadDrawerExtras(id);
+                    }
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                    drawerTab === id
+                      ? 'bg-[var(--blue-strong)] text-white'
+                      : 'text-[var(--text-2)] hover:bg-[var(--surface)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5">
+              {drawerTab === 'overview' && (
+                <div className="space-y-4">
+                  <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-4">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-[var(--blue-strong)]">
+                      Canonical Progress · {activeSubject?.code || 'Subject'}
+                    </p>
+                    <p className="mt-1 font-display text-2xl font-bold text-[var(--text)]">
+                      {boot?.subjectProgress?.completionPercent ?? 0}% complete
+                    </p>
+                    <p className="text-xs text-[var(--text-2)]">
+                      {boot?.subjectProgress?.readinessPercent !== null &&
+                      boot?.subjectProgress?.readinessPercent !== undefined
+                        ? `Tested weightage readiness: ${boot.subjectProgress.readinessPercent}%`
+                        : 'Readiness: Not assessed yet — finish a mastery check inside Lockie Session.'}
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-4">
+                    <h3 className="text-sm font-bold text-[var(--text)]">Optional practice & extras</h3>
+                    <p className="mt-0.5 text-xs text-[var(--text-2)]">
+                      Everything needed for exam prep runs right inside Lockie Session. These tools are always optional:
+                    </p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <Link
+                        href="/learning"
+                        className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--blue)]"
+                      >
+                        Subjects & Notes Vault
+                      </Link>
+                      <Link
+                        href="/quiz"
+                        className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--blue)]"
+                      >
+                        Solo Quiz Arena
+                      </Link>
+                      <Link
+                        href="/arena"
+                        className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--blue)]"
+                      >
+                        Battle Arena
+                      </Link>
+                      <Link
+                        href="/rescue"
+                        className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--blue)]"
+                      >
+                        Rescue Kit
+                      </Link>
+                    </div>
+                  </div>
+
+                  {session && (
+                    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-4">
+                      <h3 className="text-sm font-bold text-[var(--text)]">Privacy & Session Data</h3>
+                      <p className="mt-1 text-xs text-[var(--text-2)]">
+                        Session chats auto-expire after 90 days. You can permanently delete this session anytime.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteSession()}
+                        className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-[var(--danger)]/50 px-3 py-1.5 text-xs font-semibold text-[var(--danger)] hover:bg-[var(--danger-soft)]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Delete session permanently
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {drawerTab === 'roadmap' && (
+                <div className="space-y-3">
+                  {planItems.length === 0 ? (
+                    <p className="text-sm text-[var(--text-2)]">
+                      Start a Lockie session to generate your day-by-day study roadmap.
+                    </p>
+                  ) : (
+                    planItems.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3"
+                      >
+                        <div>
+                          <p className="text-xs font-semibold text-[var(--blue-strong)]">
+                            {item.scheduled_date} · {item.mission_type} · {item.estimated_minutes} min
+                          </p>
+                          <p className="text-sm font-semibold text-[var(--text)]">{item.title}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDrawerOpen(false);
+                            void runAction('next_topic', { topicId: item.topic_id });
+                          }}
+                          className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-bold text-[#202B36]"
+                        >
+                          Study
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+
+              {drawerTab === 'mindmap' && (
+                <div>
+                  {mindmapFlowNodes.length === 0 ? (
+                    <p className="text-sm text-[var(--text-2)]">
+                      Start a session to inspect the subject mindmap.
+                    </p>
+                  ) : (
+                    <MindmapView
+                      subjectName={activeSubject?.name || 'Subject'}
+                      subjectSlug={activeSubject?.slug}
+                      nodes={mindmapFlowNodes}
+                      edges={mindmapEdges}
+                      exportAllowed={true}
+                      studentWatermark="LOCKD.IN · tapmi-lockd.in"
+                      onStartMissionTopic={(topic) => {
+                        setDrawerOpen(false);
+                        void runAction('next_topic', { topicId: topic.id });
+                      }}
+                    />
+                  )}
+                </div>
+              )}
+
+              {drawerTab === 'mistakes' && <MistakeNotebookPanel />}
+              {drawerTab === 'insights' && <NudgeAndInsightsPanel />}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Source citation viewer modal */}
+      {viewerDoc && (
+        <DocumentViewer
+          resourceId={viewerDoc.resourceId}
+          initialPage={viewerDoc.pageNumber}
+          onClose={() => setViewerDoc(null)}
+        />
+      )}
+    </PageShell>
+  );
+}
