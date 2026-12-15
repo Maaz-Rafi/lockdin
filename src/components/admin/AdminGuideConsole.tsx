@@ -14,6 +14,7 @@ import {
   ThumbsDown,
 } from 'lucide-react';
 import { Lockie } from '@/components/guide/Lockie';
+import { AdminGuideAvatarPanel } from './AdminGuideAvatarPanel';
 import { AdminGuideContentQueue } from './AdminGuideContentQueue';
 import { sanitizeLockieText } from '@/lib/guide/persona.mjs';
 
@@ -308,7 +309,15 @@ export function AdminGuideConsole() {
       )}
 
       {tab === 'persona' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div className="space-y-5">
+          <AdminGuideAvatarPanel
+            onNotice={flash}
+            onError={(m) => {
+              setStatusMsg('');
+              setErrMsg(m);
+            }}
+          />
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-3">
             <h2 className="text-base font-bold text-[var(--text)]">Lockie Persona Editor</h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -433,6 +442,7 @@ export function AdminGuideConsole() {
                 ))}
               </ul>
             </section>
+          </div>
           </div>
         </div>
       )}
@@ -710,6 +720,38 @@ export function AdminGuideConsole() {
             ) : (
               <p className="text-xs text-[var(--text-2)]">No struggling topics flagged yet.</p>
             )}
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-xs space-y-1">
+              <p className="font-bold text-[var(--text)]">Teach-Back Mode</p>
+              <p className="text-[var(--text-2)]">
+                Sessions: <span className="font-mono text-[var(--text)]">{String((analytics.teachBack as { sessions?: number } | undefined)?.sessions ?? 0)}</span> · Completion:{' '}
+                <span className="font-mono text-[var(--text)]">{String((analytics.teachBack as { completionRate?: number } | undefined)?.completionRate ?? 0)}%</span>
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-xs space-y-1">
+              <p className="font-bold text-[var(--text)]">Mistake Notebook</p>
+              <p className="text-[var(--text-2)]">
+                Items: <span className="font-mono text-[var(--text)]">{String((analytics.mistakeNotebook as { itemsCreated?: number } | undefined)?.itemsCreated ?? 0)}</span> · Reviews:{' '}
+                <span className="font-mono text-[var(--text)]">{String((analytics.mistakeNotebook as { reviewsCompleted?: number } | undefined)?.reviewsCompleted ?? 0)}</span>
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-xs space-y-1">
+              <p className="font-bold text-[var(--text)]">Batch Insights (k ≥ 10)</p>
+              <p className="text-[var(--text-2)]">
+                Cohort: <span className="font-mono text-[var(--text)]">{String((analytics.batchInsights as { cohortSize?: number } | undefined)?.cohortSize ?? 0)}</span> ·{' '}
+                {(analytics.batchInsights as { thresholdMet?: boolean } | undefined)?.thresholdMet ? 'Active' : 'Suppressed (< 10)'} · Hidden groups:{' '}
+                <span className="font-mono">{String((analytics.batchInsights as { suppressedCount?: number } | undefined)?.suppressedCount ?? 0)}</span>
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-xs space-y-1">
+              <p className="font-bold text-[var(--text)]">Study Nudges</p>
+              <p className="text-[var(--text-2)]">
+                Opt-in: <span className="font-mono text-[var(--text)]">{String((analytics.nudgesSummary as { optInRate?: number } | undefined)?.optInRate ?? 0)}%</span> · Snooze/Dismiss:{' '}
+                <span className="font-mono text-[var(--text)]">{String((analytics.nudgesSummary as { snoozedOrDismissed?: number } | undefined)?.snoozedOrDismissed ?? 0)}</span>
+              </p>
+            </div>
           </div>
         </section>
       )}

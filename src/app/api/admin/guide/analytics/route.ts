@@ -1,10 +1,23 @@
 import { adminContext, failure, json } from '@/lib/learning/server';
+import { readSafeBatchInsights } from '@/lib/guide/batch-insights-server';
 
 export async function GET(request: Request) {
   try {
     const { db } = await adminContext(request);
 
-    const [plansRes, itemsRes, masteryRes, nudgeRes, guideLogsRes] = await Promise.all([
+    const [
+      plansRes,
+      itemsRes,
+      masteryRes,
+      nudgeRes,
+      guideLogsRes,
+      teachBackRes,
+      mistakesRes,
+      mistakeReviewsRes,
+      nudgePrefsRes,
+      nudgeDeliveriesRes,
+      batchInsights,
+    ] = await Promise.all([
       db.from('study_plans').select('id, user_id, subject_id, status'),
       db.from('plan_items').select('id, study_plan_id, status, scheduled_date'),
       db.from('topic_mastery').select('topic_id, mastery_score, topics(name)'),
@@ -13,6 +26,12 @@ export async function GET(request: Request) {
         .from('activity_log')
         .select('user_id, cost_inr, status')
         .eq('feature', 'guide_mode'),
+      db.from('teachback_sessions').select('status, previous_mastery, resulting_mastery'),
+      db.from('mistake_items').select('id', { count: 'exact', head: true }),
+      db.from('mistake_reviews').select('id', { count: 'exact', head: true }),
+      db.from('guide_notification_preferences').select('opted_in'),
+      db.from('guide_nudge_deliveries').select('status'),
+      readSafeBatchInsights(db, { days: 7 }),
     ]);
 
     const plans = plansRes.data ?? [];
@@ -66,6 +85,30 @@ export async function GET(request: Request) {
     }
     const dropOffPlans = Math.max(0, plans.length - plansWithCompleted.size);
 
+    const tbSessions = teachBackRes.data ?? [];
+    const tbCompleted = tbSessions.filter((s) => s.status === 'completed');
+    const tbCompletionRate = tbSessions.length
+      ? Math.round((tbCompleted.length / tbSessions.length) * 100)
+      : 0;
+    const tbAvgDelta = tbCompleted.length
+      ? Math.round(
+          tbCompleted.reduce(
+            (sum, s) => sum + (Number(s.resulting_mastery ?? 0) - Number(s.previous_mastery ?? 0)),
+            0,
+          ) / tbCompleted.length,
+        )
+      : 0;
+
+    const prefsList = nudgePrefsRes.data ?? [];
+    const optedInCount = prefsList.filter((p) => p.opted_in).length;
+    const nudgeOptInRate = prefsList.length
+      ? Math.round((optedInCount / prefsList.length) * 100)
+      : 0;
+    const deliveries = nudgeDeliveriesRes.data ?? [];
+    const snoozedOrDismissed = deliveries.filter(
+      (d) => d.status === 'dismissed' || d.status === 'snoozed',
+    ).length;
+
     return json({
       roadmapsCreated: plans.length,
       totalMissions,
@@ -79,6 +122,25 @@ export async function GET(request: Request) {
       totalCostInr: Number(totalCostInr.toFixed(2)),
       costPerStudentInr,
       activeGuideStudents: distinctUsers,
+      teachBack: {
+        sessions: tbSessions.length,
+        completionRate: tbCompletionRate,
+        avgMasteryDelta: tbAvgDelta,
+      },
+      mistakeNotebook: {
+        itemsCreated: mistakesRes.count ?? 0,
+        reviewsCompleted: mistakeReviewsRes.count ?? 0,
+      },
+      batchInsights: {
+        cohortSize: batchInsights.cohortSize,
+        thresholdMet: batchInsights.thresholdMet,
+        suppressedCount: batchInsights.suppressedCount,
+      },
+      nudgesSummary: {
+        optInRate: nudgeOptInRate,
+        deliveries: deliveries.length,
+        snoozedOrDismissed,
+      },
     });
   } catch (error) {
     return failure(error);

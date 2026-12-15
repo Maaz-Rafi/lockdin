@@ -24,6 +24,8 @@ import { studentDisplayName } from '@/lib/auth/display-name';
 import { PageShell } from '@/components/layout/PageShell';
 import { Lockie, type LockieState, type MotionIntensity } from './Lockie';
 import { MindmapView, type MindmapEdgeData, type MindmapTopicNode } from './MindmapView';
+import { MistakeNotebookPanel } from './MistakeNotebookPanel';
+import { NudgeAndInsightsPanel } from './NudgeAndInsightsPanel';
 import { TopicDepthPanel } from './TopicDepthPanel';
 
 interface GuideMission {
@@ -807,6 +809,10 @@ export function GuideWorkspace() {
           topicTitle={nextPendingMission?.title ?? mindmapData?.nodes?.[0]?.title ?? null}
           rescueKit={data?.rescueKit ?? null}
         />
+
+        <MistakeNotebookPanel />
+
+        <NudgeAndInsightsPanel />
 
         <section aria-label="Study tools and recent progress" className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-2">

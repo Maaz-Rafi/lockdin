@@ -15,7 +15,9 @@ import {
 import { Announcements } from '@/components/updates/Announcements';
 import { ExamCountdown } from '@/components/learning/ExamCountdown';
 import { BrandMark } from '@/components/layout/BrandMark';
+import { GuideTeaser } from '@/components/guide/GuideTeaser';
 import { ThemeToggle } from '@/components/theme/ThemeProvider';
+import { readPublicAvatarConfig } from '@/lib/guide/avatar-server';
 import { APP_NAME, APP_TAGLINE } from '@/lib/constants';
 import { HOMEPAGE_DESCRIPTION, HOMEPAGE_TITLE, SITE_KEYWORDS, SITE_STRUCTURED_DATA, SITE_URL } from '@/lib/seo';
 
@@ -94,7 +96,8 @@ const FEATURES = [
   },
 ];
 
-export default function LandingPage() {
+export default async function LandingPage() {
+  const avatarConfig = await readPublicAvatarConfig();
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] flex flex-col">
       {SITE_STRUCTURED_DATA.map((schema, index) => (
@@ -309,6 +312,7 @@ export default function LandingPage() {
             })}
           </div>
         </section>
+        {avatarConfig.teaser_enabled && <GuideTeaser />}
       </main>
 
       {/* Footer */}
