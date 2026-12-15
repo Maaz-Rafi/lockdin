@@ -1,0 +1,21 @@
+{
+  "name": "Lockie",
+  "note": "Native crop size is about 270-365px wide. Use at 120-280 CSS px. Do not upscale beyond native size.",
+  "states": {
+    "idle": "lockie-idle.webp",
+    "greeting": "lockie-happy.webp",
+    "thinking": "lockie-thinking.webp",
+    "working": "lockie-focused.webp",
+    "talking": "lockie-talking.webp",
+    "pointing": "lockie-pointing.webp",
+    "thumbsup": "lockie-thumbsup.webp",
+    "celebrating": "lockie-hyped.webp",
+    "concerned": "lockie-concerned.webp",
+    "sleeping": "lockie-smirk.webp",
+    "focused": "lockie-focused.webp"
+  },
+  "extras": {
+    "logo": "lockie-logo.webp",
+    "fullbody": ["lockie-fullbody-front.webp", "lockie-fullbody-three-quarter.webp", "lockie-fullbody-side.webp"]
+  }
+}
