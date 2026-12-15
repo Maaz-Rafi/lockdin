@@ -203,7 +203,6 @@ CREATE POLICY guide_notif_prefs_owner_read
 
 ALTER TABLE public.guide_nudge_deliveries ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.guide_nudge_deliveries FROM PUBLIC, anon, authenticated;
-GRANT SELECT ON public.guide_nudge_deliveries FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.guide_nudge_deliveries TO authenticated;
 GRANT ALL ON public.guide_nudge_deliveries TO service_role;
 CREATE POLICY guide_nudge_deliveries_owner_read
