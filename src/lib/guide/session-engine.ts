@@ -124,6 +124,7 @@ interface GuideSessionSettingsRow {
   mastery_threshold: number;
   daily_free_limit: number;
   break_interval_minutes: number;
+  kill_switch_sessions: boolean;
 }
 
 interface MaterialUnitTopic {
@@ -185,7 +186,7 @@ async function readSessionSettings(db: SupabaseClient): Promise<GuideSessionSett
   try {
     const { data, error } = await db
       .from('guide_session_settings')
-      .select('mastery_threshold, daily_free_limit, break_interval_minutes')
+      .select('mastery_threshold, daily_free_limit, break_interval_minutes, kill_switch_sessions')
       .eq('singleton', true)
       .maybeSingle();
     if (!error && data) {
@@ -193,6 +194,7 @@ async function readSessionSettings(db: SupabaseClient): Promise<GuideSessionSett
         mastery_threshold: Number(data.mastery_threshold) || 80,
         daily_free_limit: Number(data.daily_free_limit) || 2,
         break_interval_minutes: Number(data.break_interval_minutes) || 25,
+        kill_switch_sessions: Boolean(data.kill_switch_sessions),
       };
     }
   } catch {
@@ -202,6 +204,7 @@ async function readSessionSettings(db: SupabaseClient): Promise<GuideSessionSett
     mastery_threshold: 80,
     daily_free_limit: 2,
     break_interval_minutes: 25,
+    kill_switch_sessions: false,
   };
 }
 
@@ -1785,6 +1788,16 @@ export async function requireGuideSessionContext() {
   const ctx = await guideContext();
   if (!ctx.guideSettings.enabled) {
     return { ctx: null, disabledResponse: guideDisabledResponse() };
+  }
+  const sessionSettings = await readSessionSettings(ctx.db);
+  if (sessionSettings.kill_switch_sessions) {
+    return {
+      ctx: null,
+      disabledResponse: new Response(
+        JSON.stringify({ error: 'Lockie Sessions are temporarily paused by administrators.', code: 'SESSION_PAUSED' }),
+        { status: 503, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' } },
+      ),
+    };
   }
   return { ctx, disabledResponse: null };
 }

@@ -16,9 +16,10 @@ import {
 import { Lockie } from '@/components/guide/Lockie';
 import { AdminGuideAvatarPanel } from './AdminGuideAvatarPanel';
 import { AdminGuideContentQueue } from './AdminGuideContentQueue';
+import { AdminGuideSessionsPanel } from './AdminGuideSessionsPanel';
 import { sanitizeLockieText } from '@/lib/guide/persona.mjs';
 
-type AdminTab = 'settings' | 'persona' | 'gates' | 'graph' | 'content' | 'analytics' | 'feedback';
+type AdminTab = 'settings' | 'sessions' | 'persona' | 'gates' | 'graph' | 'content' | 'analytics' | 'feedback';
 
 export function AdminGuideConsole() {
   const [tab, setTab] = useState<AdminTab>('settings');
@@ -240,6 +241,7 @@ export function AdminGuideConsole() {
       <div role="tablist" className="flex flex-wrap gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1">
         {[
           { key: 'settings', label: 'Rollout & Switch', Icon: Sliders },
+          { key: 'sessions', label: 'Sessions & Readiness', Icon: CheckCircle2 },
           { key: 'persona', label: 'Persona & Preview', Icon: Sparkles },
           { key: 'gates', label: 'Feature Gates', Icon: Shield },
           { key: 'graph', label: 'Topic Graph', Icon: GitBranch },
@@ -262,6 +264,13 @@ export function AdminGuideConsole() {
           </button>
         ))}
       </div>
+
+      {tab === 'sessions' && (
+        <AdminGuideSessionsPanel
+          onNotice={flash}
+          onError={(msg) => setErrMsg(msg)}
+        />
+      )}
 
       {tab === 'settings' && (
         <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-4 max-w-2xl">
