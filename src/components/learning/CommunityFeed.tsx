@@ -5,6 +5,7 @@ import { Heart, MessageCircle, Plus, Trophy } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { PageShell } from '@/components/layout/PageShell';
 import { useAIAvailability } from '@/components/ai/use-ai-availability';
+import { StudentAvatar } from '@/components/ui/StudentAvatar';
 import { learningRequest, useLearningCatalog } from './use-learning';
 
 type Post = { id: string; title: string; content: string; subject_id: string | null; display_name: string;
@@ -118,9 +119,11 @@ function CommunityFeedView({ kind, linkedId }: { kind: 'topper' | 'doubt'; linke
   function renderReply(post: Post, reply: Reply) {
     return <div className="space-y-2 rounded-lg bg-[var(--surface-2)] p-3">
       {reply.content === null ? <p className="text-xs text-[var(--text-2)]">Comment deleted</p> : <>
-        <p className="text-xs font-semibold">{reply.display_name}
-          {post.accepted_id === reply.id && <span className="ml-2 text-[var(--success-text)]">Accepted answer</span>}
-        </p>
+        <div className="flex items-center gap-2 text-xs font-semibold">
+          <StudentAvatar name={reply.display_name} seed={reply.display_name} size="xs" />
+          <span>{reply.display_name}</span>
+          {post.accepted_id === reply.id && <span className="ml-1 text-[var(--success-text)]">Accepted answer</span>}
+        </div>
         <p className="whitespace-pre-wrap break-words text-sm">{reply.content}</p>
         <div className="flex flex-wrap gap-2">
           {topper && !reply.parent_id && <button className={action} onClick={() => setParent(reply)}>Reply</button>}
@@ -169,10 +172,12 @@ function CommunityFeedView({ kind, linkedId }: { kind: 'topper' | 'doubt'; linke
       {loading && !posts.length && <p role="status">Loading {topper ? 'advice' : 'doubts'}…</p>}
       {!loading && !posts.length && !error && <p className="text-sm text-[var(--text-2)]">{topper ? 'No advice has been published.' : 'No doubts match this view.'}</p>}
       {posts.map(post => <article key={post.id} className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5">
-        <p className="flex flex-wrap gap-2 text-xs text-[var(--blue)]">
-          <span>{catalog?.subjects.find(subject => subject.id === post.subject_id)?.name}</span>
-          <span>{post.display_name}</span>{!topper && post.resolved && <span className="text-[var(--success-text)] font-semibold">Resolved</span>}
-        </p>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--blue)]">
+          <StudentAvatar name={post.display_name} seed={post.display_name} size="xs" />
+          <span className="font-semibold text-[var(--text)]">{post.display_name}</span>
+          <span>· {catalog?.subjects.find(subject => subject.id === post.subject_id)?.name}</span>
+          {!topper && post.resolved && <span className="text-[var(--success-text)] font-semibold">Resolved</span>}
+        </div>
         <h2 className="text-lg font-semibold">{post.title}</h2>
         <p className="whitespace-pre-wrap break-words text-sm text-[var(--text-2)]">{post.content}</p>
         {!!post.tags.length && <p className="text-xs text-[var(--text-2)]">{post.tags.join(' · ')}</p>}

@@ -26,6 +26,7 @@ import { ThemeToggle } from '@/components/theme/ThemeProvider';
 import { ModeSwitch } from '@/components/guide/ModeSwitch';
 import { useMembershipTier } from '@/components/billing/MembershipIdentity';
 import { useStudent } from '@/components/auth/StudentProvider';
+import { StudentAvatar } from '@/components/ui/StudentAvatar';
 
 interface NavbarProps {
   onMobileMenuOpen?: () => void;
@@ -141,24 +142,15 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
             className="flex min-h-11 min-w-11 items-center justify-center gap-2 px-1.5 rounded-xl hover:bg-[var(--surface-3)] transition-colors"
             aria-expanded={isDropdownOpen}
           >
-            <div
-              className={
-                tier !== 'free'
-                  ? 'w-9 h-9 rounded-full p-[2px] flex items-center justify-center'
-                  : 'w-8 h-8 rounded-full bg-[var(--blue-soft)] border border-[var(--line-strong)] flex items-center justify-center font-semibold text-xs text-[var(--blue)]'
-              }
-              style={tier !== 'free' ? { background: 'var(--gold-foil)' } : undefined}
-            >
-              <div
-                className={
-                  tier !== 'free'
-                    ? 'w-full h-full rounded-full bg-[var(--surface)] flex items-center justify-center font-semibold text-xs text-[var(--gold)]'
-                    : ''
-                }
-              >
-                {studentDisplayName(profile)[0]}
-              </div>
-            </div>
+            <StudentAvatar
+              name={studentDisplayName(profile)}
+              seed={profile.id}
+              avatarKey={profile.avatar_key}
+              avatarUrl={profile.avatar_url}
+              avatarStatus={profile.avatar_status}
+              size={tier !== 'free' ? 'md' : 'sm'}
+              goldRing={tier !== 'free'}
+            />
             <div className="hidden lg:block text-left">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text)] leading-none">
                 <span className="max-w-[7.5rem] truncate">{studentDisplayName(profile)}</span>

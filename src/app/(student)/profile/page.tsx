@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { Settings, ShieldCheck, Zap } from 'lucide-react';
 import { PageShell } from '@/components/layout/PageShell';
 import { useStudent } from '@/components/auth/StudentProvider';
+import { AvatarCustomizer, StudentAvatar } from '@/components/ui/StudentAvatar';
 
 export default function ProfilePage() {
   const { profile, xp } = useStudent();
@@ -16,9 +17,14 @@ export default function ProfilePage() {
         {/* Profile Header Banner */}
         <div className="p-6 sm:p-8 rounded-2xl bg-[var(--surface)] border border-[var(--line)] flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <div className="flex items-center gap-4">
-            <div className="w-16 h-16 rounded-2xl bg-[var(--blue-soft)] border border-[var(--blue)] flex items-center justify-center font-black text-2xl text-[var(--blue)]">
-              {studentDisplayName(profile)[0]}
-            </div>
+            <StudentAvatar
+              name={studentDisplayName(profile)}
+              seed={profile.id}
+              avatarKey={profile.avatar_key}
+              avatarUrl={profile.avatar_url}
+              avatarStatus={profile.avatar_status}
+              size="xl"
+            />
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-xl sm:text-2xl font-extrabold text-[var(--text)]">
@@ -52,6 +58,8 @@ export default function ProfilePage() {
           <div data-testid="profile-total-xp" className="text-2xl font-black text-[var(--text)]">{xp ?? '—'}</div>
           <div className="text-xs text-[var(--text-2)] uppercase font-bold">Total Profile XP</div>
         </div>
+
+        <AvatarCustomizer />
       </div>
     </PageShell>
   );

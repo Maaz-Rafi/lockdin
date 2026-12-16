@@ -5,6 +5,7 @@ import {useRouter} from 'next/navigation';
 import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
 import {Clock,Loader2,Lock,Swords,Trophy,Users} from 'lucide-react';
 import {KahootChoices} from '@/components/arena/KahootChoices';
+import {StudentAvatar} from '@/components/ui/StudentAvatar';
 import {useStudent} from '@/components/auth/StudentProvider';
 import {useLearningCatalog} from '@/components/learning/use-learning';
 import {asText,button,card,field,hubFetch,Label,primary} from '@/components/hub/ui';
@@ -508,9 +509,8 @@ function playerInfo(state:BattleState,host:boolean){
 }
 
 function PlayerCard({name,you,points,info}:{name:string;you:boolean;points:number;info:string}){
-  const initials=name.trim().split(/\s+/).slice(0,2).map(word=>word[0]).join('').toUpperCase();
   return <article className={card+' grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-2 p-2 sm:gap-3 sm:p-4'}>
-    <span aria-hidden="true" className={'grid size-8 place-items-center rounded-full text-xs font-semibold sm:size-10 '+(you?'bg-[var(--accent-soft)] text-[var(--accent)]':'bg-[var(--accent-soft)] text-[var(--accent)]')}>{initials}</span>
+    <StudentAvatar name={name} seed={name} size="md" />
     <div className="min-w-0"><p className="break-words text-sm font-semibold">{name}{you&&<span className="ml-1 text-xs text-[var(--accent)]">You</span>}</p>
       <p className="text-xs text-[var(--text-2)]">{info}</p></div>
     <strong key={points} className="col-span-2 text-xl tabular-nums motion-safe:animate-in motion-safe:fade-in">{points} <span className="text-xs font-normal text-[var(--text-2)]">pts</span></strong>

@@ -15,6 +15,7 @@ import { PageShell } from '@/components/layout/PageShell';
 import { useStudent } from '@/components/auth/StudentProvider';
 import { invalidateLearningCache } from '@/components/learning/use-learning';
 import { formatSemesterLabel } from '@/lib/learning/semesters.mjs';
+import { AvatarCustomizer } from '@/components/ui/StudentAvatar';
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -84,6 +85,8 @@ export default function SettingsPage() {
           <span>/</span>
           <span className="text-[var(--text)] font-semibold">Account Settings</span>
         </div>
+
+        <AvatarCustomizer />
 
         <div className="p-6 sm:p-8 rounded-2xl bg-[var(--surface)] border border-[var(--line)] shadow-2xl space-y-6">
           <div className="space-y-1">

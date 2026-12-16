@@ -12,6 +12,9 @@ export interface Profile {
   full_name: string | null;
   nickname: string | null;
   avatar_url: string | null;
+  avatar_key?: string | null;
+  avatar_storage_path?: string | null;
+  avatar_status?: 'preset' | 'approved' | 'removed' | null;
   semester: number;
   batch_id?: string | null;
   current_semester_id?: string | null;

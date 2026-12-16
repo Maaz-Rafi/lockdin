@@ -24,6 +24,7 @@ import type { ExamEvent } from '@/lib/learning/types';
 import { useDashboardCatalog } from '@/components/learning/use-learning';
 import { useStudent } from '@/components/auth/StudentProvider';
 import { Lockie } from '@/components/guide/Lockie';
+import { StudentAvatar } from '@/components/ui/StudentAvatar';
 import { PageShell } from '@/components/layout/PageShell';
 import { button, card } from '@/components/hub/ui';
 
@@ -468,9 +469,14 @@ export default function DashboardPage() {
                         <span className="w-4 font-mono text-xs font-bold tabular-nums text-[var(--text-3)]">
                           {row.rank}
                         </span>
-                        <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[var(--surface-3)] text-[11px] font-bold text-[var(--text)]">
-                          {row.nickname.slice(0, 1).toUpperCase()}
-                        </span>
+                        <StudentAvatar
+                          name={row.own ? displayName : row.nickname}
+                          seed={row.own ? profile.id : row.nickname}
+                          avatarKey={row.own ? profile.avatar_key : undefined}
+                          avatarUrl={row.own ? profile.avatar_url : undefined}
+                          avatarStatus={row.own ? profile.avatar_status : undefined}
+                          size="xs"
+                        />
                         <span className="truncate text-xs font-medium text-[var(--text)]">
                           {row.own ? 'You' : row.nickname}
                         </span>
@@ -486,9 +492,14 @@ export default function DashboardPage() {
                         <span className="w-4 font-mono text-xs font-bold tabular-nums text-[var(--accent-text)]">
                           {myRank.rank}
                         </span>
-                        <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[var(--accent)] text-[11px] font-bold text-[#202B36]">
-                          {displayName.slice(0, 1).toUpperCase()}
-                        </span>
+                        <StudentAvatar
+                          name={displayName}
+                          seed={profile.id}
+                          avatarKey={profile.avatar_key}
+                          avatarUrl={profile.avatar_url}
+                          avatarStatus={profile.avatar_status}
+                          size="xs"
+                        />
                         <span className="truncate text-xs text-[var(--text)]">You</span>
                       </div>
                       <span data-testid="dashboard-total-xp" className="font-mono text-xs font-bold tabular-nums text-[var(--accent-text)]">

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Crown, Medal, Swords, Users } from 'lucide-react';
 import { studentDisplayName } from '@/lib/auth/display-name';
+import { StudentAvatar } from '@/components/ui/StudentAvatar';
 import { PageShell } from '@/components/layout/PageShell';
 import { useStudent } from '@/components/auth/StudentProvider';
 import { useMembershipTier } from '@/components/billing/MembershipIdentity';
@@ -139,9 +140,15 @@ export default function LeaderboardPage() {
                     )}
                   </div>
                   <div className="flex items-center gap-3 pt-1">
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--surface-3)] text-sm font-bold text-[var(--text)]">
-                      {row.nickname.slice(0, 1).toUpperCase()}
-                    </span>
+                    <StudentAvatar
+                      name={row.own ? studentDisplayName(profile) : row.nickname}
+                      seed={row.own ? profile.id : row.nickname}
+                      avatarKey={row.own ? profile.avatar_key : undefined}
+                      avatarUrl={row.own ? profile.avatar_url : undefined}
+                      avatarStatus={row.own ? profile.avatar_status : undefined}
+                      size="md"
+                      goldRing={row.rank === 1}
+                    />
                     <div className="min-w-0">
                       <div className="text-base font-bold text-[var(--text)] truncate">
                         {row.own ? `${studentDisplayName(profile)} (You)` : row.nickname}
@@ -175,9 +182,14 @@ export default function LeaderboardPage() {
                         <td className="p-4 font-mono tabular-nums text-[var(--text-2)]">#{row.rank}</td>
                         <td className="p-4">
                           <div className="flex items-center gap-2.5">
-                            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--surface-3)] text-xs font-bold text-[var(--text)]">
-                              {row.nickname.slice(0, 1).toUpperCase()}
-                            </span>
+                            <StudentAvatar
+                              name={row.own ? studentDisplayName(profile) : row.nickname}
+                              seed={row.own ? profile.id : row.nickname}
+                              avatarKey={row.own ? profile.avatar_key : undefined}
+                              avatarUrl={row.own ? profile.avatar_url : undefined}
+                              avatarStatus={row.own ? profile.avatar_status : undefined}
+                              size="sm"
+                            />
                             <span className="break-words font-medium text-[var(--text)]">{row.nickname}</span>
                             {row.own && (
                               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-text)]">

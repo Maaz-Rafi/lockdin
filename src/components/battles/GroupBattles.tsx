@@ -15,6 +15,7 @@ import {
   Users,
 } from 'lucide-react';
 import { KahootChoices, QuizLockieBanner } from '@/components/arena/KahootChoices';
+import { StudentAvatar } from '@/components/ui/StudentAvatar';
 import { button, card, field, hubFetch, Label, primary } from '@/components/hub/ui';
 import { useLearningCatalog } from '@/components/learning/use-learning';
 import { usePrivateSignal } from '@/components/updates/realtime';
@@ -413,9 +414,7 @@ export function GroupBattleRoom({ roomId }: { roomId: string }) {
                       key={p.userId}
                       className="flex items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface-2)]/60 px-3 py-2.5"
                     >
-                      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--blue-soft)] text-xs font-bold text-[var(--blue)]">
-                        {p.displayName.slice(0, 1).toUpperCase()}
-                      </span>
+                      <StudentAvatar name={p.displayName} seed={p.userId} size="sm" />
                       <div className="min-w-0">
                         <div className="truncate text-xs font-semibold text-[var(--text)]">
                           {p.displayName} {p.own && <span className="text-[var(--accent-text)]">(You)</span>}
