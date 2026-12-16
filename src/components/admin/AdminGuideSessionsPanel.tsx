@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, Check, Play, RefreshCw, ShieldAlert, Trash2, X } from 'lucide-react';
+import { useAdminSemester } from './AdminSemesterContext';
 
 interface ReadinessRow {
   subjectId: string;
@@ -35,6 +36,7 @@ export function AdminGuideSessionsPanel({
   onNotice: (msg: string) => void;
   onError: (msg: string) => void;
 }) {
+  const { matchesSubject } = useAdminSemester();
   const [readiness, setReadiness] = useState<ReadinessRow[]>([]);
   const [contentItems, setContentItems] = useState<ContentItemRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -152,7 +154,8 @@ export function AdminGuideSessionsPanel({
     }
   };
 
-  const drafts = contentItems.filter((c) => c.status === 'draft');
+  const drafts = contentItems.filter((c) => c.status === 'draft' && matchesSubject(c.subject_id));
+  const filteredReadiness = readiness.filter((r) => matchesSubject(r.subjectId));
 
   return (
     <div className="space-y-6">
@@ -177,7 +180,7 @@ export function AdminGuideSessionsPanel({
         </div>
 
         <div className="space-y-2.5">
-          {readiness.map((row) => (
+          {filteredReadiness.map((row) => (
             <div
               key={row.subjectId}
               className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3.5"

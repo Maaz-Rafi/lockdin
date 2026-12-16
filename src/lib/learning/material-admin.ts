@@ -58,13 +58,14 @@ async function placement(
   subjectId: unknown,
   chapterId: unknown,
   publish: boolean,
+  semesterId?: unknown,
 ) {
   if (!uuid.test(text(subjectId)))
     throw new LearningError(422, 'Select a subject.');
   if (!uuid.test(text(chapterId)))
     throw new LearningError(422, 'Select a chapter.');
   const [subject, chapter] = await Promise.all([
-    db.from('subjects').select('id,status').eq('id', subjectId).maybeSingle(),
+    db.from('subjects').select('id,status,semester').eq('id', subjectId).maybeSingle(),
     db
       .from('units')
       .select('id,subject_id,status')
@@ -85,6 +86,25 @@ async function placement(
       422,
       'Select a chapter that belongs to this subject.',
     );
+  if (uuid.test(text(semesterId))) {
+    const [semRes, linkRes] = await Promise.all([
+      db.from('academic_semesters').select('id,semester_number').eq('id', text(semesterId)).maybeSingle(),
+      db
+        .from('semester_subjects')
+        .select('subject_id')
+        .eq('semester_id', text(semesterId))
+        .eq('subject_id', subject.data.id)
+        .maybeSingle(),
+    ]);
+    const linked = Boolean(linkRes.data);
+    const numMatch = semRes.data && Number(subject.data.semester) === Number(semRes.data.semester_number);
+    if (!semRes.error && semRes.data && !linked && !numMatch) {
+      throw new LearningError(
+        422,
+        'The selected subject does not belong to the active semester filter.',
+      );
+    }
+  }
   if (
     publish &&
     (subject.data.status !== 'published' || chapter.data.status !== 'published')
@@ -220,6 +240,7 @@ export async function manageMaterials(request: Request) {
         subjectId,
         chapterId,
         publish && current?.status !== 'published',
+        replacement ? undefined : input.semesterId,
       );
       const { data, error } = await db.rpc('stage_chapter_material', {
         p_id: id,

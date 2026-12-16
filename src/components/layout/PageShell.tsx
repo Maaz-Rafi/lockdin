@@ -6,6 +6,7 @@ import { Sidebar } from './Sidebar';
 import { Navbar } from './Navbar';
 import { MobileNav } from './MobileNav';
 import { LaunchBanner } from '@/components/billing/LaunchBanner';
+import { SemesterRolloutNotice } from '@/components/updates/SemesterRolloutNotice';
 import {
   MembershipIdentityProvider,
   UnlockOverlay,
@@ -39,6 +40,7 @@ function PageShellInner({ children, workspace = false }: PageShellProps) {
       {/* Main content column */}
       <div className="flex-1 flex flex-col min-w-0 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
         <Navbar key={pathname} onMobileMenuOpen={() => setMobileMenuOpen(true)} />
+        <SemesterRolloutNotice />
         <LaunchBanner />
         <main
           id="main-content"

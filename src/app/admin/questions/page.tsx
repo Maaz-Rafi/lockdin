@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { asText, button, card, field, hubFetch, Label, primary } from '@/components/hub/ui';
+import { useAdminSemester } from '@/components/admin/AdminSemesterContext';
 import type { BattleQuestion } from '@/lib/battle-types';
 
 const api = '/api/admin/battle-questions';
 const uploadApi = '/api/admin/battle-questions/upload';
 type Difficulty = 'easy' | 'medium' | 'hard';
 const DIFFICULTIES: readonly Difficulty[] = ['easy', 'medium', 'hard'];
-type Subject = { id: string; name: string };
+type Subject = { id: string; name: string; semester?: number | null };
 type Question = Required<BattleQuestion> & {
   id: string;
   difficulty: string;
@@ -58,6 +59,7 @@ type UploadPreview = {
 };
 
 export default function BattleQuestions() {
+  const { matchesSubject } = useAdminSemester();
   const [data, setData] = useState<Data | null>(null);
   const [filter, setFilter] = useState('approved');
   const [filterSubject, setFilterSubject] = useState('');
@@ -371,7 +373,14 @@ export default function BattleQuestions() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--line)]">
-                {data.chapters.map((ch) => {
+                {(data?.chapters ?? [])
+                  .filter((ch) => {
+                    const sub = data?.subjects?.find((s) => s.id === ch.subject_id) as
+                      | (Subject & { semester?: number })
+                      | undefined;
+                    return matchesSubject(ch.subject_id, sub?.semester ?? null);
+                  })
+                  .map((ch) => {
                   const counts = data.coverage?.[ch.id] ?? { easy: 0, medium: 0, hard: 0 };
                   const sum = counts.easy + counts.medium + counts.hard;
                   const active = filterChapter === ch.id;
@@ -430,11 +439,13 @@ export default function BattleQuestions() {
               }}
             >
               <option value="">Choose a subject</option>
-              {data?.subjects.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
+              {data?.subjects
+                .filter((item) => matchesSubject(item.id, item.semester))
+                .map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
             </select>
           </Label>
           <Label text="Chapter">
@@ -625,11 +636,13 @@ export default function BattleQuestions() {
               }}
             >
               <option value="">Choose a subject</option>
-              {data?.subjects.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
+              {data?.subjects
+                .filter((item) => matchesSubject(item.id, item.semester))
+                .map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
             </select>
           </Label>
           <Label text="Chapter">
@@ -746,11 +759,13 @@ export default function BattleQuestions() {
               }}
             >
               <option value="">All subjects</option>
-              {data?.subjects.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
+              {data?.subjects
+                .filter((item) => matchesSubject(item.id, item.semester))
+                .map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
             </select>
           </Label>
           <Label text="Chapter">

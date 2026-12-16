@@ -60,6 +60,27 @@ def collect_presence_snapshot() -> bool:
         return False
 
 
+def tick_semester_rollout() -> bool:
+    """Execute scheduled future semester rollouts atomically when effective_from arrives."""
+    try:
+        import requests
+        sys.path.insert(0, str(WORKER_DIR))
+        from run import config, worker_headers
+
+        values = config()
+        url = values['WORKER_APP_URL'].rstrip('/') + '/api/internal/semester-rollout/tick'
+        response = requests.post(
+            url,
+            json={},
+            headers=worker_headers(values),
+            timeout=(8, 20),
+            allow_redirects=False,
+        )
+        return response.status_code == 200
+    except Exception:
+        return False
+
+
 def drain_all() -> int:
     """Drain up to 10 queued jobs sequentially across document and media queues."""
     failed = False
@@ -90,6 +111,7 @@ def main() -> int:
             now = time.monotonic()
             if now - last_snapshot >= PRESENCE_INTERVAL_SECONDS:
                 collect_presence_snapshot()
+                tick_semester_rollout()
                 last_snapshot = now
             env = {'WORKER_PRIVATE_FIRST': str(cycle % 2)}
             _, doc_job = run_once('run.py', env)

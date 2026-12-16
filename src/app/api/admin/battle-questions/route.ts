@@ -97,7 +97,7 @@ export async function GET(request: Request) {
           .select('battle_id,round,reason,created_at')
           .order('created_at', { ascending: false })
           .limit(50),
-        db.from('subjects').select('id,name').eq('status', 'published').order('sort_order'),
+        db.from('subjects').select('id,name,semester').eq('status', 'published').order('sort_order'),
         db.from('units').select('id,name,subject_id').eq('status', 'published').order('sort_order'),
         db
           .from('topics')

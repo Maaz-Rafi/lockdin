@@ -6,6 +6,7 @@ import { getStudentAIAvailability } from '@/lib/ai/gateway';
 import { openAIModels, openAIUsage } from '@/lib/ai/openai-responses.mjs';
 import { checkMinorPromptSafety } from '@/lib/ai/safety.mjs';
 import { logActivity } from '@/lib/learning/activity-log';
+import { getEffectiveStudentSemester } from '@/lib/learning/semester-scope';
 import { getCanonicalChapterProgress } from '@/lib/learning/progress-server';
 import { LearningError, rateLimit } from '@/lib/learning/server';
 import { readRescueKitWindowState } from './content-server';
@@ -534,7 +535,7 @@ export async function bootstrapLockieSession(
       .order('sort_order'),
     db
       .from('exam_events')
-      .select('id, name, semester, exam_type, start_date, start_time, end_date, featured, active, status')
+      .select('id, name, semester, semester_id, exam_type, start_date, start_time, end_date, featured, active, status')
       .eq('status', 'published')
       .eq('active', true)
       .gte('start_date', todayIst)
@@ -577,6 +578,7 @@ export async function bootstrapLockieSession(
     readSessionSettings(db),
   ]);
 
+  const effectiveSem = await getEffectiveStudentSemester(db, profile);
   const allSubjects = (subjectsRes.data ?? []) as Array<{
     id: string;
     name: string;
@@ -584,8 +586,12 @@ export async function bootstrapLockieSession(
     slug: string;
     semester: number;
   }>;
-  const semesterSubjects = allSubjects.filter((s) => !s.semester || s.semester === profile.semester);
-  const subjects = semesterSubjects.length ? semesterSubjects : allSubjects;
+  const semesterSubjects = allSubjects.filter((s) =>
+    effectiveSem.allowedSubjectIds.size > 0
+      ? effectiveSem.allowedSubjectIds.has(s.id)
+      : !s.semester || s.semester === effectiveSem.semesterNumber,
+  );
+  const subjects = semesterSubjects;
 
   const activeSession = (activeSessionRes.data as LockieSessionRecord | null) ?? null;
   const chosenSubject =
@@ -610,7 +616,10 @@ export async function bootstrapLockieSession(
     : null;
 
   const exams = (examsRes.data ?? []).filter(
-    (e) => !e.semester || e.semester === profile.semester,
+    (e) =>
+      (e.semester_id && e.semester_id === effectiveSem.semesterId) ||
+      !e.semester ||
+      e.semester === effectiveSem.semesterNumber,
   );
   const nearestExam = exams.find((e) => e.featured) ?? exams[0] ?? null;
   const daysLeft = nearestExam ? daysUntilIstDate(nearestExam.start_date) : null;
@@ -619,7 +628,9 @@ export async function bootstrapLockieSession(
     student: {
       id: profile.id,
       firstName: studentGreetingName(profile),
-      semester: profile.semester,
+      semester: effectiveSem.semesterNumber,
+      semesterId: effectiveSem.semesterId,
+      semesterName: effectiveSem.semesterName,
     },
     persona: normalizePersona(personaRes.data),
     ai: aiAvailability,
@@ -758,7 +769,7 @@ export async function startLockieSession(
       .order('sort_order'),
     db
       .from('exam_events')
-      .select('id, name, semester, exam_type, start_date, featured')
+      .select('id, name, semester, semester_id, exam_type, start_date, featured')
       .eq('status', 'published')
       .eq('active', true)
       .gte('start_date', todayIst)
@@ -766,20 +777,30 @@ export async function startLockieSession(
       .limit(10),
   ]);
 
-  const subjects = (subjectsRes.data ?? []) as Array<{ id: string; name: string; code: string; slug: string; semester: number }>;
+  const effectiveSem = await getEffectiveStudentSemester(db, profile);
+  const subjects = ((subjectsRes.data ?? []) as Array<{ id: string; name: string; code: string; slug: string; semester: number }>).filter(
+    (s) =>
+      effectiveSem.allowedSubjectIds.size > 0
+        ? effectiveSem.allowedSubjectIds.has(s.id)
+        : !s.semester || s.semester === effectiveSem.semesterNumber,
+  );
   const pickedSubject =
     subjects.find((s) => s.id === input.subjectId) ??
-    subjects.find((s) => s.semester === profile.semester) ??
     subjects[0] ??
     null;
 
   if (!pickedSubject) {
-    throw new LearningError(404, 'No published subjects available yet.');
+    throw new LearningError(404, 'No published subjects available in your active semester yet.');
   }
 
   const pickedExam =
     (examsRes.data ?? []).find((e) => e.id === input.examId) ??
-    (examsRes.data ?? []).find((e) => !e.semester || e.semester === profile.semester) ??
+    (examsRes.data ?? []).find(
+      (e) =>
+        (e.semester_id && e.semester_id === effectiveSem.semesterId) ||
+        !e.semester ||
+        e.semester === effectiveSem.semesterNumber,
+    ) ??
     null;
 
   const catalog = await loadSubjectLearningCatalog(db, pickedSubject.id, profile.id);

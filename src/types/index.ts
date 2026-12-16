@@ -13,6 +13,8 @@ export interface Profile {
   nickname: string | null;
   avatar_url: string | null;
   semester: number;
+  current_semester_id?: string | null;
+  academic_semester_id?: string | null;
   role: UserRole;
   status: UserStatus;
   onboarding_completed: boolean;

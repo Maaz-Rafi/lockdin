@@ -69,11 +69,35 @@ export function LearningBrowser({
     [exam, setExam] = useState('mid_sem'),
     [viewer, setViewer] = useState<string | null>(initialResource || null),
     [saving, setSaving] = useState<string | null>(null),
-    [saveError, setSaveError] = useState('');
+    [saveError, setSaveError] = useState(''),
+    [crossSemester, setCrossSemester] = useState<{
+      slug: string;
+      targetSemesterId?: string | null;
+      targetSemesterNumber?: number | null;
+      targetSemesterName?: string | null;
+      subjectName?: string;
+    } | null>(null),
+    [switchingSem, setSwitchingSem] = useState(false);
   const subject = data?.subjects.find((s) => s.slug === slug),
     chapter = data?.chapters.find(
       (c) => c.id === chapterId && c.subject_id === subject?.id,
     );
+  useEffect(() => {
+    if (loading || !data || !slug || (mode !== 'subject' && mode !== 'chapter') || subject) {
+      return;
+    }
+    const ctrl = new AbortController();
+    fetch(`/api/student/semester?checkSlug=${encodeURIComponent(slug)}`, { signal: ctrl.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!ctrl.signal.aborted) {
+          setCrossSemester(json?.crossSemester ? { slug, ...json.crossSemester } : null);
+        }
+      })
+      .catch(() => undefined);
+    return () => ctrl.abort();
+  }, [loading, data, slug, mode, subject]);
+  const activeCrossSemester = !subject && slug && crossSemester?.slug === slug ? crossSemester : null;
   const effectiveSubject =
     subjectFilter ??
     (mode === 'vault' && slug
@@ -525,6 +549,38 @@ export function LearningBrowser({
                 (resource) => resource.subject_id === subject.id,
               )}
             />
+          ) : activeCrossSemester ? (
+            <div className={`${box} space-y-3`}>
+              <p className="text-sm font-medium text-[var(--text)]">
+                This is from {activeCrossSemester.targetSemesterName || `Semester ${activeCrossSemester.targetSemesterNumber ?? ''}`}. Switch semester to view?
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {activeCrossSemester.targetSemesterId && (
+                  <button
+                    type="button"
+                    disabled={switchingSem}
+                    onClick={async () => {
+                      setSwitchingSem(true);
+                      try {
+                        await learningRequest('/api/student/profile', {
+                          method: 'PATCH',
+                          body: JSON.stringify({ current_semester_id: activeCrossSemester.targetSemesterId }),
+                        });
+                        window.location.reload();
+                      } finally {
+                        setSwitchingSem(false);
+                      }
+                    }}
+                    className="inline-flex min-h-10 items-center rounded-xl bg-[var(--accent)] px-4 text-xs font-bold text-[#202B36] hover:bg-[var(--accent-hover)] disabled:opacity-50"
+                  >
+                    {switchingSem ? 'Switching...' : `Switch to ${activeCrossSemester.targetSemesterName || 'that semester'}`}
+                  </button>
+                )}
+                <Link href="/subjects" className={link}>
+                  Back to my semester
+                </Link>
+              </div>
+            </div>
           ) : (
             <p>Subject not found or not published.</p>
           ))}

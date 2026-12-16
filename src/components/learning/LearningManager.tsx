@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Archive, Edit2, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { learningRequest } from './use-learning';
 import { SyllabusDocumentEditor } from './SyllabusDocumentEditor';
+import { useAdminSemester } from '@/components/admin/AdminSemesterContext';
 type Value = string | number | boolean | null;
 type Row = Record<string, Value>;
 type Data = Record<string, Row[]>;
@@ -181,6 +182,7 @@ export function LearningManager({
 }: {
   section?: string;
 }) {
+  const { matchesSubject, activeSemesterNumber } = useAdminSemester();
   const [entity, setEntity] = useState(section),
     [data, setData] = useState<Data>({}),
     [error, setError] = useState(''),
@@ -305,6 +307,19 @@ export function LearningManager({
   const search = filter.trim().toLowerCase();
   const showChapters = entity === 'chapters';
   const records = (data[spec.table] || [])
+    .filter((row) => {
+      if (entity === 'subjects') {
+        return matchesSubject(String(row.id), Number(row.semester ?? 0));
+      }
+      if (row.subject_id) {
+        const sub = (data.subjects || []).find((s) => s.id === row.subject_id);
+        return matchesSubject(String(row.subject_id), sub ? Number(sub.semester ?? 0) : null);
+      }
+      if (entity === 'exam-events' && activeSemesterNumber !== null) {
+        return Number(row.semester ?? 0) === activeSemesterNumber;
+      }
+      return true;
+    })
     .filter(row => showChapters || `${row.name || row.title || ''} ${row.code || ''}`.toLowerCase().includes(search))
     .sort((a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0));
   const chapterGroups = showChapters

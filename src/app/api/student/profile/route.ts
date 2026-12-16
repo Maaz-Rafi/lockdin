@@ -15,11 +15,11 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: 'Invalid request.' }, { status: 400 });
   }
 
-  const allowedKeys = ['nickname', 'is_public', 'theme_preference', 'preferred_mode'];
+  const allowedKeys = ['nickname', 'is_public', 'theme_preference', 'preferred_mode', 'current_semester_id'];
   const keys = body && typeof body === 'object' ? Object.keys(body) : [];
   if (!keys.length || keys.some((key) => !allowedKeys.includes(key))) {
     return NextResponse.json(
-      { error: 'Only nickname, leaderboard privacy, theme, and study mode preferences can be updated.' },
+      { error: 'Only nickname, leaderboard privacy, theme, study mode, and semester preferences can be updated.' },
       { status: 400 },
     );
   }
@@ -51,6 +51,25 @@ export async function PATCH(request: Request) {
   }
 
   const supabase = await createServerSupabaseClient();
+  if ('current_semester_id' in body) {
+    const semId = typeof body.current_semester_id === 'string' ? body.current_semester_id.trim() : '';
+    if (!semId) {
+      return NextResponse.json({ error: 'Select a valid published semester.' }, { status: 400 });
+    }
+    const { data: semRow } = await supabase
+      .from('academic_semesters')
+      .select('id, semester_number, status')
+      .eq('id', semId)
+      .eq('status', 'published')
+      .maybeSingle();
+    if (!semRow) {
+      return NextResponse.json({ error: 'Only published semesters can be selected.' }, { status: 400 });
+    }
+    update.current_semester_id = semRow.id;
+    update.academic_semester_id = semRow.id;
+    update.semester = Number(semRow.semester_number) || access.profile.semester;
+  }
+
   const { data, error } = await supabase
     .from('profiles')
     .update(update)

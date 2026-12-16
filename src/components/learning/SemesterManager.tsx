@@ -16,6 +16,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { learningRequest } from '@/components/learning/use-learning';
+import { useAdminSemester } from '@/components/admin/AdminSemesterContext';
 import { formatSemesterLabel } from '@/lib/learning/semesters.mjs';
 import type { AcademicSemester, LearningSubject, Publication, SemesterSubject } from '@/lib/learning/types';
 
@@ -66,6 +67,7 @@ const statusBadge: Record<Publication, string> = {
 };
 
 export function SemesterManager() {
+  const { reloadSemesters } = useAdminSemester();
   const [data, setData] = useState<SemesterData | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -256,6 +258,27 @@ export function SemesterManager() {
         });
       },
       `Semester "${semester.name}" permanently deleted.`,
+    );
+  }
+
+  async function activateLatest(semester: AcademicSemester) {
+    if (
+      typeof window !== 'undefined' &&
+      !window.confirm(
+        `Make ${formatSemesterLabel(semester)} the Latest active semester for all approved students? Students will be moved automatically and shown a gentle notice with a link to Profile Settings.`,
+      )
+    ) {
+      return;
+    }
+    await runAction(
+      async () => {
+        await learningRequest('/api/admin/semesters', {
+          method: 'POST',
+          body: JSON.stringify({ action: 'activate_latest', id: semester.id }),
+        });
+        await reloadSemesters();
+      },
+      `${formatSemesterLabel(semester)} is now Latest and active for students.`,
     );
   }
 
@@ -551,6 +574,17 @@ export function SemesterManager() {
                     </div>
 
                     <div className="flex flex-wrap gap-2">
+                      {semester.status === 'published' && (
+                        <button
+                          type="button"
+                          className={semester.is_current ? buttonClass : primaryClass}
+                          disabled={busy}
+                          onClick={() => void activateLatest(semester)}
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          {semester.is_current ? 'Re-sync Latest to students' : 'Make Latest'}
+                        </button>
+                      )}
                       <button
                         type="button"
                         className={buttonClass}

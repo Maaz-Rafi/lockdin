@@ -8,6 +8,7 @@ import { readApprovedSubjectGraph } from './topic-graph';
 import { ensureOrReadStudentPlan, readNearestExamForSubject, runStudentReplan } from './plans-server';
 import { checkEntitlement, consumeEntitlement } from './entitlements-server';
 import { istDateKey } from './entitlements.mjs';
+import { getEffectiveStudentSemester } from '@/lib/learning/semester-scope';
 
 export const GUIDE_OPENAI_TOOLS: OpenAI.Responses.FunctionTool[] = [
   {
@@ -167,16 +168,20 @@ export async function executeGuideTool(
   switch (toolName) {
     case 'get_syllabus': {
       const subjectId = typeof rawArgs.subjectId === 'string' ? rawArgs.subjectId : null;
+      const effectiveSem = await getEffectiveStudentSemester(ctx.db, { id: ctx.studentId, semester: ctx.semester });
       const { data: subjects } = await ctx.db
         .from('subjects')
         .select('id, name, code, slug, semester')
         .eq('status', 'published')
         .order('sort_order');
 
-      const targetSubjects = (subjects ?? []).filter((s) =>
-        subjectId ? s.id === subjectId : !s.semester || s.semester === ctx.semester,
+      const semSubjects = (subjects ?? []).filter((s) =>
+        effectiveSem.allowedSubjectIds.size > 0
+          ? effectiveSem.allowedSubjectIds.has(s.id)
+          : !s.semester || s.semester === effectiveSem.semesterNumber,
       );
-      const chosenSubject = targetSubjects[0] ?? (subjects ?? [])[0] ?? null;
+      const targetSubjects = subjectId ? semSubjects.filter((s) => s.id === subjectId) : semSubjects;
+      const chosenSubject = targetSubjects[0] ?? null;
       if (!chosenSubject) {
         return { ok: true, subjects: [], approvedTopics: [], syllabus: null };
       }
@@ -271,6 +276,11 @@ export async function executeGuideTool(
       const subjectId = typeof rawArgs.subjectId === 'string' ? rawArgs.subjectId : null;
       if (query.length < 2) return { ok: true, passages: [] };
 
+      const effectiveSem = await getEffectiveStudentSemester(ctx.db, { id: ctx.studentId, semester: ctx.semester });
+      if (subjectId && effectiveSem.allowedSubjectIds.size > 0 && !effectiveSem.allowedSubjectIds.has(subjectId)) {
+        return { ok: true, passages: [], crossSemester: true };
+      }
+
       let resQuery = ctx.db
         .from('resources')
         .select('id, subject_id, unit_id, title, category, file_kind, preview_enabled, requires_subscription, is_ai_enabled, status, active_version_id')
@@ -278,7 +288,11 @@ export async function executeGuideTool(
         .eq('is_ai_enabled', true)
         .neq('file_kind', 'link');
 
-      if (subjectId) resQuery = resQuery.eq('subject_id', subjectId);
+      if (subjectId) {
+        resQuery = resQuery.eq('subject_id', subjectId);
+      } else if (effectiveSem.allowedSubjectIds.size > 0) {
+        resQuery = resQuery.in('subject_id', [...effectiveSem.allowedSubjectIds]);
+      }
       const { data: resources } = await resQuery.limit(40);
 
       const allowed = (resources ?? []).filter((r) => canPreview(r, ctx.paid) && r.active_version_id);

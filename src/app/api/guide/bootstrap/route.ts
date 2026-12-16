@@ -6,6 +6,7 @@ import { guideContext, guideDisabledResponse } from '@/lib/guide/server';
 import { ensureOrReadStudentPlan, readNearestExamForSubject } from '@/lib/guide/plans-server';
 import { normalizePersona } from '@/lib/guide/persona.mjs';
 import { istDateKey } from '@/lib/guide/entitlements.mjs';
+import { getEffectiveStudentSemester } from '@/lib/learning/semester-scope';
 
 export async function GET(request: Request) {
   try {
@@ -42,16 +43,18 @@ export async function GET(request: Request) {
         readRescueKitWindowState(context.db),
       ]);
 
-    const subjects = (subjectsRes.data ?? []).filter(
-      (s) => !s.semester || s.semester === context.profile.semester,
+    const effectiveSem = await getEffectiveStudentSemester(context.db, context.profile);
+    const activeSubjects = (subjectsRes.data ?? []).filter((s) =>
+      effectiveSem.allowedSubjectIds.size > 0
+        ? effectiveSem.allowedSubjectIds.has(s.id)
+        : !s.semester || s.semester === effectiveSem.semesterNumber,
     );
-    const activeSubjects = subjects.length ? subjects : subjectsRes.data ?? [];
     const primarySubject =
       activeSubjects.find((s) => s.id === requestedSubject) ?? activeSubjects[0] ?? null;
 
     const nearestExam = await readNearestExamForSubject(
       context.db,
-      context.profile.semester,
+      effectiveSem.semesterNumber,
       primarySubject?.id ?? null,
     );
 
@@ -60,7 +63,7 @@ export async function GET(request: Request) {
           context.db,
           context.profile.id,
           primarySubject.id,
-          context.profile.semester,
+          effectiveSem.semesterNumber,
         )
       : { plan: null, items: [], graph: { topics: [], prerequisites: [], readiness: null }, examEvent: nearestExam };
 

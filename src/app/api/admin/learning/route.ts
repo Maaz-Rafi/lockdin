@@ -6,6 +6,8 @@ export async function GET(request: Request) {
   try {
     const { db } = await adminContext(request);
     const tables = [
+      'academic_semesters',
+      'semester_subjects',
       'subjects',
       'units',
       'topics',

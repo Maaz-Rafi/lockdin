@@ -8,6 +8,7 @@ import { sameOrigin } from '@/lib/auth/password.mjs';
 import { canPreview } from './policy.mjs';
 import { canDownloadResource } from './materials.mjs';
 import { getCanonicalChapterProgress } from './progress-server';
+import { getEffectiveStudentSemester } from './semester-scope';
 import { isMissingSemesterTableError, sortSemesters } from './semesters.mjs';
 import { publishedCatalogTag } from './cache-tags';
 import type { AcademicSemester, Catalog, LearningResource, Entitlement, SemesterSubject } from './types';
@@ -252,21 +253,38 @@ export async function dashboardCatalog(context: StudentContext) {
   const contentRequest = readCatalogRevision(context.db).then((revision) => revision
     ? cachedMetadata('published-chapters', revision, publishedChapters)
     : publishedChapters(context.db));
-  const [content, progress, canonical] = await Promise.all([
+  const [content, progress, canonical, effectiveSem] = await Promise.all([
     contentRequest,
     topicProgress(context),
     getCanonicalChapterProgress(context.db, context.profile.id),
+    getEffectiveStudentSemester(context.db, context.profile),
   ]);
   if (progress.error) throw new LearningError(503, 'Progress could not be loaded.');
-  const topicIds = new Set(content.topics.map((topic) => topic.id));
+  const scopedSubjects =
+    effectiveSem.allowedSubjectIds.size > 0
+      ? content.subjects.filter((s) => effectiveSem.allowedSubjectIds.has(s.id))
+      : content.subjects;
+  const scopedSubjectIds = new Set(scopedSubjects.map((s) => s.id));
+  const scopedChapters = content.chapters.filter((c) => scopedSubjectIds.has(c.subject_id));
+  const scopedChapterIds = new Set(scopedChapters.map((c) => c.id));
+  const scopedTopics = content.topics.filter((t) => scopedChapterIds.has(t.unit_id));
+  const topicIds = new Set(scopedTopics.map((topic) => topic.id));
   const completedChapterIds = canonical.chapters
-    .filter((c) => c.chapter_completed)
+    .filter((c) => c.chapter_completed && scopedChapterIds.has(c.chapter_id))
     .map((c) => c.chapter_id);
   return {
     ...content,
+    subjects: scopedSubjects,
+    chapters: scopedChapters,
+    topics: scopedTopics,
     progress: (progress.data ?? []).map((topic) => topic.topic_id).filter((id) => topicIds.has(id)),
     chapterProgress: completedChapterIds,
     canonicalSummary: canonical.summary,
+    effectiveSemester: {
+      id: effectiveSem.semesterId,
+      number: effectiveSem.semesterNumber,
+      name: effectiveSem.semesterName,
+    },
   };
 }
 
@@ -275,15 +293,21 @@ export async function vaultCatalog(context: StudentContext): Promise<Catalog> {
   const contentRequest = readCatalogRevision(db).then((revision) => revision
     ? cachedMetadata('published-chapters', revision, publishedChapters)
     : publishedChapters(db));
-  const [content, { data, error }] = await Promise.all([
+  const [content, effectiveSem, { data, error }] = await Promise.all([
     contentRequest,
+    getEffectiveStudentSemester(db, context.profile),
     db.from('resources')
       .select('id,subject_id,unit_id,title,description,category,file_kind,reference_url,source_attribution,distribution_approved,distribution_permission,preview_enabled,requires_subscription,is_ai_enabled,download_enabled,status,active_version_id,pending_version_id,active_version:resource_versions!resource_active_version(id,status,permission)')
       .eq('status', 'published').limit(5000),
   ]);
   if (error) throw new LearningError(503, 'Learning content could not be loaded.');
-  const subjectIds = new Set(content.subjects.map((subject) => subject.id));
-  const chapterIds = new Set(content.chapters.map((chapter) => chapter.id));
+  const scopedSubjects =
+    effectiveSem.allowedSubjectIds.size > 0
+      ? content.subjects.filter((s) => effectiveSem.allowedSubjectIds.has(s.id))
+      : content.subjects;
+  const subjectIds = new Set(scopedSubjects.map((subject) => subject.id));
+  const scopedChapters = content.chapters.filter((c) => subjectIds.has(c.subject_id));
+  const chapterIds = new Set(scopedChapters.map((chapter) => chapter.id));
   const resources = data
     .filter((resource) => subjectIds.has(resource.subject_id) && (!resource.unit_id || chapterIds.has(resource.unit_id)))
     .map(({ active_version, ...resource }) => {
@@ -292,7 +316,7 @@ export async function vaultCatalog(context: StudentContext): Promise<Catalog> {
     });
   return {
     semesters: content.semesters, semesterSubjects: content.semesterSubjects,
-    subjects: content.subjects, chapters: content.chapters, resources,
+    subjects: scopedSubjects, chapters: scopedChapters, resources,
     topics: [], syllabi: [], syllabusItems: [], progress: [], chapterProgress: [],
     paid, entitlement,
   };
@@ -312,8 +336,9 @@ function catalogResource(resource: LearningResource, paid: boolean): LearningRes
 export async function catalog(context: StudentContext, view: 'fresh' | 'student-list' = 'fresh'): Promise<Catalog> {
   // Shared metadata is an optional presentation optimization. Gates and AI source checks use fresh reads.
   const revision = view === 'student-list' ? readCatalogRevision(context.db) : Promise.resolve(null);
-  const [content, syllabus, resourceRows, progress, canonical] = await Promise.all([
+  const [content, effectiveSem, syllabus, resourceRows, progress, canonical] = await Promise.all([
     revision.then((value) => value ? cachedMetadata('published-chapters', value, publishedChapters) : publishedChapters(context.db)),
+    getEffectiveStudentSemester(context.db, context.profile),
     revision.then((value) => value ? cachedMetadata('published-syllabus', value, publishedSyllabus) : publishedSyllabus(context.db)),
     context.db.from('resources').select('id,subject_id,unit_id,title,description,category,file_kind,reference_url,source_attribution,distribution_approved,distribution_permission,preview_enabled,requires_subscription,is_ai_enabled,download_enabled,status,active_version_id,pending_version_id').eq('status', 'published').limit(5000),
     topicProgress(context),
@@ -321,9 +346,15 @@ export async function catalog(context: StudentContext, view: 'fresh' | 'student-
   ]);
   if (resourceRows.error) throw new LearningError(503, 'Learning content could not be loaded.');
   if (progress.error) throw new LearningError(503, 'Progress could not be loaded.');
-  const subjectIds = new Set(content.subjects.map((subject) => subject.id));
-  const chapterIds = new Set(content.chapters.map((chapter) => chapter.id));
-  const topicIds = new Set(content.topics.map((topic) => topic.id));
+  const scopedSubjects =
+    effectiveSem.allowedSubjectIds.size > 0
+      ? content.subjects.filter((s) => effectiveSem.allowedSubjectIds.has(s.id))
+      : content.subjects;
+  const subjectIds = new Set(scopedSubjects.map((subject) => subject.id));
+  const scopedChapters = content.chapters.filter((c) => subjectIds.has(c.subject_id));
+  const chapterIds = new Set(scopedChapters.map((chapter) => chapter.id));
+  const scopedTopics = content.topics.filter((t) => chapterIds.has(t.unit_id));
+  const topicIds = new Set(scopedTopics.map((topic) => topic.id));
   const syllabi = syllabus.syllabi.filter((revision) => subjectIds.has(revision.subject_id));
   const syllabusIds = new Set(syllabi.map((syllabus) => syllabus.id));
   const publishedResources = resourceRows.data!.filter(
@@ -336,6 +367,9 @@ export async function catalog(context: StudentContext, view: 'fresh' | 'student-
     catalogResource(resource as LearningResource, context.paid));
   return {
     ...content,
+    subjects: scopedSubjects,
+    chapters: scopedChapters,
+    topics: scopedTopics,
     syllabi,
     syllabusItems: syllabus.syllabusItems.filter((item) => syllabusIds.has(item.syllabus_id) && topicIds.has(item.topic_id)),
     resources,

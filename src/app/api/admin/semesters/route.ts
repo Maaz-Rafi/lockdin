@@ -154,6 +154,59 @@ export async function POST(request: Request) {
       return json({ semester: data });
     }
 
+    if (action === 'activate_latest') {
+      const semesterId = String(input.semester_id ?? '').trim();
+      if (!isUuid(semesterId)) throw new LearningError(400, 'Choose a valid semester to activate.');
+      const { data: sem } = await db
+        .from('academic_semesters')
+        .select('id, name, status')
+        .eq('id', semesterId)
+        .eq('status', 'published')
+        .maybeSingle();
+      if (!sem) throw new LearningError(400, 'Publish the semester before making it the latest active semester.');
+
+      const effectiveFrom =
+        typeof input.effective_from === 'string' && input.effective_from.trim()
+          ? new Date(input.effective_from).toISOString()
+          : null;
+      if (input.effective_from && !effectiveFrom) {
+        throw new LearningError(400, 'Invalid scheduled activation date/time.');
+      }
+
+      const { data: currentCfg } = await db
+        .from('app_semester_settings')
+        .select('rollout_seq')
+        .eq('singleton', true)
+        .maybeSingle();
+      const nextSeq = Number(currentCfg?.rollout_seq ?? 0) + 1;
+      const customMessage = `${sem.name} is live, I've moved you. You can change if you want from Profile Settings.`;
+
+      const { error: cfgErr } = await db.from('app_semester_settings').upsert(
+        {
+          singleton: true,
+          latest_semester_id: sem.id,
+          effective_from: effectiveFrom,
+          rollout_seq: nextSeq,
+          rollout_message: customMessage,
+          updated_by: actor,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'singleton' },
+      );
+      if (cfgErr) throw new LearningError(503, 'Could not store latest semester schedule.');
+
+      let rolloutResult: unknown = { scheduled: true, effective_from: effectiveFrom };
+      if (!effectiveFrom || Date.parse(effectiveFrom) <= Date.now()) {
+        const { data: rpcRes, error: rpcErr } = await db.rpc('apply_latest_semester_rollout');
+        if (rpcErr) throw new LearningError(500, 'Could not move students atomically.');
+        rolloutResult = rpcRes;
+      }
+
+      invalidateLearningMetadata('semesters');
+      await audit(db, actor, 'activate_latest', 'app_semester_settings', sem.id);
+      return json({ ok: true, rolloutResult, rolloutSeq: nextSeq });
+    }
+
     if (action === 'assign') {
       const semesterId = String(input.semester_id ?? '').trim();
       if (!isUuid(semesterId)) throw new LearningError(400, 'Choose a valid semester.');

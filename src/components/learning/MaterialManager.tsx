@@ -18,6 +18,7 @@ import type {
 } from '@/lib/learning/types';
 import { DocumentViewer } from './LazyDocumentViewer';
 import { AdminActivitySection } from '@/components/admin/AdminActivitySection';
+import { useAdminSemester } from '@/components/admin/AdminSemesterContext';
 import { learningRequest } from './use-learning';
 
 type Permission = {
@@ -170,6 +171,7 @@ function PlacementFields({
   onChapter: (value: string) => void;
   disabled: boolean;
 }) {
+  const { matchesSubject } = useAdminSemester();
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <label className="space-y-1 text-sm">
@@ -182,11 +184,13 @@ function PlacementFields({
           onChange={(event) => onSubject(event.target.value)}
         >
           <option value="">Select subject</option>
-          {data.subjects.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
-            </option>
-          ))}
+          {data.subjects
+            .filter((item) => matchesSubject(item.id, item.semester))
+            .map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
         </select>
       </label>
       <label className="space-y-1 text-sm">
@@ -427,6 +431,7 @@ function EditMaterial({
 }
 
 export function MaterialManager() {
+  const { matchesSubject, selectedSemester } = useAdminSemester();
   const [data, setData] = useState<ManagerData | null>(null);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -585,6 +590,10 @@ export function MaterialManager() {
             category: entry.category,
             subjectId: subject,
             chapterId: chapter,
+            semesterId:
+              selectedSemester !== 'all' && selectedSemester !== 'unassigned'
+                ? selectedSemester
+                : undefined,
             fileName: entry.file.name,
             fileSize: entry.file.size,
             permission: entry.permission,
@@ -670,6 +679,7 @@ export function MaterialManager() {
   for (const resource of data?.resources ?? []) {
     if (publication !== 'all' && resource.status !== publication) continue;
     const subject = subjectById.get(resource.subject_id);
+    if (subject && !matchesSubject(subject.id, subject.semester)) continue;
     const chapter = chapterById.get(resource.unit_id ?? '');
     if (![resource.title, chapter?.name, subject?.name, subject?.code]
       .some(value => value?.toLowerCase().includes(searchTerm))) continue;

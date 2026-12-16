@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   CheckCircle2,
   Save,
@@ -14,20 +15,46 @@ import { PageShell } from '@/components/layout/PageShell';
 import { useStudent } from '@/components/auth/StudentProvider';
 
 export default function SettingsPage() {
+  const router = useRouter();
   const { profile, setProfile } = useStudent();
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [nickname, setNickname] = useState(profile.nickname || '');
   const [isPublic, setIsPublic] = useState(profile.is_public ?? true);
+  const [semesters, setSemesters] = useState<Array<{ id: string; name: string; semester_number: number }>>([]);
+  const [selectedSemesterId, setSelectedSemesterId] = useState(profile.current_semester_id || '');
   const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/student/semester', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        setSemesters(data.publishedSemesters ?? []);
+        if (data.semesterId) setSelectedSemesterId(data.semesterId);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault(); setError(''); setSaving(true); setSaved(false);
     try {
-      const response = await fetch('/api/student/profile', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nickname, is_public: isPublic }) });
+      const payload: Record<string, unknown> = { nickname, is_public: isPublic };
+      if (selectedSemesterId) payload.current_semester_id = selectedSemesterId;
+      const response = await fetch('/api/student/profile', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Settings could not be saved.');
-      setProfile(data.profile); setSaved(true);
+      setProfile(data.profile);
+      setSaved(true);
+      router.refresh();
     } catch (error) { setError(error instanceof Error ? error.message : 'Settings could not be saved.'); }
     finally { setSaving(false); }
   };
@@ -108,6 +135,26 @@ export default function SettingsPage() {
                 className="w-full bg-[var(--bg)] border border-[var(--line-strong)] focus:border-[var(--blue)] rounded-xl px-3 py-2 text-xs text-[var(--text)] focus:outline-none"
               />
             </div>
+
+            {semesters.length > 0 && (
+              <div>
+                <label htmlFor="student-semester" className="text-xs font-semibold text-[var(--text-2)] block mb-1.5">
+                  Active Academic Semester (Filters Dashboard, Vault, Quizzes &amp; Lockie)
+                </label>
+                <select
+                  id="student-semester"
+                  value={selectedSemesterId}
+                  onChange={(e) => setSelectedSemesterId(e.target.value)}
+                  className="w-full bg-[var(--bg)] border border-[var(--line-strong)] focus:border-[var(--blue)] rounded-xl px-3 py-2 text-xs text-[var(--text)] focus:outline-none"
+                >
+                  {semesters.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             {/* Privacy Toggle */}
             <div className="p-4 rounded-xl bg-[var(--bg)] border border-[var(--line)] flex items-center justify-between">

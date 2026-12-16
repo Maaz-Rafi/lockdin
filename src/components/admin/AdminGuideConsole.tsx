@@ -17,11 +17,13 @@ import { Lockie } from '@/components/guide/Lockie';
 import { AdminGuideAvatarPanel } from './AdminGuideAvatarPanel';
 import { AdminGuideContentQueue } from './AdminGuideContentQueue';
 import { AdminGuideSessionsPanel } from './AdminGuideSessionsPanel';
+import { useAdminSemester } from './AdminSemesterContext';
 import { sanitizeLockieText } from '@/lib/guide/persona.mjs';
 
 type AdminTab = 'settings' | 'sessions' | 'persona' | 'gates' | 'graph' | 'content' | 'analytics' | 'feedback';
 
 export function AdminGuideConsole() {
+  const { matchesSubject } = useAdminSemester();
   const [tab, setTab] = useState<AdminTab>('settings');
   const [statusMsg, setStatusMsg] = useState('');
   const [errMsg, setErrMsg] = useState('');
@@ -558,11 +560,13 @@ export function AdminGuideConsole() {
               }}
               className="min-h-10 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-semibold text-[var(--text)]"
             >
-              {subjects.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.code} · {s.name}
-                </option>
-              ))}
+              {subjects
+                .filter((s) => matchesSubject(s.id))
+                .map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.code} · {s.name}
+                  </option>
+                ))}
             </select>
             <div className="flex flex-wrap gap-2">
               <button
