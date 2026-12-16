@@ -593,11 +593,58 @@ export async function bootstrapLockieSession(
   );
   const subjects = semesterSubjects;
 
+  const subjectIds = subjects.map((s) => s.id);
+  const [chaptersRes, chapterProgressRes] = subjectIds.length
+    ? await Promise.all([
+        db
+          .from('units')
+          .select('id, subject_id, unit_number, name, sort_order')
+          .in('subject_id', subjectIds)
+          .eq('status', 'published')
+          .order('sort_order', { ascending: true }),
+        db
+          .from('student_chapter_progress')
+          .select('unit_id')
+          .eq('user_id', profile.id),
+      ])
+    : [{ data: [] }, { data: [] }];
+
+  const completedChapterIds = new Set(
+    ((chapterProgressRes.data ?? []) as Array<{ unit_id: string }>).map((row) => row.unit_id),
+  );
+  const chaptersBySubject: Record<
+    string,
+    Array<{ id: string; unitNumber: number; name: string; completed: boolean }>
+  > = {};
+  for (const ch of (chaptersRes.data ?? []) as Array<{
+    id: string;
+    subject_id: string;
+    unit_number: number;
+    name: string;
+  }>) {
+    const arr = chaptersBySubject[ch.subject_id] ?? [];
+    arr.push({
+      id: ch.id,
+      unitNumber: Number(ch.unit_number),
+      name: ch.name,
+      completed: completedChapterIds.has(ch.id),
+    });
+    chaptersBySubject[ch.subject_id] = arr;
+  }
+
   const activeSession = (activeSessionRes.data as LockieSessionRecord | null) ?? null;
   const chosenSubject =
     subjects.find((s) => s.id === (requestedSubjectId || activeSession?.subject_id)) ??
     subjects[0] ??
     null;
+
+  let resumeChapterName: string | null = null;
+  if (activeSession?.current_chapter_id && activeSession.subject_id) {
+    resumeChapterName =
+      (chaptersBySubject[activeSession.subject_id] ?? []).find(
+        (c) => c.id === activeSession.current_chapter_id,
+      )?.name ?? null;
+  }
 
   let turns: LockieSessionTurnRecord[] = [];
   if (activeSession) {
@@ -637,6 +684,8 @@ export async function bootstrapLockieSession(
     entitlement: sessionEntitlement,
     settings,
     subjects,
+    chaptersBySubject,
+    resumeChapterName,
     activeSubject: chosenSubject,
     subjectProgress,
     exams: exams.map((e) => ({

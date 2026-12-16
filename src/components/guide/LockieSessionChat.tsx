@@ -16,7 +16,6 @@ import {
   Play,
   RefreshCw,
   Send,
-  Sparkles,
   Trash2,
   Volume2,
   VolumeX,
@@ -26,6 +25,7 @@ import { PageShell } from '@/components/layout/PageShell';
 import { DocumentViewer } from '@/components/learning/LazyDocumentViewer';
 import { defaultTTSProvider } from '@/lib/guide/tts';
 import { Lockie, type LockieState } from './Lockie';
+import { TypewriterText } from './TypewriterText';
 import { GuideMarkdown } from './GuideMarkdown';
 import { AcademicPaperCard } from './AcademicPaperCard';
 import { QuestionInputEngine, type StructuredQuestionSpec } from './QuestionInputEngine';
@@ -119,12 +119,21 @@ interface QuestionPayload {
   total: number;
 }
 
+interface ChapterSummary {
+  id: string;
+  unitNumber: number;
+  name: string;
+  completed: boolean;
+}
+
 interface BootstrapState {
-  student: { id: string; firstName: string; semester: number };
+  student: { id: string; firstName: string; semester: number; semesterName?: string | null };
   persona: { lockie_name: string; tone_dial: string };
   ai: { enabled: boolean; message: string | null };
   entitlement: { allowed: boolean; remainingDaily?: number | null; reason?: string };
   subjects: SubjectSummary[];
+  chaptersBySubject?: Record<string, ChapterSummary[]>;
+  resumeChapterName?: string | null;
   activeSubject: SubjectSummary | null;
   subjectProgress: {
     completionPercent: number;
@@ -197,6 +206,14 @@ export function LockieSessionChat({
   const [composer, setComposer] = useState('');
   const [selectedChapters, setSelectedChapters] = useState<string[]>([]);
   const [speakingTurnId, setSpeakingTurnId] = useState<string | null>(null);
+  const [storyStep, setStoryStep] = useState<
+    'resume_check' | 'pick_subject' | 'confirm_exam' | 'pick_goal' | 'pick_chapter' | null
+  >('pick_subject');
+  const [storySubjectId, setStorySubjectId] = useState<string>('');
+  const [storyExamId, setStoryExamId] = useState<string | null>(null);
+  const [storyExamType, setStoryExamType] = useState<'mid_sem' | 'end_sem' | 'general' | undefined>(
+    undefined,
+  );
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<'overview' | 'roadmap' | 'mindmap' | 'exam_prep' | 'mistakes' | 'insights'>('overview');
@@ -224,11 +241,14 @@ export function LockieSessionChat({
     setSelectedChapters(restoredChapters);
     if (data.activeSession?.status === 'paused_for_day') {
       setLockieState('sleeping');
-    } else if (data.activeSession) {
+      setStoryStep('resume_check');
+    } else if (data.activeSession && (data.turns?.length ?? 0) > 0) {
       const last = data.turns?.[data.turns.length - 1];
       setLockieState((last?.lockie_state as LockieState) || 'talking');
+      setStoryStep(null);
     } else {
       setLockieState('greeting');
+      setStoryStep('pick_subject');
     }
   }, []);
 
@@ -275,6 +295,7 @@ export function LockieSessionChat({
               if (!active || !started?.session) return;
               setSession(started.session);
               setTurns(started.turns ?? []);
+              setStoryStep(null);
             })
             .catch(() => undefined);
         }
@@ -327,88 +348,106 @@ export function LockieSessionChat({
     [session],
   );
 
-  const startSession = async (opts: { examId?: string | null; subjectId?: string | null; forceNew?: boolean } = {}) => {
-    if (busy) return;
-    setBusy(true);
-    setErrorBanner('');
-    setLockieState('working');
-    try {
-      const res = await fetch('/api/guide/session/start', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          examId: opts.examId ?? null,
-          subjectId: opts.subjectId ?? selectedSubjectId ?? null,
-          forceNew: Boolean(opts.forceNew),
-          requestId: makeRequestId('start'),
-        }),
-      });
-      const json = await res.json();
-      if (res.status === 402 && json.card) {
-        setLockieState('concerned');
-        setTurns((prev) => [
-          ...prev,
-          {
-            id: makeRequestId('upgrade'),
-            speaker: 'lockie',
-            stage: 'upgrade',
-            content: json.card.body || 'Daily session limit reached.',
-            cards: [json.card],
-            turn_index: prev.length,
-          },
-        ]);
-        return;
-      }
-      if (!res.ok) throw new Error(json.error || 'Could not start session.');
-      setSession(json.session);
-      setTurns(json.turns ?? []);
-      const last = json.turns?.[json.turns.length - 1];
-      setLockieState((last?.lockie_state as LockieState) || 'greeting');
-    } catch (err) {
-      setLockieState('concerned');
-      setErrorBanner(err instanceof Error ? err.message : 'Something slipped — please retry.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const runAction = async (action: string, payload: Record<string, unknown> = {}) => {
-    if (action === 'resume_session' && session?.id) {
+  const startSession = useCallback(
+    async (
+      opts: {
+        examId?: string | null;
+        subjectId?: string | null;
+        chapterId?: string | null;
+        examType?: 'mid_sem' | 'end_sem' | 'general';
+        forceNew?: boolean;
+      } = {},
+    ) => {
+      if (busy) return;
       setBusy(true);
+      setErrorBanner('');
+      setLockieState('working');
       try {
-        const res = await fetch(`/api/guide/session/${encodeURIComponent(session.id)}/resume`, {
+        const res = await fetch('/api/guide/session/start', {
           method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            examId: opts.examId ?? null,
+            subjectId: opts.subjectId ?? selectedSubjectId ?? null,
+            chapterId: opts.chapterId ?? null,
+            examType: opts.examType,
+            forceNew: Boolean(opts.forceNew),
+            requestId: makeRequestId('start'),
+          }),
         });
-        const data = await res.json();
-        if (res.ok) {
-          setSession(data.session);
-          setTurns(data.turns ?? []);
-          setLockieState('greeting');
+        const json = await res.json();
+        if (res.status === 402 && json.card) {
+          setLockieState('concerned');
+          setStoryStep(null);
+          setTurns((prev) => [
+            ...prev,
+            {
+              id: makeRequestId('upgrade'),
+              speaker: 'lockie',
+              stage: 'upgrade',
+              content: json.card.body || 'Daily session limit reached.',
+              cards: [json.card],
+              turn_index: prev.length,
+            },
+          ]);
+          return;
         }
+        if (!res.ok) throw new Error(json.error || 'Could not start session.');
+        setSession(json.session);
+        setTurns(json.turns ?? []);
+        setStoryStep(null);
+        const last = json.turns?.[json.turns.length - 1];
+        setLockieState((last?.lockie_state as LockieState) || 'greeting');
+      } catch (err) {
+        setLockieState('concerned');
+        setErrorBanner(err instanceof Error ? err.message : 'Something slipped — please retry.');
       } finally {
         setBusy(false);
       }
-      return;
-    }
+    },
+    [busy, selectedSubjectId],
+  );
 
-    if (action === 'switch_subject' || action === 'new_session') {
-      if (session?.id && !busy) {
+  const runAction = useCallback(
+    async (action: string, payload: Record<string, unknown> = {}) => {
+      if (action === 'resume_session' && session?.id) {
+        setBusy(true);
         try {
-          await fetch(`/api/guide/session/${encodeURIComponent(session.id)}/action`, {
+          const res = await fetch(`/api/guide/session/${encodeURIComponent(session.id)}/resume`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'switch_subject', requestId: makeRequestId('sw') }),
           });
-        } catch {
-          // Proceed cleanly
+          const data = await res.json();
+          if (res.ok) {
+            setSession(data.session);
+            setTurns(data.turns ?? []);
+            setStoryStep(null);
+            setLockieState('greeting');
+          }
+        } finally {
+          setBusy(false);
         }
+        return;
       }
-      setSession(null);
-      setTurns([]);
-      setSelectedChapters([]);
-      setLockieState('greeting');
-      return;
-    }
+
+      if (action === 'switch_subject' || action === 'new_session') {
+        if (session?.id && !busy) {
+          try {
+            await fetch(`/api/guide/session/${encodeURIComponent(session.id)}/action`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'switch_subject', requestId: makeRequestId('sw') }),
+            });
+          } catch {
+            // Proceed cleanly
+          }
+        }
+        setSession(null);
+        setTurns([]);
+        setSelectedChapters([]);
+        setStoryStep('pick_subject');
+        setLockieState('greeting');
+        return;
+      }
 
     if (action === 'open_sample_paper') {
       setDrawerOpen(true);
@@ -455,7 +494,7 @@ export function LockieSessionChat({
     } finally {
       setBusy(false);
     }
-  };
+  }, [busy, selectedChapters, session]);
 
   const submitAnswer = async (question: QuestionPayload, studentAnswer: unknown) => {
     if (!session?.id || busy) return;
@@ -499,8 +538,30 @@ export function LockieSessionChat({
     const clean = composer.trim();
     if (!clean || busy) return;
 
-    if (!session?.id) {
-      await startSession({ subjectId: selectedSubjectId || null });
+    if (!session?.id || storyStep !== null) {
+      const lower = clean.toLowerCase();
+      const matchedSubject =
+        boot?.subjects.find(
+          (s) => s.code.toLowerCase() === lower || s.name.toLowerCase().includes(lower),
+        ) ?? null;
+      let matchedChapterId: string | null = null;
+      let matchedChapterSubId: string | null = matchedSubject?.id ?? null;
+      if (boot?.chaptersBySubject) {
+        for (const [subId, chs] of Object.entries(boot.chaptersBySubject)) {
+          const hit = chs.find((c) => c.name.toLowerCase().includes(lower));
+          if (hit) {
+            matchedChapterId = hit.id;
+            matchedChapterSubId = subId;
+            break;
+          }
+        }
+      }
+      setComposer('');
+      await startSession({
+        subjectId: matchedChapterSubId || selectedSubjectId || null,
+        chapterId: matchedChapterId,
+        forceNew: Boolean(session?.id),
+      });
       return;
     }
 
@@ -581,6 +642,260 @@ export function LockieSessionChat({
     const rev = [...turns].reverse().find((t) => t.speaker === 'lockie');
     return rev?.id ?? null;
   }, [turns]);
+
+  const orderedSubjects = useMemo(() => {
+    const subs = boot?.subjects ?? [];
+    const exams = boot?.exams ?? [];
+    const findExamForSubject = (sub: SubjectSummary) => {
+      const code = sub.code.toLowerCase();
+      const nameWords = sub.name
+        .toLowerCase()
+        .split(/\s+/)
+        .filter((w) => w.length >= 4);
+      return (
+        exams.find((ex) => {
+          const eName = ex.name.toLowerCase();
+          return eName.includes(code) || nameWords.some((w) => eName.includes(w));
+        }) ??
+        boot?.nearestExam ??
+        null
+      );
+    };
+    return subs
+      .map((sub) => ({
+        subject: sub,
+        exam: findExamForSubject(sub),
+      }))
+      .sort((a, b) => {
+        const ad = a.exam?.daysRemaining ?? 999;
+        const bd = b.exam?.daysRemaining ?? 999;
+        return ad - bd;
+      });
+  }, [boot]);
+
+  const storySubject = useMemo(
+    () =>
+      boot?.subjects.find((s) => s.id === (storySubjectId || selectedSubjectId)) ??
+      orderedSubjects[0]?.subject ??
+      activeSubject ??
+      null,
+    [boot, storySubjectId, selectedSubjectId, orderedSubjects, activeSubject],
+  );
+
+  const storySubjectExam = useMemo(() => {
+    if (!storySubject) return boot?.nearestExam ?? null;
+    return orderedSubjects.find((o) => o.subject.id === storySubject.id)?.exam ?? boot?.nearestExam ?? null;
+  }, [storySubject, orderedSubjects, boot?.nearestExam]);
+
+  const storyChapters = useMemo(
+    () => (storySubject ? boot?.chaptersBySubject?.[storySubject.id] ?? [] : []),
+    [boot?.chaptersBySubject, storySubject],
+  );
+
+  const isStoryView = Boolean(!loading && (!session || turns.length === 0 || storyStep !== null));
+
+  const storyActions = useMemo<Array<{ key: string; label: string; primary?: boolean; run: () => void }>>(() => {
+    if (!isStoryView || busy || !boot) return [];
+    const firstName = boot.student?.firstName || 'there';
+
+    if (storyStep === 'resume_check' && session) {
+      const resumeName = boot.resumeChapterName || activeSubject?.name || 'your study spot';
+      return [
+        {
+          key: '1',
+          label: `Continue ${resumeName}`,
+          primary: true,
+          run: () => void runAction('resume_session'),
+        },
+        {
+          key: '2',
+          label: 'Something else',
+          run: () => {
+            setStoryStep('pick_subject');
+            setLockieState('greeting');
+          },
+        },
+      ];
+    }
+
+    if (storyStep === 'pick_subject') {
+      const topSubjects = orderedSubjects.slice(0, 4).map((entry, idx) => ({
+        key: String(idx + 1),
+        label: `${entry.subject.code} · ${entry.subject.name}`,
+        primary: idx === 0,
+        run: () => {
+          setStorySubjectId(entry.subject.id);
+          setSelectedSubjectId(entry.subject.id);
+          if (entry.exam) {
+            setStoryExamId(entry.exam.id);
+            setStoryStep('confirm_exam');
+          } else {
+            setStoryExamId(null);
+            setStoryStep('pick_chapter');
+          }
+        },
+      }));
+      return topSubjects;
+    }
+
+    if (storyStep === 'confirm_exam' && storySubject && storySubjectExam) {
+      return [
+        {
+          key: '1',
+          label: `Yes — prepping for ${storySubjectExam.name}`,
+          primary: true,
+          run: () => {
+            setStoryExamType(
+              storySubjectExam.exam_type === 'mid_sem' || storySubjectExam.exam_type === 'end_sem'
+                ? storySubjectExam.exam_type
+                : undefined,
+            );
+            setStoryStep('pick_chapter');
+          },
+        },
+        {
+          key: '2',
+          label: 'No, something else',
+          run: () => {
+            setStoryExamId(null);
+            setStoryStep('pick_goal');
+          },
+        },
+        {
+          key: '3',
+          label: 'Skip / you decide',
+          run: () =>
+            void startSession({
+              subjectId: storySubject.id,
+              examId: storySubjectExam.id,
+              forceNew: Boolean(session),
+            }),
+        },
+      ];
+    }
+
+    if (storyStep === 'pick_goal' && storySubject) {
+      return [
+        {
+          key: '1',
+          label: 'Quiz practice',
+          primary: true,
+          run: () =>
+            void startSession({
+              subjectId: storySubject.id,
+              examType: 'general',
+              forceNew: Boolean(session),
+            }),
+        },
+        {
+          key: '2',
+          label: 'Assignment / concept help',
+          run: () => {
+            setStoryExamType('general');
+            setStoryStep('pick_chapter');
+          },
+        },
+        {
+          key: '3',
+          label: 'General revision',
+          run: () => {
+            setStoryExamType('general');
+            setStoryStep('pick_chapter');
+          },
+        },
+        {
+          key: '4',
+          label: 'Skip / you decide',
+          run: () =>
+            void startSession({
+              subjectId: storySubject.id,
+              examType: 'general',
+              forceNew: Boolean(session),
+            }),
+        },
+      ];
+    }
+
+    if (storyStep === 'pick_chapter' && storySubject) {
+      const nextChapter = storyChapters.find((c) => !c.completed) ?? storyChapters[0] ?? null;
+      const list: Array<{ key: string; label: string; primary?: boolean; run: () => void }> = [];
+      if (nextChapter) {
+        list.push({
+          key: '1',
+          label: `Start Ch ${nextChapter.unitNumber}: ${nextChapter.name}`,
+          primary: true,
+          run: () =>
+            void startSession({
+              subjectId: storySubject.id,
+              examId: storyExamId,
+              chapterId: nextChapter.id,
+              examType: storyExamType,
+              forceNew: Boolean(session),
+            }),
+        });
+      }
+      list.push({
+        key: nextChapter ? '2' : '1',
+        label: 'Skip / you decide (full plan)',
+        primary: !nextChapter,
+        run: () =>
+          void startSession({
+            subjectId: storySubject.id,
+            examId: storyExamId,
+            examType: storyExamType,
+            forceNew: Boolean(session),
+          }),
+      });
+      return list;
+    }
+
+    return [
+      {
+        key: '1',
+        label: `Hey ${firstName} — Start studying`,
+        primary: true,
+        run: () => void startSession({ subjectId: storySubject?.id ?? null, forceNew: Boolean(session) }),
+      },
+    ];
+  }, [
+    isStoryView,
+    busy,
+    boot,
+    storyStep,
+    session,
+    activeSubject,
+    orderedSubjects,
+    storySubject,
+    storySubjectExam,
+    storyChapters,
+    storyExamId,
+    storyExamType,
+    runAction,
+    startSession,
+  ]);
+
+  useEffect(() => {
+    if (!isStoryView || drawerOpen || viewerDoc || storyActions.length === 0) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)
+      ) {
+        return;
+      }
+      if (['1', '2', '3', '4'].includes(e.key)) {
+        const hit = storyActions[Number(e.key) - 1];
+        if (hit) {
+          e.preventDefault();
+          hit.run();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isStoryView, drawerOpen, viewerDoc, storyActions]);
 
   return (
     <PageShell>
@@ -703,75 +1018,219 @@ export function LockieSessionChat({
                   Checking your exam schedule and study spot...
                 </p>
               </div>
-            ) : !session || turns.length === 0 ? (
-              /* Clean onboarding / exam selector landing state */
-              <div className="mx-auto max-w-2xl py-6 text-center">
+            ) : isStoryView ? (
+              /* Calm Story-Game Guide Home */
+              <div className="mx-auto flex max-w-2xl flex-col items-center py-6 text-center">
                 <div className="mx-auto flex justify-center">
-                  <Lockie state="greeting" size="lg" />
+                  <Lockie state={lockieState} size="lg" />
                 </div>
-                <h2 className="mt-3 font-display text-2xl font-bold text-[var(--text)]">
-                  Hey {boot?.student?.firstName || 'there'}, ready to lock in?
-                </h2>
-                <p className="mx-auto mt-2 max-w-lg text-sm text-[var(--text-2)]">
-                  Pick your target exam or jump straight into {activeSubject?.name || 'your subject'}. I’ll handle the plan, teach straight from your slides, and test you right here.
-                </p>
 
-                <div className="mt-6 grid gap-3 text-left sm:grid-cols-2">
-                  {boot?.exams && boot.exams.length > 0 ? (
-                    boot.exams.slice(0, 4).map((exam, idx) => (
+                {/* Lockie Narrator Bubble */}
+                <div className="mt-4 w-full rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-5 text-left shadow-sm">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--blue-strong)]">
+                    {boot?.persona?.lockie_name || 'Lockie'}
+                    {boot?.student?.semesterName ? ` · ${boot.student.semesterName}` : ''}
+                  </p>
+                  <p className="mt-2 font-display text-xl sm:text-2xl font-bold text-[var(--text)] leading-snug">
+                    <TypewriterText
+                      key={`${storyStep ?? 'home'}-${storySubject?.id ?? 'none'}`}
+                      text={
+                        storyStep === 'resume_check'
+                          ? `Welcome back, ${boot?.student?.firstName || 'there'}. Continue ${
+                              boot?.resumeChapterName || activeSubject?.name || 'where we saved'
+                            }?`
+                          : storyStep === 'confirm_exam' && storySubjectExam
+                            ? `Are you preparing for the ${storySubjectExam.name} (${
+                                storySubjectExam.exam_type === 'mid_sem' ? 'Mid-Sem' : 'End-Sem'
+                              }) exam on ${new Date(storySubjectExam.start_date).toLocaleDateString('en-IN', {
+                                day: 'numeric',
+                                month: 'short',
+                              })}?`
+                            : storyStep === 'pick_goal' && storySubject
+                              ? `Got it — what is your focus in ${storySubject.code} right now?`
+                              : storyStep === 'pick_chapter' && storySubject
+                                ? `Which chapter in ${storySubject.name} do you want to tackle first?`
+                                : `Hey ${boot?.student?.firstName || 'there'}, what do you want to study today?`
+                      }
+                    />
+                  </p>
+                </div>
+
+                {/* Story Choices / Subject Cards / Chapter Cards */}
+                {storyStep === 'pick_subject' ? (
+                  <div className="mt-5 w-full space-y-3 text-left">
+                    {orderedSubjects.length > 0 ? (
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {orderedSubjects.map(({ subject: sub, exam: subExam }, idx) => (
+                          <button
+                            key={sub.id}
+                            type="button"
+                            disabled={busy}
+                            onClick={() => {
+                              setStorySubjectId(sub.id);
+                              setSelectedSubjectId(sub.id);
+                              if (subExam) {
+                                setStoryExamId(subExam.id);
+                                setStoryStep('confirm_exam');
+                              } else {
+                                setStoryExamId(null);
+                                setStoryStep('pick_chapter');
+                              }
+                            }}
+                            className={`flex min-h-14 flex-col justify-between rounded-2xl border p-4 text-left transition ${
+                              idx === 0
+                                ? 'border-[var(--accent)] bg-[var(--accent-soft)]/45 hover:bg-[var(--accent-soft)]'
+                                : 'border-[var(--border)] bg-[var(--surface-2)] hover:border-[var(--blue)]'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[var(--blue-strong)]">
+                                {idx < 4 && (
+                                  <kbd className="rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-2)]">
+                                    {idx + 1}
+                                  </kbd>
+                                )}
+                                {sub.code}
+                              </span>
+                              {subExam && (
+                                <span className="rounded-full bg-[var(--surface)] px-2 py-0.5 text-[11px] font-bold text-[var(--text)]">
+                                  {subExam.daysRemaining === 0
+                                    ? 'Exam today'
+                                    : `${subExam.exam_type === 'mid_sem' ? 'Mid-Sem' : 'End-Sem'} · ${subExam.daysRemaining ?? '—'}d`}
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-2 font-display text-base font-bold text-[var(--text)]">
+                              {sub.name}
+                            </p>
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="rounded-2xl border border-dashed border-[var(--border)] bg-[var(--surface-2)] p-4 text-center text-sm text-[var(--text-2)]">
+                        No published subjects in your active semester yet — check Profile Settings if you need another semester.
+                      </div>
+                    )}
+                    <div className="flex justify-center pt-1">
                       <button
-                        key={exam.id}
+                        type="button"
+                        disabled={busy || !storySubject}
+                        onClick={() =>
+                          void startSession({
+                            subjectId: storySubject?.id ?? null,
+                            examId: boot?.nearestExam?.id ?? null,
+                            forceNew: Boolean(session),
+                          })
+                        }
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-4 text-xs font-medium text-[var(--text-2)] hover:border-[var(--blue)] hover:text-[var(--text)]"
+                      >
+                        Skip / you decide
+                      </button>
+                    </div>
+                  </div>
+                ) : storyStep === 'pick_chapter' && storySubject ? (
+                  <div className="mt-5 w-full space-y-3 text-left">
+                    {storyChapters.length > 0 && (
+                      <div className="grid gap-2.5 sm:grid-cols-2">
+                        {storyChapters.map((ch, idx) => (
+                          <div
+                            key={ch.id}
+                            className={`flex flex-col justify-between gap-2 rounded-2xl border p-3.5 ${
+                              !ch.completed && idx === storyChapters.findIndex((c) => !c.completed)
+                                ? 'border-[var(--accent)] bg-[var(--accent-soft)]/35'
+                                : 'border-[var(--border)] bg-[var(--surface-2)]'
+                            }`}
+                          >
+                            <div>
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11px] font-bold uppercase text-[var(--blue-strong)]">
+                                  Chapter {ch.unitNumber}
+                                </span>
+                                <span className="rounded-full bg-[var(--surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-2)]">
+                                  {ch.completed ? 'Done' : 'To study'}
+                                </span>
+                              </div>
+                              <p className="mt-1 text-sm font-bold text-[var(--text)] leading-snug">
+                                {ch.name}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                void startSession({
+                                  subjectId: storySubject.id,
+                                  examId: storyExamId,
+                                  chapterId: ch.id,
+                                  examType: storyExamType,
+                                  forceNew: Boolean(session),
+                                })
+                              }
+                              className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] px-3 text-xs font-bold text-[#202B36] hover:bg-[var(--accent-hover)] disabled:opacity-50"
+                            >
+                              <Play className="h-3.5 w-3.5" />
+                              Start Chapter {ch.unitNumber}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                      <button
                         type="button"
                         disabled={busy}
-                        onClick={() => void startSession({ examId: exam.id, subjectId: selectedSubjectId })}
-                        className={`flex flex-col justify-between rounded-2xl border p-4 text-left transition ${
-                          idx === 0
-                            ? 'border-[var(--accent)] bg-[var(--accent-soft)]/50 hover:bg-[var(--accent-soft)]'
-                            : 'border-[var(--border)] bg-[var(--surface-2)] hover:border-[var(--blue)]'
+                        onClick={() =>
+                          void startSession({
+                            subjectId: storySubject.id,
+                            examId: storyExamId,
+                            examType: storyExamType,
+                            forceNew: Boolean(session),
+                          })
+                        }
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-4 text-xs font-semibold text-[var(--text)] hover:border-[var(--blue)]"
+                      >
+                        Skip / you decide (full plan)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setStoryStep('pick_subject')}
+                        className="inline-flex min-h-11 items-center rounded-xl px-3 text-xs text-[var(--text-2)] hover:text-[var(--text)]"
+                      >
+                        ← Back to subjects
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-5 flex w-full flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:justify-center">
+                    {storyActions.map((choice) => (
+                      <button
+                        key={choice.key}
+                        type="button"
+                        disabled={busy}
+                        onClick={choice.run}
+                        className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold transition disabled:opacity-50 ${
+                          choice.primary
+                            ? 'bg-[var(--accent)] text-[#202B36] shadow-sm hover:bg-[var(--accent-hover)]'
+                            : 'border border-[var(--border)] bg-[var(--surface-2)] font-semibold text-[var(--text)] hover:border-[var(--blue)]'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold uppercase tracking-wide text-[var(--blue-strong)]">
-                            {exam.exam_type === 'mid_sem' ? 'Mid-Sem' : 'End-Sem'}
-                          </span>
-                          <span className="rounded-full bg-[var(--surface)] px-2 py-0.5 text-xs font-bold text-[var(--text)]">
-                            {exam.daysRemaining === 0 ? 'Today' : `${exam.daysRemaining ?? '—'} days left`}
-                          </span>
-                        </div>
-                        <p className="mt-2 font-display text-base font-bold text-[var(--text)]">
-                          {exam.name}
-                        </p>
-                        <span className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[var(--blue-strong)]">
-                          <Play className="h-3.5 w-3.5" /> Lock in for this exam
-                        </span>
+                        <kbd className="rounded border border-black/15 bg-black/5 px-1.5 py-0.5 font-mono text-[11px]">
+                          {choice.key}
+                        </kbd>
+                        <span>{choice.label}</span>
                       </button>
-                    ))
-                  ) : (
-                    <div className="col-span-full rounded-2xl border border-dashed border-[var(--border)] bg-[var(--surface-2)] p-4 text-center text-sm text-[var(--text-2)]">
-                      No upcoming exams listed right now — we can still study any subject at your pace.
-                    </div>
-                  )}
-                </div>
-
-                <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void startSession({ subjectId: selectedSubjectId })}
-                    className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-5 py-2.5 text-sm font-bold text-[#202B36] shadow-sm transition hover:bg-[var(--accent-hover)] disabled:opacity-60"
-                  >
-                    <Sparkles className="h-4 w-4" />
-                    Start {activeSubject?.code || ''} Session
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void startSession({ subjectId: selectedSubjectId })}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-4 py-2.5 text-sm font-medium text-[var(--text-2)] hover:border-[var(--blue)] hover:text-[var(--text)]"
-                  >
-                    Skip / you decide
-                  </button>
-                </div>
+                    ))}
+                    {storyStep !== 'resume_check' && (
+                      <button
+                        type="button"
+                        onClick={() => setStoryStep('pick_subject')}
+                        className="inline-flex min-h-11 items-center justify-center rounded-xl px-3 text-xs text-[var(--text-2)] hover:text-[var(--text)]"
+                      >
+                        ← Choose another subject
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             ) : (
               /* Active Session Timeline */
