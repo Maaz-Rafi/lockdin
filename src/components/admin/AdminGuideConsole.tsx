@@ -29,12 +29,15 @@ export function AdminGuideConsole() {
   const [statusMsg, setStatusMsg] = useState('');
   const [errMsg, setErrMsg] = useState('');
 
-  // Settings
+  // Settings & Contextual Chips
   const [settings, setSettings] = useState({
     enabled: false,
     rollout_at: new Date().toISOString().slice(0, 16),
     motion_default: 'full',
+    web_search_enabled: false,
   });
+  const [chips, setChips] = useState<Array<{ id: string; route_prefix: string; label: string; prompt_template: string; enabled: boolean }>>([]);
+  const [newChip, setNewChip] = useState({ route_prefix: '/', label: '', prompt_template: '' });
 
   // Persona
   const [personaVersions, setPersonaVersions] = useState<Array<Record<string, unknown>>>([]);
@@ -81,7 +84,11 @@ export function AdminGuideConsole() {
         enabled: Boolean(data.settings.enabled),
         rollout_at: String(data.settings.rollout_at || '').slice(0, 16),
         motion_default: data.settings.motion_default || 'full',
+        web_search_enabled: Boolean(data.settings.web_search_enabled),
       });
+    }
+    if (Array.isArray(data?.chips)) {
+      setChips(data.chips);
     }
   }, []);
 
@@ -160,6 +167,7 @@ export function AdminGuideConsole() {
         enabled: settings.enabled,
         rollout_at: settings.rollout_at ? new Date(settings.rollout_at).toISOString() : new Date().toISOString(),
         motion_default: settings.motion_default,
+        web_search_enabled: settings.web_search_enabled,
       }),
     });
     if (res.ok) flash('Guide settings saved cleanly.');
@@ -288,6 +296,15 @@ export function AdminGuideConsole() {
             />
             <span>Enable Guide Mode globally (kept OFF by default until verified on staging)</span>
           </label>
+          <label className="flex items-center gap-2.5 text-sm font-medium text-[var(--text)]">
+            <input
+              type="checkbox"
+              checked={settings.web_search_enabled}
+              onChange={(e) => setSettings((s) => ({ ...s, web_search_enabled: e.target.checked }))}
+              className="h-4 w-4 accent-[var(--accent)]"
+            />
+            <span>Enable OpenAI Web Search in Ask Lockie (OFF by default; marks web results &ldquo;From the web&rdquo;)</span>
+          </label>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="space-y-1 text-xs">
               <span className="font-semibold text-[var(--text-2)]">Rollout Date (new students after this default to Guide)</span>
@@ -318,6 +335,93 @@ export function AdminGuideConsole() {
           >
             Save Rollout Settings
           </button>
+
+          <div className="border-t border-[var(--border)] pt-4 space-y-3">
+            <h3 className="text-sm font-bold text-[var(--text)]">Lockie Quick Suggestion Chips</h3>
+            <div className="grid gap-2 sm:grid-cols-3">
+              <input
+                type="text"
+                placeholder="Route (/ or /subjects)"
+                value={newChip.route_prefix}
+                onChange={(e) => setNewChip((c) => ({ ...c, route_prefix: e.target.value }))}
+                className="min-h-9 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 text-xs"
+              />
+              <input
+                type="text"
+                placeholder="Chip button label"
+                value={newChip.label}
+                onChange={(e) => setNewChip((c) => ({ ...c, label: e.target.value }))}
+                className="min-h-9 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 text-xs"
+              />
+              <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  placeholder="Prompt sent on tap"
+                  value={newChip.prompt_template}
+                  onChange={(e) => setNewChip((c) => ({ ...c, prompt_template: e.target.value }))}
+                  className="min-h-9 flex-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const res = await fetch('/api/admin/guide/settings', {
+                      method: 'PUT',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ chipAction: 'create', ...newChip }),
+                    });
+                    if (res.ok) {
+                      setNewChip({ route_prefix: '/', label: '', prompt_template: '' });
+                      flash('Added suggestion chip.');
+                      void loadSettings();
+                    }
+                  }}
+                  className="rounded-lg bg-[var(--blue-soft)] px-3 text-xs font-semibold text-[var(--blue)]"
+                >
+                  Add
+                </button>
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              {chips.map((c) => (
+                <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs">
+                  <div className="min-w-0">
+                    <span className="font-mono text-[var(--accent-text)] mr-2">{c.route_prefix}</span>
+                    <span className="font-semibold text-[var(--text)]">{c.label}</span>
+                  </div>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await fetch('/api/admin/guide/settings', {
+                          method: 'PUT',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ chipAction: 'toggle', chipId: c.id, enabled: !c.enabled }),
+                        });
+                        void loadSettings();
+                      }}
+                      className="rounded border border-[var(--border)] px-2 py-0.5 text-[11px]"
+                    >
+                      {c.enabled ? 'Disable' : 'Enable'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await fetch('/api/admin/guide/settings', {
+                          method: 'PUT',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ chipAction: 'delete', chipId: c.id }),
+                        });
+                        void loadSettings();
+                      }}
+                      className="rounded border border-[var(--danger)] px-2 py-0.5 text-[11px] text-[var(--danger-text)]"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         </section>
       )}
 

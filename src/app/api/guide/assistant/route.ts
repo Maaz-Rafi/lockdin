@@ -1,22 +1,30 @@
 import { randomUUID } from 'node:crypto';
 import { body, failure, json, mutationOrigin, rateLimit, studentContext } from '@/lib/learning/server';
 import { checkEntitlement } from '@/lib/guide/entitlements-server';
+import { buildContextualSuggestionChips } from '@/lib/guide/answer-engine';
 import { runSiteAssistant } from '@/lib/guide/site-assistant';
 
 export const maxDuration = 60;
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const context = await studentContext();
-    const entitlement = await checkEntitlement(context.db, context.profile.id, 'site_assistant');
+    const params = new URL(request.url).searchParams;
+    const currentPath = params.get('path') || '/';
+    const [entitlement, chips] = await Promise.all([
+      checkEntitlement(context.db, context.profile.id, 'site_assistant'),
+      buildContextualSuggestionChips(context.db, currentPath),
+    ]);
     return json({
       entitlement,
-      quickChips: [
-        'Where do I find past papers?',
-        'What’s my next exam?',
-        'How is my progress?',
-        'Take me to Lockie Session',
-      ],
+      quickChips: chips.length
+        ? chips
+        : [
+            { label: 'Where do I find past papers?', prompt: 'Where do I find past papers?' },
+            { label: 'What’s my next exam?', prompt: 'What’s my next exam?' },
+            { label: 'How is my progress?', prompt: 'How is my progress?' },
+            { label: 'Take me to Lockie Session', prompt: 'Take me to Lockie Session' },
+          ],
     });
   } catch (error) {
     return failure(error);

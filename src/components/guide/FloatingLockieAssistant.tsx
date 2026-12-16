@@ -20,15 +20,17 @@ interface AssistantReply {
   actions: ActionLink[];
   citations: Array<{ resourceId: string; title: string; label: string; pageNumber?: number | null }>;
   usedBeyondNotes: boolean;
+  usedWebSearch?: boolean;
+  followUpChips?: Array<{ label: string; prompt: string }>;
 }
 
 const TOOLTIP_STORAGE_KEY = 'lockdin.assistant-tip.v1';
 
-const DEFAULT_CHIPS = [
-  'Where do I find past papers?',
-  'What’s my next exam?',
-  'How is my progress?',
-  'Take me to Lockie Session',
+const DEFAULT_CHIPS: Array<{ label: string; prompt: string }> = [
+  { label: 'Complete notes on this chapter', prompt: 'Give me complete structured notes on my current chapter.' },
+  { label: 'What’s my next exam?', prompt: 'What’s my next exam?' },
+  { label: 'How is my progress?', prompt: 'How is my progress?' },
+  { label: 'Take me to Lockie Session', prompt: 'Take me to Lockie Session' },
 ];
 
 export function FloatingLockieAssistant() {
@@ -40,7 +42,29 @@ export function FloatingLockieAssistant() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [history, setHistory] = useState<Array<{ q: string; reply: AssistantReply }>>([]);
+  const [quickChips, setQuickChips] = useState<Array<{ label: string; prompt: string }>>(DEFAULT_CHIPS);
   const [viewerDoc, setViewerDoc] = useState<{ resourceId: string; pageNumber: number } | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const ctrl = new AbortController();
+    fetch(`/api/guide/assistant?path=${encodeURIComponent(pathname)}`, {
+      cache: 'no-store',
+      signal: ctrl.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!ctrl.signal.aborted && Array.isArray(data?.quickChips) && data.quickChips.length > 0) {
+          setQuickChips(
+            data.quickChips.map((c: string | { label: string; prompt?: string }) =>
+              typeof c === 'string' ? { label: c, prompt: c } : { label: c.label, prompt: c.prompt || c.label },
+            ),
+          );
+        }
+      })
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [open, pathname]);
 
   const hidden =
     pathname.startsWith('/guide') ||
@@ -175,18 +199,18 @@ export function FloatingLockieAssistant() {
             {history.length === 0 && (
               <div className="space-y-3">
                 <p className="text-xs leading-relaxed text-[var(--text-2)]">
-                  Need help finding past papers, checking your next exam, or understanding a tough concept? Ask me right here:
+                  Need complete chapter notes, your next exam date, or help understanding a tough concept? Ask me right here:
                 </p>
                 <div className="flex flex-wrap gap-1.5">
-                  {DEFAULT_CHIPS.map((chip) => (
+                  {quickChips.map((chip) => (
                     <button
-                      key={chip}
+                      key={chip.label}
                       type="button"
                       disabled={busy}
-                      onClick={() => void ask(chip)}
-                      className="min-h-9 rounded-full border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1 text-xs font-medium text-[var(--text)] hover:border-[var(--blue)]"
+                      onClick={() => void ask(chip.prompt)}
+                      className="min-h-9 rounded-full border border-[var(--line)] bg-[var(--surface-2)] px-3 py-1 text-xs font-medium text-[var(--text)] hover:border-[var(--accent)]"
                     >
-                      {chip}
+                      {chip.label}
                     </button>
                   ))}
                 </div>
@@ -196,12 +220,13 @@ export function FloatingLockieAssistant() {
             {history.map((item, idx) => (
               <div key={idx} className="space-y-2">
                 <div className="flex justify-end">
-                  <span className="max-w-[85%] rounded-2xl bg-[var(--blue-strong)] px-3 py-2 text-xs text-white">
+                  <span className="max-w-[85%] rounded-2xl bg-[#4F7391] px-3 py-2 text-xs font-medium text-white shadow-xs">
                     {item.q}
                   </span>
                 </div>
                 <AcademicPaperCard
                   beyondNotes={item.reply.usedBeyondNotes}
+                  fromWeb={item.reply.usedWebSearch}
                   content={item.reply.answer}
                 >
                   {item.reply.actions.length > 0 && (

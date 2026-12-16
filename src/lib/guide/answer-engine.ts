@@ -1,0 +1,277 @@
+import 'server-only';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import OpenAI from 'openai';
+import { openAIModels, openAIRequest } from '@/lib/ai/openai-responses.mjs';
+import { getEffectiveStudentSemester } from '@/lib/learning/semester-scope';
+import { catalog, type StudentContext } from '@/lib/learning/server';
+
+export interface CompleteChapterOutline {
+  subjectName: string;
+  subjectCode: string;
+  chapterName: string;
+  topics: Array<{ id: string; name: string; description: string }>;
+  resourceTitles: string[];
+}
+
+export interface RetrievedMaterialExcerpt {
+  resourceId: string;
+  title: string;
+  pageNumber: number;
+  excerpt: string;
+}
+
+export async function resolveStudentAcademicContext(context: StudentContext) {
+  const [effectiveSem, course, guideCfg] = await Promise.all([
+    getEffectiveStudentSemester(context.db, context.profile),
+    catalog(context),
+    context.db
+      .from('guide_settings')
+      .select('web_search_enabled')
+      .eq('singleton', true)
+      .maybeSingle()
+      .then((res) => res.data, () => null),
+  ]);
+  return {
+    effectiveSem,
+    course,
+    webSearchEnabled: Boolean(guideCfg?.web_search_enabled),
+  };
+}
+
+export function getCompleteChapterOutline(
+  course: Awaited<ReturnType<typeof catalog>>,
+  query: string,
+): CompleteChapterOutline | null {
+  const q = query.toLowerCase();
+  const matchedChapter = course.chapters.find((c) => {
+    const numLabel = `chapter ${c.display_label?.trim() || c.unit_number}`.toLowerCase();
+    return q.includes(c.name.toLowerCase()) || q.includes(numLabel);
+  });
+  const targetChapter =
+    matchedChapter ??
+    course.chapters.find((c) => {
+      const sub = course.subjects.find((s) => s.id === c.subject_id);
+      return sub ? q.includes(sub.name.toLowerCase()) || q.includes(sub.code.toLowerCase()) : false;
+    });
+
+  if (!targetChapter) return null;
+  const sub = course.subjects.find((s) => s.id === targetChapter.subject_id);
+  const topics = course.topics
+    .filter((t) => t.unit_id === targetChapter.id)
+    .map((t) => ({ id: t.id, name: t.name, description: t.description }));
+  const resourceTitles = course.resources
+    .filter((r) => r.unit_id === targetChapter.id && r.accessible)
+    .map((r) => r.title);
+
+  return {
+    subjectName: sub?.name ?? 'Subject',
+    subjectCode: sub?.code ?? '',
+    chapterName: targetChapter.name,
+    topics,
+    resourceTitles,
+  };
+}
+
+export async function retrieveSemesterScopedMaterials(
+  db: SupabaseClient,
+  course: Awaited<ReturnType<typeof catalog>>,
+  query: string,
+  limit = 10,
+): Promise<RetrievedMaterialExcerpt[]> {
+  const accessible = course.resources.filter((r) => r.accessible);
+  if (!accessible.length) return [];
+
+  const words = query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((w) => w.length >= 3)
+    .slice(0, 4);
+
+  let q = db
+    .from('document_chunks')
+    .select('resource_id, page_number, content')
+    .in(
+      'resource_id',
+      accessible.slice(0, 30).map((r) => r.id),
+    )
+    .limit(limit);
+
+  if (words.length > 0) {
+    q = q.ilike('content', `%${words[0]}%`);
+  }
+
+  const { data: chunks } = await q;
+  const resMap = new Map(accessible.map((r) => [r.id, r]));
+
+  return (chunks ?? [])
+    .map((c) => {
+      const res = resMap.get(String(c.resource_id));
+      if (!res) return null;
+      return {
+        resourceId: res.id,
+        title: res.title,
+        pageNumber: Number(c.page_number ?? 1),
+        excerpt: String(c.content ?? '').slice(0, 500),
+      };
+    })
+    .filter((x): x is RetrievedMaterialExcerpt => Boolean(x));
+}
+
+export function validateAnswerCompleteness(
+  question: string,
+  answer: string,
+  outline: CompleteChapterOutline | null,
+): { complete: boolean; missingTopics: string[] } {
+  const isBroadChapterRequest =
+    /\b(complete|full|all|everything|entire|whole|chapter notes|unit notes|notes on)\b/i.test(question);
+  if (!isBroadChapterRequest || !outline || outline.topics.length === 0) {
+    return { complete: answer.trim().length >= 80, missingTopics: [] };
+  }
+  const lowerAns = answer.toLowerCase();
+  const missingTopics = outline.topics
+    .filter((t) => !t.name.toLowerCase().includes('whole chapter'))
+    .filter((t) => {
+      const firstWord = t.name.toLowerCase().split(/\s+/).find((w) => w.length >= 4);
+      return firstWord ? !lowerAns.includes(firstWord) : false;
+    })
+    .map((t) => t.name);
+
+  return {
+    complete: missingTopics.length <= Math.floor(outline.topics.length / 3) && answer.length >= 450,
+    missingTopics,
+  };
+}
+
+export async function generateGroundedAnswer(params: {
+  client: OpenAI;
+  prompt: string;
+  schema: Record<string, unknown>;
+  webSearchEnabled: boolean;
+  question: string;
+  outline: CompleteChapterOutline | null;
+  signal: AbortSignal;
+}) {
+  const basePayload = openAIRequest({
+    model: openAIModels[0],
+    prompt: params.prompt,
+    schema: params.schema,
+    maxOutput: 4500,
+    effort: 'medium',
+  }) as Record<string, unknown>;
+
+  if (params.webSearchEnabled) {
+    basePayload.tools = [{ type: 'web_search' }];
+  }
+
+  const res = await params.client.responses.create(
+    basePayload as unknown as Parameters<typeof params.client.responses.create>[0],
+    { signal: AbortSignal.any([params.signal, AbortSignal.timeout(40000)]) },
+  );
+
+  const rawText = String((res as { output_text?: string }).output_text ?? '').trim();
+  if (!rawText) throw new Error('Lockie returned an empty response. Please try again.');
+  const parsed = JSON.parse(rawText) as {
+    answer?: string;
+    usedBeyondNotes?: boolean;
+    usedWebSearch?: boolean;
+    suggestedActions?: Array<{
+      type?: string;
+      label?: string;
+      href?: string;
+      resourceId?: string;
+      pageNumber?: number;
+    }>;
+  };
+
+  let answer = String(parsed.answer ?? '').trim();
+  const check = validateAnswerCompleteness(params.question, answer, params.outline);
+
+  if (!check.complete && check.missingTopics.length > 0 && !params.signal.aborted) {
+    const continuationPrompt = [
+      `Continue and expand the previous explanation to ensure complete coverage.`,
+      `Missing chapter topics to cover clearly with formulas/examples: ${check.missingTopics.join(', ')}.`,
+      `Previous output end: ${answer.slice(-400)}`,
+    ].join('\n');
+
+    const contSchema = {
+      type: 'object',
+      properties: { continuation: { type: 'string' } },
+    };
+    const contRes = await params.client.responses.create(
+      openAIRequest({
+        model: openAIModels[0],
+        prompt: continuationPrompt,
+        schema: contSchema,
+        maxOutput: 2500,
+        effort: 'low',
+      }) as Parameters<typeof params.client.responses.create>[0],
+      { signal: AbortSignal.any([params.signal, AbortSignal.timeout(25000)]) },
+    );
+    const extraRaw = String((contRes as { output_text?: string }).output_text ?? '').trim();
+    if (extraRaw) {
+      try {
+        const contParsed = JSON.parse(extraRaw) as { continuation?: string };
+        if (contParsed.continuation?.trim()) {
+          answer = `${answer}\n\n${contParsed.continuation.trim()}`;
+        }
+      } catch {
+        answer = `${answer}\n\n${extraRaw}`;
+      }
+    }
+  }
+
+  return {
+    answer,
+    usedBeyondNotes: Boolean(parsed.usedBeyondNotes),
+    usedWebSearch: Boolean(params.webSearchEnabled && parsed.usedWebSearch),
+    suggestedActions: parsed.suggestedActions ?? [],
+  };
+}
+
+export async function buildContextualSuggestionChips(
+  db: SupabaseClient,
+  currentPath: string,
+  subjectName?: string | null,
+): Promise<Array<{ label: string; prompt: string }>> {
+  const { data } = await db
+    .from('lockie_contextual_chips')
+    .select('route_prefix, label, prompt_template, sort_order')
+    .eq('enabled', true)
+    .order('sort_order', { ascending: true });
+
+  const normalized = currentPath || '/';
+  const rows = (data ?? []) as Array<{
+    route_prefix: string;
+    label: string;
+    prompt_template: string;
+  }>;
+
+  const matched = rows.filter(
+    (r) => r.route_prefix !== '/' && normalized.startsWith(r.route_prefix),
+  );
+  const fallback = rows.filter((r) => r.route_prefix === '/');
+  const combined = [...matched, ...fallback].slice(0, 4);
+
+  return combined.map((c) => ({
+    label: subjectName ? c.label.replace(/this subject|current chapter/gi, subjectName) : c.label,
+    prompt: subjectName ? c.prompt_template.replace(/this subject|current chapter/gi, subjectName) : c.prompt_template,
+  }));
+}
+
+export function createInternalNavigationAction(
+  label: string,
+  href: string,
+  sanitize: (route: string) => string | null,
+) {
+  const cleanHref = sanitize(href);
+  if (!cleanHref) return null;
+  return {
+    type: cleanHref.startsWith('/guide')
+      ? ('start_guide_session' as const)
+      : cleanHref.startsWith('/quiz')
+        ? ('start_quiz' as const)
+        : ('navigate' as const),
+    label: label.slice(0, 60),
+    href: cleanHref,
+  };
+}

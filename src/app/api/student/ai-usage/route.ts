@@ -12,7 +12,15 @@ export async function GET() {
     ]);
     if(openAI&&!error&&!data)return json({tier:'free',resetAt:null,usage:{},targets:{},mode:'unavailable',availability});
     if (error || !data) throw new Error('AI usage unavailable');
-    const {configuredEnforce,...usage}=data;
-    return json({...usage,mode:configuredEnforce && (openAI?providerStatus().isConfigured:quotaEnforcementEnabled()) ? 'enforced':'shadow',availability});
+    const { configuredEnforce, spentInr, spendCapInr, costInr, ...safeUsage } = data as Record<string, unknown>;
+    void configuredEnforce;
+    void spentInr;
+    void spendCapInr;
+    void costInr;
+    return json({
+      ...safeUsage,
+      mode: configuredEnforce && (openAI ? providerStatus().isConfigured : quotaEnforcementEnabled()) ? 'enforced' : 'shadow',
+      availability,
+    });
   } catch (error) { return failure(error); }
 }

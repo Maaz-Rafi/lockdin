@@ -2,12 +2,17 @@ import 'server-only';
 import OpenAI from 'openai';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getStudentAIAvailability } from '@/lib/ai/gateway';
-import { openAIModels, openAIRequest } from '@/lib/ai/openai-responses.mjs';
 import { logActivity } from '@/lib/learning/activity-log';
-import { getEffectiveStudentSemester } from '@/lib/learning/semester-scope';
 import { getCanonicalChapterProgress } from '@/lib/learning/progress-server';
-import { catalog, type StudentContext } from '@/lib/learning/server';
+import { type StudentContext } from '@/lib/learning/server';
 import { checkEntitlement, consumeEntitlement } from './entitlements-server';
+import {
+  buildContextualSuggestionChips,
+  generateGroundedAnswer,
+  getCompleteChapterOutline,
+  resolveStudentAcademicContext,
+  retrieveSemesterScopedMaterials,
+} from './answer-engine';
 
 export interface AssistantActionLink {
   type: 'navigate' | 'open_document' | 'start_guide_session' | 'start_quiz';
@@ -29,6 +34,8 @@ export interface SiteAssistantResponse {
   actions: AssistantActionLink[];
   citations: AssistantCitation[];
   usedBeyondNotes: boolean;
+  usedWebSearch: boolean;
+  followUpChips: Array<{ label: string; prompt: string }>;
   entitlement:
     | Awaited<ReturnType<typeof checkEntitlement>>
     | Awaited<ReturnType<typeof consumeEntitlement>>;
@@ -104,13 +111,12 @@ async function searchSiteKnowledge(db: SupabaseClient, query: string) {
   return scored.map((s) => s.row);
 }
 
-async function getAssistantContextData(context: StudentContext, query: string) {
-  const effectiveSem = await getEffectiveStudentSemester(context.db, context.profile);
-  const course = await catalog(context);
-  const subjectIds = course.subjects.map((s) => s.id);
+async function getAssistantContextData(context: StudentContext, query: string, currentPath: string) {
+  const { effectiveSem, course, webSearchEnabled } = await resolveStudentAcademicContext(context);
   const subjectNames = new Map(course.subjects.map((s) => [s.id, s]));
+  const chapterOutline = getCompleteChapterOutline(course, query);
 
-  const [knowledgeMatches, examsRes, canonical] = await Promise.all([
+  const [knowledgeMatches, examsRes, canonical, materialExcerpts, followUpChips] = await Promise.all([
     searchSiteKnowledge(context.db, query),
     context.db
       .from('exam_events')
@@ -121,6 +127,8 @@ async function getAssistantContextData(context: StudentContext, query: string) {
       .order('start_date', { ascending: true })
       .limit(8),
     getCanonicalChapterProgress(context.db, context.profile.id),
+    retrieveSemesterScopedMaterials(context.db, course, query, 10),
+    buildContextualSuggestionChips(context.db, currentPath, chapterOutline?.subjectName),
   ]);
 
   const progressRows = course.subjects.slice(0, 8).map((sub) => {
@@ -143,7 +151,6 @@ async function getAssistantContextData(context: StudentContext, query: string) {
       e.semester === effectiveSem.semesterNumber,
   );
 
-  // Course materials matching query (scoped strictly to accessible semester resources)
   const terms = query
     .toLowerCase()
     .split(/\s+/)
@@ -158,43 +165,19 @@ async function getAssistantContextData(context: StudentContext, query: string) {
       const hay = `${r.title} ${r.description} ${sub?.name ?? ''} ${sub?.code ?? ''}`.toLowerCase();
       return terms.some((t) => hay.includes(t));
     })
-    .slice(0, 5);
-
-  let materialExcerpts: Array<{ resourceId: string; title: string; pageNumber: number; excerpt: string }> = [];
-  if (terms.length > 0 && subjectIds.length > 0) {
-    const { data: chunks } = await context.db
-      .from('document_chunks')
-      .select('resource_id, page_number, content')
-      .in(
-        'resource_id',
-        course.resources.filter((r) => r.accessible).slice(0, 25).map((r) => r.id),
-      )
-      .ilike('content', `%${terms[0]}%`)
-      .limit(5);
-
-    const resMap = new Map(course.resources.map((r) => [r.id, r]));
-    materialExcerpts = (chunks ?? [])
-      .map((c) => {
-        const res = resMap.get(String(c.resource_id));
-        if (!res) return null;
-        return {
-          resourceId: res.id,
-          title: res.title,
-          pageNumber: Number(c.page_number ?? 1),
-          excerpt: String(c.content ?? '').slice(0, 380),
-        };
-      })
-      .filter((x): x is NonNullable<typeof x> => Boolean(x));
-  }
+    .slice(0, 6);
 
   return {
     effectiveSem,
     course,
+    webSearchEnabled,
+    chapterOutline,
     knowledgeMatches,
     semesterExams,
     progressRows,
     matchingResources,
     materialExcerpts,
+    followUpChips,
   };
 }
 
@@ -230,6 +213,8 @@ export async function runSiteAssistant(
       actions: [],
       citations: [],
       usedBeyondNotes: false,
+      usedWebSearch: false,
+      followUpChips: [],
       entitlement: ent,
       toolsUsed: ['report_problem'],
     };
@@ -237,7 +222,7 @@ export async function runSiteAssistant(
 
   const toolsUsed = ['search_site_knowledge', 'get_progress', 'get_exam_calendar', 'search_materials'];
   const [ctxData, entitlement, aiAvailability] = await Promise.all([
-    getAssistantContextData(context, cleanMessage),
+    getAssistantContextData(context, cleanMessage, input.currentPath || '/'),
     checkEntitlement(context.db, context.profile.id, 'site_assistant'),
     getStudentAIAvailability(context.db, context.profile.id),
   ]);
@@ -312,18 +297,21 @@ export async function runSiteAssistant(
         pageNumber: ex.pageNumber,
       })),
       usedBeyondNotes: false,
+      usedWebSearch: false,
+      followUpChips: ctxData.followUpChips,
       entitlement,
       toolsUsed,
     };
   }
 
-  // Grounded OpenAI Responses API execution (strict JSON schema + zero-hallucination route validation)
+  // Grounded OpenAI Responses API execution (shared answer-engine + optional Admin web_search)
   const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
   const schema = {
     type: 'object',
     properties: {
       answer: { type: 'string' },
       usedBeyondNotes: { type: 'boolean' },
+      usedWebSearch: { type: 'boolean' },
       suggestedActions: {
         type: 'array',
         items: {
@@ -346,49 +334,29 @@ export async function runSiteAssistant(
     `Student Question: ${cleanMessage}`,
     ``,
     `Verified Knowledge Entries:\n${JSON.stringify(ctxData.knowledgeMatches)}`,
+    `Complete Chapter Outline (if matched):\n${JSON.stringify(ctxData.chapterOutline)}`,
     `Upcoming Semester Exams:\n${JSON.stringify(ctxData.semesterExams)}`,
     `Student Subject Progress:\n${JSON.stringify(ctxData.progressRows)}`,
     `Accessible Course Excerpts:\n${JSON.stringify(ctxData.materialExcerpts)}`,
     `Accessible Resources:\n${JSON.stringify(ctxData.matchingResources.map((r) => ({ id: r.id, title: r.title, category: r.category })))}`,
     ``,
     `Strict Rules:`,
-    `1. Give complete, structured, helpful explanations (use headings, formulas in LaTeX $...$/$$...$$, steps, examples when explaining concepts — never overly brief).`,
-    `2. Cite uploaded excerpts using their exact title and page number. If using external subject knowledge not present in the excerpts, set usedBeyondNotes = true and begin that section with "**Beyond your notes**".`,
-    `3. ONLY include routes from Verified Knowledge Entries or /guide, /quiz, /vault, /subjects, /rescue-kit, /arena, /settings, /premium. Never invent routes or unverified facts.`,
+    `1. Give complete, thorough, well-structured explanations with headings, LaTeX math ($...$ / $$...$$), tables, formulas, and worked examples. When complete chapter notes are requested, cover EVERY topic listed in the Complete Chapter Outline — never truncate early.`,
+    `2. Cite uploaded excerpts using exact title and page number. If using general academic knowledge beyond uploaded notes, set usedBeyondNotes = true and start that section with "**Beyond your notes**".${ctxData.webSearchEnabled ? ' If using live web search results, set usedWebSearch = true and label them "**From the web**".' : ''}`,
+    `3. ONLY include routes from Verified Knowledge Entries or /guide, /quiz, /vault, /subjects, /rescue-kit, /arena, /arena/group, /settings, /premium. Never invent routes or unverified facts.`,
   ].join('\n');
 
-  const response = await client.responses.create(
-    {
-      ...openAIRequest({
-        model: openAIModels[0],
-        prompt,
-        schema,
-        maxOutput: 2400,
-        effort: 'low',
-      }),
-    } as Parameters<typeof client.responses.create>[0],
-    { signal: AbortSignal.any([signal, AbortSignal.timeout(25000)]) },
-  );
+  const generated = await generateGroundedAnswer({
+    client,
+    prompt,
+    schema,
+    webSearchEnabled: ctxData.webSearchEnabled,
+    question: cleanMessage,
+    outline: ctxData.chapterOutline,
+    signal,
+  });
 
-  const rawText = String((response as { output_text?: string }).output_text ?? '').trim();
-  if (!rawText) {
-    throw new Error('Lockie returned an empty response. Please try again.');
-  }
-
-  const parsed = JSON.parse(rawText) as {
-    answer?: string;
-    usedBeyondNotes?: boolean;
-    suggestedActions?: Array<{
-      type?: string;
-      label?: string;
-      href?: string;
-      resourceId?: string;
-      pageNumber?: number;
-    }>;
-  };
-
-  const finalAnswer = String(parsed.answer ?? '').trim();
-  if (!finalAnswer) {
+  if (!generated.answer) {
     throw new Error('Lockie returned an empty answer. Please try again.');
   }
 
@@ -402,7 +370,7 @@ export async function runSiteAssistant(
 
   const validResIds = new Set(ctxData.course.resources.filter((r) => r.accessible).map((r) => r.id));
   const safeActions: AssistantActionLink[] = [];
-  for (const act of parsed.suggestedActions ?? []) {
+  for (const act of generated.suggestedActions) {
     const safeHref = act.href ? sanitizeAssistantRoute(act.href) : null;
     if (!safeHref || !act.label) continue;
     const validRes = act.resourceId && validResIds.has(act.resourceId) ? act.resourceId : undefined;
@@ -429,11 +397,11 @@ export async function runSiteAssistant(
     status: 'completed',
     summary: cleanMessage.slice(0, 120),
     correlationId: `assistant:${input.requestId}`,
-    metadata: { toolsCount: toolsUsed.length },
+    metadata: { toolsCount: toolsUsed.length, webSearchUsed: generated.usedWebSearch },
   });
 
   return {
-    answer: finalAnswer,
+    answer: generated.answer,
     actions: safeActions.slice(0, 4),
     citations: ctxData.materialExcerpts.map((ex) => ({
       resourceId: ex.resourceId,
@@ -441,8 +409,10 @@ export async function runSiteAssistant(
       label: `${ex.title}, p. ${ex.pageNumber}`,
       pageNumber: ex.pageNumber,
     })),
-    usedBeyondNotes: Boolean(parsed.usedBeyondNotes),
+    usedBeyondNotes: generated.usedBeyondNotes,
+    usedWebSearch: generated.usedWebSearch,
+    followUpChips: ctxData.followUpChips,
     entitlement: nextEntitlement,
-    toolsUsed,
+    toolsUsed: generated.usedWebSearch ? [...toolsUsed, 'web_search'] : toolsUsed,
   };
 }

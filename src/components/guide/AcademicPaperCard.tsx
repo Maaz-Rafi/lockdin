@@ -9,6 +9,7 @@ export interface AcademicPaperCardProps {
   subtitle?: string;
   difficulty?: string;
   beyondNotes?: boolean;
+  fromWeb?: boolean;
   sourceLabel?: string;
   content: string;
   workedSolution?: string[];
@@ -28,6 +29,7 @@ export function AcademicPaperCard({
   subtitle,
   difficulty,
   beyondNotes = false,
+  fromWeb = false,
   sourceLabel,
   content,
   workedSolution,
@@ -44,9 +46,23 @@ export function AcademicPaperCard({
   return (
     <article
       className="rounded-2xl border border-[#D4CFC2] bg-[#FDFCF8] p-4 sm:p-5 text-[#202B36] shadow-sm space-y-3"
-      style={{ colorScheme: 'light' }}
+      style={
+        {
+          colorScheme: 'light',
+          '--text': '#202B36',
+          '--text-2': '#4A5B6B',
+          '--text-3': '#5B6B7A',
+          '--line': '#D4CFC2',
+          '--surface': '#FDFCF8',
+          '--surface-2': '#F3EFE4',
+          '--surface-3': '#EAE4D3',
+          '--bg': '#FAF8F2',
+          '--blue': '#3E5D77',
+          '--blue-strong': '#3E5D77',
+        } as React.CSSProperties
+      }
     >
-      {(title || diffMeta || beyondNotes || sourceLabel) && (
+      {(title || diffMeta || beyondNotes || fromWeb || sourceLabel) && (
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E0D5] pb-2.5">
           <div className="min-w-0">
             {title && (
@@ -65,6 +81,14 @@ export function AcademicPaperCard({
                 className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${diffMeta.badgeClass}`}
               >
                 {diffMeta.label}
+              </span>
+            )}
+            {fromWeb && (
+              <span
+                className="inline-flex items-center gap-1 rounded-full border border-[#FF9F1C]/60 bg-[#FFEACC] px-2.5 py-0.5 text-[11px] font-semibold text-[#202B36]"
+                title="Includes verified results from web search enabled by your administrator"
+              >
+                From the web
               </span>
             )}
             {beyondNotes && (
