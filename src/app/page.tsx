@@ -109,32 +109,33 @@ export default async function LandingPage() {
       ))}
 
       {/* Floating pill navbar */}
-      <header className="sticky top-3 z-50 px-4 sm:px-6 lg:px-8">
-        <div className="glass-bar mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 rounded-full border border-[var(--line)] px-4 sm:px-6 shadow-sm">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <BrandMark size={32} />
-            <span className="font-display font-extrabold text-base tracking-tight text-[var(--text)]">
+      <header className="sticky top-3 z-50 px-3 sm:px-6 lg:px-8">
+        <div className="glass-bar mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 sm:gap-3 rounded-full border border-[var(--line)] px-3 sm:px-6 shadow-sm">
+          <div className="flex items-center gap-2 shrink-0">
+            <BrandMark size={30} />
+            <span className="font-display font-extrabold text-sm sm:text-base tracking-tight text-[var(--text)]">
               {APP_NAME}
             </span>
-            <span className="hidden sm:inline rounded-full bg-[var(--blue-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--blue)]">
+            <span className="hidden md:inline rounded-full bg-[var(--blue-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--blue)]">
               TAPMI BBA &apos;26
             </span>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             <ThemeToggle compact />
             <Link
               href="/login"
-              className="inline-flex min-h-11 items-center rounded-full px-3 text-sm font-medium text-[var(--text-2)] hover:text-[var(--text)] transition-colors"
+              className="hidden sm:inline-flex min-h-11 items-center rounded-full px-3 text-sm font-medium text-[var(--text-2)] hover:text-[var(--text)] transition-colors"
             >
               Sign in
             </Link>
             <Link
               href="/dashboard"
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-hover)] transition-colors"
+              className="inline-flex min-h-10 sm:min-h-11 items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap"
             >
-              <span>Enter Study Zone</span>
-              <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
+              <span className="sm:hidden">Enter</span>
+              <span className="hidden sm:inline">Enter Study Zone</span>
+              <ArrowRight size={15} strokeWidth={1.75} aria-hidden="true" />
             </Link>
           </div>
         </div>
