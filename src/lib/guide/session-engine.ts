@@ -19,8 +19,16 @@ import {
   evaluateSessionMasteryOutcome,
   gradeSessionQuestion,
   isValidSessionTransition,
+  nextAdaptiveDifficulty,
+  repairInvalidSessionStage,
   resolveConfidencePathStage,
 } from './session-machine.mjs';
+import {
+  fetchStrictChapterQuestions,
+  gradeShortAnswerWithRubric,
+  type AcademicDifficulty,
+  type AcademicQuestionMetadata,
+} from './academic-questions';
 import { readApprovedSubjectGraph, type GuideTopicRow } from './topic-graph';
 
 export type SessionStage =
@@ -50,23 +58,7 @@ export interface LockieSessionChip {
   variant?: 'primary' | 'secondary' | 'ghost';
 }
 
-export interface LockieQuestionCardData {
-  questionId: string;
-  topicId: string | null;
-  topicTitle: string;
-  questionType: 'mcq' | 'numeric' | 'short_answer' | 'step_math';
-  prompt: string;
-  options?: string[];
-  correctIndex?: number;
-  expectedNumber?: string;
-  tolerance?: number;
-  keywords?: string[];
-  explanation: string;
-  hint?: string;
-  sourceLabel?: string;
-  index: number;
-  total: number;
-}
+export type LockieQuestionCardData = AcademicQuestionMetadata;
 
 export interface LockieSessionCard {
   type:
@@ -317,8 +309,8 @@ async function gatherSubjectCitationsAndPassages(
 
   const { data: resources } = await resQuery.limit(6);
   const valid = (resources ?? []).filter((r) => Boolean(r.active_version_id));
-  if (valid.length === 0) {
-    // Fallback across entire subject if unit had no linked chunks
+  if (valid.length === 0 && !isUuid(unitId)) {
+    // Only search broader subject materials when no specific chapter is locked
     const { data: subjectResources } = await db
       .from('resources')
       .select('id, title, unit_id, active_version_id, file_kind, is_ai_enabled')
@@ -381,100 +373,6 @@ async function gatherSubjectCitationsAndPassages(
   }
 
   return { passages, citations };
-}
-
-async function fetchSessionQuestions(
-  db: SupabaseClient,
-  subjectId: string,
-  unitId: string | null,
-  topicId: string | null,
-  topicTitle: string,
-  passages: string[],
-  limit = 3,
-): Promise<LockieQuestionCardData[]> {
-  let query = db
-    .from('battle_bank')
-    .select('id, topic_id, chapter_id, difficulty, question, options, correct, explanation, source')
-    .eq('subject_id', subjectId)
-    .eq('status', 'approved');
-
-  if (isUuid(topicId)) {
-    query = query.eq('topic_id', topicId);
-  } else if (isUuid(unitId)) {
-    query = query.eq('chapter_id', unitId);
-  }
-
-  const { data: bankRows } = await query.limit(12);
-  let rows = (bankRows ?? []) as Array<{
-    id: string;
-    topic_id: string | null;
-    question: string;
-    options: string[];
-    correct: number;
-    explanation: string;
-    source?: Record<string, unknown>;
-  }>;
-
-  if (rows.length === 0 && isUuid(topicId)) {
-    // Fallback to chapter-level approved bank if topic has none linked yet
-    const fallbackRes = await db
-      .from('battle_bank')
-      .select('id, topic_id, question, options, correct, explanation, source')
-      .eq('subject_id', subjectId)
-      .eq('status', 'approved')
-      .limit(limit);
-    rows = (fallbackRes.data ?? []) as typeof rows;
-  }
-
-  if (rows.length > 0) {
-    return rows.slice(0, limit).map((row, idx) => {
-      const src = row.source && typeof row.source === 'object' ? row.source : {};
-      const srcLabel =
-        typeof src.label === 'string'
-          ? src.label
-          : typeof src.title === 'string'
-            ? src.title
-            : 'Approved course bank';
-      return {
-        questionId: row.id,
-        topicId: row.topic_id || (isUuid(topicId) ? topicId : null),
-        topicTitle,
-        questionType: 'mcq',
-        prompt: row.question,
-        options: Array.isArray(row.options) ? row.options : [],
-        correctIndex: Number(row.correct) || 0,
-        explanation: row.explanation || 'Review the course slide cited above.',
-        hint: row.explanation ? `Hint: think about ${topicTitle} — ${row.explanation.slice(0, 90)}...` : undefined,
-        sourceLabel: srcLabel,
-        index: idx + 1,
-        total: Math.min(limit, rows.length),
-      };
-    });
-  }
-
-  // Deterministic grounded fallback check from passages (or short comprehension check) when bank has 0 questions
-  const firstSnippet = passages[0]?.replace(/^\[[^\]]+\]\s*/, '').slice(0, 180) || topicTitle;
-  const keywords = topicTitle
-    .toLowerCase()
-    .split(/\s+/)
-    .filter((w) => w.length >= 4)
-    .slice(0, 3);
-
-  return [
-    {
-      questionId: `synth-${randomUUID()}`,
-      topicId: isUuid(topicId) ? topicId : null,
-      topicTitle,
-      questionType: 'short_answer',
-      prompt: `In your own words, explain the core idea of **${topicTitle}** based on the notes excerpt ("${firstSnippet.slice(0, 100)}...") and give one real business or exam point.`,
-      keywords,
-      explanation: `Key points for ${topicTitle}: focus on its core definition, formula/rule, and where it applies in your syllabus.`,
-      hint: `Try mentioning key concepts from ${topicTitle} in 2–3 clear lines.`,
-      sourceLabel: 'Course notes check',
-      index: 1,
-      total: 1,
-    },
-  ];
 }
 
 async function generateGroundedTutorText(params: {
@@ -649,15 +547,26 @@ export async function bootstrapLockieSession(
       .maybeSingle(),
     getStudentAIAvailability(db, profile.id),
     checkEntitlement(db, profile.id, 'guide_session'),
-    db
-      .from('guide_sessions')
-      .select('*')
-      .eq('user_id', profile.id)
-      .in('status', ['active', 'paused_for_day'])
-      .gt('expires_at', new Date().toISOString())
-      .order('last_activity_at', { ascending: false })
-      .limit(1)
-      .maybeSingle(),
+    (requestedSubjectId
+      ? db
+          .from('guide_sessions')
+          .select('*')
+          .eq('user_id', profile.id)
+          .eq('subject_id', requestedSubjectId)
+          .in('status', ['active', 'paused_for_day'])
+          .gt('expires_at', new Date().toISOString())
+          .order('last_activity_at', { ascending: false })
+          .limit(1)
+          .maybeSingle()
+      : db
+          .from('guide_sessions')
+          .select('*')
+          .eq('user_id', profile.id)
+          .in('status', ['active', 'paused_for_day'])
+          .gt('expires_at', new Date().toISOString())
+          .order('last_activity_at', { ascending: false })
+          .limit(1)
+          .maybeSingle()),
     db
       .from('mistake_items')
       .select('id', { count: 'exact', head: true })
@@ -731,12 +640,47 @@ export async function bootstrapLockieSession(
   };
 }
 
+async function buildActionableChapterCards(
+  catalog: Awaited<ReturnType<typeof loadSubjectLearningCatalog>>,
+) {
+  const chapterCards = catalog.units.map((u, idx) => {
+    const chItems = catalog.items.filter((i) => i.unitId === u.id);
+    const completedCount = chItems.filter((i) => i.completed).length;
+    const totalCount = Math.max(chItems.length, 1);
+    const pct = Math.round((completedCount * 100) / totalCount);
+    const avgMastery = chItems.length
+      ? Math.round(chItems.reduce((acc, it) => acc + Number(it.masteryScore || 0), 0) / chItems.length)
+      : 0;
+    const status = pct >= 100 ? 'Mastered' : pct > 0 || avgMastery > 0 ? 'In progress' : 'Not started';
+    return {
+      id: u.id,
+      unitNumber: u.unit_number,
+      name: u.name,
+      topicCount: chItems.length,
+      completionPercent: pct,
+      readinessLabel: avgMastery >= 80 ? 'Exam ready' : avgMastery > 0 ? `${avgMastery}% ready` : 'Unassessed',
+      status,
+      recommended: false,
+      sortIdx: idx,
+    };
+  });
+
+  // Mark one recommended starting chapter (first unfinished chapter in syllabus order)
+  const firstUnfinished = chapterCards.find((c) => c.completionPercent < 100) ?? chapterCards[0];
+  if (firstUnfinished) {
+    firstUnfinished.recommended = true;
+  }
+  return chapterCards;
+}
+
 export async function startLockieSession(
   db: SupabaseClient,
   profile: { id: string; full_name?: string | null; nickname?: string | null; semester: number },
   input: {
     examId?: string | null;
     subjectId?: string | null;
+    chapterId?: string | null;
+    topicId?: string | null;
     examType?: 'mid_sem' | 'end_sem' | 'general';
     forceNew?: boolean;
     requestId?: string | null;
@@ -746,8 +690,17 @@ export async function startLockieSession(
 
   const requestId = input.requestId?.trim() || randomUUID();
 
+  if (input.forceNew) {
+    // Cleanly close prior active/paused sessions before starting fresh so reload never snaps back
+    await db
+      .from('guide_sessions')
+      .update({ status: 'abandoned', updated_at: new Date().toISOString() })
+      .eq('user_id', profile.id)
+      .in('status', ['active', 'paused_for_day']);
+  }
+
   // Check for existing active/paused session to avoid burning a daily session slot on resume
-  if (!input.forceNew) {
+  if (!input.forceNew && !input.chapterId) {
     const { data: existing } = await db
       .from('guide_sessions')
       .select('*')
@@ -764,11 +717,7 @@ export async function startLockieSession(
       (!input.examId || existing.exam_id === input.examId)
     ) {
       if (existing.status === 'paused_for_day') {
-        await db
-          .from('guide_sessions')
-          .update({ status: 'active', last_activity_at: new Date().toISOString(), updated_at: new Date().toISOString() })
-          .eq('id', existing.id)
-          .eq('user_id', profile.id);
+        return resumeLockieSession(db, profile.id, existing.id);
       }
       const { data: turns } = await db
         .from('guide_session_turns')
@@ -777,7 +726,7 @@ export async function startLockieSession(
         .eq('user_id', profile.id)
         .order('turn_index', { ascending: true });
       return {
-        session: { ...existing, status: 'active' } as LockieSessionRecord,
+        session: existing as LockieSessionRecord,
         turns: (turns ?? []) as LockieSessionTurnRecord[],
         resumed: true,
       };
@@ -846,7 +795,21 @@ export async function startLockieSession(
       ? pickedExam.exam_type
       : 'general');
 
-  const nextTopic = catalog.items.find((t) => !t.completed) ?? catalog.items[0] ?? null;
+  // Authoritative chapter targeting if user clicked "Start" on a specific chapter
+  const targetedChapter = input.chapterId
+    ? catalog.units.find((u) => u.id === input.chapterId) ?? null
+    : null;
+  const targetedChapterIds = targetedChapter ? [targetedChapter.id] : catalog.units.map((u) => u.id);
+
+  const nextTopic =
+    (input.topicId ? catalog.items.find((i) => i.id === input.topicId) : null) ??
+    (targetedChapter
+      ? catalog.items.find((t) => t.unitId === targetedChapter.id && !t.completed) ??
+        catalog.items.find((t) => t.unitId === targetedChapter.id)
+      : catalog.items.find((t) => !t.completed) ?? catalog.items[0]) ??
+    null;
+
+  const initialStage: SessionStage = targetedChapter ? 'confidence_check' : 'scope_select';
 
   const { data: sessionRow, error: createErr } = await db
     .from('guide_sessions')
@@ -856,18 +819,26 @@ export async function startLockieSession(
       subject_id: pickedSubject.id,
       exam_type: resolvedExamType,
       status: 'active',
-      current_stage: 'scope_select',
-      current_chapter_id: nextTopic?.unitId ?? null,
+      current_stage: initialStage,
+      current_chapter_id: targetedChapter?.id ?? nextTopic?.unitId ?? null,
       current_topic_id: nextTopic && !nextTopic.isLiveMaterial ? nextTopic.id : null,
       plan_id: planResult.plan?.id ?? null,
       session_day: 1,
+      selected_chapter_ids: targetedChapterIds,
+      difficulty_level: 'hard',
+      autosaved_at: new Date().toISOString(),
       state: {
         subjectName: pickedSubject.name,
         subjectCode: pickedSubject.code,
         isLiveFallback: catalog.isLiveFallback,
         liveCompletedIds: [],
-        selectedChapterIds: catalog.units.map((u) => u.id),
+        selectedChapterIds: targetedChapterIds,
+        activeChapterId: targetedChapter?.id ?? null,
         activeTopicKey: nextTopic?.id ?? null,
+        activeTopicTitle: nextTopic?.title ?? targetedChapter?.name ?? pickedSubject.name,
+        difficultyLevel: 'hard',
+        streakCorrect: 0,
+        streakWrong: 0,
         turnsSinceBreak: 0,
         wrongCount: 0,
       },
@@ -883,35 +854,47 @@ export async function startLockieSession(
     ? `**${pickedExam.name}** is in **${daysLeft} day${daysLeft === 1 ? '' : 's'}** (${pickedSubject.name}).`
     : `We're locking in **${pickedSubject.name}**.`;
 
-  const scopeCard: LockieSessionCard = {
-    type: 'scope_chapters',
-    title: `${pickedSubject.code} · Choose your exam scope`,
-    subtitle: catalog.isLiveFallback
-      ? 'LIVE FROM MATERIALS — synced directly from your uploaded chapters'
-      : `${catalog.items.filter((i) => !i.completed).length} of ${catalog.items.length} topics remaining`,
-    data: {
-      subjectId: pickedSubject.id,
-      chapters: catalog.units.map((u) => ({
-        id: u.id,
-        unitNumber: u.unit_number,
-        name: u.name,
-      })),
-    },
-  };
+  let welcomeContent = '';
+  let welcomeCards: LockieSessionCard[] = [];
+  let welcomeChips: LockieSessionChip[] = [];
 
-  const chips: LockieSessionChip[] = [
-    { id: 'scope-full', label: 'Full syllabus', action: 'set_scope', payload: { scopeMode: 'full' }, variant: 'primary' },
-    { id: 'scope-high', label: 'High-weightage first', action: 'set_scope', payload: { scopeMode: 'high_weightage' }, variant: 'secondary' },
-    { id: 'scope-weak', label: 'Weakest topics', action: 'set_scope', payload: { scopeMode: 'weakest' }, variant: 'secondary' },
-    { id: 'scope-skip', label: 'Skip / you decide', action: 'set_scope', payload: { scopeMode: 'auto' }, variant: 'ghost' },
-  ];
+  if (targetedChapter) {
+    welcomeContent = `Locked on **Chapter ${targetedChapter.unit_number}: ${targetedChapter.name}**! Up first: **${nextTopic?.title || targetedChapter.name}**. How comfortable are you with it?`;
+    welcomeChips = [
+      { id: 'conf-new', label: 'Never seen this', action: 'set_confidence', payload: { confidencePath: 'new' }, variant: 'primary' },
+      { id: 'conf-bit', label: 'Know a bit', action: 'set_confidence', payload: { confidencePath: 'know_a_bit' }, variant: 'secondary' },
+      { id: 'conf-got', label: 'Got this — test me (Hard)', action: 'set_confidence', payload: { confidencePath: 'got_this' }, variant: 'secondary' },
+      { id: 'conf-skip', label: 'Skip / you decide', action: 'set_confidence', payload: { confidencePath: 'new' }, variant: 'ghost' },
+    ];
+  } else {
+    const chapterCards = await buildActionableChapterCards(catalog);
+    welcomeContent = `Hey ${firstName}! ${countdownLine} Pick any chapter card below and tap **Start** to jump straight in, or let me build the sequence for you.`;
+    welcomeCards = [
+      {
+        type: 'scope_chapters',
+        title: `${pickedSubject.code} · Choose your starting chapter`,
+        subtitle: catalog.isLiveFallback
+          ? 'LIVE FROM MATERIALS — synced directly from your uploaded chapters'
+          : `${catalog.items.filter((i) => !i.completed).length} of ${catalog.items.length} topics remaining`,
+        data: {
+          subjectId: pickedSubject.id,
+          chapters: chapterCards,
+        },
+      },
+    ];
+    welcomeChips = [
+      { id: 'scope-plan-me', label: 'Plan for me (Recommended order)', action: 'plan_for_me', variant: 'primary' },
+      { id: 'scope-high', label: 'High-weightage first', action: 'set_scope', payload: { scopeMode: 'high_weightage' }, variant: 'secondary' },
+      { id: 'scope-weak', label: 'Weakest topics first', action: 'set_scope', payload: { scopeMode: 'weakest' }, variant: 'secondary' },
+    ];
+  }
 
   const welcomeTurn = await appendTurn(db, sessionRow.id, profile.id, {
     speaker: 'lockie',
-    stage: 'scope_select',
-    content: `Hey ${firstName}! ${countdownLine} How should we scope today's session?`,
-    cards: [scopeCard],
-    chips,
+    stage: initialStage,
+    content: welcomeContent,
+    cards: welcomeCards,
+    chips: welcomeChips,
     lockieState: 'greeting',
   });
 
@@ -920,7 +903,7 @@ export async function startLockieSession(
     feature: 'guide_mode',
     action: 'session:start',
     status: 'completed',
-    summary: `Started Lockie session (${pickedSubject.code})`.slice(0, 120),
+    summary: `Started Lockie session (${pickedSubject.code}${targetedChapter ? ` Ch.${targetedChapter.unit_number}` : ''})`.slice(0, 120),
     metadata: { sessionId: sessionRow.id, subjectId: pickedSubject.id },
   });
 
@@ -962,6 +945,7 @@ export async function transitionLockieSession(
     toStage: SessionStage;
     confidencePath?: ConfidencePath;
     topicId?: string | null;
+    chapterId?: string | null;
     chapterIds?: string[];
     scopeMode?: string;
     requestId?: string | null;
@@ -977,8 +961,16 @@ export async function transitionLockieSession(
   if (!session) throw new LearningError(404, 'Study session not found.');
   const typedSession = session as LockieSessionRecord;
 
+  let safeRequestedStage: SessionStage = input.toStage;
   if (!isValidSessionTransition(typedSession.current_stage, input.toStage)) {
-    throw new LearningError(400, `Cannot transition cleanly from ${typedSession.current_stage} to ${input.toStage}.`);
+    await logActivity(db, {
+      userId: profile.id,
+      feature: 'guide_mode',
+      action: 'session:stage_repaired',
+      status: 'completed',
+      summary: `Recovered stage transition ${typedSession.current_stage} -> ${input.toStage}`.slice(0, 120),
+    });
+    safeRequestedStage = repairInvalidSessionStage(typedSession.current_stage, input.toStage) as SessionStage;
   }
 
   const requestId = input.requestId?.trim() || null;
@@ -1005,11 +997,13 @@ export async function transitionLockieSession(
   const subjectName = String(typedSession.state?.subjectName || 'this subject');
 
   const selectedChapters =
-    Array.isArray(input.chapterIds) && input.chapterIds.length
-      ? input.chapterIds
-      : Array.isArray(typedSession.state?.selectedChapterIds)
-        ? (typedSession.state.selectedChapterIds as string[])
-        : catalog.units.map((u) => u.id);
+    input.chapterId
+      ? [input.chapterId]
+      : Array.isArray(input.chapterIds) && input.chapterIds.length
+        ? input.chapterIds
+        : Array.isArray(typedSession.state?.selectedChapterIds) && (typedSession.state.selectedChapterIds as string[]).length
+          ? (typedSession.state.selectedChapterIds as string[])
+          : catalog.units.map((u) => u.id);
 
   let pool = catalog.items.filter(
     (item) => !item.unitId || selectedChapters.length === 0 || selectedChapters.includes(item.unitId),
@@ -1029,9 +1023,9 @@ export async function transitionLockieSession(
     null;
 
   const targetStage =
-    input.toStage === 'confidence_check' && input.confidencePath
+    safeRequestedStage === 'confidence_check' && input.confidencePath
       ? (resolveConfidencePathStage(input.confidencePath) as SessionStage)
-      : input.toStage;
+      : safeRequestedStage;
 
   let lockieText = '';
   let lockieState = 'talking';
@@ -1046,7 +1040,24 @@ export async function transitionLockieSession(
     activeTopicTitle: pickedTopic?.title ?? subjectName,
   };
 
-  if (targetStage === 'confidence_check') {
+  if (targetStage === 'scope_select') {
+    const chapterCards = await buildActionableChapterCards(catalog);
+    lockieText = `Which chapter of **${subjectName}** do you want to tackle next? Tap **Start** on any chapter card below.`;
+    lockieState = 'pointing';
+    cards.push({
+      type: 'scope_chapters',
+      title: `${subjectName} · Chapters`,
+      subtitle: 'Pick any chapter directly',
+      data: {
+        subjectId,
+        chapters: chapterCards,
+      },
+    });
+    chips = [
+      { id: 'scope-plan-me', label: 'Plan for me', action: 'plan_for_me', variant: 'primary' },
+      { id: 'done-day-scope', label: 'Done for today', action: 'done_for_today', variant: 'ghost' },
+    ];
+  } else if (targetStage === 'confidence_check') {
     lockieText = pickedTopic
       ? `Up next: **${pickedTopic.title}**. Where are you at with it right now?`
       : `Ready to start **${subjectName}**. How confident do you feel on the first chapter?`;
@@ -1085,44 +1096,50 @@ export async function transitionLockieSession(
       subjectName,
       topicTitle,
       passages,
-      promptInstruction: `Teach ${topicTitle} cleanly for a TAPMI BBA exam. Give the intuition + key formula/rule + 1 exam watch-out in concise markdown.`,
+      promptInstruction: `Teach ${topicTitle} thoroughly for a TAPMI BBA exam. Provide structured headings: intuition/definition, core steps or formulas (using KaTeX $...$/$$...$$), one worked business example, and common exam traps.`,
       fallbackText: fallbackTeach,
     });
 
-    lockieText = `Alright, let's break down **${topicTitle}**.`;
+    lockieText = `Alright, let's master **${topicTitle}**.`;
     lockieState = 'talking';
     cards.push({
       type: 'concept',
       title: topicTitle,
-      subtitle: citations[0]?.label || 'Course study concept',
+      subtitle: citations[0]?.label || (passages.length ? 'Course slides' : 'Beyond your notes'),
       body: aiTeach.text,
-      badge: catalog.isLiveFallback ? 'Live from materials' : 'Core concept',
+      badge: passages.length === 0 ? 'Beyond your notes' : catalog.isLiveFallback ? 'Live from materials' : 'Core concept',
     });
     chips = [
       { id: 'chk-ready', label: 'Check my understanding', action: 'start_mastery_check', variant: 'primary' },
-      { id: 'chk-example', label: 'Give me an example', action: 'ask_quick', payload: { prompt: `Give one practical business example for ${topicTitle}` }, variant: 'secondary' },
+      { id: 'chk-example', label: 'Show another worked example', action: 'ask_quick', payload: { prompt: `Show one exam-style worked numerical or business example for ${topicTitle}` }, variant: 'secondary' },
       { id: 'chk-done-day', label: 'Done for today', action: 'done_for_today', variant: 'ghost' },
     ];
   } else if (targetStage === 'topic_mastery_check' || targetStage === 'chapter_test') {
     const topicTitle = pickedTopic?.title || subjectName;
+    const activeUnitId = input.chapterId ?? pickedTopic?.unitId ?? typedSession.current_chapter_id ?? null;
     const { passages, citations: foundCitations } = await gatherSubjectCitationsAndPassages(
       db,
       subjectId,
-      pickedTopic?.unitId ?? null,
+      activeUnitId,
       pickedTopic && !pickedTopic.isLiveMaterial ? pickedTopic.id : null,
       topicTitle,
     );
     citations = foundCitations;
     const countNeeded = targetStage === 'chapter_test' ? 5 : 3;
-    const questions = await fetchSessionQuestions(
+    const difficultyLevel = (String(typedSession.state?.difficultyLevel || 'hard') as AcademicDifficulty);
+    const questions = await fetchStrictChapterQuestions({
       db,
+      studentId: profile.id,
       subjectId,
-      pickedTopic?.unitId ?? null,
-      pickedTopic && !pickedTopic.isLiveMaterial ? pickedTopic.id : null,
+      subjectName,
+      unitId: activeUnitId,
+      topicId: pickedTopic && !pickedTopic.isLiveMaterial ? pickedTopic.id : null,
       topicTitle,
       passages,
-      countNeeded,
-    );
+      citations: foundCitations,
+      difficulty: difficultyLevel,
+      limit: countNeeded,
+    });
 
     nextState.activeCheck = {
       mode: targetStage,
@@ -1261,7 +1278,9 @@ export async function respondLockieSession(
     const displayStudentText =
       currentQ.questionType === 'mcq' && Array.isArray(currentQ.options)
         ? `Selected: ${currentQ.options[Number(input.answer)] ?? String(input.answer)}`
-        : String(input.answer);
+        : typeof input.answer === 'object'
+          ? JSON.stringify(input.answer)
+          : String(input.answer);
 
     const studentTurn = await appendTurn(db, sessionId, profile.id, {
       speaker: 'student',
@@ -1269,9 +1288,37 @@ export async function respondLockieSession(
       content: displayStudentText,
     });
 
-    const graded = gradeSessionQuestion({ question: currentQ, studentAnswer: input.answer });
+    let graded = gradeSessionQuestion({ question: currentQ, studentAnswer: input.answer });
+    if (graded.requiresRubric && graded.studentText && currentQ.validationMethod === 'rubric') {
+      const aiGrade = await gradeShortAnswerWithRubric({
+        db,
+        studentId: profile.id,
+        question: currentQ,
+        studentText: String(graded.studentText),
+      });
+      if (aiGrade) {
+        graded = {
+          correct: aiGrade.correct,
+          valid: true,
+          feedback: aiGrade.feedback,
+          requiresRubric: true,
+          studentText: graded.studentText,
+        };
+      }
+    }
+
     const updatedCorrect = activeCheck.correctCount + (graded.correct ? 1 : 0);
     const updatedAnswered = activeCheck.answeredCount + 1;
+    const streakCorrect = graded.correct ? Number(nextState.streakCorrect || 0) + 1 : 0;
+    const streakWrong = graded.correct ? 0 : Number(nextState.streakWrong || 0) + 1;
+    const nextDifficulty = nextAdaptiveDifficulty(
+      String(nextState.difficultyLevel || 'hard'),
+      streakCorrect,
+      streakWrong,
+    );
+    nextState.streakCorrect = streakCorrect;
+    nextState.streakWrong = streakWrong;
+    nextState.difficultyLevel = nextDifficulty;
 
     if (!graded.correct) {
       // Save mistake safely to Mistake Notebook
@@ -1297,10 +1344,16 @@ export async function respondLockieSession(
     const cards: LockieSessionCard[] = [
       {
         type: 'feedback',
-        title: graded.correct ? 'Spot on!' : 'Not quite — here’s the fix',
+        title: graded.correct ? 'Spot on!' : 'Not quite — worked solution below',
         badge: graded.correct ? 'Correct' : 'Saved to Mistake Notebook',
         body: graded.feedback || currentQ.explanation,
-        data: { correct: graded.correct, topicTitle: activeCheck.topicTitle },
+        data: {
+          correct: graded.correct,
+          topicTitle: activeCheck.topicTitle,
+          workedSolution: currentQ.workedSolution,
+          sourceLabel: currentQ.sourceLabel,
+          beyondNotes: currentQ.beyondNotes,
+        },
       },
     ];
 
@@ -1430,11 +1483,14 @@ export async function respondLockieSession(
       nextState.turnsSinceBreak = 0;
     }
 
+    const isChapterTestDone = activeCheck.mode === 'chapter_test';
     const nextStage: SessionStage = outcome.locked ? 'topic_complete' : 'learn';
     await db
       .from('guide_sessions')
       .update({
         current_stage: nextStage,
+        difficulty_level: String(nextState.difficultyLevel || 'hard'),
+        autosaved_at: new Date().toISOString(),
         state: nextState,
         last_activity_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
@@ -1444,8 +1500,15 @@ export async function respondLockieSession(
 
     const chips: LockieSessionChip[] = outcome.locked
       ? [
-          { id: 'next-topic', label: 'Next topic', action: 'next_topic', variant: 'primary' },
-          { id: 'chap-test', label: 'Try chapter test', action: 'start_chapter_test', variant: 'secondary' },
+          ...(isChapterTestDone
+            ? [
+                { id: 'next-chapter', label: 'Start next chapter', action: 'add_chapter', variant: 'primary' as const },
+                { id: 'next-topic', label: 'Next topic', action: 'next_topic', variant: 'secondary' as const },
+              ]
+            : [
+                { id: 'next-topic', label: 'Next topic', action: 'next_topic', variant: 'primary' as const },
+                { id: 'chap-test', label: 'Try chapter test', action: 'start_chapter_test', variant: 'secondary' as const },
+              ]),
           { id: 'done-day', label: 'Done for today', action: 'done_for_today', variant: 'ghost' },
         ]
       : [
@@ -1547,8 +1610,8 @@ export async function actionLockieSession(
   const action = String(input.action || '').trim();
   const payload = input.payload ?? {};
 
-  if (action === 'set_scope') {
-    const scopeMode = typeof payload.scopeMode === 'string' ? payload.scopeMode : 'full';
+  if (action === 'set_scope' || action === 'plan_for_me') {
+    const scopeMode = action === 'plan_for_me' ? 'full' : typeof payload.scopeMode === 'string' ? payload.scopeMode : 'full';
     const chapterIds = Array.isArray(payload.chapterIds)
       ? payload.chapterIds.filter((c): c is string => typeof c === 'string')
       : undefined;
@@ -1558,6 +1621,32 @@ export async function actionLockieSession(
       chapterIds,
       requestId: input.requestId,
     });
+  }
+
+  if (action === 'start_chapter') {
+    const chapterId = typeof payload.chapterId === 'string' ? payload.chapterId : null;
+    return transitionLockieSession(db, profile, sessionId, {
+      toStage: 'confidence_check',
+      chapterId,
+      chapterIds: chapterId ? [chapterId] : undefined,
+      requestId: input.requestId,
+    });
+  }
+
+  if (action === 'add_chapter') {
+    return transitionLockieSession(db, profile, sessionId, {
+      toStage: 'scope_select',
+      requestId: input.requestId,
+    });
+  }
+
+  if (action === 'switch_subject' || action === 'new_session') {
+    await db
+      .from('guide_sessions')
+      .update({ status: 'abandoned', updated_at: new Date().toISOString() })
+      .eq('id', sessionId)
+      .eq('user_id', profile.id);
+    return { abandoned: true };
   }
 
   if (action === 'set_confidence') {
@@ -1624,44 +1713,69 @@ export async function actionLockieSession(
     const { session } = await getLockieSession(db, profile.id, sessionId);
     const subjectName = String(session.state?.subjectName || 'your subject');
     const activeTitle = String(session.state?.activeTopicTitle || subjectName);
+    const activeCheck = session.state?.activeCheck as
+      | { currentIndex?: number; questions?: unknown[] }
+      | undefined;
+    const resumeMetadata = {
+      activeTopicTitle: activeTitle,
+      currentStage: session.current_stage,
+      questionIndex: activeCheck ? (activeCheck.currentIndex ?? 0) + 1 : null,
+      totalQuestions: activeCheck?.questions?.length ?? null,
+    };
+
     const canonical = session.subject_id
       ? await computeCanonicalSubjectProgress(db, profile.id, session.subject_id)
       : null;
 
-    await db
+    const { error: pauseErr } = await db
       .from('guide_sessions')
       .update({
         status: 'paused_for_day',
+        autosaved_at: new Date().toISOString(),
+        resume_metadata: resumeMetadata,
         last_activity_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       })
       .eq('id', sessionId)
       .eq('user_id', profile.id);
 
+    if (pauseErr) {
+      throw new LearningError(500, 'Could not save your session pause right now. Please retry.');
+    }
+
+    const qProgressNote =
+      resumeMetadata.questionIndex && resumeMetadata.totalQuestions
+        ? ` (paused at question ${resumeMetadata.questionIndex} of ${resumeMetadata.totalQuestions})`
+        : '';
+
     const summaryCard: LockieSessionCard = {
       type: 'summary',
-      title: 'Today’s 3-line wrap-up',
+      title: 'See you tomorrow · Today’s wrap-up saved',
       subtitle: subjectName,
       body: [
-        `• Worked through **${activeTitle}** inside ${subjectName}.`,
-        `• Current completion: **${canonical?.completionPercent ?? 0}%** (${canonical?.completedItems ?? 0}/${canonical?.totalItems ?? 0} syllabus units).`,
-        `• Saved cleanly — tap **Resume session** anytime to pick up right from here without losing a beat.`,
+        `• **Today:** Covered **${activeTitle}**${qProgressNote} in ${subjectName}.`,
+        `• **Progress:** **${canonical?.completionPercent ?? 0}%** syllabus completion (${canonical?.completedItems ?? 0}/${canonical?.totalItems ?? 0} units).`,
+        `• **Next session:** Pick up directly on **${activeTitle}** with zero lost progress.`,
       ].join('\n'),
     };
 
     const turn = await appendTurn(db, sessionId, profile.id, {
       speaker: 'lockie',
       stage: session.current_stage,
-      content: 'Nice shift today! Rest up — your place is saved.',
+      content: 'Nice shift today! See you tomorrow — your exact spot is saved safely.',
       cards: [summaryCard],
       chips: [
-        { id: 'resume-btn', label: 'Resume session', action: 'resume_session', variant: 'primary' },
-        { id: 'new-sess-btn', label: 'Switch subject', action: 'switch_subject', variant: 'secondary' },
+        { id: 'resume-btn', label: `Continue ${activeTitle}`, action: 'resume_session', variant: 'primary' },
+        { id: 'new-sess-btn', label: 'Something else / Switch subject', action: 'switch_subject', variant: 'secondary' },
       ],
       lockieState: 'sleeping',
+      requestId: input.requestId ? `done:${input.requestId}` : null,
     });
 
-    return { session: { ...session, status: 'paused_for_day' as const }, turn };
+    return {
+      session: { ...session, status: 'paused_for_day' as const, resume_metadata: resumeMetadata },
+      turn,
+    };
   }
 
   throw new LearningError(400, `Unsupported session action: ${action}`);
@@ -1753,6 +1867,7 @@ export async function resumeLockieSession(db: SupabaseClient, studentId: string,
     .from('guide_sessions')
     .update({
       status: 'active',
+      autosaved_at: new Date().toISOString(),
       last_activity_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     })
@@ -1761,9 +1876,52 @@ export async function resumeLockieSession(db: SupabaseClient, studentId: string,
     .select('*')
     .single();
 
+  const activeTitle = String(session.state?.activeTopicTitle || session.state?.subjectName || 'your chapter');
+  const activeCheck = session.state?.activeCheck as
+    | { questions?: LockieQuestionCardData[]; currentIndex?: number }
+    | undefined;
+  const activeQuestion = activeCheck?.questions?.[activeCheck.currentIndex ?? 0];
+
+  const resumeCards: LockieSessionCard[] = activeQuestion
+    ? [
+        {
+          type: 'question',
+          title: `Question ${activeQuestion.index} of ${activeQuestion.total}`,
+          subtitle: activeQuestion.sourceLabel,
+          body: activeQuestion.prompt,
+          data: activeQuestion as unknown as Record<string, unknown>,
+        },
+      ]
+    : [];
+
+  const resumePrompt = activeQuestion
+    ? `Welcome back! Ready to continue **${activeTitle}**, question ${activeQuestion.index} of ${activeQuestion.total}?`
+    : `Welcome back! Picking up right where we paused on **${activeTitle}**:`;
+
+  const resumeChips: LockieSessionChip[] = activeQuestion
+    ? [
+        { id: 'res-hint', label: 'Need a hint', action: 'hint', variant: 'secondary' },
+        { id: 'res-switch', label: 'Something else', action: 'add_chapter', variant: 'ghost' },
+      ]
+    : [
+        { id: 'res-cont', label: `Continue ${activeTitle}`, action: 'go_learn', variant: 'primary' },
+        { id: 'res-check', label: 'Check my understanding', action: 'start_mastery_check', variant: 'secondary' },
+        { id: 'res-else', label: 'Something else', action: 'add_chapter', variant: 'ghost' },
+      ];
+
+  const resumeTurn = await appendTurn(db, sessionId, studentId, {
+    speaker: 'lockie',
+    stage: session.current_stage,
+    content: resumePrompt,
+    cards: resumeCards,
+    chips: resumeChips,
+    lockieState: 'greeting',
+  });
+
   return {
     session: (updated || { ...session, status: 'active' }) as LockieSessionRecord,
-    turns,
+    turns: [...turns, resumeTurn],
+    resumed: true,
   };
 }
 

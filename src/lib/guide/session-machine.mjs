@@ -1,4 +1,8 @@
-import { evaluateNumericAnswer } from './math-parser.mjs';
+import {
+  evaluateNumericAnswer,
+  evaluateSymbolicEquivalence,
+  gradeStructuredGridAnswer,
+} from './math-parser.mjs';
 
 export const SESSION_STAGES = [
   'exam_select',
@@ -11,21 +15,44 @@ export const SESSION_STAGES = [
   'completed',
 ];
 
+export const DIFFICULTY_LADDER = ['easy', 'medium', 'hard', 'exam_killer'];
+
 export const ALLOWED_SESSION_TRANSITIONS = {
-  exam_select: ['scope_select'],
-  scope_select: ['confidence_check', 'learn'],
-  confidence_check: ['learn', 'topic_mastery_check', 'chapter_test'],
-  learn: ['topic_mastery_check', 'topic_complete'],
-  topic_mastery_check: ['learn', 'topic_complete', 'chapter_test'],
-  topic_complete: ['learn', 'confidence_check', 'chapter_test', 'completed'],
-  chapter_test: ['learn', 'topic_complete', 'completed'],
-  completed: ['exam_select', 'scope_select'],
+  exam_select: ['scope_select', 'confidence_check', 'learn'],
+  scope_select: ['confidence_check', 'learn', 'topic_mastery_check', 'chapter_test'],
+  confidence_check: ['scope_select', 'learn', 'topic_mastery_check', 'chapter_test'],
+  learn: ['scope_select', 'confidence_check', 'topic_mastery_check', 'topic_complete', 'chapter_test'],
+  topic_mastery_check: [
+    'scope_select',
+    'confidence_check',
+    'learn',
+    'topic_complete',
+    'chapter_test',
+    'completed',
+  ],
+  topic_complete: ['scope_select', 'learn', 'confidence_check', 'topic_mastery_check', 'chapter_test', 'completed'],
+  chapter_test: ['scope_select', 'confidence_check', 'learn', 'topic_mastery_check', 'topic_complete', 'completed'],
+  completed: ['exam_select', 'scope_select', 'confidence_check', 'learn'],
 };
 
 export function isValidSessionTransition(fromStage, toStage) {
   if (fromStage === toStage) return true;
   const allowed = ALLOWED_SESSION_TRANSITIONS[fromStage] ?? [];
   return allowed.includes(toStage);
+}
+
+/**
+ * Safely recovers invalid or unexpected legacy session stages using persisted context.
+ * Never surfaces internal stage keys to students.
+ */
+export function repairInvalidSessionStage(currentStage, targetStage) {
+  if (SESSION_STAGES.includes(targetStage) && isValidSessionTransition(currentStage, targetStage)) {
+    return targetStage;
+  }
+  if (SESSION_STAGES.includes(targetStage)) {
+    return targetStage;
+  }
+  return 'learn';
 }
 
 export function resolveConfidencePathStage(confidencePath) {
@@ -35,9 +62,63 @@ export function resolveConfidencePathStage(confidencePath) {
   return 'learn';
 }
 
+/**
+ * Adaptive difficulty progression anchored at 'hard' default.
+ * Steps up to exam_killer on 2+ consecutive right answers; steps down smoothly on 2+ misses.
+ */
+export function nextAdaptiveDifficulty(currentDifficulty = 'hard', streakCorrect = 0, streakWrong = 0) {
+  const safeIdx = Math.max(0, DIFFICULTY_LADDER.indexOf(currentDifficulty));
+  if (streakCorrect >= 2) {
+    return DIFFICULTY_LADDER[Math.min(DIFFICULTY_LADDER.length - 1, safeIdx + 1)];
+  }
+  if (streakWrong >= 2) {
+    // Keep exam floor at 'medium' unless struggling repeatedly at 'medium'
+    return DIFFICULTY_LADDER[Math.max(0, safeIdx - 1)];
+  }
+  return DIFFICULTY_LADDER[safeIdx] || 'hard';
+}
+
+/**
+ * Strict pre-display relevance & integrity gate.
+ * Prevents wrong-chapter or mismatched-subject leakage (e.g., Matrices -> Coordinate Geometry).
+ * @param {{
+ *   question: Record<string, any> | null | undefined;
+ *   expectedSubjectId?: string | null;
+ *   expectedChapterId?: string | null;
+ *   allowedTopicIds?: string[];
+ * }} params
+ */
+export function validateQuestionRelevance({
+  question,
+  expectedSubjectId,
+  expectedChapterId,
+  allowedTopicIds = [],
+}) {
+  if (!question) return { valid: false, reason: 'missing_question' };
+  if (question.status && question.status !== 'approved') {
+    return { valid: false, reason: 'unapproved_status' };
+  }
+  if (expectedSubjectId && question.subject_id && question.subject_id !== expectedSubjectId) {
+    return { valid: false, reason: 'subject_mismatch' };
+  }
+  if (expectedChapterId && question.chapter_id && question.chapter_id !== expectedChapterId) {
+    return { valid: false, reason: 'chapter_mismatch' };
+  }
+  if (
+    expectedChapterId &&
+    !question.chapter_id &&
+    allowedTopicIds.length > 0 &&
+    question.topic_id &&
+    !allowedTopicIds.includes(question.topic_id)
+  ) {
+    return { valid: false, reason: 'topic_outside_chapter' };
+  }
+  return { valid: true, reason: null };
+}
+
 export function gradeSessionQuestion({ question, studentAnswer }) {
-  if (!question) return { correct: false, feedback: 'Question missing.' };
-  const qType = question.question_type || 'mcq';
+  if (!question) return { correct: false, valid: false, feedback: 'Question missing.' };
+  const qType = String(question.answerType || question.answer_type || question.question_type || question.questionType || 'mcq').toLowerCase();
 
   if (qType === 'mcq') {
     const choice = Number(studentAnswer);
@@ -45,14 +126,34 @@ export function gradeSessionQuestion({ question, studentAnswer }) {
     const isCorrect = Number.isInteger(choice) && choice === correctIdx;
     return {
       correct: isCorrect,
+      valid: Number.isInteger(choice),
       feedback: question.explanation || '',
     };
   }
 
-  if (qType === 'numeric' || qType === 'step_math') {
+  if (qType === 'multi_select') {
+    let picked = studentAnswer;
+    if (typeof studentAnswer === 'string') {
+      try {
+        picked = JSON.parse(studentAnswer);
+      } catch {
+        picked = studentAnswer.split(',').map((s) => Number(s.trim())).filter(Number.isInteger);
+      }
+    }
+    const expected = Array.isArray(question.correctIndices) ? question.correctIndices.map(Number).sort() : [];
+    const actual = Array.isArray(picked) ? [...new Set(picked.map(Number).filter(Number.isInteger))].sort() : [];
+    const isCorrect = expected.length > 0 && expected.length === actual.length && expected.every((v, i) => v === actual[i]);
+    return {
+      correct: isCorrect,
+      valid: actual.length > 0,
+      feedback: question.explanation || '',
+    };
+  }
+
+  if (qType === 'numeric') {
     const res = evaluateNumericAnswer(
       String(studentAnswer ?? ''),
-      question.expectedNumber ?? question.answer ?? '',
+      question.expectedNumber ?? question.expected_answer ?? question.answer ?? '',
       Number(question.tolerance ?? 0.02),
     );
     return {
@@ -60,19 +161,122 @@ export function gradeSessionQuestion({ question, studentAnswer }) {
       valid: res.valid,
       feedback: res.valid
         ? question.explanation || ''
-        : 'Enter a valid number or math expression (for example, 12.5 or 3/4).',
+        : 'Enter a valid number, fraction, or percentage (for example, 12.5, 3/4, or 15%).',
     };
   }
 
-  // Spot-the-mistake or short answer deterministic keyword fallback when AI rubric not required
-  const text = String(studentAnswer ?? '').trim().toLowerCase();
+  if (qType === 'symbolic_expression' || qType === 'quadratic_equation' || qType === 'equation') {
+    const expectedExpr = String(
+      question.expectedExpression ?? question.expected_answer ?? question.expectedNumber ?? '',
+    );
+    const vars = Array.isArray(question.variables) ? question.variables : ['x', 'y'];
+    const sym = evaluateSymbolicEquivalence(String(studentAnswer ?? ''), expectedExpr, vars);
+    if (!sym.valid) {
+      return {
+        correct: false,
+        valid: false,
+        feedback: 'Enter a valid mathematical expression or equation (for example, x^2 - 5x + 6 = 0).',
+      };
+    }
+    return {
+      correct: sym.correct,
+      valid: true,
+      feedback: question.explanation || '',
+    };
+  }
+
+  if (qType === 'matrix_grid' || qType === 'matrix') {
+    const expectedGrid = question.expectedMatrix ?? question.expectedGrid ?? [];
+    const res = gradeStructuredGridAnswer(studentAnswer, expectedGrid, Number(question.tolerance ?? 0.02));
+    return {
+      correct: res.correct,
+      valid: res.valid,
+      feedback: res.valid ? question.explanation || '' : 'Complete every cell of the matrix with numeric values.',
+    };
+  }
+
+  if (qType === 'vector_tuple' || qType === 'vector' || qType === 'math_table' || qType === 'table') {
+    const expectedGrid = question.expectedVector
+      ? [question.expectedVector]
+      : question.expectedTable ?? question.expectedGrid ?? [];
+    const formattedStudent =
+      Array.isArray(studentAnswer) && !Array.isArray(studentAnswer[0]) && question.expectedVector
+        ? [studentAnswer]
+        : studentAnswer;
+    const res = gradeStructuredGridAnswer(formattedStudent, expectedGrid, Number(question.tolerance ?? 0.02));
+    return {
+      correct: res.correct,
+      valid: res.valid,
+      feedback: res.valid ? question.explanation || '' : 'Fill in every structured entry with valid numbers.',
+    };
+  }
+
+  if (qType === 'step_math' || qType === 'step_by_step') {
+    let finalValue = String(studentAnswer ?? '');
+    if (studentAnswer && typeof studentAnswer === 'object') {
+      finalValue = String(studentAnswer.finalAnswer ?? studentAnswer.final ?? '');
+    } else if (typeof studentAnswer === 'string' && studentAnswer.trim().startsWith('{')) {
+      try {
+        const parsed = JSON.parse(studentAnswer);
+        finalValue = String(parsed.finalAnswer ?? parsed.final ?? '');
+      } catch {
+        // use raw text
+      }
+    }
+    const res = evaluateNumericAnswer(
+      finalValue,
+      question.expectedNumber ?? question.expected_answer ?? question.answer ?? '',
+      Number(question.tolerance ?? 0.02),
+    );
+    return {
+      correct: res.correct,
+      valid: res.valid,
+      feedback: res.valid
+        ? question.explanation || ''
+        : 'Include your working steps and a valid numeric final answer.',
+    };
+  }
+
+  if (qType === 'matching_ordering') {
+    let submittedOrder = studentAnswer;
+    if (typeof studentAnswer === 'string') {
+      try {
+        submittedOrder = JSON.parse(studentAnswer);
+      } catch {
+        submittedOrder = studentAnswer.split(',').map((s) => s.trim());
+      }
+    }
+    const expectedOrder = Array.isArray(question.expectedOrder) ? question.expectedOrder : [];
+    const valid = Array.isArray(submittedOrder) && submittedOrder.length === expectedOrder.length;
+    const isCorrect =
+      valid && expectedOrder.every((val, idx) => String(submittedOrder[idx]) === String(val));
+    return {
+      correct: isCorrect,
+      valid,
+      feedback: question.explanation || '',
+    };
+  }
+
+  // Short written answers: keyword check + flag for source-grounded LLM rubric when open-ended
+  let textVal = String(studentAnswer ?? '').trim();
+  if (textVal.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(textVal);
+      if (parsed && typeof parsed.text === 'string') textVal = parsed.text.trim();
+    } catch {
+      // plain string
+    }
+  }
+  const lower = textVal.toLowerCase();
   const keywords = Array.isArray(question.keywords) ? question.keywords : [];
-  const matched = keywords.filter((kw) => text.includes(String(kw).toLowerCase())).length;
+  const matched = keywords.filter((kw) => lower.includes(String(kw).toLowerCase())).length;
   const threshold = Math.max(1, Math.ceil(keywords.length * 0.5));
   return {
-    correct: keywords.length ? matched >= threshold : text.length >= 20,
+    correct: keywords.length ? matched >= threshold : lower.length >= 20,
+    valid: textVal.length >= 2,
     feedback: question.explanation || '',
-    requiresRubric: keywords.length === 0,
+    requiresRubric: true,
+    studentText: textVal,
   };
 }
 

@@ -1,0 +1,509 @@
+import 'server-only';
+import { randomUUID } from 'node:crypto';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import OpenAI from 'openai';
+import { getStudentAIAvailability } from '@/lib/ai/gateway';
+import { openAIModels, openAIUsage } from '@/lib/ai/openai-responses.mjs';
+import { logActivity } from '@/lib/learning/activity-log';
+import { validateQuestionRelevance } from './session-machine.mjs';
+
+export type AcademicDifficulty = 'easy' | 'medium' | 'hard' | 'exam_killer';
+
+export type AcademicAnswerType =
+  | 'mcq'
+  | 'multi_select'
+  | 'numeric'
+  | 'symbolic_expression'
+  | 'quadratic_equation'
+  | 'matrix_grid'
+  | 'vector_tuple'
+  | 'math_table'
+  | 'step_math'
+  | 'matching_ordering'
+  | 'short_answer';
+
+export interface AcademicQuestionMetadata {
+  questionId: string;
+  subjectId: string;
+  chapterId: string | null;
+  topicId: string | null;
+  topicTitle: string;
+  difficulty: AcademicDifficulty;
+  questionType: AcademicAnswerType;
+  answerType: AcademicAnswerType;
+  prompt: string;
+  options?: string[];
+  correctIndex?: number;
+  correctIndices?: number[];
+  expectedNumber?: string;
+  expectedExpression?: string;
+  expectedMatrix?: Array<Array<string | number>>;
+  expectedVector?: Array<string | number>;
+  expectedTable?: Array<Array<string | number>>;
+  expectedOrder?: string[];
+  answerSchema?: {
+    rows?: number;
+    cols?: number;
+    columnHeaders?: string[];
+    rowHeaders?: string[];
+    variables?: string[];
+    unitLabel?: string;
+    matchingLeft?: string[];
+    matchingRight?: string[];
+    stepLabels?: string[];
+  };
+  tolerance?: number;
+  keywords?: string[];
+  explanation: string;
+  workedSolution: string[];
+  hintLadder: string[];
+  hint?: string;
+  sourceLabel: string;
+  beyondNotes?: boolean;
+  validationMethod: string;
+  markingRubric?: { criteria?: string[]; maxMarks?: number };
+  index: number;
+  total: number;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID_RE.test(v);
+
+function difficultyOrderRank(target: AcademicDifficulty): Record<string, number> {
+  if (target === 'exam_killer') return { exam_killer: 0, hard: 1, medium: 2, easy: 3 };
+  if (target === 'medium') return { medium: 0, hard: 1, exam_killer: 2, easy: 3 };
+  if (target === 'easy') return { easy: 0, medium: 1, hard: 2, exam_killer: 3 };
+  return { hard: 0, exam_killer: 1, medium: 2, easy: 3 }; // default: Hard
+}
+
+function normalizeBankRow(
+  row: Record<string, unknown>,
+  topicTitle: string,
+  index: number,
+  total: number,
+): AcademicQuestionMetadata {
+  const src = row.source && typeof row.source === 'object' ? (row.source as Record<string, unknown>) : {};
+  const schema =
+    row.answer_schema && typeof row.answer_schema === 'object'
+      ? (row.answer_schema as AcademicQuestionMetadata['answerSchema'])
+      : {};
+  const answerType = String(row.answer_type || row.question_type || 'mcq') as AcademicAnswerType;
+  const hintLadder = Array.isArray(row.hint_ladder)
+    ? row.hint_ladder.map(String).filter(Boolean)
+    : [];
+  const workedSolution = Array.isArray(row.worked_solution)
+    ? row.worked_solution.map(String).filter(Boolean)
+    : [String(row.explanation || 'Review the cited syllabus section.')];
+
+  const srcLabel =
+    typeof src.label === 'string'
+      ? src.label
+      : typeof src.title === 'string'
+        ? src.title
+        : 'Approved course bank';
+
+  return {
+    questionId: String(row.id),
+    subjectId: String(row.subject_id),
+    chapterId: row.chapter_id ? String(row.chapter_id) : null,
+    topicId: row.topic_id ? String(row.topic_id) : null,
+    topicTitle,
+    difficulty: (row.difficulty as AcademicDifficulty) || 'hard',
+    questionType: answerType,
+    answerType,
+    prompt: String(row.question),
+    options: Array.isArray(row.options) ? row.options.map(String) : undefined,
+    correctIndex: typeof row.correct === 'number' ? row.correct : Number(row.correct ?? 0),
+    expectedNumber: typeof schema?.unitLabel === 'string' ? undefined : undefined,
+    answerSchema: schema,
+    explanation: String(row.explanation || workedSolution[0] || ''),
+    workedSolution,
+    hintLadder: hintLadder.length
+      ? hintLadder
+      : [`Focus on the core rule for ${topicTitle}.`, workedSolution[0] || 'Check the cited slide carefully.'],
+    hint: hintLadder[0] || `Focus on ${topicTitle} fundamentals from your chapter slides.`,
+    sourceLabel: srcLabel,
+    beyondNotes: Boolean(src.beyondNotes),
+    validationMethod: String(row.validation_method || 'exact_choice'),
+    markingRubric:
+      row.marking_rubric && typeof row.marking_rubric === 'object'
+        ? (row.marking_rubric as AcademicQuestionMetadata['markingRubric'])
+        : undefined,
+    index,
+    total,
+  };
+}
+
+/**
+ * Retrieves questions STRICTLY constrained to (subjectId, chapterId/unitId, approved topicIds).
+ * Never falls back across unrelated chapters!
+ */
+export async function fetchStrictChapterQuestions(params: {
+  db: SupabaseClient;
+  studentId: string;
+  subjectId: string;
+  subjectName: string;
+  unitId: string | null;
+  topicId: string | null;
+  topicTitle: string;
+  passages: string[];
+  citations: Array<{ title: string; pageNumber?: number | null }>;
+  difficulty?: AcademicDifficulty;
+  limit?: number;
+}): Promise<AcademicQuestionMetadata[]> {
+  const {
+    db,
+    studentId,
+    subjectId,
+    subjectName,
+    unitId,
+    topicId,
+    topicTitle,
+    passages,
+    citations,
+    difficulty = 'hard',
+    limit = 3,
+  } = params;
+
+  // 1. Collect all valid topic IDs within this chapter to allow topic_questions joins cleanly
+  let chapterTopicIds: string[] = [];
+  if (isUuid(unitId)) {
+    const { data: unitTopics } = await db
+      .from('topics')
+      .select('id')
+      .eq('unit_id', unitId)
+      .in('status', ['approved', 'published']);
+    chapterTopicIds = (unitTopics ?? []).map((t) => String(t.id));
+  } else if (isUuid(topicId)) {
+    chapterTopicIds = [topicId];
+  }
+
+  // 2. Check topic_questions join links for this topic or chapter
+  let linkedQuestionIds: string[] = [];
+  const lookupTopicIds = isUuid(topicId) ? [topicId] : chapterTopicIds;
+  if (lookupTopicIds.length > 0) {
+    const { data: tqRows } = await db
+      .from('topic_questions')
+      .select('question_id')
+      .in('topic_id', lookupTopicIds)
+      .eq('status', 'approved')
+      .limit(24);
+    linkedQuestionIds = (tqRows ?? []).map((r) => String(r.question_id));
+  }
+
+  // 3. Query battle_bank strictly inside (subjectId + unitId OR topic_questions inside chapter)
+  const bankCandidates = new Map<string, Record<string, unknown>>();
+
+  if (linkedQuestionIds.length > 0) {
+    const { data: linkedBank } = await db
+      .from('battle_bank')
+      .select(
+        'id, subject_id, chapter_id, topic_id, difficulty, question, options, correct, explanation, source, status, question_type, answer_type, answer_schema, validation_method, marking_rubric, hint_ladder, worked_solution',
+      )
+      .eq('subject_id', subjectId)
+      .eq('status', 'approved')
+      .in('id', linkedQuestionIds);
+    for (const r of linkedBank ?? []) {
+      bankCandidates.set(String(r.id), r as Record<string, unknown>);
+    }
+  }
+
+  if (isUuid(unitId)) {
+    const { data: chapterBank } = await db
+      .from('battle_bank')
+      .select(
+        'id, subject_id, chapter_id, topic_id, difficulty, question, options, correct, explanation, source, status, question_type, answer_type, answer_schema, validation_method, marking_rubric, hint_ladder, worked_solution',
+      )
+      .eq('subject_id', subjectId)
+      .eq('chapter_id', unitId)
+      .eq('status', 'approved')
+      .limit(24);
+    for (const r of chapterBank ?? []) {
+      bankCandidates.set(String(r.id), r as Record<string, unknown>);
+    }
+  } else if (isUuid(topicId)) {
+    const { data: directTopicBank } = await db
+      .from('battle_bank')
+      .select(
+        'id, subject_id, chapter_id, topic_id, difficulty, question, options, correct, explanation, source, status, question_type, answer_type, answer_schema, validation_method, marking_rubric, hint_ladder, worked_solution',
+      )
+      .eq('subject_id', subjectId)
+      .eq('topic_id', topicId)
+      .eq('status', 'approved')
+      .limit(24);
+    for (const r of directTopicBank ?? []) {
+      bankCandidates.set(String(r.id), r as Record<string, unknown>);
+    }
+  }
+
+  // 4. Filter EVERY candidate through strict relevance validator & log any mismatch
+  const verifiedRows: Record<string, unknown>[] = [];
+  for (const row of bankCandidates.values()) {
+    const check = validateQuestionRelevance({
+      question: row,
+      expectedSubjectId: subjectId,
+      expectedChapterId: unitId,
+      allowedTopicIds: chapterTopicIds,
+    });
+    if (check.valid) {
+      verifiedRows.push(row);
+    } else {
+      await logActivity(db, {
+        userId: studentId,
+        feature: 'guide_mode',
+        action: 'question:rejected_mismatch',
+        status: 'blocked_limit',
+        summary: `Rejected off-chapter question (${check.reason})`.slice(0, 120),
+        metadata: { questionId: String(row.id), reason: String(check.reason) },
+      });
+    }
+  }
+
+  // 5. Sort by adaptive difficulty rank (Hard/Exam Killer prioritized over trivial Easy!)
+  const rank = difficultyOrderRank(difficulty);
+  verifiedRows.sort((a, b) => {
+    const ra = rank[String(a.difficulty || 'medium')] ?? 2;
+    const rb = rank[String(b.difficulty || 'medium')] ?? 2;
+    if (ra !== rb) return ra - rb;
+    // Prefer direct topic match inside chapter
+    const ta = a.topic_id === topicId ? 0 : 1;
+    const tb = b.topic_id === topicId ? 0 : 1;
+    return ta - tb;
+  });
+
+  const pickedFromBank = verifiedRows.slice(0, limit);
+  const results: AcademicQuestionMetadata[] = pickedFromBank.map((r, idx) =>
+    normalizeBankRow(r, topicTitle, idx + 1, limit),
+  );
+
+  // 6. Top up strictly from chapter materials via OpenAI Responses API if bank < limit
+  if (results.length < limit) {
+    const generated = await generateChapterExamQuestions({
+      db,
+      studentId,
+      subjectId,
+      subjectName,
+      chapterId: unitId,
+      topicId,
+      topicTitle,
+      passages,
+      citations,
+      difficulty,
+      count: limit - results.length,
+    });
+    results.push(...generated);
+  }
+
+  return results.slice(0, limit).map((q, idx, arr) => ({
+    ...q,
+    index: idx + 1,
+    total: arr.length,
+  }));
+}
+
+async function generateChapterExamQuestions(params: {
+  db: SupabaseClient;
+  studentId: string;
+  subjectId: string;
+  subjectName: string;
+  chapterId: string | null;
+  topicId: string | null;
+  topicTitle: string;
+  passages: string[];
+  citations: Array<{ title: string; pageNumber?: number | null }>;
+  difficulty: AcademicDifficulty;
+  count: number;
+}): Promise<AcademicQuestionMetadata[]> {
+  const aiStatus = await getStudentAIAvailability(params.db, params.studentId);
+  const apiKey = process.env.OPENAI_API_KEY?.trim();
+
+  if (aiStatus.enabled && apiKey) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort('timeout'), 17000);
+    try {
+      const client = new OpenAI({ apiKey });
+      const hasPassages = params.passages.length > 0;
+      const contextText = hasPassages
+        ? `CHAPTER-SCOPED MATERIALS:\n${params.passages.join('\n\n')}`
+        : `No extracted chunks matched directly for "${params.topicTitle}". Set beyondNotes=true and create rigorous ${params.difficulty}-level TAPMI BBA exam problems strictly inside this exact topic.`;
+
+      const schemaInstruction = `Generate ${params.count} rigorous examination-grade question(s) at difficulty "${params.difficulty}" STRICTLY for subject "${params.subjectName}" and chapter/topic "${params.topicTitle}". NEVER borrow questions from any other chapter or topic!
+Return ONLY valid JSON:
+{
+  "questions": [
+    {
+      "answerType": "mcq" | "numeric" | "symbolic_expression" | "quadratic_equation" | "matrix_grid" | "step_math" | "short_answer",
+      "prompt": "Complete problem statement with LaTeX ($...$ / $$...$$) where math helps",
+      "options": ["..."] (required if answerType is mcq, 4 plausible options),
+      "correctIndex": 0 (if mcq),
+      "expectedNumber": "12.5" (if numeric or step_math),
+      "expectedExpression": "x^2 - 5x + 6 = 0" (if symbolic_expression or quadratic_equation),
+      "expectedMatrix": [[1,2],[3,4]] (if matrix_grid),
+      "answerSchema": { "rows": 2, "cols": 2, "variables": ["x"] },
+      "keywords": ["..."] (if short_answer),
+      "hintLadder": ["Gentle nudge 1", "Key formula/step nudge 2"],
+      "workedSolution": ["Step 1: ...", "Step 2: ...", "Final takeaway: ..."],
+      "explanation": "Concise exam takeaway",
+      "sourceLabel": "${params.citations[0] ? `${params.citations[0].title}${params.citations[0].pageNumber ? `, slide ${params.citations[0].pageNumber}` : ''}` : hasPassages ? 'Chapter course materials' : 'Beyond your notes'}",
+      "beyondNotes": ${!hasPassages}
+    }
+  ]
+}`;
+
+      const resp = await client.responses.create(
+        {
+          model: openAIModels[0],
+          instructions:
+            'You are an academic BBA examination setter and strict critic. Verify your own worked solution mathematically before returning JSON. Never leak unrelated chapters.',
+          input: `${contextText}\n\n${schemaInstruction}`,
+          max_output_tokens: 1400,
+        },
+        { signal: controller.signal },
+      );
+
+      const rawText = String(resp.output_text || '').trim();
+      const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        const parsed = JSON.parse(jsonMatch[0]) as { questions?: Array<Record<string, unknown>> };
+        const items = (parsed.questions ?? []).filter(
+          (q) => typeof q.prompt === 'string' && q.prompt.trim().length > 15,
+        );
+        if (items.length > 0) {
+          const usage = openAIUsage(resp);
+          await logActivity(params.db, {
+            userId: params.studentId,
+            feature: 'guide_mode',
+            action: 'question:chapter_generate',
+            status: 'completed',
+            summary: `Generated ${items.length} ${params.difficulty} question(s) for ${params.topicTitle}`.slice(0, 120),
+            metadata: { tokens: Number(usage?.totalTokenCount ?? 0) },
+          });
+
+          return items.slice(0, params.count).map((q, idx) => {
+            const aType = String(q.answerType || 'short_answer') as AcademicAnswerType;
+            const worked = Array.isArray(q.workedSolution) ? q.workedSolution.map(String) : [String(q.explanation || '')];
+            const hints = Array.isArray(q.hintLadder) ? q.hintLadder.map(String) : [];
+            return {
+              questionId: `gen-${randomUUID()}`,
+              subjectId: params.subjectId,
+              chapterId: params.chapterId,
+              topicId: params.topicId,
+              topicTitle: params.topicTitle,
+              difficulty: params.difficulty,
+              questionType: aType,
+              answerType: aType,
+              prompt: String(q.prompt),
+              options: Array.isArray(q.options) ? q.options.map(String) : undefined,
+              correctIndex: typeof q.correctIndex === 'number' ? q.correctIndex : undefined,
+              expectedNumber: typeof q.expectedNumber === 'string' ? q.expectedNumber : undefined,
+              expectedExpression: typeof q.expectedExpression === 'string' ? q.expectedExpression : undefined,
+              expectedMatrix: Array.isArray(q.expectedMatrix)
+                ? (q.expectedMatrix as Array<Array<string | number>>)
+                : undefined,
+              answerSchema:
+                q.answerSchema && typeof q.answerSchema === 'object'
+                  ? (q.answerSchema as AcademicQuestionMetadata['answerSchema'])
+                  : undefined,
+              keywords: Array.isArray(q.keywords) ? q.keywords.map(String) : undefined,
+              explanation: String(q.explanation || worked.join(' ')),
+              workedSolution: worked,
+              hintLadder: hints.length ? hints : [`Start by writing the core rule for ${params.topicTitle}.`],
+              hint: hints[0],
+              sourceLabel: String(q.sourceLabel || 'Chapter materials'),
+              beyondNotes: Boolean(q.beyondNotes || !hasPassages),
+              validationMethod: aType === 'mcq' ? 'exact_choice' : aType === 'short_answer' ? 'rubric' : 'deterministic',
+              index: idx + 1,
+              total: params.count,
+            };
+          });
+        }
+      }
+    } catch {
+      // Deterministic grounded fallback below
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // Deterministic exam-style fallback scoped strictly to topicTitle + snippet
+  const snippet = params.passages[0]?.replace(/^\[[^\]]+\]\s*/, '').slice(0, 220) || params.topicTitle;
+  const keywords = params.topicTitle
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((w) => w.length >= 4)
+    .slice(0, 3);
+
+  return [
+    {
+      questionId: `synth-${randomUUID()}`,
+      subjectId: params.subjectId,
+      chapterId: params.chapterId,
+      topicId: params.topicId,
+      topicTitle: params.topicTitle,
+      difficulty: params.difficulty,
+      questionType: 'short_answer',
+      answerType: 'short_answer',
+      prompt: `**Case & Concept Application (${params.topicTitle}):**\nBased on your chapter context ("${snippet.slice(0, 140)}..."), explain the governing principle/formula of **${params.topicTitle}**, state one key assumption or boundary condition, and apply it to a realistic management decision.`,
+      keywords,
+      explanation: `Strong exam answers define ${params.topicTitle}, show the rule or formula explicitly, and tie the conclusion to a business constraint.`,
+      workedSolution: [
+        `Step 1 (Core definition): Define ${params.topicTitle} cleanly using syllabus terminology.`,
+        `Step 2 (Rule & constraint): State the governing equation or condition and when it breaks down.`,
+        `Step 3 (Application): Connect to one managerial or quantitative exam scenario.`,
+      ],
+      hintLadder: [
+        `Hint 1: Start with the exact definition of ${params.topicTitle}.`,
+        `Hint 2: Explicitly state one condition/assumption and one business implication.`,
+      ],
+      hint: `Start with the definition and one key condition inside ${params.topicTitle}.`,
+      sourceLabel: params.citations[0]
+        ? `${params.citations[0].title}${params.citations[0].pageNumber ? `, slide ${params.citations[0].pageNumber}` : ''}`
+        : 'Beyond your notes',
+      beyondNotes: params.passages.length === 0,
+      validationMethod: 'rubric',
+      index: 1,
+      total: 1,
+    },
+  ];
+}
+
+export async function gradeShortAnswerWithRubric(params: {
+  db: SupabaseClient;
+  studentId: string;
+  question: AcademicQuestionMetadata;
+  studentText: string;
+}): Promise<{ correct: boolean; scorePercent: number; feedback: string } | null> {
+  const aiStatus = await getStudentAIAvailability(params.db, params.studentId);
+  const apiKey = process.env.OPENAI_API_KEY?.trim();
+  if (!aiStatus.enabled || !apiKey) return null;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort('timeout'), 12000);
+  try {
+    const client = new OpenAI({ apiKey });
+    const resp = await client.responses.create(
+      {
+        model: openAIModels[0],
+        instructions:
+          'You are an academic rubric grader. Award marks strictly based on conceptual accuracy against the worked solution and rubric. Return ONLY valid JSON: {"correct": boolean, "scorePercent": number, "feedback": string}. Clamp scorePercent 0..100.',
+        input: `Topic: ${params.question.topicTitle}\nQuestion: ${params.question.prompt}\nWorked Solution: ${params.question.workedSolution.join('\n')}\nStudent Answer: ${params.studentText}`,
+        max_output_tokens: 260,
+      },
+      { signal: controller.signal },
+    );
+
+    const match = String(resp.output_text || '').match(/\{[\s\S]*\}/);
+    if (!match) return null;
+    const parsed = JSON.parse(match[0]) as { correct?: boolean; scorePercent?: number; feedback?: string };
+    const pct = Math.max(0, Math.min(100, Math.round(Number(parsed.scorePercent) || 0)));
+    return {
+      correct: typeof parsed.correct === 'boolean' ? parsed.correct : pct >= 65,
+      scorePercent: pct,
+      feedback: String(parsed.feedback || params.question.explanation).slice(0, 800),
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}

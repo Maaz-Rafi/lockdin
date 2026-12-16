@@ -27,6 +27,8 @@ import { DocumentViewer } from '@/components/learning/LazyDocumentViewer';
 import { defaultTTSProvider } from '@/lib/guide/tts';
 import { Lockie, type LockieState } from './Lockie';
 import { GuideMarkdown } from './GuideMarkdown';
+import { AcademicPaperCard } from './AcademicPaperCard';
+import { QuestionInputEngine, type StructuredQuestionSpec } from './QuestionInputEngine';
 import { MindmapView, type MindmapEdgeData, type MindmapTopicNode } from './MindmapView';
 import { MistakeNotebookPanel } from './MistakeNotebookPanel';
 import { NudgeAndInsightsPanel } from './NudgeAndInsightsPanel';
@@ -176,9 +178,15 @@ function makeRequestId(prefix: string) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export function LockieSessionChat() {
+export function LockieSessionChat({
+  initialSubjectId,
+  initialChapterId,
+}: {
+  initialSubjectId?: string;
+  initialChapterId?: string;
+} = {}) {
   const [boot, setBoot] = useState<BootstrapState | null>(null);
-  const [selectedSubjectId, setSelectedSubjectId] = useState<string>('');
+  const [selectedSubjectId, setSelectedSubjectId] = useState<string>(initialSubjectId || '');
   const [session, setSession] = useState<SessionRecord | null>(null);
   const [turns, setTurns] = useState<SessionTurn[]>([]);
   const [lockieState, setLockieState] = useState<LockieState>('greeting');
@@ -187,7 +195,6 @@ export function LockieSessionChat() {
   const [errorBanner, setErrorBanner] = useState('');
 
   const [composer, setComposer] = useState('');
-  const [answerDrafts, setAnswerDrafts] = useState<Record<string, string>>({});
   const [selectedChapters, setSelectedChapters] = useState<string[]>([]);
   const [speakingTurnId, setSpeakingTurnId] = useState<string | null>(null);
 
@@ -211,6 +218,10 @@ export function LockieSessionChat() {
     setSelectedSubjectId(data.activeSubject?.id ?? '');
     setSession(data.activeSession);
     setTurns(data.turns ?? []);
+    const restoredChapters = Array.isArray(data.activeSession?.state?.selectedChapterIds)
+      ? (data.activeSession.state.selectedChapterIds as string[])
+      : [];
+    setSelectedChapters(restoredChapters);
     if (data.activeSession?.status === 'paused_for_day') {
       setLockieState('sleeping');
     } else if (data.activeSession) {
@@ -242,12 +253,31 @@ export function LockieSessionChat() {
 
   useEffect(() => {
     let active = true;
-    fetch('/api/guide/session/bootstrap', { cache: 'no-store' })
+    const qs = initialSubjectId ? `?subjectId=${encodeURIComponent(initialSubjectId)}` : '';
+    fetch(`/api/guide/session/bootstrap${qs}`, { cache: 'no-store' })
       .then(async (res) => {
         const data = (await res.json()) as BootstrapState & { error?: string };
         if (!active) return;
         if (!res.ok) throw new Error(data.error || 'Could not load Lockie Session.');
         applyBootstrapPayload(data);
+        if (initialChapterId && !data.activeSession) {
+          void fetch('/api/guide/session/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              subjectId: initialSubjectId || data.activeSubject?.id || null,
+              chapterId: initialChapterId,
+              requestId: makeRequestId('deep'),
+            }),
+          })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((started) => {
+              if (!active || !started?.session) return;
+              setSession(started.session);
+              setTurns(started.turns ?? []);
+            })
+            .catch(() => undefined);
+        }
       })
       .catch((err) => {
         if (!active) return;
@@ -260,7 +290,7 @@ export function LockieSessionChat() {
       active = false;
       defaultTTSProvider.stop();
     };
-  }, [applyBootstrapPayload]);
+  }, [applyBootstrapPayload, initialSubjectId, initialChapterId]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -362,8 +392,20 @@ export function LockieSessionChat() {
     }
 
     if (action === 'switch_subject' || action === 'new_session') {
+      if (session?.id && !busy) {
+        try {
+          await fetch(`/api/guide/session/${encodeURIComponent(session.id)}/action`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'switch_subject', requestId: makeRequestId('sw') }),
+          });
+        } catch {
+          // Proceed cleanly
+        }
+      }
       setSession(null);
       setTurns([]);
+      setSelectedChapters([]);
       setLockieState('greeting');
       return;
     }
@@ -415,7 +457,7 @@ export function LockieSessionChat() {
     }
   };
 
-  const submitAnswer = async (question: QuestionPayload, studentAnswer: string | number) => {
+  const submitAnswer = async (question: QuestionPayload, studentAnswer: unknown) => {
     if (!session?.id || busy) return;
     setBusy(true);
     setErrorBanner('');
@@ -789,14 +831,23 @@ export function LockieSessionChat() {
                             {turn.cards.map((card, idx) => {
                               if (card.type === 'scope_chapters') {
                                 const chapters = Array.isArray(card.data?.chapters)
-                                  ? (card.data.chapters as Array<{ id: string; unitNumber: number; name: string }>)
+                                  ? (card.data.chapters as Array<{
+                                      id: string;
+                                      unitNumber: number;
+                                      name: string;
+                                      topicCount?: number;
+                                      completionPercent?: number;
+                                      readinessLabel?: string;
+                                      status?: string;
+                                      recommended?: boolean;
+                                    }>)
                                   : [];
                                 return (
                                   <div
                                     key={idx}
-                                    className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5"
+                                    className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5 space-y-3"
                                   >
-                                    <div className="flex items-center justify-between gap-2">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
                                       <h3 className="text-sm font-bold text-[var(--text)]">{card.title}</h3>
                                       {card.subtitle && (
                                         <span className="text-[11px] font-medium text-[var(--blue-strong)]">
@@ -805,31 +856,53 @@ export function LockieSessionChat() {
                                       )}
                                     </div>
                                     {chapters.length > 0 && (
-                                      <div className="mt-2.5 grid gap-1.5 sm:grid-cols-2">
-                                        {chapters.map((ch) => {
-                                          const checked = selectedChapters.includes(ch.id);
-                                          return (
-                                            <label
-                                              key={ch.id}
-                                              className="flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1.5 text-xs text-[var(--text)]"
+                                      <div className="grid gap-2.5 sm:grid-cols-2">
+                                        {chapters.map((ch) => (
+                                          <div
+                                            key={ch.id}
+                                            className={`flex flex-col justify-between gap-2.5 rounded-xl border p-3 transition ${
+                                              ch.recommended
+                                                ? 'border-[var(--accent)] bg-[var(--accent-soft)]/35'
+                                                : 'border-[var(--border)] bg-[var(--surface-2)]'
+                                            }`}
+                                          >
+                                            <div className="space-y-1">
+                                              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                                <span className="text-[11px] font-bold uppercase text-[var(--blue-strong)]">
+                                                  Chapter {ch.unitNumber}
+                                                </span>
+                                                <div className="flex items-center gap-1">
+                                                  {ch.recommended && (
+                                                    <span className="rounded-full bg-[var(--accent)] px-2 py-0.5 text-[10px] font-bold text-[#202B36]">
+                                                      Recommended
+                                                    </span>
+                                                  )}
+                                                  {ch.status && (
+                                                    <span className="rounded-full bg-[var(--surface)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-2)]">
+                                                      {ch.status}
+                                                    </span>
+                                                  )}
+                                                </div>
+                                              </div>
+                                              <p className="text-xs sm:text-sm font-bold text-[var(--text)] leading-snug">
+                                                {ch.name}
+                                              </p>
+                                              <p className="text-[11px] text-[var(--text-2)] font-mono tabular-nums">
+                                                {ch.topicCount ?? 0} topics · {ch.completionPercent ?? 0}% done ·{' '}
+                                                {ch.readinessLabel ?? 'Ready'}
+                                              </p>
+                                            </div>
+                                            <button
+                                              type="button"
+                                              disabled={!isLatest || busy}
+                                              onClick={() => void runAction('start_chapter', { chapterId: ch.id })}
+                                              className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] px-3 py-1.5 text-xs font-bold text-[#202B36] hover:bg-[var(--accent-hover)] disabled:opacity-50"
                                             >
-                                              <input
-                                                type="checkbox"
-                                                checked={checked}
-                                                onChange={(e) => {
-                                                  setSelectedChapters((prev) =>
-                                                    e.target.checked
-                                                      ? [...prev, ch.id]
-                                                      : prev.filter((id) => id !== ch.id),
-                                                  );
-                                                }}
-                                              />
-                                              <span className="truncate">
-                                                Ch {ch.unitNumber}: {ch.name}
-                                              </span>
-                                            </label>
-                                          );
-                                        })}
+                                              <Play className="h-3.5 w-3.5" />
+                                              Start Chapter {ch.unitNumber}
+                                            </button>
+                                          </div>
+                                        ))}
                                       </div>
                                     )}
                                   </div>
@@ -837,68 +910,55 @@ export function LockieSessionChat() {
                               }
 
                               if (card.type === 'question' && card.data) {
-                                const q = card.data as unknown as QuestionPayload;
-                                const draft = answerDrafts[q.questionId] ?? '';
+                                const q = card.data as unknown as QuestionPayload & {
+                                  difficulty?: string;
+                                  beyondNotes?: boolean;
+                                  workedSolution?: string[];
+                                  hintLadder?: string[];
+                                  answerType?: string;
+                                  answerSchema?: StructuredQuestionSpec['answerSchema'];
+                                };
                                 return (
-                                  <div
+                                  <AcademicPaperCard
                                     key={idx}
-                                    className="rounded-xl border border-[var(--blue)]/40 bg-[var(--surface)] p-4"
+                                    title={card.title}
+                                    subtitle={q.topicTitle}
+                                    difficulty={q.difficulty || 'hard'}
+                                    beyondNotes={Boolean(q.beyondNotes)}
+                                    sourceLabel={q.sourceLabel || card.subtitle}
+                                    content={q.prompt}
+                                    hintLadder={q.hintLadder}
                                   >
-                                    <div className="flex items-center justify-between gap-2 text-xs text-[var(--text-2)]">
-                                      <span className="font-bold text-[var(--blue-strong)]">{card.title}</span>
-                                      {card.subtitle && <span>{card.subtitle}</span>}
-                                    </div>
-                                    <div className="mt-2 text-sm text-[var(--text)]">
-                                      <GuideMarkdown content={q.prompt} />
-                                    </div>
+                                    <QuestionInputEngine
+                                      key={q.questionId}
+                                      question={{
+                                        questionId: q.questionId,
+                                        questionType: q.questionType,
+                                        answerType: q.answerType || q.questionType,
+                                        options: q.options,
+                                        answerSchema: q.answerSchema,
+                                      }}
+                                      disabled={!isLatest || busy}
+                                      onSubmit={(ans) => void submitAnswer(q, ans)}
+                                    />
+                                  </AcademicPaperCard>
+                                );
+                              }
 
-                                    {q.questionType === 'mcq' && Array.isArray(q.options) ? (
-                                      <div className="mt-3 grid gap-2">
-                                        {q.options.map((opt, optIdx) => (
-                                          <button
-                                            key={optIdx}
-                                            type="button"
-                                            disabled={!isLatest || busy}
-                                            onClick={() => void submitAnswer(q, optIdx)}
-                                            className="flex items-center gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-left text-xs font-medium text-[var(--text)] transition hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] disabled:cursor-not-allowed disabled:opacity-60"
-                                          >
-                                            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[var(--border)] text-[11px] font-bold">
-                                              {String.fromCharCode(65 + optIdx)}
-                                            </span>
-                                            <span>{opt}</span>
-                                          </button>
-                                        ))}
-                                      </div>
-                                    ) : (
-                                      <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                                        <input
-                                          type="text"
-                                          disabled={!isLatest || busy}
-                                          value={draft}
-                                          onChange={(e) =>
-                                            setAnswerDrafts((prev) => ({
-                                              ...prev,
-                                              [q.questionId]: e.target.value,
-                                            }))
-                                          }
-                                          placeholder={
-                                            q.questionType === 'numeric' || q.questionType === 'step_math'
-                                              ? 'Enter number or fraction (e.g. 12.5 or 3/4)...'
-                                              : 'Type your explanation in simple words...'
-                                          }
-                                          className="flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--blue)]"
-                                        />
-                                        <button
-                                          type="button"
-                                          disabled={!isLatest || busy || !draft.trim()}
-                                          onClick={() => void submitAnswer(q, draft)}
-                                          className="rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-bold text-[#202B36] hover:bg-[var(--accent-hover)] disabled:opacity-50"
-                                        >
-                                          Submit answer
-                                        </button>
-                                      </div>
-                                    )}
-                                  </div>
+                              if (card.type === 'feedback') {
+                                const worked = Array.isArray(card.data?.workedSolution)
+                                  ? (card.data.workedSolution as string[])
+                                  : undefined;
+                                return (
+                                  <AcademicPaperCard
+                                    key={idx}
+                                    title={card.title}
+                                    subtitle={card.badge}
+                                    beyondNotes={Boolean(card.data?.beyondNotes)}
+                                    sourceLabel={typeof card.data?.sourceLabel === 'string' ? card.data.sourceLabel : undefined}
+                                    content={card.body || ''}
+                                    workedSolution={worked}
+                                  />
                                 );
                               }
 

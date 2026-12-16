@@ -210,10 +210,18 @@ export function SubjectLibrary({
                     className="overflow-hidden"
                   >
                     <div className="space-y-3 border-t border-[var(--line)] p-3 sm:p-4">
-                      <label className="flex w-fit items-center gap-2 text-sm">
-                        <input type="checkbox" className="accent-[var(--accent)]" checked={completed.has(chapter.id)} disabled={saving} onChange={(event) => onCompletion(chapter.id, event.target.checked)} />
-                        Completed
-                      </label>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="flex w-fit items-center gap-2 text-sm">
+                          <input type="checkbox" className="accent-[var(--accent)]" checked={completed.has(chapter.id)} disabled={saving} onChange={(event) => onCompletion(chapter.id, event.target.checked)} />
+                          Completed
+                        </label>
+                        <Link
+                          href={`/guide?subjectId=${encodeURIComponent(chapter.subject_id)}&chapterId=${encodeURIComponent(chapter.id)}`}
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-1 text-xs font-bold text-[#202B36] hover:bg-[var(--accent-hover)]"
+                        >
+                          Study with Lockie
+                        </Link>
+                      </div>
                       <MaterialGroups
                         items={items}
                         paid={paid}

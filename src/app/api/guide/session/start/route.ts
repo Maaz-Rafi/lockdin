@@ -10,6 +10,8 @@ export async function POST(request: Request) {
     const body = (await request.json().catch(() => ({}))) as {
       examId?: string | null;
       subjectId?: string | null;
+      chapterId?: string | null;
+      topicId?: string | null;
       examType?: 'mid_sem' | 'end_sem' | 'general';
       forceNew?: boolean;
       requestId?: string | null;
