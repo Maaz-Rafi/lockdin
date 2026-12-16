@@ -3,12 +3,14 @@
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
 import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
-import {Check,Clock,Loader2,Lock,Swords,Trophy} from 'lucide-react';
+import {Clock,Loader2,Lock,Swords,Trophy,Users} from 'lucide-react';
+import {KahootChoices} from '@/components/arena/KahootChoices';
 import {useStudent} from '@/components/auth/StudentProvider';
 import {useLearningCatalog} from '@/components/learning/use-learning';
 import {asText,button,card,field,hubFetch,Label,primary} from '@/components/hub/ui';
 import {usePrivateSignal} from '@/components/updates/realtime';
 import type {BattleListing,BattleState,BattleSummary} from '@/lib/battle-types';
+import type {GroupBattleSummary} from '@/lib/learning/group-battles';
 
 const api='/api/student/battles';
 const names:Record<string,string>={waiting:'Waiting',full:'Full',active:'In progress',completed:'Completed',forfeited:'Forfeited',expired:'Expired'};
@@ -55,7 +57,27 @@ export function BattleLobby(){
   const {data,error,reload,realtimeStatus}=useLobby();
   const [problem,setProblem]=useState('');
   const [joining,setJoining]=useState<string|null>(null);
+  const [groupRooms,setGroupRooms]=useState<GroupBattleSummary[]>([]);
+  const [groupCode,setGroupCode]=useState('');
+  const [joiningGroup,setJoiningGroup]=useState(false);
   const router=useRouter();
+  useEffect(()=>{
+    let active=true;
+    void hubFetch<{rooms:GroupBattleSummary[]}>('/api/student/group-battles')
+      .then(res=>{if(active&&Array.isArray(res.rooms))setGroupRooms(res.rooms);})
+      .catch(()=>{});
+    return()=>{active=false;};
+  },[]);
+  const joinGroupByCode=async(event:FormEvent)=>{
+    event.preventDefault();
+    if(joiningGroup||groupCode.trim().length<6)return;
+    setJoiningGroup(true);setProblem('');
+    try{
+      const res=await hubFetch<{id:string}>('/api/student/group-battles',{action:'join',code:groupCode.trim().toUpperCase()});
+      router.push('/arena/group/'+res.id);
+    }catch(err){setProblem(err instanceof Error?err.message:'Could not join group room.');}
+    finally{setJoiningGroup(false);}
+  };
   const join=async(id:string)=>{
     if(joining)return;
     setJoining(id);setProblem('');
@@ -66,10 +88,57 @@ export function BattleLobby(){
   return <div className="grid gap-4">
     <header className={card+' flex flex-wrap items-center justify-between gap-3'}>
       <div><h1 className="flex items-center gap-2 text-2xl font-bold"><Swords className="text-[var(--accent)]"/> Battle Arena</h1>
-        <p className="mt-1 text-sm text-[var(--text-2)]">Challenge a classmate and earn XP.</p></div>
-      {data?.paid&&<div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row sm:items-center"><Link className={`${primary} w-full sm:w-auto`} href="/arena/create">Create battle</Link>
-        <Link className={`${button} w-full sm:w-auto`} href="/arena/join">Join by invitation</Link></div>}
+        <p className="mt-1 text-sm text-[var(--text-2)]">Challenge a classmate 1v1 or host a live Group Quiz Room (2–30 players).</p></div>
+      {data?.paid&&<div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row sm:items-center">
+        <Link className={`${primary} w-full sm:w-auto`} href="/arena/create">Create 1v1 battle</Link>
+        <Link className={`${button} w-full sm:w-auto`} href="/arena/group">Host Group Quiz</Link>
+        <Link className={`${button} w-full sm:w-auto`} href="/arena/join">Join 1v1 invite</Link></div>}
     </header>
+
+    {/* Group Quiz Rooms (open join for all approved students via 6-char code) */}
+    <section className={card+' grid gap-4'}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="flex items-center gap-2 font-semibold text-[var(--text)]">
+            <Users className="h-4 w-4 text-[var(--accent)]"/> Group Quiz Rooms (Kahoot-style)
+          </h2>
+          <p className="text-xs text-[var(--text-2)]">Join with a 6-character code from any friend — top 3 win 200 / 100 / 50 Global XP.</p>
+        </div>
+        {data?.paid&&<Link className={button} href="/arena/group">Open Group Hub</Link>}
+      </div>
+      <form onSubmit={event=>void joinGroupByCode(event)} className="flex flex-wrap items-center gap-2">
+        <input
+          type="text"
+          maxLength={6}
+          required
+          autoCapitalize="characters"
+          placeholder="Enter 6-char group code"
+          aria-label="Group room code"
+          className={field+' max-w-xs font-mono tracking-widest uppercase'}
+          value={groupCode}
+          onChange={e=>setGroupCode(e.target.value.toUpperCase())}
+        />
+        <button type="submit" disabled={joiningGroup||groupCode.trim().length<6} className={primary}>
+          {joiningGroup?'Joining…':'Join Group Room'}
+        </button>
+      </form>
+      {groupRooms.length>0&&(
+        <div className="grid gap-2 sm:grid-cols-2">
+          {groupRooms.slice(0,4).map(r=>(
+            <Link key={r.id} href={`/arena/group/${r.id}`} className="flex items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--surface-2)]/60 p-3 hover:border-[var(--accent)]">
+              <div className="min-w-0">
+                <div className="truncate text-sm font-semibold text-[var(--text)]">{r.subjectName}</div>
+                <div className="text-xs text-[var(--text-2)]">Code {r.roomCode} · {r.participantCount} players · {r.status}</div>
+              </div>
+              <span className="font-mono text-xs font-bold text-[var(--accent-text)]">
+                {r.status==='completed'?(r.xpAwarded>0?`+${r.xpAwarded} XP`:'Results'):'Open →'}
+              </span>
+            </Link>
+          ))}
+        </div>
+      )}
+    </section>
+
     <ErrorLine text={problem||error}/>
     {data?.paid&&<p role="status" className="text-xs text-[var(--text-2)]">{realtimeStatus==='connected'?'Live lobby connected':realtimeStatus==='reconnecting'?'Live lobby reconnecting; periodic server refresh is active':realtimeStatus==='unavailable'?'Live lobby unavailable; periodic server refresh is active':'Connecting to live lobby…'}</p>}
     {!data&&!error&&<p role="status">Loading battles…</p>}
@@ -379,15 +448,15 @@ export function BattleRoom({id,showResults=false}:{id:string;showResults?:boolea
         <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm">Question {state.round+1} / {state.question_count}</span>
           <span className={'flex items-center gap-1 rounded-full border px-3 py-1 text-sm tabular-nums '+(seconds<=5?'border-[var(--danger)] text-[var(--danger-text)]':'border-[var(--blue)] text-[var(--blue)]')} aria-label={seconds+' seconds remaining'}><Clock size={15}/>{seconds}s</span></div>
         <h2 className="whitespace-pre-wrap break-words font-semibold">{state.question.question}</h2>
-        <div className="grid gap-2" role="group" aria-label="Answer options">
-          {state.question.options.map((option,index)=><button type="button" key={index} className={button+' flex min-h-12 items-center gap-3 break-words text-left text-sm motion-safe:transition-colors disabled:opacity-100 '+(state.question?.correct===index?
-            'border-[var(--success)] bg-[var(--success-soft)] text-[var(--success-text)]':picked===index?'border-[var(--blue)] bg-[var(--blue-soft)] text-[var(--text)]':'')}
-            disabled={busy||!answering||state.choice!==null} aria-pressed={picked===index}
-            onClick={()=>{if(state.round!==null)setSelection({round:state.round,choice:index});}}>
-            <span className="rounded bg-[var(--surface-2)] px-2 py-1 font-mono">{String.fromCharCode(65+index)}</span>
-            <span className="min-w-0 flex-1">{option}</span>{(picked===index||state.question?.correct===index)&&<Check size={16} aria-hidden="true"/>}
-          </button>)}
-        </div>
+        <KahootChoices
+          options={state.question.options}
+          selectedIndex={picked}
+          correctIndex={state.question.correct}
+          revealed={state.question.correct !== undefined}
+          disabled={busy || !answering || state.choice !== null}
+          onSelect={(index) => { if (state.round !== null) setSelection({ round: state.round, choice: index }); }}
+          testIdPrefix="battle-option"
+        />
         {state.question.correct!==undefined?<div role="status" className="rounded-lg border border-[var(--line-strong)] bg-[var(--surface-2)] p-3 text-sm">
           <p className="font-semibold">{state.choice===state.question.correct?'Correct · +100 pts':state.choice===null?'Time’s up · 0 pts':'Incorrect · 0 pts'}</p>
           <p className="mt-1 break-words text-[var(--text-2)]">{state.question.explanation}</p>

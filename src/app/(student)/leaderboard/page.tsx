@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Medal } from 'lucide-react';
+import { Crown, Medal, Swords, Users } from 'lucide-react';
+import { studentDisplayName } from '@/lib/auth/display-name';
 import { PageShell } from '@/components/layout/PageShell';
 import { useStudent } from '@/components/auth/StudentProvider';
 import { useMembershipTier } from '@/components/billing/MembershipIdentity';
@@ -48,6 +49,7 @@ export default function LeaderboardPage() {
 
   const podium = (rows ?? []).slice(0, 3);
   const remaining = (rows ?? []).slice(3);
+  const myRow = (rows ?? []).find((r) => r.own) ?? null;
 
   return (
     <PageShell>
@@ -56,23 +58,36 @@ export default function LeaderboardPage() {
           <div>
             <h1 className="type-page-title flex items-center gap-2.5 text-[var(--text)]">
               <Medal size={28} strokeWidth={1.5} className="text-[var(--accent)]" aria-hidden="true" />
-              XP Leaderboard
+              Global XP Leaderboard
             </h1>
-            <p className="mt-1 text-sm text-[var(--text-2)]">All-time XP</p>
-          </div>
-          <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3">
-            <p className="text-xs text-[var(--text-2)]">Your XP</p>
-            <p className="font-mono text-lg font-medium tabular-nums text-[var(--accent)]">
-              {xp?.toLocaleString('en-IN') ?? '—'}
+            <p className="mt-1 text-sm text-[var(--text-2)]">
+              All-time cohort XP across every batch · Quizzes, 1v1 Battles, Group Quiz Rooms &amp; Doubt Drop
             </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link
+              href="/arena/group"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]"
+            >
+              <Users size={15} className="text-[var(--accent)]" aria-hidden="true" />
+              <span>Group Quiz (+200 XP)</span>
+            </Link>
+            <div className="rounded-2xl border border-[var(--accent)]/40 bg-[var(--accent-soft)]/50 px-4 py-2.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-2)]">
+                Your Standing{myRow ? ` · #${myRow.rank}` : ''}
+              </p>
+              <p className="font-mono text-lg font-bold tabular-nums text-[var(--accent-text)]">
+                {xp?.toLocaleString('en-IN') ?? '—'} XP
+              </p>
+            </div>
           </div>
         </header>
 
         {!profile.is_public && (
-          <p className="text-sm text-[var(--text-2)]">
-            Your XP is private.{' '}
-            <Link href="/settings" className="font-medium text-[var(--accent)] underline">
-              Manage visibility
+          <p className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--text-2)]">
+            Your name is hidden on the public board.{' '}
+            <Link href="/settings" className="font-semibold text-[var(--accent-text)] underline">
+              Switch to public in Settings
             </Link>
           </p>
         )}
@@ -86,24 +101,34 @@ export default function LeaderboardPage() {
             Loading leaderboard…
           </p>
         ) : !rows.length ? (
-          <p className="text-sm text-[var(--text-2)]">No public XP scores yet.</p>
+          <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 text-center space-y-2">
+            <p className="text-sm text-[var(--text-2)]">No public XP scores yet — take a quiz or challenge friends!</p>
+            <Link href="/arena" className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 text-xs font-bold text-[#202B36]">
+              <Swords size={14} /> Open Battle Arena
+            </Link>
+          </div>
         ) : (
           <div className="space-y-5">
-            {/* Simple podium for top 3 */}
+            {/* Top 3 Global Podium */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               {podium.map((row) => (
                 <div
-                  key={row.rank}
-                  className={`rounded-2xl border p-4 ${
-                    row.own
-                      ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-                      : 'border-[var(--line)] bg-[var(--surface)]'
+                  key={`${row.rank}-${row.nickname}`}
+                  className={`rounded-2xl border p-5 space-y-2 ${
+                    row.rank === 1
+                      ? 'border-[#D89E00] bg-[#D89E00]/10 shadow-sm'
+                      : row.own
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                        : 'border-[var(--line)] bg-[var(--surface)]'
                   }`}
                 >
-                  <div className="flex items-center justify-between text-xs text-[var(--text-2)]">
-                    <span className="font-mono font-medium tabular-nums">#{row.rank}</span>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-2)] px-2.5 py-0.5 font-mono font-bold tabular-nums text-[var(--text)]">
+                      {row.rank === 1 && <Crown size={12} className="text-[#D89E00]" aria-hidden="true" />}
+                      #{row.rank}
+                    </span>
                     {row.own && (
-                      <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--accent)]">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--accent-text)]">
                         <span>You</span>
                         {tier !== 'free' && (
                           <span style={{ background: 'var(--gold-bg)', color: 'var(--gold)' }} className="rounded-full px-1.5 py-0.5 text-xs font-bold leading-none">
@@ -113,17 +138,24 @@ export default function LeaderboardPage() {
                       </span>
                     )}
                   </div>
-                  <div className="mt-2 text-base font-semibold text-[var(--text)] truncate">
-                    {row.nickname}
-                  </div>
-                  <div className="mt-1 font-mono text-lg font-medium tabular-nums text-[var(--accent)]">
-                    {row.xp.toLocaleString('en-IN')} XP
+                  <div className="flex items-center gap-3 pt-1">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--surface-3)] text-sm font-bold text-[var(--text)]">
+                      {row.nickname.slice(0, 1).toUpperCase()}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-base font-bold text-[var(--text)] truncate">
+                        {row.own ? `${studentDisplayName(profile)} (You)` : row.nickname}
+                      </div>
+                      <div className="font-mono text-base font-bold tabular-nums text-[var(--accent-text)]">
+                        {row.xp.toLocaleString('en-IN')} XP
+                      </div>
+                    </div>
                   </div>
                 </div>
               ))}
             </div>
 
-            {/* Remaining users as rows */}
+            {/* Remaining Global Rows */}
             {remaining.length > 0 && (
               <div className="overflow-x-auto rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
                 <table className="w-full text-left text-sm">
@@ -131,31 +163,36 @@ export default function LeaderboardPage() {
                     <tr>
                       <th scope="col" className="p-4">Rank</th>
                       <th scope="col" className="p-4">Student</th>
-                      <th scope="col" className="p-4 text-right">XP</th>
+                      <th scope="col" className="p-4 text-right">All-Time XP</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--line)]">
                     {remaining.map((row) => (
                       <tr
-                        key={row.rank}
-                        className={row.own ? 'bg-[var(--accent-soft)]' : ''}
+                        key={`${row.rank}-${row.nickname}`}
+                        className={row.own ? 'bg-[var(--accent-soft)] font-semibold' : ''}
                       >
-                        <td className="p-4 font-mono tabular-nums text-[var(--text-2)]">{row.rank}</td>
-                        <td className="break-words p-4 font-medium text-[var(--text)]">
-                          {row.nickname}
-                          {row.own && (
-                            <span className="ml-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)]">
-                              <span>You</span>
-                              {tier !== 'free' && (
-                                <span style={{ background: 'var(--gold-bg)', color: 'var(--gold)' }} className="rounded-full px-1.5 py-0.5 text-xs font-bold leading-none">
-                                  LOCKD+
-                                </span>
-                              )}
+                        <td className="p-4 font-mono tabular-nums text-[var(--text-2)]">#{row.rank}</td>
+                        <td className="p-4">
+                          <div className="flex items-center gap-2.5">
+                            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--surface-3)] text-xs font-bold text-[var(--text)]">
+                              {row.nickname.slice(0, 1).toUpperCase()}
                             </span>
-                          )}
+                            <span className="break-words font-medium text-[var(--text)]">{row.nickname}</span>
+                            {row.own && (
+                              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-text)]">
+                                <span>You</span>
+                                {tier !== 'free' && (
+                                  <span style={{ background: 'var(--gold-bg)', color: 'var(--gold)' }} className="rounded-full px-1.5 py-0.5 text-xs font-bold leading-none">
+                                    LOCKD+
+                                  </span>
+                                )}
+                              </span>
+                            )}
+                          </div>
                         </td>
-                        <td className="p-4 text-right font-mono font-medium tabular-nums text-[var(--text)]">
-                          {row.xp.toLocaleString('en-IN')}
+                        <td className="p-4 text-right font-mono font-semibold tabular-nums text-[var(--text)]">
+                          {row.xp.toLocaleString('en-IN')} XP
                         </td>
                       </tr>
                     ))}

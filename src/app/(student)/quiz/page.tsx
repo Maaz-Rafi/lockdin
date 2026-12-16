@@ -8,12 +8,13 @@ import {
   Sparkles,
   Swords,
   CheckCircle2,
-  XCircle,
   ArrowRight,
   RotateCcw,
   Award,
   Loader2,
+  Users,
 } from 'lucide-react';
+import { KahootChoices, QuizLockieBanner } from '@/components/arena/KahootChoices';
 import { ReportIssue } from '@/components/experience/ReportIssue';
 import { PageShell } from '@/components/layout/PageShell';
 import { useAIAvailability } from '@/components/ai/use-ai-availability';
@@ -362,48 +363,34 @@ function QuizArena() {
 
               {attemptId && <ReportIssue context={{ page: '/quiz', category: 'quiz', reference: attemptId, questionIndex: currentIndex }} />}
 
-              {/* 4 Choices */}
-              <div className="space-y-2.5">
-                {currentQ.options.map((opt, oIdx) => {
-                  const isSelected = (currentFeedback?.choice ?? choice) === oIdx;
-                  const isSubmittedCurrent = Boolean(currentFeedback);
-                  const isCorrect = oIdx === currentFeedback?.correctAnswer;
+              <QuizLockieBanner
+                mood={
+                  !currentFeedback
+                    ? 'neutral'
+                    : currentFeedback.choice === currentFeedback.correctAnswer
+                      ? 'correct'
+                      : 'wrong'
+                }
+                title={
+                  !currentFeedback
+                    ? 'Pick an answer to test your grasp'
+                    : currentFeedback.choice === currentFeedback.correctAnswer
+                      ? 'Locked in & right on target!'
+                      : 'Not quite — Lockie says check the rationale below'
+                }
+                subtitle={!currentFeedback ? 'Tip: press 1–4 or tap a colour tile.' : undefined}
+              />
 
-                  let borderClass = 'border-[var(--line)] hover:border-[var(--line-strong)] bg-[var(--bg)]';
-                  if (isSelected && !isSubmittedCurrent) {
-                    borderClass = 'border-[var(--blue)] bg-[var(--blue-soft)] text-[var(--text)]';
-                  } else if (isSubmittedCurrent) {
-                    if (isCorrect) {
-                      borderClass = 'border-[var(--success)] bg-[var(--success-soft)] text-[var(--success-text)] font-semibold';
-                    } else if (isSelected && !isCorrect) {
-                      borderClass = 'border-[var(--danger)] bg-[var(--danger-soft)] text-[var(--danger-text)]';
-                    }
-                  }
-
-                  return (
-                    <button
-                      key={oIdx}
-                      data-testid={`quiz-option-${oIdx}`}
-                      onClick={() => setChoice(oIdx)}
-                      disabled={isSubmittedCurrent || saving}
-                      className={`w-full p-4 rounded-xl border text-left text-xs transition-all flex items-center justify-between gap-3 ${borderClass}`}
-                    >
-                      <div className="flex items-center gap-3">
-                        <span className="w-6 h-6 rounded-lg bg-[var(--surface-3)] flex items-center justify-center font-mono font-bold text-xs shrink-0 text-[var(--text-2)]">
-                          {['A', 'B', 'C', 'D'][oIdx]}
-                        </span>
-                        <span>{opt}</span>
-                      </div>
-                      {isSubmittedCurrent && isCorrect && (
-                        <CheckCircle2 className="w-4 h-4 text-[var(--success)] shrink-0" />
-                      )}
-                      {isSubmittedCurrent && isSelected && !isCorrect && (
-                        <XCircle className="w-4 h-4 text-[var(--danger)] shrink-0" />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+              {/* 4 Kahoot-style Shape/Colour Choices */}
+              <KahootChoices
+                options={currentQ.options}
+                selectedIndex={currentFeedback?.choice ?? choice}
+                correctIndex={currentFeedback?.correctAnswer}
+                revealed={Boolean(currentFeedback)}
+                disabled={saving}
+                onSelect={setChoice}
+                testIdPrefix="quiz-option"
+              />
 
               {/* Rationale / Explanation reveal */}
               {currentFeedback && (
@@ -485,19 +472,26 @@ function QuizArena() {
             </div>
 
 
-            <div className="flex gap-3">
+            <div className="flex flex-col sm:flex-row gap-3">
               <button
                 onClick={restartQuiz}
-                className="flex-1 py-3 rounded-xl bg-[var(--bg)] border border-[var(--line-strong)] hover:border-[var(--blue)] text-xs font-bold text-[var(--text)] transition-colors"
+                className="flex-1 min-h-11 py-3 rounded-xl bg-[var(--bg)] border border-[var(--line-strong)] hover:border-[var(--blue)] text-xs font-bold text-[var(--text)] transition-colors"
               >
                 Practice Again
               </button>
+              <Link
+                href="/arena/group"
+                className="flex-1 min-h-11 py-3 rounded-xl bg-[var(--surface-2)] border border-[var(--line)] hover:border-[var(--accent)] text-xs font-bold text-[var(--text)] transition-colors flex items-center justify-center gap-1.5"
+              >
+                <Users className="w-4 h-4 text-[var(--accent)]" />
+                <span>Group Quiz</span>
+              </Link>
               <Link
                 href={subjectId ? `/arena/create?subject=${encodeURIComponent(subjectId)}` : '/arena/create'}
                 className="flex-1 min-h-11 py-3 rounded-xl bg-[var(--accent)] text-[var(--on-accent)] font-bold text-xs hover:bg-[var(--accent)]/90 transition-colors flex items-center justify-center gap-1.5"
               >
                 <Swords className="w-4 h-4" />
-                <span>Try 1v1 Battle</span>
+                <span>1v1 Battle</span>
               </Link>
             </div>
           </div>

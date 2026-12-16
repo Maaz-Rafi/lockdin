@@ -149,6 +149,101 @@ export async function battleState(context: StudentContext, room: string) {
   return state;
 }
 
+export async function buildBattleQuestionSet(
+  db: SupabaseClient,
+  hostId: string,
+  config: Criteria,
+  roomId: string,
+  signal: AbortSignal,
+) {
+  const {count, difficulty} = config;
+  const {course, subject: courseSubject, chapters} = await scopedCourse(db, {...config, topic: null});
+  const chapterIds = chapters.map(chapter => chapter.id);
+  const openAi = provider() === 'openai';
+  const uploadedOnly = await approvedQuiz(db, hostId, config.subject, chapters, [], difficulty, count, true, true);
+  let result: Result | null = uploadedOnly && uploadedOnly.questions.length >= count ? uploadedOnly : null;
+  let operation: ReturnType<typeof aiOperation> | null = null;
+  let usedAi = false;
+
+  if (!result) {
+    const remainingBeforeEvidence = count - (uploadedOnly?.questions.length ?? 0);
+    const passages = await evidence(db, course, chapters);
+    const usable = chapters.flatMap((item, index) => passages[index].length ? [{item, passages: passages[index]}] : []);
+    if (!usable.length) {
+      throw new LearningError(422, 'There isn’t enough published course material or uploaded questions for this chapter yet.');
+    }
+    const selected = usable.length <= remainingBeforeEvidence ? usable : Array.from({length: remainingBeforeEvidence}, (_, index) =>
+      usable[Math.round(index * (usable.length - 1) / Math.max(remainingBeforeEvidence - 1, 1))]);
+    const reviewedMore = await approvedQuiz(db, hostId, config.subject, selected.map(entry => entry.item),
+      selected.map(entry => entry.passages), difficulty, remainingBeforeEvidence, true, true,
+      uploadedOnly?.questions.map(q => q.question) ?? []);
+    const combined = reviewedMore
+      ? mergeQuizResults(uploadedOnly, reviewedMore, chapterIds)
+      : uploadedOnly;
+
+    if (combined && combined.questions.length >= count) {
+      result = combined;
+    } else {
+      const rem = count - (combined?.questions.length ?? 0);
+      const genSelected = selected.length <= rem ? selected : selected.slice(0, rem);
+      const excluded = combined?.questions.map(q => q.question) ?? [];
+      await rateLimit(db, 'ranked-battle-create:' + hostId, 12, 3600);
+      const generationSignal = AbortSignal.any([signal, AbortSignal.timeout(137000)]);
+      operation = aiOperation(db, hostId, 'battle', roomId);
+      const prepare = (repair = false) => generate(hostId, operation!, generationSignal, courseSubject.name,
+        genSelected.map(entry => entry.item), genSelected.map(entry => entry.passages), difficulty, rem, excluded, true, repair);
+      const generated = await prepare().catch(error => {
+        if (!generationSignal.aborted && error instanceof LearningError &&
+            (['QUESTION_SET_INVALID', 'AI_RESPONSE_INVALID', 'AI_EMPTY_RESPONSE'].includes(error.code ?? '') || error.status >= 500)) {
+          return prepare(true);
+        }
+        throw error;
+      }).catch(error => {
+        if (error instanceof LearningError) {
+          if (['AI_QUOTA_EXCEEDED', 'AI_OUTPUT_LIMIT'].includes(error.code ?? '')) {
+            throw new LearningError(error.status, 'The question preparation allowance or shared capacity was reached. Please try again later.', error.code);
+          }
+          const preservedCodes = ['AI_DISABLED', 'AI_NOT_CONFIGURED', 'AI_ADULT_ELIGIBILITY_UNAVAILABLE', 'AI_ADULT_VERIFICATION_REQUIRED'];
+          if (preservedCodes.includes(error.code ?? '')) {
+            console.warn('Battle question generation blocked', { code: error.code, status: error.status });
+            throw error;
+          }
+          if (error.status >= 500 || error.code === 'QUESTION_SET_INVALID') {
+            console.warn('Battle question generation failed', {code: error.code ?? 'UNAVAILABLE'});
+            throw new LearningError(503, 'We couldn’t prepare your questions right now. Please try again shortly.', error.code);
+          }
+        }
+        throw error;
+      });
+      generationSignal.throwIfAborted();
+      if (!generated) throw new LearningError(503, 'We couldn’t prepare your questions right now. Please try again shortly.');
+      if (openAi && generated.questions.some(question => verifyNumericalQuestion(question) === false)) {
+        const drafts = generated.questions.map((question, index) => {
+          const source = generated.sources[question.citation];
+          return {subject_id: config.subject, chapter_id: source.chapter, topic_id: null, difficulty,
+            question: question.question, options: question.options, correct: question.correctIndex, explanation: question.explanation,
+            source, evidence_excerpt: generated.evidenceQuotes?.[index] ?? '',
+            fingerprint: sha256(question.question.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim())};
+        });
+        value(await db.from('battle_bank').upsert(drafts, {onConflict: 'subject_id,difficulty,fingerprint', ignoreDuplicates: true}));
+        throw new LearningError(422, 'Not enough reviewed battle questions exist for this chapter yet. Fresh draft questions have been submitted for administrator review — choose another chapter or check back soon.');
+      }
+      usedAi = true;
+      result = mergeQuizResults(combined, generated, chapterIds);
+    }
+  }
+
+  if (!result) throw new LearningError(503, 'We couldn’t prepare your questions right now. Please try again shortly.');
+  const questions = result.questions.map(question => {
+    const source = result.sources[question.citation];
+    const calc = openAi && usedAi ? numericalResult(question.question) : null;
+    return {question: question.question, options: question.options, correct: question.correctIndex,
+      explanation: calc !== null ? `The independently calculated result is ${Number(calc.toPrecision(12))}.` : question.explanation,
+      chapter: source.chapter, source};
+  });
+  return { questions, courseSubject, operation, usedAi };
+}
+
 async function prepareBattle(context: StudentContext, roomId: string, signal: AbortSignal, retry: boolean) {
   const {db,profile} = context;
   const lease = value(await db.rpc('battle_prepare',{p_room:roomId,p_player:profile.id,p_retry:retry}));
@@ -157,93 +252,8 @@ async function prepareBattle(context: StudentContext, roomId: string, signal: Ab
     .eq('id',roomId).eq('arena_v2',true).maybeSingle());
   if (!room) throw new LearningError(404,'Battle not found.');
   const config = criteria({subject:room.subject_id,chapter:room.chapter_id,difficulty:room.difficulty,count:room.question_count});
-  const {count,difficulty} = config;
   try {
-    const {course, subject: courseSubject, chapters} = await scopedCourse(db, {...config, topic: null});
-    const chapterIds = chapters.map(chapter => chapter.id);
-    const openAi = provider() === 'openai';
-    const uploadedOnly = await approvedQuiz(db, room.host, config.subject, chapters, [], difficulty, count, true, true);
-    let result: Result | null = uploadedOnly && uploadedOnly.questions.length >= count ? uploadedOnly : null;
-    let operation: ReturnType<typeof aiOperation> | null = null;
-    let usedAi = false;
-
-    if (!result) {
-      const remainingBeforeEvidence = count - (uploadedOnly?.questions.length ?? 0);
-      const passages = await evidence(db, course, chapters);
-      const usable = chapters.flatMap((item, index) => passages[index].length ? [{item, passages: passages[index]}] : []);
-      if (!usable.length) {
-        throw new LearningError(422, 'There isn’t enough published course material or uploaded questions for this chapter yet.');
-      }
-      // Spread remaining questions over the full subject, including chapters near the end.
-      const selected = usable.length <= remainingBeforeEvidence ? usable : Array.from({length: remainingBeforeEvidence}, (_, index) =>
-        usable[Math.round(index * (usable.length - 1) / Math.max(remainingBeforeEvidence - 1, 1))]);
-      const reviewedMore = await approvedQuiz(db, room.host, config.subject, selected.map(entry => entry.item),
-        selected.map(entry => entry.passages), difficulty, remainingBeforeEvidence, true, true,
-        uploadedOnly?.questions.map(q => q.question) ?? []);
-      const combined = reviewedMore
-        ? mergeQuizResults(uploadedOnly, reviewedMore, chapterIds)
-        : uploadedOnly;
-
-      if (combined && combined.questions.length >= count) {
-        result = combined;
-      } else {
-        const rem = count - (combined?.questions.length ?? 0);
-        const genSelected = selected.length <= rem ? selected : selected.slice(0, rem);
-        const excluded = combined?.questions.map(q => q.question) ?? [];
-        await rateLimit(db, 'ranked-battle-create:' + room.host, 12, 3600);
-        const generationSignal = AbortSignal.any([signal, AbortSignal.timeout(137000)]);
-        operation = aiOperation(db, room.host, 'battle', roomId);
-        const prepare = (repair = false) => generate(room.host, operation!, generationSignal, courseSubject.name,
-          genSelected.map(entry => entry.item), genSelected.map(entry => entry.passages), difficulty, rem, excluded, true, repair);
-        const generated = await prepare().catch(error => {
-          if (!generationSignal.aborted && error instanceof LearningError &&
-              (['QUESTION_SET_INVALID', 'AI_RESPONSE_INVALID', 'AI_EMPTY_RESPONSE'].includes(error.code ?? '') || error.status >= 500)) {
-            return prepare(true);
-          }
-          throw error;
-        }).catch(error => {
-          if (error instanceof LearningError) {
-            if (['AI_QUOTA_EXCEEDED', 'AI_OUTPUT_LIMIT'].includes(error.code ?? '')) {
-              throw new LearningError(error.status, 'The question preparation allowance or shared capacity was reached. Please try again later.', error.code);
-            }
-            const preservedCodes = ['AI_DISABLED', 'AI_NOT_CONFIGURED', 'AI_ADULT_ELIGIBILITY_UNAVAILABLE', 'AI_ADULT_VERIFICATION_REQUIRED'];
-            if (preservedCodes.includes(error.code ?? '')) {
-              console.warn('Battle question generation blocked', { code: error.code, status: error.status });
-              throw error;
-            }
-            if (error.status >= 500 || error.code === 'QUESTION_SET_INVALID') {
-              console.warn('Battle question generation failed', {code: error.code ?? 'UNAVAILABLE'});
-              throw new LearningError(503, 'We couldn’t prepare your questions right now. Please try again shortly.', error.code);
-            }
-          }
-          throw error;
-        });
-        generationSignal.throwIfAborted();
-        if (!generated) throw new LearningError(503, 'We couldn’t prepare your questions right now. Please try again shortly.');
-        if (openAi && generated.questions.some(question => verifyNumericalQuestion(question) === false)) {
-          const drafts = generated.questions.map((question, index) => {
-            const source = generated.sources[question.citation];
-            return {subject_id: config.subject, chapter_id: source.chapter, topic_id: null, difficulty,
-              question: question.question, options: question.options, correct: question.correctIndex, explanation: question.explanation,
-              source, evidence_excerpt: generated.evidenceQuotes?.[index] ?? '',
-              fingerprint: sha256(question.question.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim())};
-          });
-          value(await db.from('battle_bank').upsert(drafts, {onConflict: 'subject_id,difficulty,fingerprint', ignoreDuplicates: true}));
-          throw new LearningError(422, 'Not enough reviewed battle questions exist for this chapter yet. Fresh draft questions have been submitted for administrator review — choose another chapter or check back soon.');
-        }
-        usedAi = true;
-        result = mergeQuizResults(combined, generated, chapterIds);
-      }
-    }
-
-    if (!result) throw new LearningError(503, 'We couldn’t prepare your questions right now. Please try again shortly.');
-    const questions = result.questions.map(question => {
-      const source = result.sources[question.citation];
-      const calc = openAi && usedAi ? numericalResult(question.question) : null;
-      return {question: question.question, options: question.options, correct: question.correctIndex,
-        explanation: calc !== null ? `The independently calculated result is ${Number(calc.toPrecision(12))}.` : question.explanation,
-        chapter: source.chapter, source};
-    });
+    const { questions, courseSubject, operation, usedAi } = await buildBattleQuestionSet(db, room.host, config, roomId, signal);
     value(await db.rpc('battle_finish_preparation',{
       p_room:roomId,p_lease:lease,p_questions:questions,
     }));
@@ -253,9 +263,9 @@ async function prepareBattle(context: StudentContext, roomId: string, signal: Ab
       feature: 'battle_arena',
       action: 'battle:prepare',
       status: 'completed',
-      summary: `Prepared ${courseSubject.name} (${difficulty}, ${questions.length}q)`,
+      summary: `Prepared ${courseSubject.name} (${config.difficulty}, ${questions.length}q)`,
       correlationId: `battle:prepare:${roomId}:${lease}`,
-      metadata: { roomId, subjectId: config.subject, subjectName: courseSubject.name, difficulty, questionCount: questions.length, costEstimated: usedAi },
+      metadata: { roomId, subjectId: config.subject, subjectName: courseSubject.name, difficulty: config.difficulty, questionCount: questions.length, costEstimated: usedAi },
     });
   } catch (error) {
     const preservedCodes = ['AI_DISABLED', 'AI_NOT_CONFIGURED', 'AI_ADULT_ELIGIBILITY_UNAVAILABLE', 'AI_ADULT_VERIFICATION_REQUIRED'];
@@ -266,9 +276,9 @@ async function prepareBattle(context: StudentContext, roomId: string, signal: Ab
       feature: 'battle_arena',
       action: 'battle:prepare',
       status: isLimit ? 'blocked_limit' : 'failed',
-      summary: `Battle prep ${difficulty} (${count}q)`,
+      summary: `Battle prep ${config.difficulty} (${config.count}q)`,
       correlationId: `battle:prepare:${roomId}:${lease}`,
-      metadata: { roomId, subjectId: config.subject, difficulty, questionCount: count, errorCode: code },
+      metadata: { roomId, subjectId: config.subject, difficulty: config.difficulty, questionCount: config.count, errorCode: code },
     });
     const message = error instanceof LearningError && (error.status < 500 || preservedCodes.includes(error.code ?? ''))
       ? error.message : 'We couldn’t prepare your questions right now. Please try again shortly.';
