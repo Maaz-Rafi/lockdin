@@ -10,7 +10,7 @@ export async function GET(request: Request) {
     if (!words.length) return json({ results: [] });
     const [course, discussions] = await Promise.all([
       catalog(context),
-      context.db.from('community_posts').select('id,kind,title').eq('status','published').is('deleted_at', null)
+      context.db.from('community_posts').select('id,kind,title,subject_id').eq('status','published').is('deleted_at', null)
         .textSearch('search_vector', text, { type: 'websearch', config: 'english' }).order('created_at', { ascending: false }).limit(12),
     ]);
     if (discussions.error) throw discussions.error;
@@ -33,7 +33,9 @@ export async function GET(request: Request) {
         ({ group:'Study prompts', title:item.title, detail:'Study Companion', href:`/study-companion?prompt=${item.id}` })) : []),
       ...(context.paid && matches('Last-Night Rescue Kit', 'revision mock exams')
         ? [{ group:'Rescue Kit', title:'Last-Night Rescue Kit', detail:undefined, href:'/rescue-kit' }] : []),
-      ...discussions.data.map(post => ({ group:post.kind === 'topper' ? 'Topper’s Corner' : 'Doubt Drop',
+      ...discussions.data
+        .filter(post => !post.subject_id || subjects.has(post.subject_id))
+        .map(post => ({ group:post.kind === 'topper' ? 'Topper’s Corner' : 'Doubt Drop',
         title:post.title, detail:undefined, href:`/${post.kind === 'topper' ? 'toppers' : 'doubts'}?id=${post.id}` })),
     ];
     return json({ results });

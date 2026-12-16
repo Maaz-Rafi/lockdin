@@ -2,6 +2,7 @@ import 'server-only';
 import { documentId } from './private-documents';
 import { canPreview } from './policy.mjs';
 import { LearningError, type StudentContext } from './server';
+import { getEffectiveStudentSemester } from './semester-scope';
 
 export const studyUuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 export type StudySource = { id: string; title: string; version: string | null; chapterId?: string; chapterName?: string; chapterNumber?: number; content?: string; privateDocument?: boolean; freePreview?: boolean };
@@ -28,8 +29,10 @@ export async function authorisedSources(context: StudentContext, ids: string[]):
       .eq('user_id', context.profile.id).eq('status', 'ready').in('id', privateIds) : { data: [], error: null },
   ]);
   if (resources.error || personal.error || documents.error) throw new LearningError(503, 'Selected sources could not be verified.');
+  const effective = await getEffectiveStudentSemester(context.db, context.profile);
   const candidates = (resources.data || []).filter(resource =>
-    resource.is_ai_enabled && resource.file_kind !== 'link' && canPreview(resource, context.paid));
+    resource.is_ai_enabled && resource.file_kind !== 'link' && canPreview(resource, context.paid)
+    && effective.allowedSubjectIds.has(resource.subject_id));
   const subjects = [...new Set(candidates.map(resource => resource.subject_id))];
   const chapters = [...new Set(candidates.map(resource => resource.unit_id).filter(Boolean))];
   const [subjectRows, chapterRows] = await Promise.all([

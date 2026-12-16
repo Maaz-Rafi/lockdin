@@ -2,11 +2,15 @@ import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { getStudentAccess } from '@/lib/auth/student';
 import { sameOrigin } from '@/lib/auth/password.mjs';
+import { studentContext } from '@/lib/learning/server';
+import { updateStudentMySemester } from '@/lib/learning/semester-scope';
 
 export async function PATCH(request: Request) {
   if (!sameOrigin(request)) return NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 });
   const access = await getStudentAccess();
-  if (!access.authorized || !access.profile) return NextResponse.json({ error: 'Approved student access required.' }, { status: access.status });
+  if (!access.authorized || !access.profile) {
+    return NextResponse.json({ error: 'Approved student access required.' }, { status: access.status });
+  }
 
   let body: Record<string, unknown>;
   try {
@@ -50,54 +54,63 @@ export async function PATCH(request: Request) {
     update.preferred_mode = body.preferred_mode;
   }
 
-  const supabase = await createServerSupabaseClient();
+  let latestProfile = { ...(access.profile as unknown as Record<string, unknown>) };
+
   if ('current_semester_id' in body) {
     const semId = typeof body.current_semester_id === 'string' ? body.current_semester_id.trim() : '';
-    if (!semId) {
-      return NextResponse.json({ error: 'Select a valid published semester.' }, { status: 400 });
+    try {
+      const ctx = await studentContext();
+      const saved = await updateStudentMySemester(ctx.db, ctx.profile, semId);
+      latestProfile = { ...(saved.profile as unknown as Record<string, unknown>) };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Only published semesters can be selected.';
+      return NextResponse.json({ error: msg }, { status: 400 });
     }
-    const { data: semRow } = await supabase
-      .from('academic_semesters')
-      .select('id, semester_number, status')
-      .eq('id', semId)
-      .eq('status', 'published')
-      .maybeSingle();
-    if (!semRow) {
-      return NextResponse.json({ error: 'Only published semesters can be selected.' }, { status: 400 });
-    }
-    update.current_semester_id = semRow.id;
-    update.academic_semester_id = semRow.id;
-    update.semester = Number(semRow.semester_number) || access.profile.semester;
   }
 
-  const { data, error } = await supabase
-    .from('profiles')
-    .update(update)
-    .eq('id', access.profile.id)
-    .select('*')
-    .single();
+  if (Object.keys(update).length > 0) {
+    const supabase = await createServerSupabaseClient();
+    const { data, error } = await supabase
+      .from('profiles')
+      .update(update)
+      .eq('id', access.profile.id)
+      .select('*')
+      .single();
 
-  if (error) {
-    // If theme_preference or preferred_mode column has not been migrated in this environment yet, preserve other updates gracefully.
-    if ((error.code === '42703' || error.code === 'PGRST204') && ('theme_preference' in update || 'preferred_mode' in update)) {
-      const { theme_preference: _ignoredTheme, preferred_mode: _ignoredMode, ...fallbackUpdate } = update;
-      void _ignoredTheme;
-      void _ignoredMode;
-      if (Object.keys(fallbackUpdate).length === 0) {
-        return NextResponse.json({ profile: access.profile, syncedToProfile: false }, { headers: { 'Cache-Control': 'private, no-store' } });
+    if (error) {
+      if (
+        (error.code === '42703' || error.code === 'PGRST204') &&
+        ('theme_preference' in update || 'preferred_mode' in update)
+      ) {
+        const { theme_preference: _ignoredTheme, preferred_mode: _ignoredMode, ...fallbackUpdate } = update;
+        void _ignoredTheme;
+        void _ignoredMode;
+        if (Object.keys(fallbackUpdate).length === 0) {
+          return NextResponse.json(
+            { profile: latestProfile, syncedToProfile: false },
+            { headers: { 'Cache-Control': 'private, no-store' } },
+          );
+        }
+        const fallback = await supabase
+          .from('profiles')
+          .update(fallbackUpdate)
+          .eq('id', access.profile.id)
+          .select('*')
+          .single();
+        if (!fallback.error) {
+          return NextResponse.json(
+            { profile: fallback.data, syncedToProfile: false },
+            { headers: { 'Cache-Control': 'private, no-store' } },
+          );
+        }
       }
-      const fallback = await supabase
-        .from('profiles')
-        .update(fallbackUpdate)
-        .eq('id', access.profile.id)
-        .select('*')
-        .single();
-      if (!fallback.error) {
-        return NextResponse.json({ profile: fallback.data, syncedToProfile: false }, { headers: { 'Cache-Control': 'private, no-store' } });
-      }
+      return NextResponse.json({ error: 'Profile settings could not be saved.' }, { status: 503 });
     }
-    return NextResponse.json({ error: 'Profile settings could not be saved.' }, { status: 503 });
+    latestProfile = data as Record<string, unknown>;
   }
 
-  return NextResponse.json({ profile: data, syncedToProfile: true }, { headers: { 'Cache-Control': 'private, no-store' } });
+  return NextResponse.json(
+    { profile: latestProfile, syncedToProfile: true },
+    { headers: { 'Cache-Control': 'private, no-store' } },
+  );
 }

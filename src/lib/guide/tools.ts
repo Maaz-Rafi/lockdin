@@ -175,11 +175,7 @@ export async function executeGuideTool(
         .eq('status', 'published')
         .order('sort_order');
 
-      const semSubjects = (subjects ?? []).filter((s) =>
-        effectiveSem.allowedSubjectIds.size > 0
-          ? effectiveSem.allowedSubjectIds.has(s.id)
-          : !s.semester || s.semester === effectiveSem.semesterNumber,
-      );
+      const semSubjects = (subjects ?? []).filter((s) => effectiveSem.allowedSubjectIds.has(s.id));
       const targetSubjects = subjectId ? semSubjects.filter((s) => s.id === subjectId) : semSubjects;
       const chosenSubject = targetSubjects[0] ?? null;
       if (!chosenSubject) {
@@ -214,17 +210,19 @@ export async function executeGuideTool(
 
     case 'get_exam_calendar': {
       const subjectId = typeof rawArgs.subjectId === 'string' ? rawArgs.subjectId : null;
+      const effectiveSem = await getEffectiveStudentSemester(ctx.db, { id: ctx.studentId, semester: ctx.semester });
       const todayKey = istDateKey();
       const { data: exams } = await ctx.db
         .from('exam_events')
         .select('id, name, semester, exam_type, start_date, start_time, end_date, featured')
         .eq('status', 'published')
         .eq('active', true)
+        .eq('semester', effectiveSem.semesterNumber)
         .gte('start_date', todayKey)
         .order('start_date', { ascending: true })
         .limit(10);
 
-      const nearest = await readNearestExamForSubject(ctx.db, ctx.semester, subjectId);
+      const nearest = await readNearestExamForSubject(ctx.db, effectiveSem.semesterNumber, subjectId);
       const daysRemaining = nearest?.start_date
         ? Math.max(
             0,
@@ -241,12 +239,15 @@ export async function executeGuideTool(
 
     case 'get_progress': {
       const subjectId = typeof rawArgs.subjectId === 'string' ? rawArgs.subjectId : null;
-      let chosenSubjectId = subjectId;
-      if (!chosenSubjectId) {
+      const effectiveSem = await getEffectiveStudentSemester(ctx.db, { id: ctx.studentId, semester: ctx.semester });
+      let chosenSubjectId =
+        subjectId && effectiveSem.allowedSubjectIds.has(subjectId) ? subjectId : null;
+      if (!chosenSubjectId && effectiveSem.allowedSubjectIds.size > 0) {
         const { data: sub } = await ctx.db
           .from('subjects')
           .select('id')
           .eq('status', 'published')
+          .in('id', [...effectiveSem.allowedSubjectIds])
           .order('sort_order')
           .limit(1)
           .maybeSingle();
@@ -254,7 +255,7 @@ export async function executeGuideTool(
       }
       if (!chosenSubjectId) return { ok: true, readiness: null, missions: [] };
 
-      const state = await ensureOrReadStudentPlan(ctx.db, ctx.studentId, chosenSubjectId, ctx.semester);
+      const state = await ensureOrReadStudentPlan(ctx.db, ctx.studentId, chosenSubjectId, effectiveSem.semesterNumber);
       return {
         ok: true,
         subjectId: chosenSubjectId,
@@ -277,7 +278,10 @@ export async function executeGuideTool(
       if (query.length < 2) return { ok: true, passages: [] };
 
       const effectiveSem = await getEffectiveStudentSemester(ctx.db, { id: ctx.studentId, semester: ctx.semester });
-      if (subjectId && effectiveSem.allowedSubjectIds.size > 0 && !effectiveSem.allowedSubjectIds.has(subjectId)) {
+      if (effectiveSem.allowedSubjectIds.size === 0) {
+        return { ok: true, passages: [] };
+      }
+      if (subjectId && !effectiveSem.allowedSubjectIds.has(subjectId)) {
         return { ok: true, passages: [], crossSemester: true };
       }
 
@@ -290,7 +294,7 @@ export async function executeGuideTool(
 
       if (subjectId) {
         resQuery = resQuery.eq('subject_id', subjectId);
-      } else if (effectiveSem.allowedSubjectIds.size > 0) {
+      } else {
         resQuery = resQuery.in('subject_id', [...effectiveSem.allowedSubjectIds]);
       }
       const { data: resources } = await resQuery.limit(40);

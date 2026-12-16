@@ -19,7 +19,7 @@ test('server catalogs and search endpoints scope content to effective student se
   assert.match(semesterScope, /checkCrossSemesterDeepLink/);
 
   const learningServer = readFileSync('src/lib/learning/server.ts', 'utf8');
-  assert.match(learningServer, /getEffectiveStudentSemester/);
+  assert.match(learningServer, /getViewingSemester|getEffectiveStudentSemester/);
 
   const featuredExams = readFileSync('src/app/api/exams/featured/route.ts', 'utf8');
   assert.match(featuredExams, /getEffectiveStudentSemester/);
@@ -38,6 +38,6 @@ test('student cross-semester deep link shows switch prompt and admin console use
   assert.match(adminLayout, /AdminSemesterSelector/);
 
   const semManager = readFileSync('src/components/learning/SemesterManager.tsx', 'utf8');
-  assert.match(semManager, /Make Latest/);
+  assert.match(semManager, /Make Current|Make Latest/);
   assert.match(semManager, /activate_latest/);
 });

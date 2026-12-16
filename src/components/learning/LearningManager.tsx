@@ -48,6 +48,7 @@ const definitions: Record<string, Definition> = {
       code: '',
       slug: '',
       semester: 1,
+      credits: null,
       description: '',
       status: 'draft',
       sort_order: 0,
@@ -61,6 +62,7 @@ const definitions: Record<string, Definition> = {
         required: true,
       },
       { key: 'semester', label: 'Semester', kind: 'number', required: true },
+      { key: 'credits', label: 'Credits (optional)', kind: 'number' },
       { key: 'description', label: 'Description', kind: 'textarea' },
       status,
       order,
@@ -182,13 +184,19 @@ export function LearningManager({
 }: {
   section?: string;
 }) {
-  const { matchesSubject, activeSemesterNumber } = useAdminSemester();
+  const { matchesSubject, activeSemesterNumber, selectedSemester, semesters, reloadSemesters } = useAdminSemester();
   const [entity, setEntity] = useState(section),
     [data, setData] = useState<Data>({}),
     [error, setError] = useState(''),
     [loading, setLoading] = useState(true),
     [busy, setBusy] = useState(false),
     [form, setForm] = useState<Row | null>(null),
+    [targetSemesterId, setTargetSemesterId] = useState<string>(''),
+    [bulkOpen, setBulkOpen] = useState(false),
+    [bulkSemesterId, setBulkSemesterId] = useState<string>(''),
+    [bulkText, setBulkText] = useState(''),
+    [bulkStatus, setBulkStatus] = useState<'draft' | 'published'>('published'),
+    [bulkNotice, setBulkNotice] = useState(''),
     [editing, setEditing] = useState<string | null>(null),
     [selectedSyllabus, setSelectedSyllabus] = useState<string | null>(null),
     [previewSyllabus, setPreviewSyllabus] = useState(false),
@@ -251,8 +259,22 @@ export function LearningManager({
       method,
       body: JSON.stringify(payload),
     });
+  const defaultAdminSemId =
+    selectedSemester !== 'all' && selectedSemester !== 'unassigned'
+      ? selectedSemester
+      : semesters.find((s) => s.is_current)?.id ?? semesters[0]?.id ?? '';
+
   const begin = (row?: Row) => {
     setEditing(row ? String(row.id) : null);
+    setBulkNotice('');
+    if (!row && entity === 'subjects') {
+      setTargetSemesterId(defaultAdminSemId);
+      setForm({
+        ...spec.defaults,
+        semester: activeSemesterNumber ?? 1,
+      });
+      return;
+    }
     setForm(
       row
         ? Object.fromEntries(
@@ -267,13 +289,19 @@ export function LearningManager({
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (!form) return;
-    const payload = { ...form };
+    const payload: Record<string, unknown> = { ...form };
+    if (entity === 'subjects' && !editing && targetSemesterId) {
+      payload.semester_id = targetSemesterId;
+    }
     const ok = await operation(async () => {
       const result = await mutate(
         entity,
         { ...payload, ...(editing ? { id: editing } : {}) },
         editing ? 'PATCH' : 'POST',
       );
+      if (entity === 'subjects') {
+        await reloadSemesters();
+      }
       if (entity === 'syllabi' && !editing && result.record?.id) {
         setSelectedSyllabus(result.record.id);
         setPreviewSyllabus(false);
@@ -282,6 +310,55 @@ export function LearningManager({
     if (ok) {
       setForm(null);
       setEditing(null);
+    }
+  }
+
+  async function saveBulkSubjects(event: React.FormEvent) {
+    event.preventDefault();
+    const semId = bulkSemesterId || defaultAdminSemId;
+    const lines = bulkText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    if (!lines.length) {
+      setError('Enter at least one subject line (Name | Code | Credits).');
+      return;
+    }
+    const existingCodes = new Set(
+      (data.subjects || []).map((s) => String(s.code || '').trim().toUpperCase()),
+    );
+    const items = lines.map((line) => {
+      const parts = line.split(/[|,]/).map((p) => p.trim());
+      const name = parts[0] || '';
+      const code = (parts[1] || name.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8)).toUpperCase();
+      const credits = parts[2] ? Number(parts[2]) : null;
+      return { name, code, credits, status: bulkStatus };
+    });
+    const dupes = items.filter((item) => existingCodes.has(item.code)).map((i) => i.code);
+    if (dupes.length) {
+      setError(`Duplicate subject code already exists: ${dupes.join(', ')}`);
+      return;
+    }
+    const semObj = semesters.find((s) => s.id === semId);
+    let summary = '';
+    const ok = await operation(async () => {
+      const res = await mutate(
+        'subjects',
+        {
+          action: 'bulk',
+          semester_id: semId || null,
+          semester: semObj?.semester_number ?? activeSemesterNumber ?? 1,
+          subjects: items,
+        },
+        'POST',
+      );
+      await reloadSemesters();
+      summary = `Created ${res.created?.length ?? 0} subject(s)${res.skipped?.length ? `, skipped ${res.skipped.length} duplicate(s)` : ''}.`;
+    });
+    if (ok) {
+      setBulkText('');
+      setBulkOpen(false);
+      setBulkNotice(summary);
     }
   }
   const revision = data.syllabus_revisions?.find(
@@ -530,7 +607,7 @@ export function LearningManager({
             deployment.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             className={button}
             onClick={() => void reload()}
@@ -539,6 +616,21 @@ export function LearningManager({
             <RefreshCw size={14} />
             Refresh
           </button>
+          {entity === 'subjects' && (
+            <button
+              type="button"
+              className={button}
+              onClick={() => {
+                setBulkSemesterId(defaultAdminSemId);
+                setBulkOpen((v) => !v);
+                setError('');
+              }}
+              disabled={busy}
+            >
+              <Plus size={14} />
+              Bulk add subjects
+            </button>
+          )}
           <button
             className={`${button} bg-[var(--accent)] text-[var(--on-accent)]`}
             onClick={() => begin()}
@@ -583,6 +675,76 @@ export function LearningManager({
           {error}
         </p>
       )}
+      {bulkNotice && (
+        <p
+          role="status"
+          className="rounded-lg border border-[var(--accent)] bg-[var(--accent-soft)] p-3 text-sm text-[var(--accent)]"
+        >
+          {bulkNotice}
+        </p>
+      )}
+      {bulkOpen && entity === 'subjects' && (
+        <form
+          onSubmit={saveBulkSubjects}
+          className="space-y-4 rounded-xl border border-[var(--accent)] bg-[var(--surface)] p-5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-semibold">Bulk add subjects</h2>
+            <button type="button" className={button} onClick={() => setBulkOpen(false)}>
+              Cancel
+            </button>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block text-xs text-[var(--text-2)]">
+              <span className="mb-1.5 block">Target Semester</span>
+              <select
+                className={input}
+                value={bulkSemesterId || defaultAdminSemId}
+                onChange={(e) => setBulkSemesterId(e.target.value)}
+              >
+                <option value="">Unlinked / legacy only</option>
+                {semesters.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}{s.is_current ? ' (Current)' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-xs text-[var(--text-2)]">
+              <span className="mb-1.5 block">Initial Publication</span>
+              <select
+                className={input}
+                value={bulkStatus}
+                onChange={(e) => setBulkStatus(e.target.value as 'draft' | 'published')}
+              >
+                <option value="published">Published (immediately in semester)</option>
+                <option value="draft">Draft</option>
+              </select>
+            </label>
+          </div>
+          <label className="block text-xs text-[var(--text-2)]">
+            <span className="mb-1.5 block">
+              One subject per line: Name | Code | Credits (optional)
+            </span>
+            <textarea
+              rows={5}
+              required
+              className={input}
+              placeholder={'Corporate Finance | FIN201 | 4\nBusiness Analytics | BUA202 | 3'}
+              value={bulkText}
+              onChange={(e) => setBulkText(e.target.value)}
+            />
+          </label>
+          <button
+            type="submit"
+            disabled={busy}
+            className={`${button} bg-[var(--accent)] font-semibold text-[var(--on-accent)]`}
+          >
+            <Save size={14} />
+            Create all subjects
+          </button>
+        </form>
+      )}
       {loading && <p role="status">Loading records…</p>}
       {form && (
         <form
@@ -593,6 +755,30 @@ export function LearningManager({
             {editing ? 'Edit' : 'Create'} {entity}
           </h2>
           <div className="grid gap-4 sm:grid-cols-2">
+            {entity === 'subjects' && !editing && semesters.length > 0 && (
+              <label className="block text-xs text-[var(--text-2)] sm:col-span-2">
+                <span className="mb-1.5 block">Target Academic Semester</span>
+                <select
+                  className={input}
+                  value={targetSemesterId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setTargetSemesterId(nextId);
+                    const matched = semesters.find((s) => s.id === nextId);
+                    if (matched) {
+                      setForm((cur) => (cur ? { ...cur, semester: matched.semester_number } : cur));
+                    }
+                  }}
+                >
+                  <option value="">Legacy semester number only</option>
+                  {semesters.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}{s.is_current ? ' (Current)' : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {spec.fields.map((field) => {
               const value = form[field.key];
               const disabled =

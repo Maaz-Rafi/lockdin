@@ -13,6 +13,8 @@ import { ReplayIntroduction } from '@/components/experience/StudentIntroduction'
 import { buttonClass, panelClass } from '@/components/experience/ui';
 import { PageShell } from '@/components/layout/PageShell';
 import { useStudent } from '@/components/auth/StudentProvider';
+import { invalidateLearningCache } from '@/components/learning/use-learning';
+import { formatSemesterLabel } from '@/lib/learning/semesters.mjs';
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -21,7 +23,8 @@ export default function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const [nickname, setNickname] = useState(profile.nickname || '');
   const [isPublic, setIsPublic] = useState(profile.is_public ?? true);
-  const [semesters, setSemesters] = useState<Array<{ id: string; name: string; semester_number: number }>>([]);
+  const [batchName, setBatchName] = useState<string>('');
+  const [semesters, setSemesters] = useState<Array<{ id: string; name: string; semester_number: number; academic_year?: string; batch_label?: string; is_current?: boolean }>>([]);
   const [selectedSemesterId, setSelectedSemesterId] = useState(profile.current_semester_id || '');
   const [saved, setSaved] = useState(false);
 
@@ -32,6 +35,7 @@ export default function SettingsPage() {
       .then((data) => {
         if (!active || !data) return;
         setSemesters(data.publishedSemesters ?? []);
+        if (data.batchName) setBatchName(data.batchName);
         if (data.semesterId) setSelectedSemesterId(data.semesterId);
       })
       .catch(() => undefined);
@@ -53,6 +57,8 @@ export default function SettingsPage() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Settings could not be saved.');
       setProfile(data.profile);
+      invalidateLearningCache();
+      window.dispatchEvent(new Event('lockdin-progress-updated'));
       setSaved(true);
       router.refresh();
     } catch (error) { setError(error instanceof Error ? error.message : 'Settings could not be saved.'); }
@@ -136,10 +142,25 @@ export default function SettingsPage() {
               />
             </div>
 
+            {batchName && (
+              <div>
+                <label htmlFor="student-batch" className="text-xs font-semibold text-[var(--text-2)] block mb-1.5">
+                  Academic Batch (Managed by Admin)
+                </label>
+                <input
+                  id="student-batch"
+                  type="text"
+                  disabled
+                  value={batchName}
+                  className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3 py-2 text-xs text-[var(--text-2)] cursor-not-allowed opacity-75"
+                />
+              </div>
+            )}
+
             {semesters.length > 0 && (
               <div>
                 <label htmlFor="student-semester" className="text-xs font-semibold text-[var(--text-2)] block mb-1.5">
-                  Active Academic Semester (Filters Dashboard, Vault, Quizzes &amp; Lockie)
+                  Active Academic Semester
                 </label>
                 <select
                   id="student-semester"
@@ -149,10 +170,13 @@ export default function SettingsPage() {
                 >
                   {semesters.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.name}
+                      {formatSemesterLabel(s)}{s.is_current ? ' (Current)' : ''}
                     </option>
                   ))}
                 </select>
+                <p className="mt-1.5 text-xs text-[var(--text-2)]">
+                  Your semester decides what you see across LOCKD.IN — switch anytime.
+                </p>
               </div>
             )}
 

@@ -23,6 +23,7 @@ const definitions: Record<
       code: 'text',
       slug: 'text',
       semester: 'number',
+      credits: 'number',
       description: 'text',
       status: 'text',
       sort_order: 'number',
@@ -355,6 +356,71 @@ export async function adminCollection(request: Request, entity: string) {
       await audit(db, actor, 'delete', entity, id);
       return json({ success: true });
     }
+    if (request.method === 'POST' && entity === 'subjects' && input.action === 'bulk') {
+      const items = Array.isArray(input.items) ? input.items : [];
+      if (!items.length || items.length > 50) {
+        throw new LearningError(400, 'Provide between 1 and 50 subjects to bulk add.');
+      }
+      const semesterNumber = Number(input.semester ?? 1);
+      const targetSemesterId = typeof input.semester_id === 'string' ? input.semester_id.trim() : '';
+      const defaultStatus = ['draft', 'published'].includes(String(input.status)) ? String(input.status) : 'draft';
+      const { data: existingSubs } = await db.from('subjects').select('code,slug,sort_order').limit(5000);
+      const usedCodes = new Set((existingSubs ?? []).map((s) => String(s.code).toLowerCase()));
+      const usedSlugs = new Set((existingSubs ?? []).map((s) => String(s.slug).toLowerCase()));
+      let nextOrder = Math.max(0, ...(existingSubs ?? []).map((s) => Number(s.sort_order ?? 0))) + 1;
+
+      const created: unknown[] = [];
+      const skipped: string[] = [];
+      for (const rawItem of items as Array<Record<string, unknown>>) {
+        const code = String(rawItem.code ?? '').trim().toUpperCase();
+        const name = String(rawItem.name ?? '').trim();
+        if (!code || !name) continue;
+        const slug = String(rawItem.slug ?? `${code}-${name}`)
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '')
+          .slice(0, 80);
+        if (usedCodes.has(code.toLowerCase()) || usedSlugs.has(slug)) {
+          skipped.push(`${code} (${name})`);
+          continue;
+        }
+        const credits = rawItem.credits !== undefined && rawItem.credits !== null && rawItem.credits !== ''
+          ? Math.min(20, Math.max(0, Number(rawItem.credits)))
+          : null;
+        const { data: ins, error: insErr } = await db
+          .from('subjects')
+          .insert({
+            code,
+            name,
+            slug,
+            semester: semesterNumber,
+            credits: Number.isFinite(credits) ? credits : null,
+            description: String(rawItem.description ?? '').trim(),
+            status: defaultStatus,
+            sort_order: nextOrder++,
+          })
+          .select('*')
+          .single();
+        if (insErr || !ins) {
+          skipped.push(`${code} (${name})`);
+          continue;
+        }
+        usedCodes.add(code.toLowerCase());
+        usedSlugs.add(slug);
+        if (targetSemesterId) {
+          await db.from('semester_subjects').insert({
+            semester_id: targetSemesterId,
+            subject_id: ins.id,
+            sort_order: nextOrder,
+          });
+        }
+        created.push(ins);
+      }
+      invalidateLearningMetadata('subjects');
+      invalidateLearningMetadata('semesters');
+      await audit(db, actor, 'bulk-create', 'subjects', targetSemesterId || 'bulk');
+      return json({ created, skipped });
+    }
     if (!['POST', 'PATCH'].includes(request.method))
       throw new LearningError(405, 'Method not allowed.');
     const payload = validated(input, entity, request.method === 'POST');
@@ -420,11 +486,26 @@ export async function adminCollection(request: Request, entity: string) {
           : db.from(spec.table).update(payload).eq(primary, id);
     if (entity === 'syllabi' && request.method === 'PATCH' && existing) query.eq('status', existing.status);
     const { data, error } = await query.select('*').single();
-    if (error)
+    if (error) {
+      if (error.code === '23505') {
+        throw new LearningError(409, 'A record with that unique code or slug already exists.');
+      }
       throw new LearningError(
         400,
         'Could not save. Check required fields, unique codes, dates, distribution approval, chapter assignment, and file readiness.',
       );
+    }
+    if (request.method === 'POST' && entity === 'subjects' && typeof input.semester_id === 'string' && input.semester_id.trim()) {
+      await db.from('semester_subjects').upsert(
+        {
+          semester_id: input.semester_id.trim(),
+          subject_id: String(data.id),
+          sort_order: Number(data.sort_order ?? 0),
+        },
+        { onConflict: 'semester_id,subject_id' },
+      );
+      invalidateLearningMetadata('semesters');
+    }
     invalidateLearningMetadata(entity);
     await audit(
       db,

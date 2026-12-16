@@ -8,6 +8,7 @@ import {provider} from '@/lib/ai/provider';
 import {numericalResult,verifyNumericalQuestion} from '@/lib/ai/numerical.mjs';
 import {canPreview} from './policy.mjs';
 import {LearningError,rateLimit,type StudentContext} from './server';
+import { getEffectiveStudentSemester } from './semester-scope';
 import { logActivity } from './activity-log';
 import type {Catalog,LearningResource} from './types';
 
@@ -98,6 +99,10 @@ const roomCodeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 async function createBattle(context: StudentContext, input: Record<string, unknown>) {
   const {db, profile} = context;
   const {subject, chapter, difficulty, count} = criteria({...input, topic: null});
+  const effective = await getEffectiveStudentSemester(db, profile);
+  if (!effective.allowedSubjectIds.has(subject)) {
+    throw new LearningError(400, 'Choose a subject from your current semester.');
+  }
   const config = {
     subject, chapter, difficulty, count,
     timer: exact(input.timer, [30, 45, 60], 'timer'),

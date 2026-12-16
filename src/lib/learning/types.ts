@@ -9,6 +9,7 @@ export interface LearningSubject {
   code: string;
   slug: string;
   semester: number;
+  credits?: number | null;
   description: string;
   status: Publication;
   sort_order: number;
@@ -94,8 +95,20 @@ export interface SyllabusItem {
   note: string;
   sort_order: number;
 }
+export interface AcademicBatch {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  status: 'active' | 'archived';
+  current_semester_id: string | null;
+  sort_order: number;
+  created_at?: string;
+  updated_at?: string;
+}
 export interface AcademicSemester {
   id: string;
+  batch_id?: string | null;
   name: string;
   semester_number: number;
   academic_year: string;
@@ -113,8 +126,17 @@ export interface SemesterSubject {
   sort_order: number;
 }
 export interface Catalog {
+  batches?: AcademicBatch[];
   semesters?: AcademicSemester[];
   semesterSubjects?: SemesterSubject[];
+  effectiveSemester?: {
+    id: string | null;
+    number: number;
+    name: string;
+    batchId: string | null;
+    batchName: string | null;
+    isViewingOverride?: boolean;
+  };
   subjects: LearningSubject[];
   chapters: Chapter[];
   topics: LearningTopic[];

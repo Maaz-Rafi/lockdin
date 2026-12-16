@@ -5,6 +5,7 @@ import { schemaFromExample } from '@/lib/ai/openai-responses.mjs';
 import { studentDisplayName } from '@/lib/auth/display-name';
 import 'server-only';
 import { body, failure, json, LearningError, mutationOrigin, rateLimit, studentContext } from './server';
+import { getEffectiveStudentSemester } from './semester-scope';
 import { logActivity } from './activity-log';
 import { studyUuid } from './study-sources';
 
@@ -28,16 +29,21 @@ export async function community(request: Request, kind: Kind) {
     const read = request.method === 'GET';
     if (!read) mutationOrigin(request);
     const { db, profile } = await studentContext();
+    const effective = await getEffectiveStudentSemester(db, profile);
+    const allowedSubjectIds = [...effective.allowedSubjectIds];
     const url = new URL(request.url);
     const posts = db.from('community_posts');
     if (read) {
+      if (!allowedSubjectIds.length) {
+        return json({ posts: [], replies: [], hasMore: false });
+      }
       const filter = url.searchParams.get('filter');
       const target = url.searchParams.get('id');
       const page = Number(url.searchParams.get('page') ?? 0);
       if (!Number.isSafeInteger(page) || page < 0 || page > 1000)
         throw new LearningError(400, 'Invalid feed page.');
       const query = posts.select('id,title,content,subject_id,author_id,display_name,tags,resolved,accepted_id,created_at,community_likes(count),answers:community_replies!community_replies_post_id_fkey()')
-        .eq('kind', kind).eq('status', 'published').is('deleted_at', null);
+        .eq('kind', kind).eq('status', 'published').is('deleted_at', null).in('subject_id', allowedSubjectIds);
       if (target) query.eq('id', uuid(target));
       if (filter === 'mine') query.eq('author_id', profile.id);
       if (filter === 'open') query.eq('resolved', false).is('answers', null);
@@ -72,6 +78,9 @@ export async function community(request: Request, kind: Kind) {
     const editing = input.action === 'edit' && kind === 'doubt';
     if (input.action === 'create' || editing) {
       const subjectId = uuid(input.subjectId);
+      if (!effective.allowedSubjectIds.has(subjectId)) {
+        throw new LearningError(400, 'Choose a subject from your current semester.');
+      }
       const subject = await db.from('subjects').select('id').eq('id', subjectId).eq('status', 'published').maybeSingle();
       if (subject.error) throw subject.error;
       if (!subject.data) throw new LearningError(400, 'Choose a published subject.');

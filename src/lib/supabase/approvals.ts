@@ -3,7 +3,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { getAdminAccess } from '@/lib/auth/admin';
 import { authFetch } from './request';
 
-export const APPROVAL_PROFILE_FIELDS = 'id,email,full_name,nickname,avatar_url,semester,role,status,onboarding_completed,is_public,created_at,updated_at';
+export const APPROVAL_PROFILE_FIELDS = 'id,email,full_name,nickname,avatar_url,semester,batch_id,current_semester_id,role,status,onboarding_completed,is_public,created_at,updated_at';
 
 type ApprovalClientResult = { client: SupabaseClient; status: 200; error: null }
   | { client: null; status: 401 | 403 | 503; error: string };

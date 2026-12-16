@@ -10,6 +10,7 @@ import {
   Calendar,
   CheckCircle2,
   Edit3,
+  Layers,
   Plus,
   RotateCcw,
   Save,
@@ -18,12 +19,13 @@ import {
 import { learningRequest } from '@/components/learning/use-learning';
 import { useAdminSemester } from '@/components/admin/AdminSemesterContext';
 import { formatSemesterLabel } from '@/lib/learning/semesters.mjs';
-import type { AcademicSemester, LearningSubject, Publication, SemesterSubject } from '@/lib/learning/types';
+import type { AcademicBatch, AcademicSemester, LearningSubject, Publication, SemesterSubject } from '@/lib/learning/types';
 
 type SubjectStats = Record<string, { chapters: number; resources: number }>;
 
 type SemesterData = {
   migrationRequired: boolean;
+  batches?: AcademicBatch[];
   semesters: AcademicSemester[];
   assignments: SemesterSubject[];
   subjects: LearningSubject[];
@@ -36,6 +38,7 @@ type FormState = {
   semester_number: number;
   academic_year: string;
   batch_label: string;
+  batch_id: string;
   description: string;
   sort_order: number;
   status: Publication;
@@ -47,6 +50,7 @@ const emptyForm: FormState = {
   semester_number: 1,
   academic_year: '2026–27',
   batch_label: '',
+  batch_id: '',
   description: '',
   sort_order: 0,
   status: 'draft',
@@ -74,8 +78,16 @@ export function SemesterManager() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | Publication>('all');
+  const [batchFilter, setBatchFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
   const [form, setForm] = useState<FormState | null>(null);
+  const [batchFormOpen, setBatchFormOpen] = useState(false);
+  const [batchDraft, setBatchDraft] = useState({ name: '', slug: '', description: '' });
+  const [rolloutTarget, setRolloutTarget] = useState<{
+    semester: AcademicSemester;
+    mode: 'now' | 'scheduled';
+    effectiveAt: string;
+  } | null>(null);
   const [managingId, setManagingId] = useState<string | null>(null);
   const [draftOrder, setDraftOrder] = useState<string[]>([]);
 
@@ -129,16 +141,26 @@ export function SemesterManager() {
     return data.subjects.filter((subject) => subject.status === 'published' && !assignedIds.has(subject.id));
   }, [data]);
 
+  const activeBatches = useMemo(
+    () => (data?.batches ?? []).filter((b) => b.status !== 'archived'),
+    [data?.batches],
+  );
+  const batchMap = useMemo(
+    () => new Map((data?.batches ?? []).map((b) => [b.id, b])),
+    [data?.batches],
+  );
+
   const filteredSemesters = useMemo(() => {
     const query = search.trim().toLowerCase();
     return (data?.semesters ?? []).filter((semester) => {
       if (statusFilter !== 'all' && semester.status !== statusFilter) return false;
+      if (batchFilter !== 'all' && semester.batch_id !== batchFilter) return false;
       if (!query) return true;
       return `${semester.name} ${semester.academic_year} ${semester.batch_label} ${semester.description}`
         .toLowerCase()
         .includes(query);
     });
-  }, [data?.semesters, search, statusFilter]);
+  }, [data?.semesters, search, statusFilter, batchFilter]);
 
   async function runAction(work: () => Promise<void>, successText: string) {
     setBusy(true);
@@ -158,11 +180,18 @@ export function SemesterManager() {
   }
 
   function openCreate() {
-    const nextNumber = Math.min(24, (data?.semesters.length ?? 0) + 1);
+    const defaultBatchId = batchFilter !== 'all' ? batchFilter : activeBatches[0]?.id ?? '';
+    const batch = defaultBatchId ? batchMap.get(defaultBatchId) : null;
+    const sameBatchCount = defaultBatchId
+      ? (data?.semesters ?? []).filter((s) => s.batch_id === defaultBatchId).length
+      : (data?.semesters.length ?? 0);
+    const nextNumber = Math.min(24, sameBatchCount + 1);
     setForm({
       ...emptyForm,
       name: `Semester ${nextNumber}`,
       semester_number: nextNumber,
+      batch_id: defaultBatchId,
+      batch_label: batch?.name || '',
       sort_order: data?.semesters.length ?? 0,
     });
     setNotice('');
@@ -176,6 +205,7 @@ export function SemesterManager() {
       semester_number: semester.semester_number,
       academic_year: semester.academic_year,
       batch_label: semester.batch_label,
+      batch_id: semester.batch_id || '',
       description: semester.description,
       sort_order: semester.sort_order,
       status: semester.status,
@@ -261,25 +291,62 @@ export function SemesterManager() {
     );
   }
 
-  async function activateLatest(semester: AcademicSemester) {
-    if (
-      typeof window !== 'undefined' &&
-      !window.confirm(
-        `Make ${formatSemesterLabel(semester)} the Latest active semester for all approved students? Students will be moved automatically and shown a gentle notice with a link to Profile Settings.`,
-      )
-    ) {
+  function activateLatest(semester: AcademicSemester) {
+    setRolloutTarget({
+      semester,
+      mode: 'now',
+      effectiveAt: '',
+    });
+  }
+
+  async function confirmRollout() {
+    if (!rolloutTarget) return;
+    const { semester, mode, effectiveAt } = rolloutTarget;
+    if (mode === 'scheduled' && !effectiveAt) {
+      setError('Pick an effective date and time for scheduled rollout.');
       return;
     }
-    await runAction(
+    const iso = mode === 'scheduled' ? new Date(effectiveAt).toISOString() : undefined;
+    const ok = await runAction(
       async () => {
         await learningRequest('/api/admin/semesters', {
           method: 'POST',
-          body: JSON.stringify({ action: 'activate_latest', id: semester.id }),
+          body: JSON.stringify({
+            action: 'activate_latest',
+            semester_id: semester.id,
+            ...(iso ? { effective_from: iso } : {}),
+          }),
         });
         await reloadSemesters();
       },
-      `${formatSemesterLabel(semester)} is now Latest and active for students.`,
+      mode === 'scheduled'
+        ? `${formatSemesterLabel(semester)} rollout scheduled.`
+        : `${formatSemesterLabel(semester)} is now Current for its batch.`,
     );
+    if (ok) setRolloutTarget(null);
+  }
+
+  async function createBatch(event: React.FormEvent) {
+    event.preventDefault();
+    const ok = await runAction(
+      async () => {
+        await learningRequest('/api/admin/semesters', {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'create-batch',
+            name: batchDraft.name,
+            slug: batchDraft.slug || undefined,
+            description: batchDraft.description || undefined,
+          }),
+        });
+        await reloadSemesters();
+      },
+      `Batch "${batchDraft.name}" created.`,
+    );
+    if (ok) {
+      setBatchFormOpen(false);
+      setBatchDraft({ name: '', slug: '', description: '' });
+    }
   }
 
   async function saveAssignments(semesterId: string) {
@@ -321,6 +388,15 @@ export function SemesterManager() {
             <BookOpen className="h-3.5 w-3.5" />
             Manage Subjects &amp; Chapters
           </Link>
+          <button
+            type="button"
+            className={buttonClass}
+            disabled={busy || Boolean(data?.migrationRequired)}
+            onClick={() => setBatchFormOpen((v) => !v)}
+          >
+            <Layers className="h-3.5 w-3.5" />
+            New batch
+          </button>
           <button
             type="button"
             className={primaryClass}
@@ -380,6 +456,94 @@ export function SemesterManager() {
             </div>
           </section>
 
+          {batchFormOpen && (
+            <form
+              onSubmit={createBatch}
+              className="space-y-4 rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] p-5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-bold">Create academic batch</h2>
+                <button type="button" className={buttonClass} onClick={() => setBatchFormOpen(false)}>
+                  Cancel
+                </button>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="grid gap-1 text-xs text-[var(--text-2)]">
+                  Batch name *
+                  <input
+                    required
+                    maxLength={80}
+                    className={inputClass}
+                    placeholder="e.g. BBA Batch 2027"
+                    value={batchDraft.name}
+                    onChange={(e) => setBatchDraft({ ...batchDraft, name: e.target.value })}
+                  />
+                </label>
+                <label className="grid gap-1 text-xs text-[var(--text-2)]">
+                  Slug (optional)
+                  <input
+                    maxLength={80}
+                    className={inputClass}
+                    placeholder="e.g. bba-27"
+                    value={batchDraft.slug}
+                    onChange={(e) => setBatchDraft({ ...batchDraft, slug: e.target.value })}
+                  />
+                </label>
+                <label className="grid gap-1 text-xs text-[var(--text-2)]">
+                  Description (optional)
+                  <input
+                    maxLength={400}
+                    className={inputClass}
+                    placeholder="e.g. BBA Batch 2027–30"
+                    value={batchDraft.description}
+                    onChange={(e) => setBatchDraft({ ...batchDraft, description: e.target.value })}
+                  />
+                </label>
+              </div>
+              <button type="submit" disabled={busy} className={primaryClass}>
+                <Save className="h-3.5 w-3.5" />
+                Save batch
+              </button>
+            </form>
+          )}
+
+          {activeBatches.length > 0 && (
+            <section className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3">
+              <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-2)]">Batches:</span>
+              <button
+                type="button"
+                onClick={() => setBatchFilter('all')}
+                className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${
+                  batchFilter === 'all'
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'border-[var(--line)] bg-[var(--bg)] text-[var(--text-2)]'
+                }`}
+              >
+                All batches
+              </button>
+              {activeBatches.map((batch) => {
+                const cur = batch.current_semester_id
+                  ? data.semesters.find((s) => s.id === batch.current_semester_id)
+                  : null;
+                return (
+                  <button
+                    key={batch.id}
+                    type="button"
+                    onClick={() => setBatchFilter(batch.id)}
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${
+                      batchFilter === batch.id
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'border-[var(--line)] bg-[var(--bg)] text-[var(--text-2)]'
+                    }`}
+                  >
+                    {batch.name}
+                    {cur ? ` · ${cur.name}` : ''}
+                  </button>
+                );
+              })}
+            </section>
+          )}
+
           {form && (
             <form
               onSubmit={submitForm}
@@ -426,11 +590,33 @@ export function SemesterManager() {
                   />
                 </label>
                 <label className="grid gap-1 text-xs text-[var(--text-2)]">
-                  Batch / cohort (optional)
+                  Batch *
+                  <select
+                    className={inputClass}
+                    value={form.batch_id}
+                    onChange={(event) => {
+                      const b = batchMap.get(event.target.value);
+                      setForm({
+                        ...form,
+                        batch_id: event.target.value,
+                        batch_label: b?.name || form.batch_label,
+                      });
+                    }}
+                  >
+                    <option value="">Unassigned / Shared</option>
+                    {activeBatches.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="grid gap-1 text-xs text-[var(--text-2)]">
+                  Batch badge text (optional)
                   <input
                     maxLength={80}
                     className={inputClass}
-                    placeholder="e.g. BBA 2026–29"
+                    placeholder="e.g. BBA '26"
                     value={form.batch_label}
                     onChange={(event) => setForm({ ...form, batch_label: event.target.value })}
                   />
@@ -579,10 +765,10 @@ export function SemesterManager() {
                           type="button"
                           className={semester.is_current ? buttonClass : primaryClass}
                           disabled={busy}
-                          onClick={() => void activateLatest(semester)}
+                          onClick={() => activateLatest(semester)}
                         >
                           <CheckCircle2 className="h-3.5 w-3.5" />
-                          {semester.is_current ? 'Re-sync Latest to students' : 'Make Latest'}
+                          {semester.is_current ? 'Re-sync Current' : 'Make Current'}
                         </button>
                       )}
                       <button
@@ -826,6 +1012,73 @@ export function SemesterManager() {
             </section>
           )}
         </>
+      )}
+
+      {rolloutTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="rollout-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+        >
+          <div className="w-full max-w-md space-y-4 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-2xl">
+            <h2 id="rollout-modal-title" className="text-base font-bold text-[var(--text)]">
+              Make {formatSemesterLabel(rolloutTarget.semester)} current?
+            </h2>
+            <p className="text-sm text-[var(--text-2)]">
+              All students in this batch move to it — they can switch back. Effective: now / on a date.
+            </p>
+            <div className="space-y-2 text-xs">
+              <label className="flex items-center gap-2 font-medium text-[var(--text)]">
+                <input
+                  type="radio"
+                  name="rollout-mode"
+                  checked={rolloutTarget.mode === 'now'}
+                  onChange={() => setRolloutTarget({ ...rolloutTarget, mode: 'now' })}
+                />
+                Effective now (move students on approval check / immediately)
+              </label>
+              <label className="flex items-center gap-2 font-medium text-[var(--text)]">
+                <input
+                  type="radio"
+                  name="rollout-mode"
+                  checked={rolloutTarget.mode === 'scheduled'}
+                  onChange={() => setRolloutTarget({ ...rolloutTarget, mode: 'scheduled' })}
+                />
+                Effective on a scheduled date
+              </label>
+              {rolloutTarget.mode === 'scheduled' && (
+                <input
+                  type="datetime-local"
+                  aria-label="Rollout effective date and time"
+                  className={inputClass}
+                  value={rolloutTarget.effectiveAt}
+                  onChange={(e) =>
+                    setRolloutTarget({ ...rolloutTarget, effectiveAt: e.target.value })
+                  }
+                />
+              )}
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={busy}
+                className={buttonClass}
+                onClick={() => setRolloutTarget(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                className={primaryClass}
+                onClick={() => void confirmRollout()}
+              >
+                {busy ? 'Applying…' : 'Confirm rollout'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

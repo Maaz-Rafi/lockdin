@@ -8,7 +8,7 @@ import { sameOrigin } from '@/lib/auth/password.mjs';
 import { canPreview } from './policy.mjs';
 import { canDownloadResource } from './materials.mjs';
 import { getCanonicalChapterProgress } from './progress-server';
-import { getEffectiveStudentSemester } from './semester-scope';
+import { getViewingSemester } from './semester-scope';
 import { isMissingSemesterTableError, sortSemesters } from './semesters.mjs';
 import { publishedCatalogTag } from './cache-tags';
 import type { AcademicSemester, Catalog, LearningResource, Entitlement, SemesterSubject } from './types';
@@ -178,10 +178,10 @@ export async function audit(
 }
 async function publishedChapters(db: SupabaseClient) {
   const [subjectRows, chapterRows, topicRows, semesterRows, semesterSubjectRows] = await Promise.all([
-    db.from('subjects').select('id,name,code,slug,semester,description,status,sort_order').eq('status', 'published').limit(5000),
+    db.from('subjects').select('id,name,code,slug,semester,credits,description,status,sort_order').eq('status', 'published').limit(5000),
     db.from('units').select('id,subject_id,name,unit_number,display_label,description,status,sort_order').eq('status', 'published').limit(5000),
     db.from('topics').select('id,unit_id,name,description,status,sort_order,chapter_coverage').eq('status', 'published').limit(5000),
-    db.from('academic_semesters').select('id,name,semester_number,academic_year,batch_label,description,status,sort_order,is_current').eq('status', 'published').limit(500),
+    db.from('academic_semesters').select('id,batch_id,name,semester_number,academic_year,batch_label,description,status,sort_order,is_current').eq('status', 'published').limit(500),
     db.from('semester_subjects').select('semester_id,subject_id,sort_order').limit(5000),
   ]);
   if (subjectRows.error || chapterRows.error || topicRows.error)
@@ -249,7 +249,7 @@ function topicProgress(context: StudentContext) {
   return context.db.from('student_topic_progress').select('topic_id').eq('student_id', context.profile.id).eq('completed', true);
 }
 
-export async function dashboardCatalog(context: StudentContext) {
+export async function dashboardCatalog(context: StudentContext, viewingSemester?: string | null) {
   const contentRequest = readCatalogRevision(context.db).then((revision) => revision
     ? cachedMetadata('published-chapters', revision, publishedChapters)
     : publishedChapters(context.db));
@@ -257,13 +257,10 @@ export async function dashboardCatalog(context: StudentContext) {
     contentRequest,
     topicProgress(context),
     getCanonicalChapterProgress(context.db, context.profile.id),
-    getEffectiveStudentSemester(context.db, context.profile),
+    getViewingSemester(context.db, context.profile, viewingSemester),
   ]);
   if (progress.error) throw new LearningError(503, 'Progress could not be loaded.');
-  const scopedSubjects =
-    effectiveSem.allowedSubjectIds.size > 0
-      ? content.subjects.filter((s) => effectiveSem.allowedSubjectIds.has(s.id))
-      : content.subjects;
+  const scopedSubjects = content.subjects.filter((s) => effectiveSem.allowedSubjectIds.has(s.id));
   const scopedSubjectIds = new Set(scopedSubjects.map((s) => s.id));
   const scopedChapters = content.chapters.filter((c) => scopedSubjectIds.has(c.subject_id));
   const scopedChapterIds = new Set(scopedChapters.map((c) => c.id));
@@ -274,6 +271,7 @@ export async function dashboardCatalog(context: StudentContext) {
     .map((c) => c.chapter_id);
   return {
     ...content,
+    semesters: effectiveSem.publishedSemesters as unknown as AcademicSemester[],
     subjects: scopedSubjects,
     chapters: scopedChapters,
     topics: scopedTopics,
@@ -284,27 +282,27 @@ export async function dashboardCatalog(context: StudentContext) {
       id: effectiveSem.semesterId,
       number: effectiveSem.semesterNumber,
       name: effectiveSem.semesterName,
+      batchId: effectiveSem.batchId,
+      batchName: effectiveSem.batchName,
+      isViewingOverride: effectiveSem.isViewingOverride,
     },
   };
 }
 
-export async function vaultCatalog(context: StudentContext): Promise<Catalog> {
+export async function vaultCatalog(context: StudentContext, viewingSemester?: string | null): Promise<Catalog> {
   const { db, paid, entitlement } = context;
   const contentRequest = readCatalogRevision(db).then((revision) => revision
     ? cachedMetadata('published-chapters', revision, publishedChapters)
     : publishedChapters(db));
   const [content, effectiveSem, { data, error }] = await Promise.all([
     contentRequest,
-    getEffectiveStudentSemester(db, context.profile),
+    getViewingSemester(db, context.profile, viewingSemester),
     db.from('resources')
       .select('id,subject_id,unit_id,title,description,category,file_kind,reference_url,source_attribution,distribution_approved,distribution_permission,preview_enabled,requires_subscription,is_ai_enabled,download_enabled,status,active_version_id,pending_version_id,active_version:resource_versions!resource_active_version(id,status,permission)')
       .eq('status', 'published').limit(5000),
   ]);
   if (error) throw new LearningError(503, 'Learning content could not be loaded.');
-  const scopedSubjects =
-    effectiveSem.allowedSubjectIds.size > 0
-      ? content.subjects.filter((s) => effectiveSem.allowedSubjectIds.has(s.id))
-      : content.subjects;
+  const scopedSubjects = content.subjects.filter((s) => effectiveSem.allowedSubjectIds.has(s.id));
   const subjectIds = new Set(scopedSubjects.map((subject) => subject.id));
   const scopedChapters = content.chapters.filter((c) => subjectIds.has(c.subject_id));
   const chapterIds = new Set(scopedChapters.map((chapter) => chapter.id));
@@ -315,7 +313,16 @@ export async function vaultCatalog(context: StudentContext): Promise<Catalog> {
       return catalogResource(resource as LearningResource, paid);
     });
   return {
-    semesters: content.semesters, semesterSubjects: content.semesterSubjects,
+    semesters: effectiveSem.publishedSemesters as unknown as AcademicSemester[],
+    semesterSubjects: content.semesterSubjects,
+    effectiveSemester: {
+      id: effectiveSem.semesterId,
+      number: effectiveSem.semesterNumber,
+      name: effectiveSem.semesterName,
+      batchId: effectiveSem.batchId,
+      batchName: effectiveSem.batchName,
+      isViewingOverride: effectiveSem.isViewingOverride,
+    },
     subjects: scopedSubjects, chapters: scopedChapters, resources,
     topics: [], syllabi: [], syllabusItems: [], progress: [], chapterProgress: [],
     paid, entitlement,
@@ -333,12 +340,16 @@ function catalogResource(resource: LearningResource, paid: boolean): LearningRes
   };
 }
 
-export async function catalog(context: StudentContext, view: 'fresh' | 'student-list' = 'fresh'): Promise<Catalog> {
+export async function catalog(
+  context: StudentContext,
+  view: 'fresh' | 'student-list' = 'fresh',
+  viewingSemester?: string | null,
+): Promise<Catalog> {
   // Shared metadata is an optional presentation optimization. Gates and AI source checks use fresh reads.
   const revision = view === 'student-list' ? readCatalogRevision(context.db) : Promise.resolve(null);
   const [content, effectiveSem, syllabus, resourceRows, progress, canonical] = await Promise.all([
     revision.then((value) => value ? cachedMetadata('published-chapters', value, publishedChapters) : publishedChapters(context.db)),
-    getEffectiveStudentSemester(context.db, context.profile),
+    getViewingSemester(context.db, context.profile, viewingSemester),
     revision.then((value) => value ? cachedMetadata('published-syllabus', value, publishedSyllabus) : publishedSyllabus(context.db)),
     context.db.from('resources').select('id,subject_id,unit_id,title,description,category,file_kind,reference_url,source_attribution,distribution_approved,distribution_permission,preview_enabled,requires_subscription,is_ai_enabled,download_enabled,status,active_version_id,pending_version_id').eq('status', 'published').limit(5000),
     topicProgress(context),
@@ -346,10 +357,7 @@ export async function catalog(context: StudentContext, view: 'fresh' | 'student-
   ]);
   if (resourceRows.error) throw new LearningError(503, 'Learning content could not be loaded.');
   if (progress.error) throw new LearningError(503, 'Progress could not be loaded.');
-  const scopedSubjects =
-    effectiveSem.allowedSubjectIds.size > 0
-      ? content.subjects.filter((s) => effectiveSem.allowedSubjectIds.has(s.id))
-      : content.subjects;
+  const scopedSubjects = content.subjects.filter((s) => effectiveSem.allowedSubjectIds.has(s.id));
   const subjectIds = new Set(scopedSubjects.map((subject) => subject.id));
   const scopedChapters = content.chapters.filter((c) => subjectIds.has(c.subject_id));
   const chapterIds = new Set(scopedChapters.map((chapter) => chapter.id));
@@ -367,6 +375,15 @@ export async function catalog(context: StudentContext, view: 'fresh' | 'student-
     catalogResource(resource as LearningResource, context.paid));
   return {
     ...content,
+    semesters: effectiveSem.publishedSemesters as unknown as AcademicSemester[],
+    effectiveSemester: {
+      id: effectiveSem.semesterId,
+      number: effectiveSem.semesterNumber,
+      name: effectiveSem.semesterName,
+      batchId: effectiveSem.batchId,
+      batchName: effectiveSem.batchName,
+      isViewingOverride: effectiveSem.isViewingOverride,
+    },
     subjects: scopedSubjects,
     chapters: scopedChapters,
     topics: scopedTopics,

@@ -42,11 +42,17 @@ function fetchDeduped(url: string, force = false): Promise<unknown> {
   return request;
 }
 
-export function useLearningCatalog(view?: 'vault') {
-  return useLearningRead<Catalog>(view ? '/api/student/learning?view=vault' : '/api/student/learning');
+export function useLearningCatalog(view?: 'vault', viewingSemesterId?: string | null) {
+  const params = new URLSearchParams();
+  if (view) params.set('view', view);
+  if (viewingSemesterId) params.set('viewingSemesterId', viewingSemesterId);
+  const qs = params.toString();
+  return useLearningRead<Catalog>(qs ? `/api/student/learning?${qs}` : '/api/student/learning');
 }
-export function useDashboardCatalog() {
-  return useLearningRead<Pick<Catalog, 'semesters' | 'semesterSubjects' | 'subjects' | 'chapters' | 'topics' | 'progress' | 'chapterProgress'>>('/api/student/learning?view=dashboard');
+export function useDashboardCatalog(viewingSemesterId?: string | null) {
+  const params = new URLSearchParams({ view: 'dashboard' });
+  if (viewingSemesterId) params.set('viewingSemesterId', viewingSemesterId);
+  return useLearningRead<Pick<Catalog, 'semesters' | 'semesterSubjects' | 'subjects' | 'chapters' | 'topics' | 'progress' | 'chapterProgress' | 'effectiveSemester'>>(`/api/student/learning?${params.toString()}`);
 }
 function useLearningRead<T>(url: string) {
   const cached = catalogCache.get(url);

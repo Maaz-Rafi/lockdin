@@ -162,6 +162,16 @@ export function validateSemesterPayload(input, create = false) {
     result.academic_year = year;
   }
 
+  if (create || input.batch_id !== undefined) {
+    if (input.batch_id == null || input.batch_id === '') {
+      result.batch_id = null;
+    } else if (isUuid(input.batch_id)) {
+      result.batch_id = String(input.batch_id).trim();
+    } else {
+      return { ok: false, error: 'Choose a valid batch for this semester.' };
+    }
+  }
+
   if (create || input.batch_label !== undefined) {
     const batch = typeof input.batch_label === 'string' ? input.batch_label.trim() : '';
     if (batch.length > 80) {

@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { SubscriptionManager } from '@/components/learning/SubscriptionManager';
+import { useAdminSemester } from '@/components/admin/AdminSemesterContext';
 import type { Profile } from '@/types';
 
 async function fetchUsers(signal?: AbortSignal): Promise<Profile[]> {
@@ -11,6 +12,7 @@ async function fetchUsers(signal?: AbortSignal): Promise<Profile[]> {
 }
 
 export default function AdminUsersPage() {
+  const { batches } = useAdminSemester();
   const [users, setUsers] = useState<Profile[]>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -36,6 +38,21 @@ export default function AdminUsersPage() {
       if (!response.ok) throw new Error(data.error || 'Student access could not be updated.');
       setUsers(current => current.map(item => item.id === user.id ? data.user : item));
     } catch (error) { setError(error instanceof Error ? error.message : 'Student access could not be updated.'); }
+    finally { setSaving(null); }
+  }
+  async function changeBatch(user: Profile, batchId: string) {
+    if (!batchId) return;
+    setSaving(user.id); setError('');
+    try {
+      const response = await fetch(`/api/admin/users/${user.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ batch_id: batchId }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Batch assignment could not be updated.');
+      setUsers(current => current.map(item => item.id === user.id ? data.user : item));
+    } catch (error) { setError(error instanceof Error ? error.message : 'Batch assignment could not be updated.'); }
     finally { setSaving(null); }
   }
   const approvedCount = users.filter((u) => u.status === 'approved').length;
@@ -64,9 +81,27 @@ export default function AdminUsersPage() {
     {error && <p role="alert" className="text-sm text-[var(--danger-text)]">{error}</p>}
     {loading ? <p role="status">Loading students…</p> : !error && !users.length ? <p>No activity yet — no students have signed in.</p> : null}
     {!!users.length && <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-      <thead><tr><th className="p-3">Student</th><th className="p-3">Status</th><th className="p-3">Action</th></tr></thead>
+      <thead><tr><th className="p-3">Student</th><th className="p-3">Batch</th><th className="p-3">Status</th><th className="p-3">Action</th></tr></thead>
       <tbody>{users.map(user => <tr key={user.id} className="border-t border-[var(--line)]">
         <td className="p-3"><div>{user.full_name || user.email}</div><div className="text-xs text-[var(--text-2)]">{user.email}</div></td>
+        <td className="p-3">
+          {user.role === 'student' && batches.length > 0 ? (
+            <select
+              aria-label={`Batch for ${user.full_name || user.email}`}
+              disabled={saving !== null || loading}
+              value={user.batch_id || ''}
+              onChange={(e) => void changeBatch(user, e.target.value)}
+              className="rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2 py-1 text-xs text-[var(--text)]"
+            >
+              <option value="">Unassigned</option>
+              {batches.map((b) => (
+                <option key={b.id} value={b.id}>{b.name}</option>
+              ))}
+            </select>
+          ) : (
+            <span className="text-xs text-[var(--text-2)]">—</span>
+          )}
+        </td>
         <td className="p-3">{user.status}</td>
         <td className="p-3">{user.role === 'student' && ['suspended', 'approved'].includes(user.status) && <button disabled={saving !== null || loading} onClick={() => change(user)} className="p-2 rounded bg-[var(--accent)] text-[var(--on-accent)] disabled:opacity-50">{saving === user.id ? 'Saving…' : user.status === 'approved' ? 'Suspend' : 'Restore'}</button>}</td>
       </tr>)}</tbody>

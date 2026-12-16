@@ -1,4 +1,5 @@
 import { body, catalog, failure, json, LearningError, mutationOrigin, studentContext, type StudentContext } from '@/lib/learning/server';
+import { getEffectiveStudentSemester } from '@/lib/learning/semester-scope';
 import { logActivity } from '@/lib/learning/activity-log';
 import { serveWatermarkedPdf } from '@/lib/learning/watermarks-server';
 import { isPdfPayload } from '@/lib/learning/watermarks.mjs';
@@ -80,9 +81,12 @@ export async function GET(request:Request){
     const responseStatus={...status,serverNow:new Date().toISOString()};
     if(params.has('file')) requireOpen(status);
     if(!status.history&&status.state!=='open') return json({status:responseStatus,subjects:[]});
-    const subjects=checked(await db.from('rescue_subjects').select('subject_id,subject:subjects!inner(id,name,code,slug,sort_order)')
+    const effective = await getEffectiveStudentSemester(db, profile);
+    const subjects=checked(await db.from('rescue_subjects').select('subject_id,subject:subjects!inner(id,name,code,slug,sort_order,semester)')
       .eq('enabled',true).not('published','is',null).eq('subject.status','published'))??[];
-    const order=subjects.map(entry=>entry.subject as unknown as {id:string;name:string;code:string;slug:string;sort_order:number})
+    const order=subjects
+      .filter((entry) => effective.allowedSubjectIds.has(entry.subject_id))
+      .map(entry=>entry.subject as unknown as {id:string;name:string;code:string;slug:string;sort_order:number})
       .filter(Boolean).sort((a,b)=>a.sort_order-b.sort_order||a.name.localeCompare(b.name));
     if(!params.has('subject')) return json({status:responseStatus,subjects:order});
     const selected=params.get('subject')??'';

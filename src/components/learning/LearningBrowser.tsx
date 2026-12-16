@@ -17,7 +17,7 @@ import { useLayoutPreference } from '@/components/layout/use-layout-preference';
 import { PageShell } from '@/components/layout/PageShell';
 import { DocumentViewer } from './LazyDocumentViewer';
 import { MaterialGroups, SubjectLibrary } from './SubjectLibrary';
-import { learningRequest, useLearningCatalog } from './use-learning';
+import { learningRequest, invalidateLearningCache, useLearningCatalog } from './use-learning';
 import { materialGroup, materialLabels } from '@/lib/learning/materials.mjs';
 import {
   buildSemesterFilterOptions,
@@ -49,7 +49,11 @@ export function LearningBrowser({
   initialResource?: string;
   initialItem?: string;
 }) {
-  const { data, error, loading, refresh } = useLearningCatalog(mode === 'vault' ? 'vault' : undefined);
+  const [viewingSemesterId, setViewingSemesterId] = useState<string | null>(null);
+  const { data, error, loading, refresh } = useLearningCatalog(
+    mode === 'vault' ? 'vault' : undefined,
+    viewingSemesterId,
+  );
   useEffect(() => {
     if (data && initialItem) document.getElementById(`resource-${initialItem}`)?.scrollIntoView({ block: 'center' });
   }, [data, initialItem]);
@@ -395,32 +399,69 @@ export function LearningBrowser({
             {saveError}
           </p>
         )}
+        {data?.effectiveSemester?.isViewingOverride && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-4 py-2.5 text-xs">
+            <span className="text-[var(--text-2)]">
+              Viewing <strong className="text-[var(--text)]">{data.effectiveSemester.name || `Semester ${data.effectiveSemester.number}`}</strong> temporarily. Your active semester in Settings is unchanged.
+            </span>
+            <button
+              type="button"
+              className="font-semibold text-[var(--accent)] hover:underline"
+              onClick={() => setViewingSemesterId(null)}
+            >
+              Return to My Semester
+            </button>
+          </div>
+        )}
         {data && !savedOnly && ['subjects', 'vault', 'syllabus'].includes(mode) && (
           <div className="flex flex-wrap gap-3">
             <select
-              aria-label="Semester"
-              value={validSemester}
+              aria-label="Viewing semester"
+              value={viewingSemesterId || 'my'}
               onChange={(e) => {
-                const nextSemester = e.target.value;
-                setSemester(nextSemester);
-                const compatible = filterSubjectsBySemester(
-                  data.subjects,
-                  nextSemester,
-                  managedSemesters,
-                  semesterLinks,
-                );
-                if (!compatible.some((s) => s.id === effectiveSubject)) setSubjectFilter('all');
-                if (!vaultChapters.some((c) => c.id === vaultChapter && compatible.some((s) => s.id === c.subject_id))) setVaultChapter('all');
+                const next = e.target.value;
+                setViewingSemesterId(next === 'my' ? null : next);
+                setSemester('all');
+                setSubjectFilter('all');
+                setVaultChapter('all');
               }}
               className={link}
             >
-              <option value="all">All semesters</option>
-              {semesterMenu.options.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
+              <option value="my">
+                My Semester{!data.effectiveSemester?.isViewingOverride && data.effectiveSemester?.name ? ` (${data.effectiveSemester.name})` : ''}
+              </option>
+              {managedSemesters.map((s) => (
+                <option key={s.id} value={s.id}>
+                  Browse: {s.name}{s.is_current ? ' (Current)' : ''}
                 </option>
               ))}
             </select>
+            {semesterMenu.options.length > 1 && (
+              <select
+                aria-label="Semester"
+                value={validSemester}
+                onChange={(e) => {
+                  const nextSemester = e.target.value;
+                  setSemester(nextSemester);
+                  const compatible = filterSubjectsBySemester(
+                    data.subjects,
+                    nextSemester,
+                    managedSemesters,
+                    semesterLinks,
+                  );
+                  if (!compatible.some((s) => s.id === effectiveSubject)) setSubjectFilter('all');
+                  if (!vaultChapters.some((c) => c.id === vaultChapter && compatible.some((s) => s.id === c.subject_id))) setVaultChapter('all');
+                }}
+                className={link}
+              >
+                <option value="all">All loaded subjects</option>
+                {semesterMenu.options.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            )}
             {mode !== 'subjects' && (
               <select
                 aria-label="Subject"
@@ -556,25 +597,37 @@ export function LearningBrowser({
               </p>
               <div className="flex flex-wrap gap-2">
                 {activeCrossSemester.targetSemesterId && (
-                  <button
-                    type="button"
-                    disabled={switchingSem}
-                    onClick={async () => {
-                      setSwitchingSem(true);
-                      try {
-                        await learningRequest('/api/student/profile', {
-                          method: 'PATCH',
-                          body: JSON.stringify({ current_semester_id: activeCrossSemester.targetSemesterId }),
-                        });
-                        window.location.reload();
-                      } finally {
-                        setSwitchingSem(false);
-                      }
-                    }}
-                    className="inline-flex min-h-10 items-center rounded-xl bg-[var(--accent)] px-4 text-xs font-bold text-[#202B36] hover:bg-[var(--accent-hover)] disabled:opacity-50"
-                  >
-                    {switchingSem ? 'Switching...' : `Switch to ${activeCrossSemester.targetSemesterName || 'that semester'}`}
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setViewingSemesterId(activeCrossSemester.targetSemesterId ?? null)}
+                      className={link}
+                    >
+                      Browse temporarily
+                    </button>
+                    <button
+                      type="button"
+                      disabled={switchingSem}
+                      onClick={async () => {
+                        setSwitchingSem(true);
+                        try {
+                          await learningRequest('/api/student/profile', {
+                            method: 'PATCH',
+                            body: JSON.stringify({ current_semester_id: activeCrossSemester.targetSemesterId }),
+                          });
+                          invalidateLearningCache();
+                          window.dispatchEvent(new Event('lockdin-progress-updated'));
+                          setViewingSemesterId(null);
+                          await refresh(true);
+                        } finally {
+                          setSwitchingSem(false);
+                        }
+                      }}
+                      className="inline-flex min-h-10 items-center rounded-xl bg-[var(--accent)] px-4 text-xs font-bold text-[#202B36] hover:bg-[var(--accent-hover)] disabled:opacity-50"
+                    >
+                      {switchingSem ? 'Switching...' : `Switch My Semester to ${activeCrossSemester.targetSemesterName || 'this semester'}`}
+                    </button>
+                  </>
                 )}
                 <Link href="/subjects" className={link}>
                   Back to my semester

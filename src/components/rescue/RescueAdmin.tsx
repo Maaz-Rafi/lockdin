@@ -5,6 +5,7 @@ import { button,card,field,hubFetch,primary } from '@/components/hub/ui';
 import { uploadBytes } from '@/components/hub/Media';
 import { RescueKit } from '@/components/rescue/StudentRescue';
 import { AdminActivitySection } from '@/components/admin/AdminActivitySection';
+import { useAdminSemester } from '@/components/admin/AdminSemesterContext';
 import { rescuePortalStatus } from '@/lib/rescue/availability.mjs';
 import { emptyContent,emptyPaper,ist,toLocal,toUtc,type Content,type Paper,type Question } from '@/lib/rescue/types';
 
@@ -246,12 +247,14 @@ function PaperEditor({subject,info,save,refresh}:{subject:string;info:Info;save:
   </section>;
 }
 export function RescueAdmin(){
+  const { matchesSubject } = useAdminSemester();
   const [info,setInfo]=useState<Info>();
   const [tab,setTab]=useState(tabs[0]);
   const [subject,setSubject]=useState('');
   const [status,setStatus]=useState('');
   const [busy,setBusy]=useState(false);
   const [now,setNow]=useState(0);
+  const visibleSubjects = (info?.subjects ?? []).filter((s) => matchesSubject(s.id));
   const refresh=useCallback(async()=>{
     try{const value=await hubFetch<Info>(api);setNow(Date.now());setInfo(value);setSubject(current=>current||value.subjects[0]?.id||'');return value;}
     catch(error){setStatus(describe(error));return null;}
@@ -306,7 +309,7 @@ export function RescueAdmin(){
       </div>}
       {tab==='Scheduling'&&<Schedule initial={info.settings} save={save}/>}
       {(tab==='Subject Content'||tab==='Mock Papers')&&fieldLabel('Subject',<select className={field} value={subject} onChange={e=>setSubject(e.target.value)}>
-        {info.subjects.map(s=><option key={s.id} value={s.id}>{s.name} ({s.code})</option>)}</select>)}
+        {(visibleSubjects.length ? visibleSubjects : info.subjects).map(s=><option key={s.id} value={s.id}>{s.name} ({s.code})</option>)}</select>)}
       {tab==='Subject Content'&&subject&&<SubjectEditor key={subject} subject={subject} initial={info.content.find(c=>c.subject_id===subject)} info={info} save={save} refresh={()=>void refresh()}/>}
       {tab==='Mock Papers'&&subject&&<PaperEditor key={subject} subject={subject} info={info} save={save} refresh={()=>void refresh()}/>}
       {tab==='Attempts & Evaluations'&&<section className={card+' space-y-3'}>

@@ -23,12 +23,11 @@ export async function readNearestExamForSubject(
 
   const list = data ?? [];
   const semMatches = list.filter((e) => e.semester === semester);
-  const pool = semMatches.length ? semMatches : list;
   if (subjectId) {
-    const featured = pool.find((e) => e.featured);
+    const featured = semMatches.find((e) => e.featured);
     if (featured) return featured;
   }
-  return pool.find((e) => e.featured) ?? pool[0] ?? null;
+  return semMatches.find((e) => e.featured) ?? semMatches[0] ?? null;
 }
 
 export async function ensureOrReadStudentPlan(

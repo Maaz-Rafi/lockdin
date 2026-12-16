@@ -1,10 +1,14 @@
-import { failure, json, mutationOrigin, studentContext } from '@/lib/learning/server';
-import { checkCrossSemesterDeepLink, getEffectiveStudentSemester } from '@/lib/learning/semester-scope';
+import { body, failure, json, mutationOrigin, studentContext } from '@/lib/learning/server';
+import {
+  checkCrossSemesterDeepLink,
+  getMySemester,
+  updateStudentMySemester,
+} from '@/lib/learning/semester-scope';
 
 export async function GET(request: Request) {
   try {
     const context = await studentContext();
-    const effective = await getEffectiveStudentSemester(context.db, context.profile);
+    const effective = await getMySemester(context.db, context.profile);
     const checkSlug = new URL(request.url).searchParams.get('checkSlug')?.trim();
 
     let crossSemester = null;
@@ -22,6 +26,8 @@ export async function GET(request: Request) {
     }
 
     return json({
+      batchId: effective.batchId,
+      batchName: effective.batchName,
       semesterId: effective.semesterId,
       semesterNumber: effective.semesterNumber,
       semesterName: effective.semesterName,
@@ -34,12 +40,25 @@ export async function GET(request: Request) {
   }
 }
 
+export async function PATCH(request: Request) {
+  try {
+    mutationOrigin(request);
+    const context = await studentContext();
+    const input = await body(request, 2048);
+    const semId = String(input.semester_id ?? input.current_semester_id ?? '').trim();
+    const saved = await updateStudentMySemester(context.db, context.profile, semId);
+    return json({ profile: saved.profile, semester: saved.semester });
+  } catch (error) {
+    return failure(error);
+  }
+}
+
 export async function POST(request: Request) {
   try {
     mutationOrigin(request);
     const context = await studentContext();
-    const body = (await request.json().catch(() => ({}))) as { rolloutSeq?: number };
-    const seq = Number(body.rolloutSeq);
+    const input = (await body(request, 2048)) as { rolloutSeq?: number };
+    const seq = Number(input.rolloutSeq);
     if (!Number.isInteger(seq) || seq < 1) {
       return json({ dismissed: false });
     }
