@@ -23,6 +23,7 @@ REVOKE ALL ON public.lockie_contextual_chips FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.lockie_contextual_chips TO authenticated;
 GRANT ALL ON public.lockie_contextual_chips TO service_role;
 
+DROP POLICY IF EXISTS lockie_contextual_chips_read ON public.lockie_contextual_chips;
 CREATE POLICY lockie_contextual_chips_read
   ON public.lockie_contextual_chips FOR SELECT TO authenticated
   USING (enabled = true);
