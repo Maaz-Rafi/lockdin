@@ -29,6 +29,7 @@ const LAUNCH_PASS_COVERED_FEATURES = new Set([
   'guide_session',
   'sample_paper',
   'last_points',
+  'site_assistant',
 ]);
 
 let cachedLaunchCampaign: {

@@ -12,6 +12,11 @@ export async function GET(request: Request) {
       .select('*, resources(title)')
       .order('updated_at', { ascending: false })
       .limit(60);
+    let docExpQuery = db
+      .from('guide_document_explanations')
+      .select('*, resources(title)')
+      .order('updated_at', { ascending: false })
+      .limit(60);
     let noteQuery = db
       .from('topic_concept_notes')
       .select('*, topics(name)')
@@ -25,12 +30,14 @@ export async function GET(request: Request) {
 
     if (statusFilter === 'draft' || statusFilter === 'approved' || statusFilter === 'rejected') {
       expQuery = expQuery.eq('status', statusFilter);
+      docExpQuery = docExpQuery.eq('status', statusFilter);
       noteQuery = noteQuery.eq('status', statusFilter);
       qQuery = qQuery.eq('status', statusFilter);
     }
 
-    const [expRes, noteRes, qRes, jobsRes, trialRes, costRes] = await Promise.all([
+    const [expRes, docExpRes, noteRes, qRes, jobsRes, trialRes, costRes] = await Promise.all([
       expQuery,
+      docExpQuery,
       noteQuery,
       qQuery,
       db.from('guide_generation_jobs').select('*').order('created_at', { ascending: false }).limit(30),
@@ -51,10 +58,11 @@ export async function GET(request: Request) {
     }
 
     const explanations = expRes.data ?? [];
+    const docExplanations = docExpRes.error ? [] : (docExpRes.data ?? []);
     const conceptNotes = noteRes.data ?? [];
     const examQuestions = qRes.data ?? [];
     const jobs = jobsRes.data ?? [];
-    const allItems = [...explanations, ...conceptNotes, ...examQuestions];
+    const allItems = [...explanations, ...docExplanations, ...conceptNotes, ...examQuestions];
     const totalCostInr = (costRes.data ?? []).reduce(
       (sum, row) => sum + (Number(row.cost_inr) || 0),
       0,
@@ -62,6 +70,7 @@ export async function GET(request: Request) {
 
     return json({
       explanations,
+      docExplanations,
       conceptNotes,
       examQuestions,
       jobs,
@@ -99,6 +108,74 @@ export async function PATCH(request: Request) {
       if (error || !data) throw new LearningError(404, 'Generation job not found.');
       await audit(db, actor, 'guide.job.retry', `guide_generation_jobs:${id}`, `Retried ${String(data.job_type)}`);
       return json({ item: data });
+    }
+
+    if (kind === 'document_explanation') {
+      const { data: existing, error: readErr } = await db
+        .from('guide_document_explanations')
+        .select('*')
+        .eq('id', id)
+        .maybeSingle();
+      if (readErr || !existing) throw new LearningError(404, 'Document explanation not found.');
+
+      if (action === 'approve') {
+        const { data, error } = await db
+          .from('guide_document_explanations')
+          .update({
+            status: 'approved',
+            is_shared: true,
+            approved_by: actor,
+            approved_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', id)
+          .select('*')
+          .single();
+        if (error) throw error;
+        await audit(db, actor, 'guide.doc_explanation.approve', `guide_document_explanations:${id}`, 'Approved shared full-doc explanation');
+        return json({ item: data });
+      }
+
+      if (action === 'reject') {
+        const { data, error } = await db
+          .from('guide_document_explanations')
+          .update({ status: 'rejected', is_shared: false, updated_at: new Date().toISOString() })
+          .eq('id', id)
+          .select('*')
+          .single();
+        if (error) throw error;
+        await audit(db, actor, 'guide.doc_explanation.reject', `guide_document_explanations:${id}`, 'Rejected full-doc explanation');
+        return json({ item: data });
+      }
+
+      if (action === 'pin' || action === 'unpin') {
+        const { data, error } = await db
+          .from('guide_document_explanations')
+          .update({ admin_pinned: action === 'pin', updated_at: new Date().toISOString() })
+          .eq('id', id)
+          .select('*')
+          .single();
+        if (error) throw error;
+        await audit(db, actor, `guide.doc_explanation.${action}`, `guide_document_explanations:${id}`, `Updated pin: ${action}`);
+        return json({ item: data });
+      }
+
+      if (action === 'edit') {
+        const overview = typeof input.content === 'string' ? input.content.trim() : existing.overview;
+        const { data, error } = await db
+          .from('guide_document_explanations')
+          .update({
+            overview,
+            edited_by: actor,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', id)
+          .select('*')
+          .single();
+        if (error) throw error;
+        await audit(db, actor, 'guide.doc_explanation.edit', `guide_document_explanations:${id}`, 'Edited full-doc overview');
+        return json({ item: data });
+      }
     }
 
     if (kind === 'explanation') {

@@ -16,11 +16,12 @@ import {
 import { Lockie } from '@/components/guide/Lockie';
 import { AdminGuideAvatarPanel } from './AdminGuideAvatarPanel';
 import { AdminGuideContentQueue } from './AdminGuideContentQueue';
+import { AdminGuideKnowledgePanel } from './AdminGuideKnowledgePanel';
 import { AdminGuideSessionsPanel } from './AdminGuideSessionsPanel';
 import { useAdminSemester } from './AdminSemesterContext';
 import { sanitizeLockieText } from '@/lib/guide/persona.mjs';
 
-type AdminTab = 'settings' | 'sessions' | 'persona' | 'gates' | 'graph' | 'content' | 'analytics' | 'feedback';
+type AdminTab = 'settings' | 'sessions' | 'persona' | 'gates' | 'graph' | 'content' | 'knowledge' | 'analytics' | 'feedback';
 
 export function AdminGuideConsole() {
   const { matchesSubject } = useAdminSemester();
@@ -248,6 +249,7 @@ export function AdminGuideConsole() {
           { key: 'gates', label: 'Feature Gates', Icon: Shield },
           { key: 'graph', label: 'Topic Graph', Icon: GitBranch },
           { key: 'content', label: 'Premium Content', Icon: Sparkles },
+          { key: 'knowledge', label: 'Lockie Knowledge', Icon: History },
           { key: 'analytics', label: 'Analytics', Icon: History },
           { key: 'feedback', label: 'Quality Queue', Icon: ThumbsDown },
         ].map(({ key, label, Icon }) => (
@@ -771,6 +773,16 @@ export function AdminGuideConsole() {
 
       {tab === 'content' && (
         <AdminGuideContentQueue
+          onNotice={flash}
+          onError={(m) => {
+            setStatusMsg('');
+            setErrMsg(m);
+          }}
+        />
+      )}
+
+      {tab === 'knowledge' && (
+        <AdminGuideKnowledgePanel
           onNotice={flash}
           onError={(m) => {
             setStatusMsg('');

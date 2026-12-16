@@ -479,3 +479,538 @@ export async function generateSlideExplanation(
     throw err;
   }
 }
+
+export interface FullDocSections {
+  walkthrough: Array<{ pageNumber: number; title: string; summary: string; keyConcept?: string }>;
+  keyTerms: Array<{ term: string; definition: string; pageNumber?: number | null }>;
+  formulas: Array<{ name: string; expression: string; note?: string; pageNumber?: number | null }>;
+  workedExamples: Array<{ title: string; steps: string[]; answer?: string; pageNumber?: number | null }>;
+  examFocus: string[];
+  practiceQuestions: Array<{ question: string; answer: string; pageNumber?: number | null }>;
+  beyondNotes: string[];
+}
+
+export interface FullDocumentExplainPayload {
+  id: string | null;
+  resourceId: string;
+  resourceTitle: string;
+  fileKind: string;
+  pageCount: number;
+  status: 'approved' | 'draft' | 'rejected' | 'insufficient_text';
+  isShared: boolean;
+  adminPinned: boolean;
+  cached: boolean;
+  readable: boolean;
+  overview: string;
+  sections: FullDocSections;
+  citations: SourceRef[];
+  entitlement: Awaited<ReturnType<typeof checkEntitlement>> | Awaited<ReturnType<typeof consumeEntitlement>>;
+  followUpAnswer?: string;
+}
+
+const EMPTY_DOC_SECTIONS: FullDocSections = {
+  walkthrough: [],
+  keyTerms: [],
+  formulas: [],
+  workedExamples: [],
+  examFocus: [],
+  practiceQuestions: [],
+  beyondNotes: [],
+};
+
+async function readFullDocumentEvidence(
+  context: StudentContext,
+  resourceId: string,
+  versionId: string,
+) {
+  const [{ data: chunks, error: chunksErr }, { data: versionRow }] = await Promise.all([
+    context.db
+      .from('document_chunks')
+      .select('page_number, chunk_index, content')
+      .eq('resource_id', resourceId)
+      .eq('version_id', versionId)
+      .order('page_number', { ascending: true })
+      .order('chunk_index', { ascending: true })
+      .limit(220),
+    context.db
+      .from('resource_versions')
+      .select('id, checksum, page_count')
+      .eq('id', versionId)
+      .maybeSingle(),
+  ]);
+  if (chunksErr) throw chunksErr;
+
+  const byPage = new Map<number, string[]>();
+  for (const row of chunks ?? []) {
+    const page = Number(row.page_number ?? 1);
+    const list = byPage.get(page) ?? [];
+    const txt = String(row.content ?? '').trim();
+    if (txt) list.push(txt);
+    byPage.set(page, list);
+  }
+
+  const orderedPages = [...byPage.entries()].sort((a, b) => a[0] - b[0]);
+  const perPageBudget = Math.max(400, Math.min(1800, Math.floor(32000 / Math.max(orderedPages.length, 1))));
+  const pageBlocks = orderedPages.map(([page, texts]) => ({
+    page,
+    text: texts.join(' ').slice(0, perPageBudget),
+  }));
+
+  const combinedText = pageBlocks.map((b) => `[Page/Slide ${b.page}]\n${b.text}`).join('\n\n').slice(0, 34000);
+  const versionChecksum = String(versionRow?.checksum || versionId);
+
+  return {
+    pageCount: Number(versionRow?.page_count ?? orderedPages.length ?? 0),
+    pageBlocks,
+    combinedText,
+    sourceChecksum: sha256(`${versionChecksum}:full_doc:${combinedText.slice(0, 2000)}`),
+  };
+}
+
+async function findCachedDocumentExplanation(
+  db: StudentContext['db'],
+  userId: string,
+  resourceId: string,
+  sourceChecksum: string,
+) {
+  const [sharedRes, ownRes] = await Promise.all([
+    db
+      .from('guide_document_explanations')
+      .select('*')
+      .eq('resource_id', resourceId)
+      .eq('source_checksum', sourceChecksum)
+      .eq('format_version', 1)
+      .eq('is_shared', true)
+      .eq('status', 'approved')
+      .maybeSingle(),
+    db
+      .from('guide_document_explanations')
+      .select('*')
+      .eq('requested_by', userId)
+      .eq('resource_id', resourceId)
+      .eq('source_checksum', sourceChecksum)
+      .eq('format_version', 1)
+      .eq('is_shared', false)
+      .maybeSingle(),
+  ]);
+  if (sharedRes.error && !String(sharedRes.error.message || '').includes('guide_document_explanations')) {
+    throw sharedRes.error;
+  }
+  if (ownRes.error && !String(ownRes.error.message || '').includes('guide_document_explanations')) {
+    throw ownRes.error;
+  }
+  return sharedRes.data ?? ownRes.data ?? null;
+}
+
+export async function getFullDocumentExplanation(
+  context: StudentContext,
+  resourceId: string,
+): Promise<FullDocumentExplainPayload> {
+  const { resource } = await resolveAccessibleResource(context, resourceId);
+  const versionId = resource.active_version_id!;
+  const [evidence, entitlement] = await Promise.all([
+    readFullDocumentEvidence(context, resourceId, versionId),
+    checkEntitlement(context.db, context.profile.id, 'explain_this'),
+  ]);
+
+  if (!isSlideTextSufficient(evidence.combinedText, 60)) {
+    return {
+      id: null,
+      resourceId,
+      resourceTitle: resource.title,
+      fileKind: resource.file_kind,
+      pageCount: evidence.pageCount,
+      status: 'insufficient_text',
+      isShared: false,
+      adminPinned: false,
+      cached: false,
+      readable: false,
+      overview:
+        'This file currently contains scanned images or minimal extractable text. Browse pages directly or ask Lockie a specific question.',
+      sections: EMPTY_DOC_SECTIONS,
+      citations: [],
+      entitlement,
+    };
+  }
+
+  const cached = await findCachedDocumentExplanation(
+    context.db,
+    context.profile.id,
+    resourceId,
+    evidence.sourceChecksum,
+  );
+
+  if (cached) {
+    return {
+      id: cached.id,
+      resourceId,
+      resourceTitle: resource.title,
+      fileKind: resource.file_kind,
+      pageCount: evidence.pageCount,
+      status: cached.status,
+      isShared: Boolean(cached.is_shared),
+      adminPinned: Boolean(cached.admin_pinned),
+      cached: true,
+      readable: true,
+      overview: String(cached.overview ?? ''),
+      sections: { ...EMPTY_DOC_SECTIONS, ...(cached.sections_json as Partial<FullDocSections> | null) },
+      citations: Array.isArray(cached.citations_json) ? (cached.citations_json as SourceRef[]) : [],
+      entitlement,
+    };
+  }
+
+  return {
+    id: null,
+    resourceId,
+    resourceTitle: resource.title,
+    fileKind: resource.file_kind,
+    pageCount: evidence.pageCount,
+    status: 'draft',
+    isShared: false,
+    adminPinned: false,
+    cached: false,
+    readable: true,
+    overview: '',
+    sections: EMPTY_DOC_SECTIONS,
+    citations: [],
+    entitlement,
+  };
+}
+
+export async function generateFullDocumentExplanation(
+  context: StudentContext,
+  resourceId: string,
+  requestId: string,
+  signal: AbortSignal,
+  followUpQuestion?: string,
+): Promise<FullDocumentExplainPayload> {
+  const { resource } = await resolveAccessibleResource(context, resourceId);
+  const versionId = resource.active_version_id!;
+  const [evidence, entitlement] = await Promise.all([
+    readFullDocumentEvidence(context, resourceId, versionId),
+    checkEntitlement(context.db, context.profile.id, 'explain_this'),
+  ]);
+
+  if (!isSlideTextSufficient(evidence.combinedText, 60)) {
+    return {
+      id: null,
+      resourceId,
+      resourceTitle: resource.title,
+      fileKind: resource.file_kind,
+      pageCount: evidence.pageCount,
+      status: 'insufficient_text',
+      isShared: false,
+      adminPinned: false,
+      cached: false,
+      readable: false,
+      overview:
+        'This file currently contains scanned images or insufficient extractable text. Ask Lockie about a concept directly.',
+      sections: EMPTY_DOC_SECTIONS,
+      citations: [],
+      entitlement,
+    };
+  }
+
+  const existing = await findCachedDocumentExplanation(
+    context.db,
+    context.profile.id,
+    resourceId,
+    evidence.sourceChecksum,
+  );
+
+  // If answering a follow-up question against an existing/readable document
+  if (followUpQuestion?.trim()) {
+    if (!entitlement.allowed) {
+      throw new LearningError(
+        403,
+        entitlement.reason || 'Upgrade to LOCKD+ or use a free trial credit for document Q&A.',
+        'SUBSCRIPTION_REQUIRED',
+      );
+    }
+    const aiState = await getStudentAIAvailability(context.db, context.profile.id);
+    if (!aiState.enabled) {
+      throw new LearningError(503, aiState.message || 'AI explanations are currently paused.', 'AI_DISABLED');
+    }
+    const apiKey = process.env.OPENAI_API_KEY;
+    if (!apiKey) throw new LearningError(503, 'AI provider is not configured.', 'AI_NOT_CONFIGURED');
+
+    const client = new OpenAI({ apiKey });
+    const response = await client.responses.create(
+      {
+        ...openAIRequest({
+          model: openAIModels[0],
+          prompt: [
+            `You are Lockie teaching from "${resource.title}" (${evidence.pageCount} pages).`,
+            `Student follow-up question: ${followUpQuestion.trim().slice(0, 600)}`,
+            `Source document text:\n${evidence.combinedText.slice(0, 24000)}`,
+            `Rules: Cite exact page/slide numbers (e.g., "Slide 6"). Use clear KaTeX math ($...$/$$...$$). If answering beyond the slides, label clearly under "**Beyond your notes**".`,
+          ].join('\n\n'),
+          schema: null,
+          maxOutput: 1800,
+          effort: 'low',
+        }),
+        text: { format: { type: 'text' } },
+      } as Parameters<typeof client.responses.create>[0],
+      { signal: AbortSignal.any([signal, AbortSignal.timeout(45000)]) },
+    );
+    const ans = String((response as { output_text?: string }).output_text ?? '').trim();
+    if (!ans) throw new LearningError(502, 'Empty answer returned. Please try again.', 'AI_EMPTY_RESPONSE');
+    const consumed = await consumeEntitlement(context.db, context.profile.id, 'explain_this', requestId);
+
+    const base = existing
+      ? {
+          id: existing.id,
+          resourceId,
+          resourceTitle: resource.title,
+          fileKind: resource.file_kind,
+          pageCount: evidence.pageCount,
+          status: existing.status,
+          isShared: Boolean(existing.is_shared),
+          adminPinned: Boolean(existing.admin_pinned),
+          cached: true,
+          readable: true,
+          overview: String(existing.overview ?? ''),
+          sections: { ...EMPTY_DOC_SECTIONS, ...(existing.sections_json as Partial<FullDocSections> | null) },
+          citations: Array.isArray(existing.citations_json) ? (existing.citations_json as SourceRef[]) : [],
+        }
+      : {
+          id: null,
+          resourceId,
+          resourceTitle: resource.title,
+          fileKind: resource.file_kind,
+          pageCount: evidence.pageCount,
+          status: 'draft' as const,
+          isShared: false,
+          adminPinned: false,
+          cached: false,
+          readable: true,
+          overview: '',
+          sections: EMPTY_DOC_SECTIONS,
+          citations: [],
+        };
+
+    return { ...base, entitlement: consumed, followUpAnswer: ans };
+  }
+
+  if (existing) {
+    return {
+      id: existing.id,
+      resourceId,
+      resourceTitle: resource.title,
+      fileKind: resource.file_kind,
+      pageCount: evidence.pageCount,
+      status: existing.status,
+      isShared: Boolean(existing.is_shared),
+      adminPinned: Boolean(existing.admin_pinned),
+      cached: true,
+      readable: true,
+      overview: String(existing.overview ?? ''),
+      sections: { ...EMPTY_DOC_SECTIONS, ...(existing.sections_json as Partial<FullDocSections> | null) },
+      citations: Array.isArray(existing.citations_json) ? (existing.citations_json as SourceRef[]) : [],
+      entitlement,
+    };
+  }
+
+  if (!entitlement.allowed) {
+    throw new LearningError(
+      403,
+      entitlement.reason || 'Upgrade to LOCKD+ or use a free trial credit for Explain This.',
+      'SUBSCRIPTION_REQUIRED',
+    );
+  }
+
+  const aiState = await getStudentAIAvailability(context.db, context.profile.id);
+  if (!aiState.enabled) {
+    throw new LearningError(503, aiState.message || 'AI explanations are currently paused.', 'AI_DISABLED');
+  }
+
+  await rateLimit(context.db, `guide-explain-doc:${context.profile.id}`, 12, 3600);
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) throw new LearningError(503, 'AI provider is not configured.', 'AI_NOT_CONFIGURED');
+
+  const docSchema = {
+    type: 'object',
+    properties: {
+      overview: { type: 'string' },
+      walkthrough: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            pageNumber: { type: 'number' },
+            title: { type: 'string' },
+            summary: { type: 'string' },
+            keyConcept: { type: 'string' },
+          },
+        },
+      },
+      keyTerms: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            term: { type: 'string' },
+            definition: { type: 'string' },
+            pageNumber: { type: 'number' },
+          },
+        },
+      },
+      formulas: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            name: { type: 'string' },
+            expression: { type: 'string' },
+            note: { type: 'string' },
+            pageNumber: { type: 'number' },
+          },
+        },
+      },
+      workedExamples: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            title: { type: 'string' },
+            steps: { type: 'array', items: { type: 'string' } },
+            answer: { type: 'string' },
+            pageNumber: { type: 'number' },
+          },
+        },
+      },
+      examFocus: { type: 'array', items: { type: 'string' } },
+      practiceQuestions: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            question: { type: 'string' },
+            answer: { type: 'string' },
+            pageNumber: { type: 'number' },
+          },
+        },
+      },
+      beyondNotes: { type: 'array', items: { type: 'string' } },
+    },
+  };
+
+  const operation = aiOperation(context.db, context.profile.id, 'study', requestId);
+  try {
+    const client = new OpenAI({ apiKey });
+    const response = await client.responses.create(
+      {
+        ...openAIRequest({
+          model: openAIModels[0],
+          prompt: [
+            `You are Lockie, a senior BBA tutor teaching from "${resource.title}" (${evidence.pageCount} pages).`,
+            `Create a complete, high-clarity structured teaching breakdown covering ALL slides/pages provided:`,
+            `- overview: 3-4 clear sentences summarizing the whole document and how concepts build.`,
+            `- walkthrough: slide/section-by-slide teaching entries with accurate pageNumber, crisp title, complete explanation summary, and keyConcept.`,
+            `- keyTerms: essential definitions grounded in the document with pageNumber.`,
+            `- formulas: mathematical formulas/rules using KaTeX notation ($...$ or $$...$$) where relevant (or empty array if purely conceptual).`,
+            `- workedExamples: full step-by-step solved numerical/case examples grounded in the slides.`,
+            `- examFocus: common traps, exam angles, and must-remember takeaways.`,
+            `- practiceQuestions: 3-4 self-test questions with crisp answers and pageNumber.`,
+            `- beyondNotes: ONLY external clarifications clearly beyond the slides (keep empty if slides cover everything).`,
+            `Never invent slide numbers or fake professor hints.`,
+            `\nFull Extracted Document Content:\n${evidence.combinedText}`,
+          ].join('\n'),
+          schema: docSchema,
+          maxOutput: 4500,
+          effort: 'low',
+        }),
+      } as Parameters<typeof client.responses.create>[0],
+      { signal: AbortSignal.any([signal, AbortSignal.timeout(55000)]) },
+    );
+
+    const rawText = String((response as { output_text?: string }).output_text ?? '').trim();
+    if (!rawText) {
+      throw new LearningError(502, 'Empty document explanation returned. Please retry.', 'AI_EMPTY_RESPONSE');
+    }
+
+    const parsed = JSON.parse(rawText) as { overview?: string } & Partial<FullDocSections>;
+    const overview = String(parsed.overview ?? '').trim();
+    if (!overview) {
+      throw new LearningError(502, 'Incomplete document explanation returned. Please retry.', 'AI_EMPTY_RESPONSE');
+    }
+
+    await operation.complete();
+
+    // Consume credit ONLY after verified full response
+    const consumed = await consumeEntitlement(context.db, context.profile.id, 'explain_this', requestId);
+
+    const sections: FullDocSections = {
+      walkthrough: Array.isArray(parsed.walkthrough) ? parsed.walkthrough : [],
+      keyTerms: Array.isArray(parsed.keyTerms) ? parsed.keyTerms : [],
+      formulas: Array.isArray(parsed.formulas) ? parsed.formulas : [],
+      workedExamples: Array.isArray(parsed.workedExamples) ? parsed.workedExamples : [],
+      examFocus: Array.isArray(parsed.examFocus) ? parsed.examFocus : [],
+      practiceQuestions: Array.isArray(parsed.practiceQuestions) ? parsed.practiceQuestions : [],
+      beyondNotes: Array.isArray(parsed.beyondNotes) ? parsed.beyondNotes : [],
+    };
+
+    const citations: SourceRef[] = sections.walkthrough.slice(0, 8).map((w) => ({
+      resource_id: resourceId,
+      title: resource.title,
+      page: Number(w.pageNumber) || 1,
+      version_id: versionId,
+      citation: formatSourceCitation({ title: resource.title, page: Number(w.pageNumber) || 1 }),
+    }));
+
+    const { data: saved } = await context.db
+      .from('guide_document_explanations')
+      .insert({
+        resource_id: resourceId,
+        resource_version_id: versionId,
+        source_checksum: evidence.sourceChecksum,
+        format_version: 1,
+        overview,
+        sections_json: sections,
+        citations_json: citations,
+        status: 'draft',
+        is_shared: false,
+        requested_by: context.profile.id,
+      })
+      .select('id')
+      .maybeSingle();
+
+    await logActivity(context.db, {
+      userId: context.profile.id,
+      feature: 'guide_mode',
+      action: 'guide:explain_document',
+      status: 'completed',
+      summary: `Full document explanation: ${resource.title}`.slice(0, 120),
+      correlationId: `guide:explain-doc:${requestId}`,
+      metadata: { resourceId, pageCount: evidence.pageCount },
+    });
+
+    return {
+      id: saved?.id ?? null,
+      resourceId,
+      resourceTitle: resource.title,
+      fileKind: resource.file_kind,
+      pageCount: evidence.pageCount,
+      status: 'draft',
+      isShared: false,
+      adminPinned: false,
+      cached: false,
+      readable: true,
+      overview,
+      sections,
+      citations,
+      entitlement: consumed,
+    };
+  } catch (err) {
+    await logActivity(context.db, {
+      userId: context.profile.id,
+      feature: 'guide_mode',
+      action: 'guide:explain_document',
+      status: 'failed',
+      summary: `Full document explain failed: ${resource.title}`.slice(0, 120),
+      correlationId: `guide:explain-doc:${requestId}`,
+      metadata: { resourceId },
+    });
+    throw err;
+  }
+}

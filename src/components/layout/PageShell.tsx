@@ -7,6 +7,7 @@ import { Navbar } from './Navbar';
 import { MobileNav } from './MobileNav';
 import { LaunchBanner } from '@/components/billing/LaunchBanner';
 import { SemesterRolloutNotice } from '@/components/updates/SemesterRolloutNotice';
+import { FloatingLockieAssistant } from '@/components/guide/FloatingLockieAssistant';
 import {
   MembershipIdentityProvider,
   UnlockOverlay,
@@ -56,6 +57,7 @@ function PageShellInner({ children, workspace = false }: PageShellProps) {
 
       {/* Mobile bottom nav */}
       <MobileNav drawerOpen={mobileMenuOpen} setDrawerOpen={setMobileMenuOpen} />
+      <FloatingLockieAssistant />
       <UnlockOverlay />
     </div>
   );

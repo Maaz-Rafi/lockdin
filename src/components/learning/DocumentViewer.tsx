@@ -321,7 +321,7 @@ export function DocumentViewer({
               }`}
             >
               <Sparkles size={14} />
-              <span>Explain this slide</span>
+              <span>{manifest?.kind?.toLowerCase().includes('ppt') ? 'Explain this PPT' : 'Explain this document'}</span>
             </button>
           )}
         </div>
@@ -390,8 +390,10 @@ export function DocumentViewer({
           <ExplainSlidePanel
             resourceId={resourceId}
             pageNumber={page}
+            kindLabel={manifest?.kind}
             open={explainOpen}
             onClose={() => setExplainOpen(false)}
+            onJumpToPage={(p) => navigate(p)}
           />
         )}
         </div>

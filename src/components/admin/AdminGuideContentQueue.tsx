@@ -5,6 +5,7 @@ import { Check, Pin, RefreshCw, X } from 'lucide-react';
 
 interface ContentQueueResponse {
   explanations: Array<Record<string, unknown>>;
+  docExplanations?: Array<Record<string, unknown>>;
   conceptNotes: Array<Record<string, unknown>>;
   examQuestions: Array<Record<string, unknown>>;
   jobs: Array<Record<string, unknown>>;
@@ -25,7 +26,7 @@ export function AdminGuideContentQueue({
   onNotice: (msg: string) => void;
   onError: (msg: string) => void;
 }) {
-  const [queue, setQueue] = useState<'explanations' | 'conceptNotes' | 'examQuestions' | 'jobs'>('explanations');
+  const [queue, setQueue] = useState<'explanations' | 'docExplanations' | 'conceptNotes' | 'examQuestions' | 'jobs'>('docExplanations');
   const [statusFilter, setStatusFilter] = useState<'all' | 'draft' | 'approved' | 'rejected'>('all');
   const [data, setData] = useState<ContentQueueResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -93,7 +94,8 @@ export function AdminGuideContentQueue({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-1.5">
           {[
-            ['explanations', `Explanations (${data?.explanations.length ?? 0})`],
+            ['docExplanations', `Doc guides (${data?.docExplanations?.length ?? 0})`],
+            ['explanations', `Slide notes (${data?.explanations.length ?? 0})`],
             ['conceptNotes', `Concept notes (${data?.conceptNotes.length ?? 0})`],
             ['examQuestions', `Exam questions (${data?.examQuestions.length ?? 0})`],
             ['jobs', `Generation jobs (${data?.jobs.length ?? 0})`],
@@ -137,6 +139,55 @@ export function AdminGuideContentQueue({
       </div>
 
       {loading && <p className="text-sm text-[var(--text-2)]">Loading queues…</p>}
+
+      {!loading && queue === 'docExplanations' && (
+        <div className="space-y-3">
+          {(data?.docExplanations ?? []).length === 0 ? (
+            <p className="text-xs text-[var(--text-2)]">No full-document explanations waiting yet.</p>
+          ) : (
+            (data?.docExplanations ?? []).map((item) => {
+              const id = String(item.id);
+              const title = (item.resources as { title?: string } | null)?.title || String(item.resource_id);
+              return (
+                <div key={id} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[var(--text)]">
+                      {title} · Full-Doc v{String(item.format_version ?? 1)}
+                    </span>
+                    <span className="rounded-full border border-[var(--border)] px-2.5 py-0.5 text-xs font-medium capitalize text-[var(--text)]">
+                      {String(item.status)} {item.admin_pinned ? '· Pinned' : ''}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[var(--text-2)] line-clamp-3">{String(item.overview ?? '')}</p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void mutate({ kind: 'document_explanation', action: 'approve', id }, 'Approved full-document guide for sharing.')}
+                      className="inline-flex min-h-9 items-center gap-1 rounded-xl bg-[var(--accent)] px-3 text-xs font-semibold text-[var(--on-accent)]"
+                    >
+                      <Check size={14} /> Approve
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void mutate({ kind: 'document_explanation', action: 'reject', id }, 'Rejected full-document guide.')}
+                      className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-[var(--border)] px-3 text-xs font-semibold text-[var(--text)]"
+                    >
+                      <X size={14} /> Reject
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void mutate({ kind: 'document_explanation', action: item.admin_pinned ? 'unpin' : 'pin', id }, item.admin_pinned ? 'Unpinned.' : 'Pinned.')}
+                      className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-[var(--border)] px-3 text-xs font-semibold text-[var(--text)]"
+                    >
+                      <Pin size={14} /> {item.admin_pinned ? 'Unpin' : 'Pin'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
 
       {!loading && queue === 'explanations' && (
         <div className="space-y-3">

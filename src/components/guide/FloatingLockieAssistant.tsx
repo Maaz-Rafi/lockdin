@@ -1,0 +1,286 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { ExternalLink, RefreshCw, Send, X } from 'lucide-react';
+import { Lockie } from '@/components/guide/Lockie';
+import { AcademicPaperCard } from '@/components/guide/AcademicPaperCard';
+import { DocumentViewer } from '@/components/learning/LazyDocumentViewer';
+
+interface ActionLink {
+  type: 'navigate' | 'open_document' | 'start_guide_session' | 'start_quiz';
+  label: string;
+  href: string;
+  resourceId?: string;
+  pageNumber?: number;
+}
+
+interface AssistantReply {
+  answer: string;
+  actions: ActionLink[];
+  citations: Array<{ resourceId: string; title: string; label: string; pageNumber?: number | null }>;
+  usedBeyondNotes: boolean;
+}
+
+const TOOLTIP_STORAGE_KEY = 'lockdin.assistant-tip.v1';
+
+const DEFAULT_CHIPS = [
+  'Where do I find past papers?',
+  'What’s my next exam?',
+  'How is my progress?',
+  'Take me to Lockie Session',
+];
+
+export function FloatingLockieAssistant() {
+  const pathname = usePathname() || '/';
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [showTooltip, setShowTooltip] = useState(false);
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [history, setHistory] = useState<Array<{ q: string; reply: AssistantReply }>>([]);
+  const [viewerDoc, setViewerDoc] = useState<{ resourceId: string; pageNumber: number } | null>(null);
+
+  const hidden =
+    pathname.startsWith('/guide') ||
+    pathname.startsWith('/quiz') ||
+    pathname.startsWith('/arena/') ||
+    pathname.startsWith('/admin');
+
+  useEffect(() => {
+    if (hidden) return;
+    try {
+      if (window.sessionStorage.getItem(TOOLTIP_STORAGE_KEY) !== 'dismissed') {
+        const timer = window.setTimeout(() => setShowTooltip(true), 1200);
+        return () => window.clearTimeout(timer);
+      }
+    } catch {
+      // Ignore storage failures
+    }
+  }, [hidden]);
+
+  useEffect(() => {
+    if (hidden) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === '/') {
+        const target = e.target as HTMLElement | null;
+        if (
+          target &&
+          (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)
+        ) {
+          return;
+        }
+        e.preventDefault();
+        setOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [hidden]);
+
+  if (hidden) return null;
+
+  const dismissTooltip = () => {
+    setShowTooltip(false);
+    try {
+      window.sessionStorage.setItem(TOOLTIP_STORAGE_KEY, 'dismissed');
+    } catch {
+      // Ignore storage failures
+    }
+  };
+
+  const ask = async (message: string) => {
+    const clean = message.trim();
+    if (!clean || busy) return;
+    dismissTooltip();
+    setBusy(true);
+    setError('');
+    setInput('');
+    try {
+      const res = await fetch('/api/guide/assistant', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: clean,
+          currentPath: pathname,
+          requestId: crypto.randomUUID(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not reach Lockie right now.');
+      setHistory((prev) => [...prev, { q: clean, reply: data as AssistantReply }]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Something slipped — try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      {!open && (
+        <div className="fixed bottom-20 right-4 z-40 flex flex-col items-end gap-2 md:bottom-5 md:right-5">
+          {showTooltip && (
+            <div className="flex max-w-[230px] items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--text)] shadow-lg">
+              <span>Ask Lockie anything or press Ctrl+/</span>
+              <button
+                type="button"
+                aria-label="Dismiss tip"
+                onClick={dismissTooltip}
+                className="text-[var(--text-2)] hover:text-[var(--text)]"
+              >
+                <X size={13} />
+              </button>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              dismissTooltip();
+              setOpen(true);
+            }}
+            aria-label="Open Lockie Assistant (Ctrl+/)"
+            className="group relative flex h-14 w-14 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] shadow-lg transition hover:border-[var(--accent)] hover:shadow-xl focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+          >
+            <Lockie state="idle" size={44} />
+          </button>
+        </div>
+      )}
+
+      {open && (
+        <section
+          aria-label="Lockie Site Assistant"
+          className="fixed inset-x-0 bottom-0 z-50 flex max-h-[82dvh] flex-col rounded-t-2xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl md:inset-x-auto md:bottom-5 md:right-5 md:h-[560px] md:w-[400px] md:rounded-2xl"
+        >
+          <header className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-3">
+            <div className="flex items-center gap-2.5">
+              <Lockie state={busy ? 'thinking' : 'greeting'} size={36} />
+              <div>
+                <h2 className="text-sm font-bold text-[var(--text)]">Ask Lockie</h2>
+                <p className="text-[11px] text-[var(--text-2)]">Campus guide &amp; study helper</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              aria-label="Close Lockie Assistant"
+              className="grid min-h-10 min-w-10 place-items-center rounded-lg text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+            >
+              <X size={18} />
+            </button>
+          </header>
+
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+            {history.length === 0 && (
+              <div className="space-y-3">
+                <p className="text-xs leading-relaxed text-[var(--text-2)]">
+                  Need help finding past papers, checking your next exam, or understanding a tough concept? Ask me right here:
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {DEFAULT_CHIPS.map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void ask(chip)}
+                      className="min-h-9 rounded-full border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1 text-xs font-medium text-[var(--text)] hover:border-[var(--blue)]"
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {history.map((item, idx) => (
+              <div key={idx} className="space-y-2">
+                <div className="flex justify-end">
+                  <span className="max-w-[85%] rounded-2xl bg-[var(--blue-strong)] px-3 py-2 text-xs text-white">
+                    {item.q}
+                  </span>
+                </div>
+                <AcademicPaperCard
+                  beyondNotes={item.reply.usedBeyondNotes}
+                  content={item.reply.answer}
+                >
+                  {item.reply.actions.length > 0 && (
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {item.reply.actions.map((act, ai) => (
+                        <button
+                          key={ai}
+                          type="button"
+                          onClick={() => {
+                            if (act.type === 'open_document' && act.resourceId) {
+                              setViewerDoc({
+                                resourceId: act.resourceId,
+                                pageNumber: act.pageNumber || 1,
+                              });
+                            } else {
+                              setOpen(false);
+                              router.push(act.href);
+                            }
+                          }}
+                          className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-[#EBF0F4] px-2.5 py-1 text-[11px] font-semibold text-[#202B36] hover:bg-[#DCE6EC]"
+                        >
+                          <ExternalLink size={12} />
+                          {act.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </AcademicPaperCard>
+              </div>
+            ))}
+
+            {busy && (
+              <div className="flex items-center gap-2 text-xs text-[var(--text-2)]">
+                <RefreshCw size={14} className="animate-spin text-[var(--blue)]" />
+                <span>Lockie is checking your notes &amp; workspace...</span>
+              </div>
+            )}
+
+            {error && (
+              <p role="alert" className="rounded-xl border border-[var(--danger)]/40 bg-[var(--danger-soft)] p-2.5 text-xs text-[var(--danger-text)]">
+                {error}
+              </p>
+            )}
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void ask(input);
+            }}
+            className="flex items-center gap-2 border-t border-[var(--border)] bg-[var(--surface-2)] p-3"
+          >
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              disabled={busy}
+              placeholder="Ask about a topic or feature..."
+              className="min-h-10 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--blue)]"
+            />
+            <button
+              type="submit"
+              disabled={busy || !input.trim()}
+              aria-label="Send assistant question"
+              className="grid min-h-10 min-w-10 place-items-center rounded-xl bg-[var(--accent)] text-[#202B36] disabled:opacity-50"
+            >
+              <Send size={15} />
+            </button>
+          </form>
+        </section>
+      )}
+
+      {viewerDoc && (
+        <DocumentViewer
+          resourceId={viewerDoc.resourceId}
+          initialPage={viewerDoc.pageNumber}
+          onClose={() => setViewerDoc(null)}
+        />
+      )}
+    </>
+  );
+}
