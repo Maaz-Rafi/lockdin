@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
+  LayoutGrid,
   Maximize,
   Minimize,
   Minus,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import { ExplainSlidePanel } from '@/components/guide/ExplainSlidePanel';
 import { learningRequest } from './use-learning';
+
 type Manifest = {
   id: string;
   title: string;
@@ -22,13 +24,38 @@ type Manifest = {
   version: string;
   attribution: string;
   protected: boolean;
+  downloadable?: boolean;
+  lastPage?: number;
+  lastZoom?: number;
 };
-const MAX_CACHED_SLIDES = 30;
-type Slide = { version: string; controller: AbortController; promise: Promise<string>; url?: string; ready?: boolean };
+
+const MAX_CACHED_SLIDES = 40;
+const MIN_ZOOM = 10;
+const MAX_ZOOM = 1000;
+
+function clampZoom(z: number) {
+  if (!Number.isFinite(z)) return 100;
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(z)));
+}
+
+function stepZoom(current: number, dir: -1 | 1) {
+  const step = current < 50 ? 10 : current < 200 ? 25 : current < 500 ? 50 : 100;
+  return clampZoom(current + dir * step);
+}
+
+type Slide = {
+  version: string;
+  controller: AbortController;
+  promise: Promise<string>;
+  url?: string;
+  ready?: boolean;
+};
+
 function touchSlide(cache: Map<number, Slide>, number: number, entry: Slide) {
   cache.delete(number);
   cache.set(number, entry);
 }
+
 function evictSlides(cache: Map<number, Slide>, protect: Set<number>) {
   if (cache.size <= MAX_CACHED_SLIDES) return;
   for (const [number, entry] of cache) {
@@ -39,9 +66,17 @@ function evictSlides(cache: Map<number, Slide>, protect: Set<number>) {
     cache.delete(number);
   }
 }
-function preload(cache: Map<number, Slide>, base: string, version: string, number: number, prefetch = false) {
+
+function preload(
+  cache: Map<number, Slide>,
+  base: string,
+  version: string,
+  number: number,
+  prefetch = false,
+  bypassHttpCache = false,
+) {
   const cached = cache.get(number);
-  if (cached && cached.version === version) {
+  if (cached && cached.version === version && !bypassHttpCache) {
     touchSlide(cache, number, cached);
     return cached.promise;
   }
@@ -54,10 +89,12 @@ function preload(cache: Map<number, Slide>, base: string, version: string, numbe
   const entry: Slide = { version, controller, url: '', promise: Promise.resolve('') };
   entry.promise = (async () => {
     const response = await fetch(`${base}/pages/${number}?version=${encodeURIComponent(version)}`, {
-      cache: 'no-store', signal: controller.signal, priority: prefetch ? 'low' : 'high',
+      cache: bypassHttpCache ? 'no-store' : 'force-cache',
+      signal: controller.signal,
+      priority: prefetch ? 'low' : 'high',
     });
     if (!response.ok) {
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
       throw new Error(data.error || 'Preview unavailable.');
     }
     const blob = await response.blob();
@@ -96,16 +133,29 @@ export function DocumentViewer({
   onClose: () => void;
 }) {
   const [versionHint] = useState(activeVersion);
-  const dialog = useRef<HTMLDialogElement>(null),
-    area = useRef<HTMLDivElement>(null);
-  const [manifest, setManifest] = useState<Manifest | null>(null),
-    [page, setPage] = useState(1),
-    [zoom, setZoom] = useState(100),
-    [display, setDisplay] = useState<{ url: string; page: number; scope: string } | null>(null),
-    [error, setError] = useState(''),
-    [fullscreen, setFullscreen] = useState(false),
-    [reload, setReload] = useState(0),
-    [explainOpen, setExplainOpen] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const area = useRef<HTMLDivElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const dragState = useRef<{ active: boolean; x: number; y: number; left: number; top: number }>({
+    active: false,
+    x: 0,
+    y: 0,
+    left: 0,
+    top: 0,
+  });
+  const touchState = useRef<{ dist: number; zoomStart: number; swipeX: number } | null>(null);
+
+  const [manifest, setManifest] = useState<Manifest | null>(null);
+  const [page, setPage] = useState(initialPage > 0 ? initialPage : 1);
+  const [zoom, setZoom] = useState(100);
+  const [fitMode, setFitMode] = useState<'page' | 'width' | 'custom'>('page');
+  const [display, setDisplay] = useState<{ url: string; page: number; scope: string } | null>(null);
+  const [error, setError] = useState('');
+  const [fullscreen, setFullscreen] = useState(false);
+  const [reload, setReload] = useState(0);
+  const [explainOpen, setExplainOpen] = useState(false);
+  const [thumbsOpen, setThumbsOpen] = useState(false);
+
   const canExplain = !admin && !privateDocument;
   const base = admin
     ? `/api/admin/resources/${encodeURIComponent(resourceId)}`
@@ -113,14 +163,23 @@ export function DocumentViewer({
   const scope = `${base}?reload=${reload}&version=${manifest?.version || versionHint || ''}`;
   const displayed = display?.scope === scope ? display : null;
   const loading = !error && (!displayed || displayed.page !== page);
+
   const navigate = (next: number) => {
     setError('');
     setPage(next);
   };
+
+  const applyZoom = (nextZoom: number, nextFit: 'page' | 'width' | 'custom' = 'custom') => {
+    setFitMode(nextFit);
+    setZoom(clampZoom(nextZoom));
+  };
+
   const images = useRef(new Map<number, Slide>());
+
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
+
   useEffect(() => {
     const controller = new AbortController();
     if (!reload && versionHint) {
@@ -128,22 +187,44 @@ export function DocumentViewer({
       void preload(images.current, base, versionHint, number).catch(() => {});
     }
     learningRequest(base + '/manifest', { signal: controller.signal })
-      .then((value) => {
+      .then((value: Manifest) => {
         if (!controller.signal.aborted) {
           setManifest(value);
-          setPage(expectedVersion && expectedVersion !== value.version
-            ? 1 : Math.min(value.pageCount, Math.max(1, initialPage)));
+          const versionMismatch = Boolean(expectedVersion && expectedVersion !== value.version);
+          const restored =
+            !versionMismatch && initialPage <= 1 && value.lastPage && value.lastPage > 1
+              ? value.lastPage
+              : initialPage;
+          setPage(versionMismatch ? 1 : Math.min(value.pageCount, Math.max(1, restored)));
+          if (!versionMismatch && initialPage <= 1 && value.lastZoom && value.lastZoom !== 100) {
+            setZoom(clampZoom(value.lastZoom));
+            setFitMode('custom');
+          }
         }
       })
-      .catch((error) => {
+      .catch((err) => {
         if (!controller.signal.aborted) {
-          setError(error.message);
+          setError(err.message);
         }
       });
     return () => {
       controller.abort();
     };
   }, [base, reload, expectedVersion, initialPage, versionHint]);
+
+  // Persist reading progress (last page + zoom) debounced
+  useEffect(() => {
+    if (admin || privateDocument || !manifest || manifest.id !== resourceId) return;
+    const timer = window.setTimeout(() => {
+      void fetch(`/api/student/resources/${encodeURIComponent(resourceId)}/progress`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lastPage: page, lastZoom: zoom }),
+      }).catch(() => undefined);
+    }, 550);
+    return () => window.clearTimeout(timer);
+  }, [admin, privateDocument, manifest, resourceId, page, zoom]);
+
   useEffect(() => {
     const cache = images.current;
     return () => {
@@ -154,6 +235,7 @@ export function DocumentViewer({
       cache.clear();
     };
   }, [scope]);
+
   useEffect(() => {
     if (!manifest || manifest.id !== resourceId) return;
     let active = true;
@@ -162,25 +244,31 @@ export function DocumentViewer({
       (n) => n >= 1 && n <= manifest.pageCount,
     );
     const protect = new Set([page, ...targets]);
-    void preload(cache, base, manifest.version, page).then((url) => {
-      if (!active) return;
-      setDisplay({ url, page, scope });
-      evictSlides(cache, protect);
-      for (const target of targets) {
-        void preload(cache, base, manifest.version, target, true).catch(() => {});
-      }
-    }).catch((error) => {
-      if (!active) return;
-      setDisplay(null);
-      setError(error instanceof Error ? error.message : 'Preview unavailable.');
-    });
-    return () => { active = false; };
-  }, [base, manifest, page, resourceId, scope]);
+    void preload(cache, base, manifest.version, page, false, reload > 0)
+      .then((url) => {
+        if (!active) return;
+        setDisplay({ url, page, scope });
+        evictSlides(cache, protect);
+        for (const target of targets) {
+          void preload(cache, base, manifest.version, target, true, reload > 0).catch(() => {});
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        setDisplay(null);
+        setError(err instanceof Error ? err.message : 'Preview unavailable.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [base, manifest, page, resourceId, scope, reload]);
+
   useEffect(() => {
     const change = () => setFullscreen(Boolean(document.fullscreenElement));
     document.addEventListener('fullscreenchange', change);
     return () => document.removeEventListener('fullscreenchange', change);
   }, []);
+
   const full = async () => {
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
@@ -191,15 +279,17 @@ export function DocumentViewer({
       );
     }
   };
+
   const control =
-    'grid min-h-11 min-w-11 place-items-center rounded-lg p-2 hover:bg-[var(--surface-3)] disabled:opacity-30 disabled:cursor-not-allowed';
+    'grid min-h-10 min-w-10 place-items-center rounded-lg px-2 py-1 hover:bg-[var(--surface-3)] disabled:opacity-30 disabled:cursor-not-allowed';
+
   return (
     <dialog
       ref={dialog}
       aria-label="Document preview"
       onCancel={onClose}
       onClose={onClose}
-      className="m-auto h-[90dvh] w-[calc(100%-16px)] max-w-6xl rounded-xl border border-[var(--line-strong)] bg-[var(--bg)] p-0 text-[var(--text)] backdrop:bg-black/80"
+      className="m-auto h-[92dvh] w-[calc(100%-12px)] max-w-6xl rounded-xl border border-[var(--line-strong)] bg-[var(--bg)] p-0 text-[var(--text)] backdrop:bg-black/80"
     >
       <div
         ref={area}
@@ -221,17 +311,24 @@ export function DocumentViewer({
             event.preventDefault();
             navigate(Math.max(1, page - 1));
           }
+          if ((event.ctrlKey || event.metaKey) && (event.key === '=' || event.key === '+')) {
+            event.preventDefault();
+            applyZoom(stepZoom(zoom, 1));
+          }
+          if ((event.ctrlKey || event.metaKey) && event.key === '-') {
+            event.preventDefault();
+            applyZoom(stepZoom(zoom, -1));
+          }
         }}
       >
         <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] p-3">
           <div className="min-w-0">
-            <h2 className="truncate text-sm font-medium">
+            <h2 className="truncate text-sm font-semibold">
               {manifest?.title || 'Document preview'}
             </h2>
             <p className="text-xs text-[var(--text-2)]">
-              View only
+              {manifest?.downloadable ? 'Download available' : 'Preview'}
               {manifest?.attribution ? ` · ${manifest.attribution}` : ''}
-              {manifest?.protected ? ' · Personalised watermark' : ''}
             </p>
           </div>
           <button
@@ -242,12 +339,26 @@ export function DocumentViewer({
             <X size={18} />
           </button>
         </header>
+
         {manifest && expectedVersion && manifest.version !== expectedVersion && (
-          <p role="status" className="px-3 py-2 text-xs text-[var(--text-2)]">
-            This source has a newer version. The viewer is showing the current file.
+          <p role="status" className="px-3 py-1.5 text-xs text-[var(--text-2)]">
+            This source has a newer version. Showing the current file.
           </p>
         )}
-        <div className="flex shrink-0 flex-wrap items-center justify-center gap-1 border-b border-[var(--line)] p-2 text-xs">
+
+        <div className="flex shrink-0 flex-wrap items-center justify-center gap-1 border-b border-[var(--line)] px-2 py-1.5 text-xs">
+          {manifest && manifest.pageCount > 1 && (
+            <button
+              type="button"
+              aria-pressed={thumbsOpen}
+              onClick={() => setThumbsOpen((v) => !v)}
+              className={`${control} gap-1 flex`}
+              title="Toggle slide/page list"
+            >
+              <LayoutGrid size={15} />
+              <span className="hidden sm:inline">Pages</span>
+            </button>
+          )}
           <button
             aria-label="Previous page"
             disabled={page <= 1}
@@ -256,8 +367,8 @@ export function DocumentViewer({
           >
             <ChevronLeft size={17} />
           </button>
-          <label>
-            Page{' '}
+          <label className="inline-flex items-center gap-1">
+            <span>Page</span>
             <input
               aria-label="Page number"
               type="number"
@@ -272,9 +383,9 @@ export function DocumentViewer({
                   ),
                 )
               }
-              className="w-12 rounded border border-[var(--line)] bg-[var(--surface)] px-1 py-1 text-center"
-            />{' '}
-            of {manifest?.pageCount || '—'}
+              className="w-12 rounded border border-[var(--line)] bg-[var(--surface)] px-1 py-1 text-center font-mono"
+            />
+            <span>of {manifest?.pageCount || '—'}</span>
           </label>
           <button
             aria-label="Next page"
@@ -284,23 +395,64 @@ export function DocumentViewer({
           >
             <ChevronRight size={17} />
           </button>
+
+          <span className="mx-1 hidden h-4 w-px bg-[var(--line)] sm:inline-block" aria-hidden="true" />
+
           <button
             aria-label="Zoom out"
-            disabled={zoom <= 50}
-            onClick={() => setZoom((z) => z - 25)}
+            disabled={zoom <= MIN_ZOOM}
+            onClick={() => applyZoom(stepZoom(zoom, -1))}
             className={control}
           >
-            <Minus size={16} />
+            <Minus size={15} />
           </button>
-          <span className="w-10 text-center">{zoom}%</span>
+          <label className="inline-flex items-center gap-0.5">
+            <input
+              aria-label="Zoom percentage"
+              type="number"
+              min={MIN_ZOOM}
+              max={MAX_ZOOM}
+              value={zoom}
+              onChange={(e) => applyZoom(Number(e.target.value) || 100)}
+              className="w-14 rounded border border-[var(--line)] bg-[var(--surface)] px-1 py-1 text-center font-mono text-xs"
+            />
+            <span>%</span>
+          </label>
           <button
             aria-label="Zoom in"
-            disabled={zoom >= 250}
-            onClick={() => setZoom((z) => z + 25)}
+            disabled={zoom >= MAX_ZOOM}
+            onClick={() => applyZoom(stepZoom(zoom, 1))}
             className={control}
           >
-            <Plus size={16} />
+            <Plus size={15} />
           </button>
+
+          <button
+            type="button"
+            onClick={() => applyZoom(100, 'page')}
+            className={`hidden sm:inline-flex min-h-9 items-center rounded-lg px-2 text-xs ${
+              fitMode === 'page' && zoom === 100 ? 'bg-[var(--blue-soft)] font-semibold text-[var(--blue-strong)]' : 'hover:bg-[var(--surface-3)]'
+            }`}
+          >
+            Fit Page
+          </button>
+          <button
+            type="button"
+            onClick={() => applyZoom(125, 'width')}
+            className={`hidden sm:inline-flex min-h-9 items-center rounded-lg px-2 text-xs ${
+              fitMode === 'width' ? 'bg-[var(--blue-soft)] font-semibold text-[var(--blue-strong)]' : 'hover:bg-[var(--surface-3)]'
+            }`}
+          >
+            Fit Width
+          </button>
+          <button
+            type="button"
+            onClick={() => applyZoom(100, 'custom')}
+            className="hidden sm:inline-flex min-h-9 items-center rounded-lg px-2 text-xs hover:bg-[var(--surface-3)]"
+          >
+            100%
+          </button>
+
           <button
             aria-label={fullscreen ? 'Exit fullscreen' : 'Fullscreen reading'}
             onClick={() => void full()}
@@ -308,13 +460,14 @@ export function DocumentViewer({
           >
             {fullscreen ? <Minimize size={16} /> : <Maximize size={16} />}
           </button>
+
           {canExplain && (
             <button
               type="button"
               aria-expanded={explainOpen}
               aria-controls="doc-viewer-explain-panel"
               onClick={() => setExplainOpen((v) => !v)}
-              className={`ml-1 inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`ml-1 inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
                 explainOpen
                   ? 'border-[var(--blue)] bg-[var(--blue-soft)] text-[var(--text)]'
                   : 'border-[var(--line)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--line-strong)]'
@@ -325,77 +478,169 @@ export function DocumentViewer({
             </button>
           )}
         </div>
+
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <div
-          className="min-h-0 flex-1 overflow-auto overscroll-contain p-2 sm:p-5"
-          aria-busy={loading}
-        >
-          {loading && (
-            <p
-              role="status"
-              className={`${displayed ? "p-1" : "p-10"} text-center text-sm text-[var(--text-2)]`}
+          {thumbsOpen && manifest && (
+            <nav
+              aria-label="Pages index"
+              className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-[var(--line)] bg-[var(--surface)] p-2 md:w-32 md:flex-col md:overflow-y-auto md:border-b-0 md:border-r"
             >
-              Loading preview…
-            </p>
+              {Array.from({ length: manifest.pageCount }, (_, i) => i + 1).map((pNum) => (
+                <button
+                  key={pNum}
+                  type="button"
+                  onClick={() => navigate(pNum)}
+                  className={`min-h-9 shrink-0 rounded-lg border px-2.5 py-1 text-left font-mono text-xs transition ${
+                    pNum === page
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] font-bold text-[var(--text)]'
+                      : 'border-[var(--line)] bg-[var(--bg)] text-[var(--text-2)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  {manifest.kind?.includes('ppt') ? `Slide ${pNum}` : `Page ${pNum}`}
+                </button>
+              ))}
+            </nav>
           )}
-          {error && (
-            <div
-              role="alert"
-              className="mx-auto max-w-md p-6 text-center text-sm space-y-3"
-            >
-              <p>{error}</p>
-              <button
-                className="inline-flex items-center gap-2 rounded border border-[var(--line)] p-2"
-                onClick={() => {
-                  setError('');
-                  setReload((v) => v + 1);
+
+          <div
+            ref={viewportRef}
+            className={`min-h-0 flex-1 overflow-auto overscroll-contain p-2 sm:p-5 ${
+              zoom > 100 ? 'cursor-grab active:cursor-grabbing' : ''
+            }`}
+            aria-busy={loading}
+            onWheel={(e) => {
+              if (e.ctrlKey || e.metaKey) {
+                e.preventDefault();
+                const delta = e.deltaY < 0 ? 15 : -15;
+                applyZoom(zoom + delta);
+              }
+            }}
+            onMouseDown={(e) => {
+              if (zoom <= 100 || !viewportRef.current) return;
+              dragState.current = {
+                active: true,
+                x: e.clientX,
+                y: e.clientY,
+                left: viewportRef.current.scrollLeft,
+                top: viewportRef.current.scrollTop,
+              };
+            }}
+            onMouseMove={(e) => {
+              if (!dragState.current.active || !viewportRef.current) return;
+              viewportRef.current.scrollLeft = dragState.current.left - (e.clientX - dragState.current.x);
+              viewportRef.current.scrollTop = dragState.current.top - (e.clientY - dragState.current.y);
+            }}
+            onMouseUp={() => {
+              dragState.current.active = false;
+            }}
+            onMouseLeave={() => {
+              dragState.current.active = false;
+            }}
+            onTouchStart={(e) => {
+              if (e.touches.length === 2) {
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                touchState.current = { dist: Math.hypot(dx, dy), zoomStart: zoom, swipeX: 0 };
+              } else if (e.touches.length === 1 && zoom <= 105) {
+                touchState.current = { dist: 0, zoomStart: zoom, swipeX: e.touches[0].clientX };
+              }
+            }}
+            onTouchMove={(e) => {
+              if (e.touches.length === 2 && touchState.current && touchState.current.dist > 0) {
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                const cur = Math.hypot(dx, dy);
+                const scale = cur / touchState.current.dist;
+                applyZoom(touchState.current.zoomStart * scale);
+              }
+            }}
+            onTouchEnd={(e) => {
+              if (
+                touchState.current &&
+                touchState.current.dist === 0 &&
+                e.changedTouches.length === 1 &&
+                manifest &&
+                zoom <= 105
+              ) {
+                const dx = e.changedTouches[0].clientX - touchState.current.swipeX;
+                if (dx < -60 && page < manifest.pageCount) navigate(page + 1);
+                if (dx > 60 && page > 1) navigate(page - 1);
+              }
+              touchState.current = null;
+            }}
+            onDoubleClick={() => applyZoom(zoom >= 150 ? 100 : 200, zoom >= 150 ? 'page' : 'custom')}
+          >
+            {loading && (
+              <p
+                role="status"
+                className={`${displayed ? 'p-1' : 'p-10'} text-center text-sm text-[var(--text-2)]`}
+              >
+                Loading preview…
+              </p>
+            )}
+            {error && (
+              <div
+                role="alert"
+                className="mx-auto max-w-md space-y-3 p-6 text-center text-sm"
+              >
+                <p>{error}</p>
+                <button
+                  className="inline-flex items-center gap-2 rounded border border-[var(--line)] p-2"
+                  onClick={() => {
+                    setError('');
+                    setReload((v) => v + 1);
+                  }}
+                >
+                  <RefreshCw size={14} />
+                  Reload preview
+                </button>
+              </div>
+            )}
+            {displayed && !error && (
+              <div
+                className={zoom <= 100 && fitMode === 'page' ? 'flex h-full items-start justify-center' : undefined}
+                style={{
+                  width: `${zoom}%`,
+                  minWidth: zoom > 100 ? `${zoom}%` : undefined,
+                  maxWidth: 'none',
+                  margin: '0 auto',
                 }}
               >
-                <RefreshCw size={14} />
-                Reload preview
-              </button>
-            </div>
+                {/* Authenticated blob; never an original unwatermarked download URL. */}
+                <Image
+                  onContextMenu={(event) => event.preventDefault()}
+                  draggable={false}
+                  onError={() =>
+                    setError(
+                      'The page image could not be read. Reload the preview or ask the administrator to reprocess it.',
+                    )
+                  }
+                  unoptimized
+                  width={2000}
+                  height={2000}
+                  src={displayed.url}
+                  loading="eager"
+                  alt={`${manifest?.kind === 'pptx' || manifest?.kind === 'ppt' ? 'Slide' : 'Page'} ${displayed.page} of ${manifest?.title}`}
+                  className={
+                    zoom <= 100 && fitMode === 'page'
+                      ? 'block h-full w-full select-none object-contain object-top'
+                      : 'block h-auto w-full select-none rounded bg-white'
+                  }
+                />
+              </div>
+            )}
+          </div>
+
+          {canExplain && (
+            <ExplainSlidePanel
+              resourceId={resourceId}
+              pageNumber={page}
+              kindLabel={manifest?.kind}
+              open={explainOpen}
+              onClose={() => setExplainOpen(false)}
+              onJumpToPage={(p) => navigate(p)}
+            />
           )}
-          {displayed && !error && (
-            <div
-              className={zoom <= 100 ? 'flex h-full items-start justify-center' : undefined}
-              style={{
-                width: `${zoom}%`,
-                minWidth: zoom > 100 ? `${zoom}%` : undefined,
-                maxWidth: 'none',
-                margin: '0 auto',
-              }}
-            >
-              {/* Authenticated blob with server-baked watermark; never an original document URL. */}
-              <Image
-                onContextMenu={(event) => event.preventDefault()}
-                draggable={false}
-                onError={() =>
-                  setError(
-                    'The page image could not be read. Reload the preview or ask the administrator to reprocess it.',
-                  )
-                }
-                unoptimized
-                width={2000}
-                height={2000}
-                src={displayed.url}
-                loading="eager"
-                alt={`${manifest?.kind === 'pptx' || manifest?.kind === 'ppt' ? 'Slide' : 'Page'} ${displayed.page} of ${manifest?.title}`}
-                className={zoom <= 100 ? "block h-full w-full select-none object-contain object-top" : "block h-auto w-full select-none rounded bg-white"}
-              />
-            </div>
-          )}
-        </div>
-        {canExplain && (
-          <ExplainSlidePanel
-            resourceId={resourceId}
-            pageNumber={page}
-            kindLabel={manifest?.kind}
-            open={explainOpen}
-            onClose={() => setExplainOpen(false)}
-            onJumpToPage={(p) => navigate(p)}
-          />
-        )}
         </div>
       </div>
     </dialog>

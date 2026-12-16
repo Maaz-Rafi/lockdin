@@ -20,6 +20,7 @@ import { storedObjectMatches } from './material-admin';
 import { triggerProductionWorker } from './trigger-worker';
 import { logActivity } from './activity-log';
 import { serveWatermarkedDownload } from './watermarks-server';
+import type { LearningResource } from './types';
 
 export async function resourceFile(
   request: Request,
@@ -345,21 +346,43 @@ export async function manifest(id: string, admin = false) {
       );
     if (context) {
       const hourKey = new Date().toISOString().slice(0, 13);
-      await logActivity(db, {
-        userId: context.profile.id,
-        feature: 'notes_vault_view',
-        action: 'vault:view',
-        status: 'completed',
-        summary: `Viewed ${resource.title}`,
-        correlationId: `vault:view:${context.profile.id}:${resource.id}:${hourKey}`,
-        metadata: {
-          resourceId: resource.id,
-          resourceTitle: resource.title,
-          fileKind: resource.file_kind,
-          subjectId: resource.subject_id,
-        },
+      after(async () => {
+        await logActivity(db, {
+          userId: context.profile.id,
+          feature: 'notes_vault_view',
+          action: 'vault:view',
+          status: 'completed',
+          summary: `Viewed ${resource.title}`,
+          correlationId: `vault:view:${context.profile.id}:${resource.id}:${hourKey}`,
+          metadata: {
+            resourceId: resource.id,
+            resourceTitle: resource.title,
+            fileKind: resource.file_kind,
+            subjectId: resource.subject_id,
+          },
+        });
       });
     }
+
+    let lastPage = 1;
+    let lastZoom = 100;
+    if (context) {
+      const { data: progRow } = await db
+        .from('student_document_progress')
+        .select('last_page, last_zoom')
+        .eq('user_id', context.profile.id)
+        .eq('resource_id', resource.id)
+        .maybeSingle();
+      if (progRow) {
+        lastPage = Number(progRow.last_page ?? 1);
+        lastZoom = Number(progRow.last_zoom ?? 100);
+      }
+    }
+
+    const downloadable = context
+      ? canDownloadResource(resource as unknown as LearningResource, context.paid)
+      : false;
+
     return json({
       id: resource.id,
       title: resource.title,
@@ -368,6 +391,9 @@ export async function manifest(id: string, admin = false) {
       pageCount: page_count,
       attribution: resource.source_attribution,
       protected: protectedPreview(resource.category),
+      downloadable,
+      lastPage,
+      lastZoom,
     });
   } catch (error) {
     return failure(error);
@@ -391,7 +417,7 @@ export async function previewPage(
       throw new LearningError(409, 'Document updated. Reload the viewer.');
     if (version_status !== 'ready' || !object_path) throw new LearningError(404, 'Page not found.');
     // Stage 1 Revised Policy: No watermark overlays on authenticated previews
-    return await streamPreview(db, 'learning-previews', object_path, request.signal);
+    return await streamPreview(db, 'learning-previews', object_path, request.signal, true);
   } catch (error) {
     return failure(error);
   }

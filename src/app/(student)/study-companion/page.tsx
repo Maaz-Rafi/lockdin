@@ -151,7 +151,7 @@ function StudyCompanionContent() {
       const subject=learning!.subjects.find(item=>item.id===resource.subject_id)!;
       const matches = !subjectParam || (subject.slug === subjectParam && (!chapterParam || resource.unit_id === chapterParam));
       const defaultSelected = subjectParam ? matches && matchingCourseCount++ < 12 : index < 2;
-      return {id:resource.id,title:resource.title,subject:subject.name,subjectCode:subject.code,unit:learning!.chapters.find(item=>item.id===resource.unit_id)?.name||'',type:resource.file_kind,fileSize:'View only',pageCount:0,author:resource.source_attribution,description:resource.description,chapterId:resource.unit_id||undefined,selected:sourceSelection[resource.id] ?? defaultSelected};
+      return {id:resource.id,title:resource.title,subject:subject.name,subjectCode:subject.code,unit:learning!.chapters.find(item=>item.id===resource.unit_id)?.name||'',type:resource.file_kind,fileSize:resource.download_enabled === false ? 'Preview' : 'Download available',pageCount:0,author:resource.source_attribution,description:resource.description,chapterId:resource.unit_id||undefined,selected:sourceSelection[resource.id] ?? defaultSelected};
     }),
   ];
   useEffect(() => {
