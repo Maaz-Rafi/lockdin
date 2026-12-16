@@ -125,6 +125,30 @@ export interface SemesterSubject {
   subject_id: string;
   sort_order: number;
 }
+export interface DashboardContinueItem {
+  href: string;
+  label: string;
+  detail: string;
+  percent: number | null;
+  remainingMinutes: number | null;
+  sourceType: 'document' | 'session' | 'chapter';
+}
+export interface DashboardLeaderboardRow {
+  rank: number;
+  nickname: string;
+  xp: number;
+  own: boolean;
+}
+export interface DashboardExtras {
+  continueItem: DashboardContinueItem | null;
+  studyStreakDays: number;
+  leaderboardTop: DashboardLeaderboardRow[];
+  myLeaderboardRow: DashboardLeaderboardRow | null;
+  lockieAssets: {
+    hasWave: boolean;
+    hasSmile: boolean;
+  };
+}
 export interface Catalog {
   batches?: AcademicBatch[];
   semesters?: AcademicSemester[];

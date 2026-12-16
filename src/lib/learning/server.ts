@@ -1,6 +1,8 @@
 import 'server-only';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { unstable_cache } from 'next/cache';
 import { getAdminAccess } from '@/lib/auth/admin';
 import { getStudentAccess } from '@/lib/auth/student';
@@ -11,7 +13,41 @@ import { getCanonicalChapterProgress } from './progress-server';
 import { getViewingSemester } from './semester-scope';
 import { isMissingSemesterTableError, sortSemesters } from './semesters.mjs';
 import { publishedCatalogTag } from './cache-tags';
-import type { AcademicSemester, Catalog, LearningResource, Entitlement, SemesterSubject } from './types';
+import type {
+  AcademicSemester,
+  Catalog,
+  DashboardContinueItem,
+  DashboardLeaderboardRow,
+  LearningResource,
+  Entitlement,
+  SemesterSubject,
+} from './types';
+
+const LOCKIE_ASSET_FLAGS = {
+  hasWave: existsSync(join(process.cwd(), 'public', 'lockie', 'lockie-wave.png')),
+  hasSmile: existsSync(join(process.cwd(), 'public', 'lockie', 'lockie-smile.png')),
+};
+
+function computeIstStreak(timestamps: string[]): number {
+  if (!timestamps.length) return 0;
+  const daySet = new Set<string>();
+  const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' });
+  for (const ts of timestamps) {
+    const ms = Date.parse(ts);
+    if (Number.isFinite(ms)) daySet.add(fmt.format(new Date(ms)));
+  }
+  const now = Date.now();
+  const todayKey = fmt.format(new Date(now));
+  const yesterdayKey = fmt.format(new Date(now - 86_400_000));
+  if (!daySet.has(todayKey) && !daySet.has(yesterdayKey)) return 0;
+  let cursor = daySet.has(todayKey) ? now : now - 86_400_000;
+  let streak = 0;
+  while (streak < 60 && daySet.has(fmt.format(new Date(cursor)))) {
+    streak += 1;
+    cursor -= 86_400_000;
+  }
+  return streak;
+}
 import type { Profile } from '@/types';
 import type { Membership } from '@/lib/billing/types';
 
@@ -253,11 +289,55 @@ export async function dashboardCatalog(context: StudentContext, viewingSemester?
   const contentRequest = readCatalogRevision(context.db).then((revision) => revision
     ? cachedMetadata('published-chapters', revision, publishedChapters)
     : publishedChapters(context.db));
-  const [content, progress, canonical, effectiveSem] = await Promise.all([
+  const safeQuery = async (fn: () => PromiseLike<{ data: unknown; error: unknown }>) => {
+    try {
+      const res = await fn();
+      return res?.data ?? null;
+    } catch {
+      return null;
+    }
+  };
+
+  const [
+    content,
+    progress,
+    canonical,
+    effectiveSem,
+    docRowsRaw,
+    sessionRowsRaw,
+    activityRowsRaw,
+    leaderboardRowsRaw,
+  ] = await Promise.all([
     contentRequest,
     topicProgress(context),
     getCanonicalChapterProgress(context.db, context.profile.id),
     getViewingSemester(context.db, context.profile, viewingSemester),
+    safeQuery(() =>
+      context.db
+        .from('student_document_progress')
+        .select('resource_id, last_page, total_pages, updated_at')
+        .eq('student_id', context.profile.id)
+        .order('updated_at', { ascending: false })
+        .limit(6),
+    ),
+    safeQuery(() =>
+      context.db
+        .from('guide_sessions')
+        .select('id, subject_id, current_stage, current_topic_id, updated_at')
+        .eq('student_id', context.profile.id)
+        .eq('status', 'active')
+        .order('updated_at', { ascending: false })
+        .limit(4),
+    ),
+    safeQuery(() =>
+      context.db
+        .from('activity_log')
+        .select('created_at')
+        .eq('user_id', context.profile.id)
+        .order('created_at', { ascending: false })
+        .limit(120),
+    ),
+    safeQuery(() => context.db.rpc('student_xp_leaderboard', { p_student: context.profile.id })),
   ]);
   if (progress.error) throw new LearningError(503, 'Progress could not be loaded.');
   const scopedSubjects = content.subjects.filter((s) => effectiveSem.allowedSubjectIds.has(s.id));
@@ -266,18 +346,118 @@ export async function dashboardCatalog(context: StudentContext, viewingSemester?
   const scopedChapterIds = new Set(scopedChapters.map((c) => c.id));
   const scopedTopics = content.topics.filter((t) => scopedChapterIds.has(t.unit_id));
   const topicIds = new Set(scopedTopics.map((topic) => topic.id));
+  const completedTopicSet = new Set(
+    (progress.data ?? []).map((topic) => topic.topic_id).filter((id) => topicIds.has(id)),
+  );
   const completedChapterIds = canonical.chapters
     .filter((c) => c.chapter_completed && scopedChapterIds.has(c.chapter_id))
     .map((c) => c.chapter_id);
+
+  // Resolve ONE true Continue Learning item strictly within displayed semester
+  let continueItem: DashboardContinueItem | null = null;
+  const docRows = Array.isArray(docRowsRaw)
+    ? (docRowsRaw as Array<{ resource_id: string; last_page: number | null; total_pages: number | null }>)
+    : [];
+  if (docRows.length > 0 && scopedSubjectIds.size > 0) {
+    const { data: resRows } = await context.db
+      .from('resources')
+      .select('id, title, subject_id, unit_id')
+      .in('id', docRows.map((d) => d.resource_id))
+      .in('subject_id', [...scopedSubjectIds]);
+    const resMap = new Map((resRows ?? []).map((r) => [String(r.id), r]));
+    const subMap = new Map(scopedSubjects.map((s) => [s.id, s]));
+    const chapMap = new Map(scopedChapters.map((c) => [c.id, c]));
+    for (const d of docRows) {
+      const resource = resMap.get(String(d.resource_id));
+      if (!resource) continue;
+      const subj = subMap.get(String(resource.subject_id));
+      const chap = resource.unit_id ? chapMap.get(String(resource.unit_id)) : undefined;
+      const totalPages = Number(d.total_pages ?? 0);
+      const lastPage = Number(d.last_page ?? 1);
+      const pct = totalPages > 0 ? Math.min(100, Math.max(5, Math.round((lastPage * 100) / totalPages))) : null;
+      continueItem = {
+        href: `/vault?resource=${encodeURIComponent(String(resource.id))}`,
+        label: String(resource.title),
+        detail: `${subj?.name ?? 'Subject'}${chap ? ` · Ch. ${chap.display_label?.trim() || chap.unit_number}` : ''}${totalPages > 0 ? ` · Page ${lastPage} of ${totalPages}` : ''}`,
+        percent: pct,
+        remainingMinutes: totalPages > lastPage ? Math.max(5, Math.min(45, (totalPages - lastPage) * 2)) : null,
+        sourceType: 'document',
+      };
+      break;
+    }
+  }
+
+  if (!continueItem) {
+    const sessions = Array.isArray(sessionRowsRaw)
+      ? (sessionRowsRaw as Array<{ id: string; subject_id: string | null }>)
+      : [];
+    const matchedSession = sessions.find((s) => s.subject_id && scopedSubjectIds.has(s.subject_id));
+    if (matchedSession?.subject_id) {
+      const subj = scopedSubjects.find((s) => s.id === matchedSession.subject_id);
+      if (subj) {
+        continueItem = {
+          href: `/guide?sessionId=${encodeURIComponent(matchedSession.id)}`,
+          label: `Lockie Session · ${subj.name}`,
+          detail: 'Resume your guided exam preparation session',
+          percent: null,
+          remainingMinutes: 15,
+          sourceType: 'session',
+        };
+      }
+    }
+  }
+
+  if (!continueItem) {
+    const chapMap = new Map(scopedChapters.map((c) => [c.id, c]));
+    const subMap = new Map(scopedSubjects.map((s) => [s.id, s]));
+    for (const topic of scopedTopics) {
+      if (completedTopicSet.has(topic.id)) continue;
+      const chap = chapMap.get(topic.unit_id);
+      const subj = chap ? subMap.get(chap.subject_id) : undefined;
+      if (!chap || !subj) continue;
+      const chapTopics = scopedTopics.filter((t) => t.unit_id === chap.id);
+      const doneInChap = chapTopics.filter((t) => completedTopicSet.has(t.id)).length;
+      const pct = chapTopics.length > 0 ? Math.round((doneInChap * 100) / chapTopics.length) : 0;
+      continueItem = {
+        href: `/subjects/${subj.slug}/chapters/${chap.id}`,
+        label: chap.name,
+        detail: `${subj.name} · ${topic.chapter_coverage ? 'Chapter syllabus' : topic.name}`,
+        percent: pct,
+        remainingMinutes: Math.max(10, (chapTopics.length - doneInChap) * 8),
+        sourceType: 'chapter',
+      };
+      break;
+    }
+  }
+
+  const allRanks = (Array.isArray(leaderboardRowsRaw) ? (leaderboardRowsRaw as DashboardLeaderboardRow[]) : [])
+    .map((r) => ({
+      rank: Number(r.rank),
+      nickname: String(r.nickname || 'Student'),
+      xp: Number(r.xp ?? 0),
+      own: Boolean(r.own),
+    }));
+  const leaderboardTop = allRanks.slice(0, 3);
+  const myLeaderboardRow = allRanks.find((r) => r.own) ?? null;
+
+  const activityTimestamps = (Array.isArray(activityRowsRaw) ? (activityRowsRaw as Array<{ created_at: string }>) : [])
+    .map((a) => a.created_at)
+    .filter(Boolean);
+
   return {
     ...content,
     semesters: effectiveSem.publishedSemesters as unknown as AcademicSemester[],
     subjects: scopedSubjects,
     chapters: scopedChapters,
     topics: scopedTopics,
-    progress: (progress.data ?? []).map((topic) => topic.topic_id).filter((id) => topicIds.has(id)),
+    progress: [...completedTopicSet],
     chapterProgress: completedChapterIds,
     canonicalSummary: canonical.summary,
+    continueItem,
+    studyStreakDays: computeIstStreak(activityTimestamps),
+    leaderboardTop,
+    myLeaderboardRow,
+    lockieAssets: LOCKIE_ASSET_FLAGS,
     effectiveSemester: {
       id: effectiveSem.semesterId,
       number: effectiveSem.semesterNumber,

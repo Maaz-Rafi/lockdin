@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
-import type { Catalog } from '@/lib/learning/types';
+import type { Catalog, DashboardExtras } from '@/lib/learning/types';
 
 const CACHE_TTL_MS = 30_000;
 const FOCUS_COOLDOWN_MS = 20_000;
@@ -52,7 +52,13 @@ export function useLearningCatalog(view?: 'vault', viewingSemesterId?: string | 
 export function useDashboardCatalog(viewingSemesterId?: string | null) {
   const params = new URLSearchParams({ view: 'dashboard' });
   if (viewingSemesterId) params.set('viewingSemesterId', viewingSemesterId);
-  return useLearningRead<Pick<Catalog, 'semesters' | 'semesterSubjects' | 'subjects' | 'chapters' | 'topics' | 'progress' | 'chapterProgress' | 'effectiveSemester'>>(`/api/student/learning?${params.toString()}`);
+  return useLearningRead<
+    Pick<
+      Catalog,
+      'semesters' | 'semesterSubjects' | 'subjects' | 'chapters' | 'topics' | 'progress' | 'chapterProgress' | 'effectiveSemester'
+    > &
+      Partial<DashboardExtras>
+  >(`/api/student/learning?${params.toString()}`);
 }
 function useLearningRead<T>(url: string) {
   const cached = catalogCache.get(url);

@@ -15,7 +15,6 @@ import {
 } from 'lucide-react';
 import { DocumentLink } from './DocumentLink';
 import { NAV_GROUPS } from './Sidebar';
-import { DailyFocus } from '@/components/learning/DailyFocus';
 import { useMembershipTier } from '@/components/billing/MembershipIdentity';
 import { useStudent } from '@/components/auth/StudentProvider';
 import { ModeSwitch } from '@/components/guide/ModeSwitch';
@@ -67,7 +66,7 @@ export function MobileNav({
 
   const lockdActive = pathname === '/premium' || pathname === '/my-subscription';
   const { tier } = useMembershipTier();
-  const lockdLabel = tier !== 'free' ? 'Your unlocks' : 'LOCKD+';
+  const showLockdUpgrade = tier === 'free';
 
   return (
     <>
@@ -115,9 +114,16 @@ export function MobileNav({
             )}
 
             <nav aria-label="Mobile navigation" className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
-              {groups.map((group) => (
+              {groups.map((group) => {
+                const isAmberHeading = group.label === 'Play' || group.label === 'Together';
+                return (
                 <div key={group.label} className="space-y-1">
-                  <div className="px-3 pb-1 text-xs font-semibold text-[var(--text-3)]">
+                  <div
+                    className={cn(
+                      'px-3 pb-1 text-[11px] font-bold uppercase tracking-wider',
+                      isAmberHeading ? 'text-[var(--accent)]' : 'text-[var(--text-3)]',
+                    )}
+                  >
                     {group.label}
                   </div>
                   {group.items.map((item) => {
@@ -152,27 +158,28 @@ export function MobileNav({
                     );
                   })}
                 </div>
-              ))}
+                );
+              })}
             </nav>
 
-            <div className="px-3 pb-2">
-              <DocumentLink
-                href="/premium"
-                onClick={() => setDrawerOpen(false)}
-                aria-current={lockdActive ? 'page' : undefined}
-                className={cn(
-                  'flex items-center gap-3 px-3 min-h-11 rounded-xl text-sm font-semibold transition-colors',
-                  lockdActive
-                    ? 'bg-[var(--blue-soft)] text-[var(--text)]'
-                    : 'text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--surface-3)]',
-                )}
-              >
-                <Crown size={20} strokeWidth={1.5} aria-hidden="true" className="shrink-0" />
-                <span>{lockdLabel}</span>
-              </DocumentLink>
-            </div>
-
-            <DailyFocus hidden={false} />
+            {showLockdUpgrade && (
+              <div className="px-3 pb-3">
+                <DocumentLink
+                  href="/premium"
+                  onClick={() => setDrawerOpen(false)}
+                  aria-current={lockdActive ? 'page' : undefined}
+                  className={cn(
+                    'flex items-center gap-3 px-3 min-h-11 rounded-xl text-sm font-semibold transition-colors',
+                    lockdActive
+                      ? 'bg-[var(--blue-soft)] text-[var(--text)]'
+                      : 'text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--surface-3)]',
+                  )}
+                >
+                  <Crown size={20} strokeWidth={1.5} aria-hidden="true" className="shrink-0 text-[var(--accent)]" />
+                  <span>LOCKD+</span>
+                </DocumentLink>
+              </div>
+            )}
           </div>
         </div>
       )}

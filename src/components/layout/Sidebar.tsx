@@ -20,7 +20,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
 } from 'lucide-react';
-import { DailyFocus } from '@/components/learning/DailyFocus';
 import { useMembershipTier } from '@/components/billing/MembershipIdentity';
 import { useStudent } from '@/components/auth/StudentProvider';
 import { useLayoutPreference } from './use-layout-preference';
@@ -81,7 +80,7 @@ export function Sidebar() {
   const { tier } = useMembershipTier();
   const { effectiveMode, guideEnabled } = useStudent();
   const lockdActive = pathname === '/premium' || pathname === '/my-subscription';
-  const lockdLabel = tier !== 'free' ? 'Your unlocks' : 'LOCKD+';
+  const showLockdUpgrade = tier === 'free';
   const groups = React.useMemo(() => {
     if (!guideEnabled || effectiveMode !== 'guide') return NAV_GROUPS;
     return NAV_GROUPS.map((group, idx) =>
@@ -138,10 +137,17 @@ export function Sidebar() {
         aria-label="Main navigation"
         className="flex-1 overflow-y-auto px-3 py-4 space-y-5"
       >
-        {groups.map((group) => (
+        {groups.map((group) => {
+          const isAmberHeading = group.label === 'Play' || group.label === 'Together';
+          return (
           <div key={group.label} className="space-y-1">
             {!collapsed && (
-              <div className="px-3 pb-1 text-xs font-semibold text-[var(--text-3)]">
+              <div
+                className={cn(
+                  'px-3 pb-1 text-[11px] font-bold uppercase tracking-wider',
+                  isAmberHeading ? 'text-[var(--accent)]' : 'text-[var(--text-3)]',
+                )}
+              >
                 {group.label}
               </div>
             )}
@@ -185,39 +191,40 @@ export function Sidebar() {
               );
             })}
           </div>
-        ))}
+          );
+        })}
       </nav>
 
-      {/* LOCKD+ entry above Daily Focus */}
-      <div className="px-3 pb-2">
-        <DocumentLink
-          href="/premium"
-          aria-label={lockdLabel}
-          aria-current={lockdActive ? 'page' : undefined}
-          className={cn(
-            'flex items-center gap-3 px-3 min-h-11 rounded-xl text-sm font-semibold transition-colors group',
-            collapsed && 'justify-center px-0',
-            lockdActive
-              ? 'bg-[var(--blue-soft)] text-[var(--text)]'
-              : 'text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--surface-3)]',
-          )}
-        >
-          <Crown
-            size={20}
-            strokeWidth={1.5}
-            aria-hidden="true"
-            className={cn('shrink-0', lockdActive ? 'text-[var(--blue)]' : 'text-[var(--text-2)]')}
-          />
-          {!collapsed && <span>{lockdLabel}</span>}
-          {collapsed && (
-            <span className={styles.tooltip} aria-hidden="true">
-              {lockdLabel}
-            </span>
-          )}
-        </DocumentLink>
-      </div>
-
-      <DailyFocus hidden={collapsed} />
+      {/* LOCKD+ entry for free-tier students */}
+      {showLockdUpgrade && (
+        <div className="px-3 pb-3">
+          <DocumentLink
+            href="/premium"
+            aria-label="LOCKD+"
+            aria-current={lockdActive ? 'page' : undefined}
+            className={cn(
+              'flex items-center gap-3 px-3 min-h-11 rounded-xl text-sm font-semibold transition-colors group',
+              collapsed && 'justify-center px-0',
+              lockdActive
+                ? 'bg-[var(--blue-soft)] text-[var(--text)]'
+                : 'text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--surface-3)]',
+            )}
+          >
+            <Crown
+              size={20}
+              strokeWidth={1.5}
+              aria-hidden="true"
+              className={cn('shrink-0', lockdActive ? 'text-[var(--blue)]' : 'text-[var(--accent)]')}
+            />
+            {!collapsed && <span>LOCKD+</span>}
+            {collapsed && (
+              <span className={styles.tooltip} aria-hidden="true">
+                LOCKD+
+              </span>
+            )}
+          </DocumentLink>
+        </div>
+      )}
     </aside>
   );
 }

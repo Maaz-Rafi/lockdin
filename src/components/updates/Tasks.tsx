@@ -10,7 +10,7 @@ const views = ['All', 'Today', 'Upcoming', 'Completed'] as const;
 type Subject = { id: string; name: string };
 type Undo = { label: string; payload: Record<string, unknown> };
 
-export function Tasks({ subjects }: { subjects: Subject[] }) {
+export function Tasks({ subjects, variant = 'full' }: { subjects: Subject[]; variant?: 'full' | 'compact' }) {
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [view, setView] = useState<(typeof views)[number]>('Today');
   const [query, setQuery] = useState('');
@@ -103,12 +103,12 @@ export function Tasks({ subjects }: { subjects: Subject[] }) {
   return (
     <section className={`${card} grid gap-4`} aria-labelledby="tasks-title">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="tasks-title" className="type-section-title flex items-center gap-2 text-[var(--text)]">
-          <CheckSquare size={20} strokeWidth={1.5} className="text-[var(--accent)]" aria-hidden="true" />
+        <h2 id="tasks-title" className={`${variant === 'compact' ? 'type-card-title' : 'type-section-title'} flex items-center gap-2 text-[var(--text)]`}>
+          {variant === 'full' && <CheckSquare size={20} strokeWidth={1.5} className="text-[var(--accent)]" aria-hidden="true" />}
           My Tasks
         </h2>
         <span className="text-xs font-medium tabular-nums text-[var(--text-2)]">
-          {done} of {due.length} due today
+          {variant === 'compact' ? `${done} of ${due.length} today` : `${done} of ${due.length} due today`}
         </span>
       </div>
 
@@ -128,46 +128,52 @@ export function Tasks({ subjects }: { subjects: Subject[] }) {
             Add
           </button>
         </div>
-        <button
-          type="button"
-          aria-expanded={options}
-          className="justify-self-start min-h-11 px-1 text-xs font-medium text-[var(--text-2)] hover:text-[var(--text)]"
-          onClick={() => setOptions(!options)}
-        >
-          {options ? 'Hide options' : 'Subject, due date & priority'}
-        </button>
-        <div hidden={!options}>
-          <TaskFields subjects={subjects} />
-        </div>
-      </form>
-
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-1" aria-label="Task filters">
-          {views.map((item) => (
+        {variant === 'full' && (
+          <>
             <button
               type="button"
-              key={item}
-              aria-pressed={view === item}
-              onClick={() => setView(item)}
-              className={`min-h-9 rounded-lg px-3 text-xs font-medium transition-colors ${
-                view === item
-                  ? 'bg-[var(--accent-soft)] text-[var(--text)]'
-                  : 'text-[var(--text-2)] hover:text-[var(--text)]'
-              }`}
+              aria-expanded={options}
+              className="justify-self-start min-h-11 px-1 text-xs font-medium text-[var(--text-2)] hover:text-[var(--text)]"
+              onClick={() => setOptions(!options)}
             >
-              {item}
+              {options ? 'Hide options' : 'Subject, due date & priority'}
             </button>
-          ))}
+            <div hidden={!options}>
+              <TaskFields subjects={subjects} />
+            </div>
+          </>
+        )}
+      </form>
+
+      {variant === 'full' && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-1" aria-label="Task filters">
+            {views.map((item) => (
+              <button
+                type="button"
+                key={item}
+                aria-pressed={view === item}
+                onClick={() => setView(item)}
+                className={`min-h-9 rounded-lg px-3 text-xs font-medium transition-colors ${
+                  view === item
+                    ? 'bg-[var(--accent-soft)] text-[var(--text)]'
+                    : 'text-[var(--text-2)] hover:text-[var(--text)]'
+                }`}
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+          <input
+            type="search"
+            aria-label="Search tasks"
+            className={`${field} sm:max-w-56`}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Filter tasks..."
+          />
         </div>
-        <input
-          type="search"
-          aria-label="Search tasks"
-          className={`${field} sm:max-w-56`}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Filter tasks..."
-        />
-      </div>
+      )}
 
       {error && (
         <p role="alert" className="text-sm text-[var(--danger)]">
