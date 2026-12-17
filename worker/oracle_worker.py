@@ -9,15 +9,25 @@ import time
 ROOT = Path(__file__).resolve().parent.parent
 WORKER_DIR = Path(__file__).resolve().parent
 PRESENCE_INTERVAL_SECONDS = 300
+PURGE_INTERVAL_SECONDS = 900
+IDLE_SLEEP_BASE_SECONDS = 15
+IDLE_SLEEP_MAX_SECONDS = 60
 
 
-def run_once(script_name: str, extra_env: dict[str, str] | None = None) -> tuple[bool, bool]:
+def run_once(
+    script_name: str,
+    extra_env: dict[str, str] | None = None,
+    extra_args: list[str] | None = None,
+) -> tuple[bool, bool]:
     """Run one bounded pass of run.py or community.py. Returns (ok, had_job)."""
     env = os.environ.copy()
     if extra_env:
         env.update(extra_env)
+    cmd = [sys.executable, str(WORKER_DIR / script_name), '--once']
+    if extra_args:
+        cmd.extend(extra_args)
     result = subprocess.run(
-        [sys.executable, str(WORKER_DIR / script_name), '--once'],
+        cmd,
         cwd=str(ROOT),
         env=env,
         timeout=300,
@@ -105,7 +115,9 @@ def main() -> int:
 
     print('LOCKD.IN Oracle sequential worker started (docs + Study Companion + Rescue + Community + Presence).', flush=True)
     cycle = 0
+    idle_streak = 0
     last_snapshot = 0.0
+    last_purge = 0.0
     while True:
         try:
             now = time.monotonic()
@@ -113,18 +125,25 @@ def main() -> int:
                 collect_presence_snapshot()
                 tick_semester_rollout()
                 last_snapshot = now
+            should_purge = (now - last_purge >= PURGE_INTERVAL_SECONDS) or (last_purge == 0.0)
             env = {'WORKER_PRIVATE_FIRST': str(cycle % 2)}
             _, doc_job = run_once('run.py', env)
-            _, media_job = run_once('community.py', env)
+            _, media_job = run_once('community.py', env, None if should_purge else ['--skip-purge'])
+            if should_purge:
+                last_purge = now
             cycle += 1
             if doc_job or media_job:
+                idle_streak = 0
                 continue
+            idle_streak += 1
         except KeyboardInterrupt:
             print('Oracle worker stopped cleanly.', flush=True)
             return 0
         except Exception as exc:
+            idle_streak += 1
             print(f'Worker cycle error: {type(exc).__name__}', file=sys.stderr, flush=True)
-        time.sleep(8)
+        sleep_seconds = min(IDLE_SLEEP_MAX_SECONDS, IDLE_SLEEP_BASE_SECONDS * (2 ** min(max(idle_streak - 1, 0), 2)))
+        time.sleep(sleep_seconds)
 
 
 if __name__ == '__main__':

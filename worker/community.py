@@ -197,6 +197,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--doctor', action='store_true')
     parser.add_argument('--once', action='store_true')
+    parser.add_argument('--skip-purge', action='store_true')
     parser.add_argument('--render', type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.render:
@@ -215,7 +216,7 @@ def main():
     while True:
         job = None
         try:
-            if time.monotonic() - last_purge > 60 or not last_purge:
+            if not args.skip_purge and (time.monotonic() - last_purge > 60 or not last_purge):
                 api('purge')
                 last_purge = time.monotonic()
             job = api('claim', voice=bool(command('ffmpeg') and command('ffprobe'))).get('job')
