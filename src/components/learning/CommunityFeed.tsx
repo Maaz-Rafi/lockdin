@@ -9,8 +9,10 @@ import { StudentAvatar } from '@/components/ui/StudentAvatar';
 import { learningRequest, useLearningCatalog } from './use-learning';
 
 type Post = { id: string; title: string; content: string; subject_id: string | null; display_name: string;
-  own: boolean; liked: boolean; likes: number; resolved: boolean; accepted_id: string | null; tags: string[] };
-type Reply = { id: string; parent_id: string | null; display_name: string; content: string | null; own: boolean };
+  own: boolean; liked: boolean; likes: number; resolved: boolean; accepted_id: string | null; tags: string[];
+  avatarKey?: string | null; avatarUrl?: string | null; avatarStatus?: 'preset' | 'approved' | 'rejected' | null };
+type Reply = { id: string; parent_id: string | null; display_name: string; content: string | null; own: boolean;
+  avatarKey?: string | null; avatarUrl?: string | null; avatarStatus?: 'preset' | 'approved' | 'rejected' | null };
 const field = 'w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] p-2.5 text-sm';
 const action = 'rounded-lg border border-[var(--line-strong)] px-3 py-2 text-xs hover:border-[var(--blue)] disabled:opacity-50';
 const primary = 'rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-bold text-[var(--on-accent)] disabled:opacity-50';
@@ -120,7 +122,14 @@ function CommunityFeedView({ kind, linkedId }: { kind: 'topper' | 'doubt'; linke
     return <div className="space-y-2 rounded-lg bg-[var(--surface-2)] p-3">
       {reply.content === null ? <p className="text-xs text-[var(--text-2)]">Comment deleted</p> : <>
         <div className="flex items-center gap-2 text-xs font-semibold">
-          <StudentAvatar name={reply.display_name} seed={reply.display_name} size="xs" />
+          <StudentAvatar
+            name={reply.display_name}
+            seed={reply.display_name}
+            avatarKey={reply.avatarKey}
+            avatarUrl={reply.avatarUrl}
+            avatarStatus={reply.avatarStatus}
+            size="xs"
+          />
           <span>{reply.display_name}</span>
           {post.accepted_id === reply.id && <span className="ml-1 text-[var(--success-text)]">Accepted answer</span>}
         </div>
@@ -173,7 +182,14 @@ function CommunityFeedView({ kind, linkedId }: { kind: 'topper' | 'doubt'; linke
       {!loading && !posts.length && !error && <p className="text-sm text-[var(--text-2)]">{topper ? 'No advice has been published.' : 'No doubts match this view.'}</p>}
       {posts.map(post => <article key={post.id} className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5">
         <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--blue)]">
-          <StudentAvatar name={post.display_name} seed={post.display_name} size="xs" />
+          <StudentAvatar
+            name={post.display_name}
+            seed={post.display_name}
+            avatarKey={post.avatarKey}
+            avatarUrl={post.avatarUrl}
+            avatarStatus={post.avatarStatus}
+            size="xs"
+          />
           <span className="font-semibold text-[var(--text)]">{post.display_name}</span>
           <span>· {catalog?.subjects.find(subject => subject.id === post.subject_id)?.name}</span>
           {!topper && post.resolved && <span className="text-[var(--success-text)] font-semibold">Resolved</span>}

@@ -421,7 +421,14 @@ export function GroupBattleRoom({ roomId }: { roomId: string }) {
                       key={p.userId}
                       className="flex items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface-2)]/60 px-3 py-2.5"
                     >
-                      <StudentAvatar name={p.displayName} seed={p.userId} size="sm" />
+                      <StudentAvatar
+                        name={p.displayName}
+                        seed={p.userId}
+                        avatarKey={p.avatarKey}
+                        avatarUrl={p.avatarUrl}
+                        avatarStatus={p.avatarStatus}
+                        size="sm"
+                      />
                       <div className="min-w-0">
                         <div className="truncate text-xs font-semibold text-[var(--text)]">
                           {p.displayName} {p.own && <span className="text-[var(--accent-text)]">(You)</span>}
@@ -581,6 +588,14 @@ export function GroupBattleRoom({ roomId }: { roomId: string }) {
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="w-4 font-mono text-[var(--text-3)]">{idx + 1}</span>
+                        <StudentAvatar
+                          name={p.displayName}
+                          seed={p.userId}
+                          avatarKey={p.avatarKey}
+                          avatarUrl={p.avatarUrl}
+                          avatarStatus={p.avatarStatus}
+                          size="xs"
+                        />
                         <span className="truncate text-[var(--text)]">{p.own ? 'You' : p.displayName}</span>
                         {p.answeredCurrentRound && !revealed && (
                           <Check size={12} className="shrink-0 text-[var(--success)]" aria-label="Answered" />
@@ -620,6 +635,17 @@ export function GroupBattleRoom({ roomId }: { roomId: string }) {
                     <div className="inline-flex items-center gap-1 rounded-full bg-[var(--surface)] px-2.5 py-0.5 font-mono text-xs font-bold text-[var(--text)]">
                       <Crown size={12} className="text-[var(--accent)]" aria-hidden="true" />
                       Rank #{p.finalRank ?? 1}
+                    </div>
+                    <div className="flex justify-center pt-1">
+                      <StudentAvatar
+                        name={p.displayName}
+                        seed={p.userId}
+                        avatarKey={p.avatarKey}
+                        avatarUrl={p.avatarUrl}
+                        avatarStatus={p.avatarStatus}
+                        size="md"
+                        goldRing={p.finalRank === 1}
+                      />
                     </div>
                     <div className="text-base font-bold text-[var(--text)] truncate">
                       {p.displayName} {p.own && <span className="text-xs text-[var(--accent-text)]">(You)</span>}

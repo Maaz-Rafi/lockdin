@@ -138,15 +138,35 @@ export async function battleState(context: StudentContext, room: string) {
   const {db, profile} = context;
   const state = value(await db.rpc('battle_action', {p_student: profile.id, p_action: 'state', p_room: room}));
   if (state?.rejected) throw new LearningError(state.statusCode ?? 409, state.rejected);
-  if (state?.mine && state.visibility === 'private' && state.status === 'waiting' && !state.guest) {
+  const avatarIds = [state?.host, state?.guest].filter((v): v is string => typeof v === 'string' && v.length > 0);
+  const avatarMap = new Map<string, { avatarKey: string | null; avatarUrl: string | null; avatarStatus: 'preset' | 'approved' | 'rejected' }>();
+  if (avatarIds.length > 0) {
+    const { data: avatarRows } = await db
+      .from('profiles')
+      .select('id, avatar_key, avatar_url, avatar_status')
+      .in('id', avatarIds);
+    for (const row of avatarRows ?? []) {
+      avatarMap.set(String(row.id), {
+        avatarKey: (row.avatar_key as string | null) ?? null,
+        avatarUrl: row.avatar_status === 'approved' ? ((row.avatar_url as string | null) ?? null) : null,
+        avatarStatus: (row.avatar_status as 'preset' | 'approved' | 'rejected') ?? 'preset',
+      });
+    }
+  }
+  const enrichedState = {
+    ...state,
+    hostAvatar: state?.host ? avatarMap.get(String(state.host)) ?? null : null,
+    guestAvatar: state?.guest ? avatarMap.get(String(state.guest)) ?? null : null,
+  };
+  if (enrichedState?.mine && enrichedState.visibility === 'private' && enrichedState.status === 'waiting' && !enrichedState.guest) {
     const saved = value(await db.from('ranked_battles').select('request_id,invite_nonce,invite_hash')
       .eq('id',room).eq('host',profile.id).eq('status','waiting').is('guest',null).maybeSingle());
     if (saved?.invite_nonce) {
       const invite = battleInvite(profile.id,saved.request_id,saved.invite_nonce);
-      if (sha256(invite) === saved.invite_hash) return {...state,invite};
+      if (sha256(invite) === saved.invite_hash) return {...enrichedState,invite};
     }
   }
-  return state;
+  return enrichedState;
 }
 
 export async function buildBattleQuestionSet(

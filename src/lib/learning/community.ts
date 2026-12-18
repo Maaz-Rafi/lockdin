@@ -63,12 +63,44 @@ export async function community(request: Request, kind: Kind) {
         .select('id,parent_id,author_id,display_name,content,created_at').eq('post_id', target)
         .order('created_at').order('id').range(0,499) : { data: [], error: null };
       if (replies.error) throw replies.error;
+      const authorIds = [...new Set([
+        ...data.slice(0, 25).map((p) => p.author_id).filter(Boolean),
+        ...(replies.data ?? []).map((r) => r.author_id).filter(Boolean),
+      ])] as string[];
+      const { data: avatarRows } = authorIds.length
+        ? await db.from('profiles').select('id,avatar_key,avatar_url,avatar_status').in('id', authorIds)
+        : { data: [] };
+      const avatarMap = new Map(
+        (avatarRows ?? []).map((row) => [
+          String(row.id),
+          {
+            avatarKey: row.avatar_key ?? null,
+            avatarUrl: row.avatar_status === 'approved' ? row.avatar_url ?? null : null,
+            avatarStatus: (row.avatar_status as 'preset' | 'approved' | 'rejected' | null) ?? 'preset',
+          },
+        ]),
+      );
       return json({
-        posts: data.slice(0,25).map(({ author_id, community_likes, ...post }) => ({
-          ...post, own: author_id === profile.id, likes: community_likes?.[0]?.count ?? 0,
-          liked: likes.data?.some(like => like.post_id === post.id) ?? false,
-        })),
-        replies: replies.data?.map(({ author_id, ...reply }) => ({ ...reply, own: author_id === profile.id })),
+        posts: data.slice(0,25).map(({ author_id, community_likes, ...post }) => {
+          const av = author_id ? avatarMap.get(String(author_id)) : undefined;
+          return {
+            ...post, own: author_id === profile.id, likes: community_likes?.[0]?.count ?? 0,
+            liked: likes.data?.some(like => like.post_id === post.id) ?? false,
+            avatarKey: av?.avatarKey ?? null,
+            avatarUrl: av?.avatarUrl ?? null,
+            avatarStatus: av?.avatarStatus ?? 'preset',
+          };
+        }),
+        replies: replies.data?.map(({ author_id, ...reply }) => {
+          const av = author_id ? avatarMap.get(String(author_id)) : undefined;
+          return {
+            ...reply,
+            own: author_id === profile.id,
+            avatarKey: av?.avatarKey ?? null,
+            avatarUrl: av?.avatarUrl ?? null,
+            avatarStatus: av?.avatarStatus ?? 'preset',
+          };
+        }),
         hasMore: data.length > 25,
       });
     }

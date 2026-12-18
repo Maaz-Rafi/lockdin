@@ -402,9 +402,9 @@ export function BattleRoom({id,showResults=false}:{id:string;showResults?:boolea
       {state.status==='active'&&state.round!==null&&<progress aria-label="Match progress" max={state.question_count} value={state.round+(state.question?.correct===undefined?0:1)}
         className="h-1.5 w-full overflow-hidden rounded-full accent-[var(--blue)]"/>}
       {state.status!=='expired'&&<section className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-4" aria-label="Battle scoreboard">
-        <PlayerCard name={hostName} you={state.mine} points={state.host_score} info={playerInfo(state,true)}/>
+        <PlayerCard name={hostName} seed={state.host} avatar={state.hostAvatar} you={state.mine} points={state.host_score} info={playerInfo(state,true)}/>
         <span aria-hidden="true" className="text-xs font-bold text-[var(--blue)]">VS</span>
-        <PlayerCard name={guestName} you={!state.mine} points={state.guest_score} info={playerInfo(state,false)}/>
+        <PlayerCard name={guestName} seed={state.guest ?? guestName} avatar={state.guestAvatar ?? undefined} you={!state.mine} points={state.guest_score} info={playerInfo(state,false)}/>
       </section>}
       {state.status==='waiting'&&<section className={card+' grid gap-3'}>
         <h2 className="font-semibold">Waiting room</h2>
@@ -508,9 +508,16 @@ function playerInfo(state:BattleState,host:boolean){
   return (own?state.choice!==null:state.opponentLocked)?'Locked In':'Thinking…';
 }
 
-function PlayerCard({name,you,points,info}:{name:string;you:boolean;points:number;info:string}){
+function PlayerCard({name,seed,avatar,you,points,info}:{name:string;seed?:string;avatar?:BattleState['hostAvatar'];you:boolean;points:number;info:string}){
   return <article className={card+' grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-2 p-2 sm:gap-3 sm:p-4'}>
-    <StudentAvatar name={name} seed={name} size="md" />
+    <StudentAvatar
+      name={name}
+      seed={seed || name}
+      avatarKey={avatar?.avatarKey}
+      avatarUrl={avatar?.avatarUrl}
+      avatarStatus={avatar?.avatarStatus}
+      size="md"
+    />
     <div className="min-w-0"><p className="break-words text-sm font-semibold">{name}{you&&<span className="ml-1 text-xs text-[var(--accent)]">You</span>}</p>
       <p className="text-xs text-[var(--text-2)]">{info}</p></div>
     <strong key={points} className="col-span-2 text-xl tabular-nums motion-safe:animate-in motion-safe:fade-in">{points} <span className="text-xs font-normal text-[var(--text-2)]">pts</span></strong>

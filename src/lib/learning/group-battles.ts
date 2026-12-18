@@ -30,6 +30,9 @@ export interface GroupBattleSummary {
 export interface GroupBattleParticipantView {
   userId: string;
   displayName: string;
+  avatarKey?: string | null;
+  avatarUrl?: string | null;
+  avatarStatus?: 'preset' | 'approved' | 'rejected' | null;
   isHost: boolean;
   isPlaying: boolean;
   score: number;
@@ -226,6 +229,21 @@ export async function getGroupBattleState(
     throw new LearningError(403, 'Join this room with its 6-character code first.');
   }
 
+  const partIds = [...new Set(participants.map((p) => String(p.user_id)))];
+  const { data: avatarRows } = partIds.length
+    ? await db.from('profiles').select('id, avatar_key, avatar_url, avatar_status').in('id', partIds)
+    : { data: [] };
+  const avatarMap = new Map(
+    (avatarRows ?? []).map((row) => [
+      String(row.id),
+      {
+        avatarKey: row.avatar_key as string | null,
+        avatarUrl: row.avatar_status === 'approved' ? (row.avatar_url as string | null) : null,
+        avatarStatus: (row.avatar_status as 'preset' | 'approved' | 'rejected' | null) ?? 'preset',
+      },
+    ]),
+  );
+
   const round = room.current_round !== null ? Number(room.current_round) : null;
   const [ansRes, questionRes, allQuestionsRes, myAnswersRes] = await Promise.all([
     round !== null
@@ -301,18 +319,24 @@ export async function getGroupBattleState(
     playingCount: playingParticipants.length,
     myChoice: myRoundAns ? Number(myRoundAns.choice) : null,
     question: currentQuestion,
-    participants: participants.map((p) => ({
-      userId: p.user_id,
-      displayName: p.display_name || 'Student',
-      isHost: Boolean(p.is_host),
-      isPlaying: Boolean(p.is_playing),
-      score: Number(p.score ?? 0),
-      correctCount: Number(p.correct_count ?? 0),
-      finalRank: p.final_rank ?? null,
-      xpAwarded: Number(p.xp_awarded ?? 0),
-      answeredCurrentRound: answeredSet.has(p.user_id),
-      own: p.user_id === profile.id,
-    })),
+    participants: participants.map((p) => {
+      const av = avatarMap.get(String(p.user_id));
+      return {
+        userId: p.user_id,
+        displayName: p.display_name || 'Student',
+        avatarKey: av?.avatarKey ?? null,
+        avatarUrl: av?.avatarUrl ?? null,
+        avatarStatus: av?.avatarStatus ?? 'preset',
+        isHost: Boolean(p.is_host),
+        isPlaying: Boolean(p.is_playing),
+        score: Number(p.score ?? 0),
+        correctCount: Number(p.correct_count ?? 0),
+        finalRank: p.final_rank ?? null,
+        xpAwarded: Number(p.xp_awarded ?? 0),
+        answeredCurrentRound: answeredSet.has(p.user_id),
+        own: p.user_id === profile.id,
+      };
+    }),
     reviewQuestions,
   };
 }

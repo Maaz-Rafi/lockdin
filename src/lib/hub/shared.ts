@@ -6,7 +6,15 @@ export type Space = {
   category: string; subject_id: string | null; chapter_id: string | null; visibility: 'students' | 'subscribers' | 'private';
   posting: 'members' | 'staff'; capacity: number | null; owner_id: string | null; own: boolean; joined: boolean; members: number; unread: number; muted: boolean;
 };
-export type Person = { id: string; name: string; handle: string | null; avatar: string | null };
+export type Person = {
+  id: string;
+  name: string;
+  handle: string | null;
+  avatar: string | null;
+  avatarKey?: string | null;
+  avatarUrl?: string | null;
+  avatarStatus?: 'preset' | 'approved' | 'rejected' | null;
+};
 export type Settings = {
   enabled: boolean; access: string; room_creation: string; eligible_roles: string[]; posts_per_minute: number;
   file_kinds: string[]; image_mb: number; pdf_mb: number; voice_mb: number; voice_seconds: number; retention_days: number;

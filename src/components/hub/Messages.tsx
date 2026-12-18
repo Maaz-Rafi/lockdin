@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { reasons, type Message, type Space } from '@/lib/hub/shared';
+import { StudentAvatar } from '@/components/ui/StudentAvatar';
 import { EmojiMenu } from './EmojiMenu';
 import { CommunityMedia } from './Media';
 import { button, field, Label } from './ui';
@@ -30,12 +31,20 @@ export function ChatMessage({space,message,reply,onReply,onParent,change,highlig
   if(message.deleted_at) return <li id={`hub-msg-${message.id}`} tabIndex={-1} className="rounded-xl bg-[var(--surface-3)]/50 px-3 py-2 text-xs text-[var(--text-3)]">Message removed</li>;
   return <li id={`hub-msg-${message.id}`} tabIndex={-1} onTouchStart={startPress} onTouchEnd={cancelPress} onTouchCancel={cancelPress} className={`group rounded-xl px-3 py-2.5 transition-colors hover:bg-[var(--surface-3)] ${highlight?'bg-[var(--accent-soft)]':''}`}>
     <div className="flex gap-2.5">
-      <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-[var(--accent-soft)] text-xs font-semibold text-[var(--accent)]">
-        {message.author?.avatar?
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={message.author.avatar} alt="" referrerPolicy="no-referrer" className="h-full w-full object-cover" />:
-          message.official?'L':message.author?.name.slice(0,1).toUpperCase()||'S'}
-      </span>
+      {message.official ? (
+        <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-[var(--accent-soft)] text-xs font-semibold text-[var(--accent)]">
+          L
+        </span>
+      ) : (
+        <StudentAvatar
+          name={message.author?.name || 'Student'}
+          seed={message.author?.id || message.author?.name || message.id}
+          avatarKey={message.author?.avatarKey}
+          avatarUrl={message.author?.avatarUrl || (message.author?.avatar?.startsWith('/api/student/avatar') ? message.author.avatar : undefined)}
+          avatarStatus={message.author?.avatarStatus}
+          size="sm"
+        />
+      )}
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-2 text-xs">
           <span className="font-semibold text-[var(--text)]">{message.official?'LOCKD.IN':message.author?.name||'Student'}</span>

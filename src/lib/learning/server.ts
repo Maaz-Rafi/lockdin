@@ -452,6 +452,10 @@ export async function dashboardCatalog(context: StudentContext, viewingSemester?
       nickname: String(r.nickname || 'Student'),
       xp: Number(r.xp ?? 0),
       own: Boolean(r.own),
+      avatar_seed: r.avatar_seed ?? null,
+      avatar_key: r.avatar_key ?? null,
+      avatar_url: r.avatar_url ?? null,
+      avatar_status: r.avatar_status ?? null,
     }));
   const leaderboardTop = allRanks.slice(0, 3);
   const myLeaderboardRow = allRanks.find((r) => r.own) ?? null;

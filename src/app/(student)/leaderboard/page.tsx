@@ -10,7 +10,16 @@ import { useStudent } from '@/components/auth/StudentProvider';
 import { useMembershipTier } from '@/components/billing/MembershipIdentity';
 import { learningRequest } from '@/components/learning/use-learning';
 
-type Ranking = { rank: number; nickname: string; xp: number; own: boolean };
+type Ranking = {
+  rank: number;
+  nickname: string;
+  xp: number;
+  own: boolean;
+  avatar_seed?: string | null;
+  avatar_key?: string | null;
+  avatar_url?: string | null;
+  avatar_status?: 'preset' | 'approved' | 'rejected' | null;
+};
 
 export default function LeaderboardPage() {
   const { profile, xp } = useStudent();
@@ -142,10 +151,10 @@ export default function LeaderboardPage() {
                   <div className="flex items-center gap-3 pt-1">
                     <StudentAvatar
                       name={row.own ? studentDisplayName(profile) : row.nickname}
-                      seed={row.own ? profile.id : row.nickname}
-                      avatarKey={row.own ? profile.avatar_key : undefined}
-                      avatarUrl={row.own ? profile.avatar_url : undefined}
-                      avatarStatus={row.own ? profile.avatar_status : undefined}
+                      seed={row.own ? profile.id : row.avatar_seed || row.nickname}
+                      avatarKey={row.own ? profile.avatar_key : row.avatar_key}
+                      avatarUrl={row.own ? profile.avatar_url : row.avatar_url}
+                      avatarStatus={row.own ? profile.avatar_status : row.avatar_status}
                       size="md"
                       goldRing={row.rank === 1}
                     />
@@ -184,10 +193,10 @@ export default function LeaderboardPage() {
                           <div className="flex items-center gap-2.5">
                             <StudentAvatar
                               name={row.own ? studentDisplayName(profile) : row.nickname}
-                              seed={row.own ? profile.id : row.nickname}
-                              avatarKey={row.own ? profile.avatar_key : undefined}
-                              avatarUrl={row.own ? profile.avatar_url : undefined}
-                              avatarStatus={row.own ? profile.avatar_status : undefined}
+                              seed={row.own ? profile.id : row.avatar_seed || row.nickname}
+                              avatarKey={row.own ? profile.avatar_key : row.avatar_key}
+                              avatarUrl={row.own ? profile.avatar_url : row.avatar_url}
+                              avatarStatus={row.own ? profile.avatar_status : row.avatar_status}
                               size="sm"
                             />
                             <span className="break-words font-medium text-[var(--text)]">{row.nickname}</span>

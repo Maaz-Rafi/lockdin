@@ -33,6 +33,7 @@ export default function robots(): MetadataRoute.Robots {
           '/my-subscription',
           '/subscription-required',
           '/prompts',
+          '/founder',
         ],
       },
     ],

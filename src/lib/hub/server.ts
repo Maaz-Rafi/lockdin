@@ -81,18 +81,31 @@ export async function people(db: SupabaseClient, ids: (string | null)[]): Promis
   const keys = [...new Set(ids.filter((id): id is string => Boolean(id)))];
   if (!keys.length) return new Map();
   const [profiles, preferences] = await Promise.all([
-    db.from('profiles').select('id,full_name,nickname,email,avatar_url').in('id', keys),
+    db.from('profiles').select('id,full_name,nickname,email,avatar_key,avatar_url,avatar_status').in('id', keys),
     db.from('hub_preferences').select('student_id,handle').in('student_id', keys),
   ]);
   const handles = new Map((value(preferences) ?? []).map(p => [p.student_id,p.handle]));
   return new Map((value(profiles) ?? []).map(p => {
     const handle = handles.get(p.id) ?? null;
     let avatar: string | null = null;
-    try {
-      const url = new URL(p.avatar_url);
-      if (url.protocol === 'https:' && (url.hostname === 'googleusercontent.com' || url.hostname.endsWith('.googleusercontent.com')))
-        avatar = url.href;
-    } catch {}
-    return [p.id, { id:p.id, name:studentDisplayName(p), handle, avatar }];
+    const rawUrl = typeof p.avatar_url === 'string' ? p.avatar_url : '';
+    if (p.avatar_status === 'approved' && rawUrl.startsWith('/api/student/avatar')) {
+      avatar = rawUrl;
+    } else {
+      try {
+        const url = new URL(rawUrl);
+        if (url.protocol === 'https:' && (url.hostname === 'googleusercontent.com' || url.hostname.endsWith('.googleusercontent.com')))
+          avatar = url.href;
+      } catch {}
+    }
+    return [p.id, {
+      id: p.id,
+      name: studentDisplayName(p),
+      handle,
+      avatar,
+      avatarKey: p.avatar_key ?? null,
+      avatarUrl: p.avatar_status === 'approved' ? p.avatar_url ?? null : null,
+      avatarStatus: (p.avatar_status as Person['avatarStatus']) ?? 'preset',
+    }];
   }));
 }

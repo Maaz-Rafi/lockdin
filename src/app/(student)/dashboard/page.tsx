@@ -462,10 +462,10 @@ export default function DashboardPage() {
                         </span>
                         <StudentAvatar
                           name={row.own ? displayName : row.nickname}
-                          seed={row.own ? profile.id : row.nickname}
-                          avatarKey={row.own ? profile.avatar_key : undefined}
-                          avatarUrl={row.own ? profile.avatar_url : undefined}
-                          avatarStatus={row.own ? profile.avatar_status : undefined}
+                          seed={row.own ? profile.id : row.avatar_seed || row.nickname}
+                          avatarKey={row.own ? profile.avatar_key : row.avatar_key}
+                          avatarUrl={row.own ? profile.avatar_url : row.avatar_url}
+                          avatarStatus={row.own ? profile.avatar_status : row.avatar_status}
                           size="xs"
                         />
                         <span className="truncate text-xs font-medium text-[var(--text)]">

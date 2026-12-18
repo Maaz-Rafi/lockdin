@@ -138,6 +138,10 @@ export interface DashboardLeaderboardRow {
   nickname: string;
   xp: number;
   own: boolean;
+  avatar_seed?: string | null;
+  avatar_key?: string | null;
+  avatar_url?: string | null;
+  avatar_status?: 'preset' | 'approved' | 'rejected' | null;
 }
 export interface DashboardExtras {
   continueItem: DashboardContinueItem | null;
