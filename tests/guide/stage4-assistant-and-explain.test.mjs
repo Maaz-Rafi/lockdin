@@ -22,7 +22,8 @@ test('Site assistant enforces strict route allowlist and credits are consumed on
   const explainServer = readFileSync('src/lib/guide/explain-server.ts', 'utf8');
   assert.match(explainServer, /generateFullDocumentExplanation/);
   assert.match(explainServer, /getFullDocumentExplanation/);
-  assert.match(explainServer, /Consume credit ONLY after verified full response/);
+  assert.match(explainServer, /consumeEntitlement/);
+  assert.match(explainServer, /refundEntitlement/);
 });
 
 test('FloatingLockieAssistant and ExplainSlidePanel meet UX, accessibility, and full-doc contracts', () => {

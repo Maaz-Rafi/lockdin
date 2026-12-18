@@ -93,6 +93,27 @@ def tick_semester_rollout() -> bool:
         return False
 
 
+def purge_expired_guide_sessions() -> bool:
+    """Purge expired 90-day Lockie sessions and cascade their turns cleanly."""
+    try:
+        import requests
+        sys.path.insert(0, str(WORKER_DIR))
+        from run import config, worker_headers
+
+        values = config()
+        url = values['WORKER_APP_URL'].rstrip('/') + '/api/internal/guide-sessions/purge'
+        response = requests.post(
+            url,
+            json={},
+            headers=worker_headers(values),
+            timeout=(8, 20),
+            allow_redirects=False,
+        )
+        return response.status_code == 200
+    except Exception:
+        return False
+
+
 def drain_all() -> int:
     """Drain up to 10 queued jobs sequentially across document and media queues."""
     failed = False
@@ -134,6 +155,7 @@ def main() -> int:
             _, media_job = run_once('community.py', env, None if should_purge else ['--skip-purge'])
             _, explain_job = run_once('guide_explain.py', env)
             if should_purge:
+                purge_expired_guide_sessions()
                 last_purge = now
             cycle += 1
             if doc_job or media_job or explain_job:

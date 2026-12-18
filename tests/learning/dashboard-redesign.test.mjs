@@ -13,7 +13,7 @@ test('Sidebar and MobileNav recolor Play and Together to amber and remove Your u
 
 test('Dashboard renders single Continue Learning banner, Daily Focus card, 3-col bento, and semester-scoped Subject Command Center', () => {
   const dash = readFileSync('src/app/(student)/dashboard/page.tsx', 'utf8');
-  const continueMatches = dash.match(/Pick up where you left off/gi) ?? [];
+  const continueMatches = dash.match(/aria-label="Continue learning"/gi) ?? [];
   assert.equal(continueMatches.length, 1, 'Continue Learning banner must appear once');
   assert.match(dash, /Daily Focus/);
   assert.match(dash, /Subject Command Center/);

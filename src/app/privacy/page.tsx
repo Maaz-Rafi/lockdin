@@ -118,7 +118,7 @@ export default function PrivacyPolicyPage() {
               <Link href="/settings" className="text-[var(--blue)] hover:underline">Account Settings</Link>.
             </li>
             <li>
-              <strong>Personal sources &amp; Lockie sessions:</strong> You can rename or permanently delete your private notes and uploaded documents in AI Study Companion. Lockie study session transcripts automatically expire and purge after 90 days, or you can permanently delete an active session anytime from the <em>Your progress</em> drawer inside Guide Mode.
+              <strong>Personal sources, Memory Lab &amp; Lockie sessions:</strong> You can rename or permanently delete your private notes and uploaded documents in AI Study Companion. Lockie study session transcripts automatically retain for at most 90 days before worker-scheduled deletion, or you can permanently delete any session immediately from <em>Your progress → History</em> inside Guide Mode. Curated Watch It Instead YouTube embeds use privacy-enhanced (<code className="text-[var(--text)]">youtube-nocookie.com</code>) URLs with only curated video titles, channels, and links stored in LOCKD.IN.
             </li>
             <li>
               <strong>Account removal:</strong> To request full account deletion, submit a request through{' '}

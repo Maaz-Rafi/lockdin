@@ -9,11 +9,13 @@ import {
   Compass,
   FileText,
   Flame,
+  History,
   LayoutList,
   Map as MapIcon,
   MessageSquare,
   PauseCircle,
   Play,
+  Plus,
   RefreshCw,
   Send,
   Trash2,
@@ -219,7 +221,20 @@ export function LockieSessionChat({
   );
 
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [drawerTab, setDrawerTab] = useState<'overview' | 'roadmap' | 'mindmap' | 'exam_prep' | 'mistakes' | 'insights'>('overview');
+  const [drawerTab, setDrawerTab] = useState<'overview' | 'roadmap' | 'mindmap' | 'exam_prep' | 'mistakes' | 'insights' | 'history'>('overview');
+  const [sessionHistory, setSessionHistory] = useState<Array<{
+    id: string;
+    subject_id: string | null;
+    subject_code: string;
+    subject_name: string;
+    chapter_title: string;
+    active_topic_title: string;
+    current_stage: string;
+    status: string;
+    last_activity_at: string;
+    expires_at: string;
+  }>>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [planItems, setPlanItems] = useState<PlanMissionItem[]>([]);
   const [descriptiveDays, setDescriptiveDays] = useState<DescriptiveDaySummary[]>([]);
   const [whyThisPlan, setWhyThisPlan] = useState('');
@@ -353,6 +368,59 @@ export function LockieSessionChat({
     },
     [session],
   );
+
+  const loadSessionHistory = useCallback(async () => {
+    setHistoryLoading(true);
+    try {
+      const res = await fetch('/api/guide/sessions', { cache: 'no-store' });
+      const payload = await res.json().catch(() => null);
+      if (res.ok && Array.isArray(payload?.sessions)) {
+        setSessionHistory(payload.sessions);
+      }
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, []);
+
+  const resumeSavedSession = useCallback(async (targetId: string, status: string) => {
+    if (busy) return;
+    setBusy(true);
+    setErrorBanner('');
+    try {
+      const endpoint =
+        status === 'paused_for_day'
+          ? `/api/guide/session/${encodeURIComponent(targetId)}/resume`
+          : `/api/guide/session/${encodeURIComponent(targetId)}`;
+      const res = await fetch(endpoint, {
+        method: status === 'paused_for_day' ? 'POST' : 'GET',
+        cache: 'no-store',
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.session) throw new Error(data?.error || 'Could not reopen session.');
+      setSession(data.session);
+      setTurns(data.turns ?? []);
+      if (data.session.subject_id) setSelectedSubjectId(data.session.subject_id);
+      setStoryStep(null);
+      setDrawerOpen(false);
+      setLockieState('greeting');
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Could not resume selected session.');
+    } finally {
+      setBusy(false);
+    }
+  }, [busy]);
+
+  const deleteHistoryItem = useCallback(async (targetId: string) => {
+    const res = await fetch(`/api/guide/session/${encodeURIComponent(targetId)}`, { method: 'DELETE' });
+    if (res.ok) {
+      setSessionHistory((prev) => prev.filter((item) => item.id !== targetId));
+      if (session?.id === targetId) {
+        setSession(null);
+        setTurns([]);
+        setStoryStep('pick_subject');
+      }
+    }
+  }, [session?.id]);
 
   const startSession = useCallback(
     async (
@@ -964,6 +1032,20 @@ export function LockieSessionChat({
                 ))}
               </select>
             )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setDrawerTab('history');
+                setDrawerOpen(true);
+                void loadSessionHistory();
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs font-semibold text-[var(--text)] hover:border-[var(--blue)]"
+              title="Resume or delete past Lockie sessions"
+            >
+              <History className="h-4 w-4 text-[var(--blue)]" />
+              <span className="hidden sm:inline">History</span>
+            </button>
 
             <button
               type="button"
@@ -1598,6 +1680,7 @@ export function LockieSessionChat({
                   { id: 'exam_prep', label: 'Sample Paper & Points', icon: FileText },
                   { id: 'mistakes', label: 'Mistakes', icon: CheckCircle2 },
                   { id: 'insights', label: 'Nudges & Batch', icon: MessageSquare },
+                  { id: 'history', label: 'History', icon: History },
                 ] as const
               ).map(({ id, label, icon: Icon }) => (
                 <button
@@ -1607,6 +1690,8 @@ export function LockieSessionChat({
                     setDrawerTab(id);
                     if (id === 'roadmap' || id === 'mindmap') {
                       void loadDrawerExtras(id);
+                    } else if (id === 'history') {
+                      void loadSessionHistory();
                     }
                   }}
                   className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ${
@@ -1828,6 +1913,82 @@ export function LockieSessionChat({
 
               {drawerTab === 'mistakes' && <MistakeNotebookPanel />}
               {drawerTab === 'insights' && <NudgeAndInsightsPanel />}
+              {drawerTab === 'history' && (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-bold text-[var(--text)]">Saved Lockie Sessions</h3>
+                      <p className="text-xs text-[var(--text-2)]">
+                        Auto-purged after 90 days. Pick up exact chat &amp; question state anytime.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDrawerOpen(false);
+                        setSession(null);
+                        setTurns([]);
+                        setSelectedChapters([]);
+                        setStoryStep('pick_subject');
+                        setLockieState('greeting');
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--amber)] px-3 py-2 text-xs font-semibold text-[#202B36]"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> New chat
+                    </button>
+                  </div>
+
+                  {historyLoading ? (
+                    <p className="text-xs text-[var(--text-2)]">Loading saved sessions...</p>
+                  ) : sessionHistory.length === 0 ? (
+                    <p className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-4 text-xs text-[var(--text-2)]">
+                      No saved Lockie sessions yet. Start any topic to save your progress automatically.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {sessionHistory.map((item) => (
+                        <div
+                          key={item.id}
+                          className={`flex items-center justify-between gap-3 rounded-xl border p-3 ${
+                            session?.id === item.id
+                              ? 'border-[var(--amber)] bg-[var(--amber-soft)]/20'
+                              : 'border-[var(--border)] bg-[var(--surface-2)]'
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-semibold text-[var(--blue-on-surface)]">
+                              {item.subject_code} · {item.status.replace('_', ' ')}
+                            </div>
+                            <div className="truncate text-sm font-semibold text-[var(--text)]">
+                              {item.chapter_title || item.subject_name}
+                            </div>
+                            <div className="text-[11px] text-[var(--text-2)]">
+                              Updated {new Date(item.last_activity_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => void resumeSavedSession(item.id, item.status)}
+                              className="rounded-lg bg-[var(--blue-strong)] px-2.5 py-1.5 text-xs font-semibold text-white"
+                            >
+                              Resume
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void deleteHistoryItem(item.id)}
+                              aria-label={`Delete session ${item.chapter_title || item.subject_name}`}
+                              className="rounded-lg p-1.5 text-[var(--danger-text)] hover:bg-[var(--danger-soft)]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
