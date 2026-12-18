@@ -262,14 +262,17 @@ export async function buildDraftTopicGraphProposal(
     const words = String(topic.name)
       .toLowerCase()
       .split(/\s+/)
-      .filter((w) => w.length >= 4);
+      .filter((w) => w.length >= 5);
 
     for (const res of resources) {
+      if (res.unit_id && topic.unit_id && res.unit_id !== topic.unit_id) {
+        continue; // Never cross-link another chapter's slides
+      }
       const matchingUnit = res.unit_id && topic.unit_id && res.unit_id === topic.unit_id;
       const resourceChunks = chunks.filter((c) => c.resource_id === res.id);
       const hitChunks = resourceChunks.filter((c) => {
         const lower = c.content.toLowerCase();
-        return words.some((w) => lower.includes(w));
+        return words.length > 0 && words.filter((w) => lower.includes(w)).length >= (matchingUnit ? 1 : 2);
       });
 
       if (!matchingUnit && hitChunks.length === 0) continue;
@@ -297,10 +300,16 @@ export async function buildDraftTopicGraphProposal(
       }
     }
 
-    // 3. Propose draft topic_questions matching battle_bank rows
+    // 3. Propose draft topic_questions matching battle_bank rows (never across different chapters!)
     for (const q of (bankRes.data ?? []) as Array<{ id: string; chapter_id: string | null; topic_id: string | null; question: string }>) {
+      if (q.chapter_id && topic.unit_id && q.chapter_id !== topic.unit_id) {
+        continue;
+      }
       const matchDirect = q.topic_id === topic.id || (q.chapter_id && q.chapter_id === topic.unit_id);
-      const matchText = words.length > 0 && words.some((w) => q.question.toLowerCase().includes(w));
+      const matchText =
+        !q.chapter_id &&
+        words.length >= 2 &&
+        words.filter((w) => q.question.toLowerCase().includes(w)).length >= 2;
       if (!matchDirect && !matchText) continue;
 
       const { error } = await db.from('topic_questions').upsert(

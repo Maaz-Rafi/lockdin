@@ -278,19 +278,24 @@ export async function submitSamplePaper(
 
     if (!graded.correct) {
       try {
-        await db.from('mistake_items').insert({
-          user_id: profile.id,
-          topic_id: isUuid(q.topicId) ? q.topicId : null,
-          subject_id: attempt.subject_id,
-          question_id: isUuid(q.id) ? q.id : null,
-          source_kind: 'other',
-          source_ref: 'Timed Sample Paper',
-          source_reference: { attemptId },
-          original_question: q.prompt.slice(0, 800),
-          incorrect_answer: String(ans ?? 'Skipped').slice(0, 200),
-          misconception_summary: `Sample paper gap in ${q.topicTitle}`,
-          correct_concept_summary: q.explanation.slice(0, 500),
-        });
+        await db.from('mistake_items').upsert(
+          {
+            user_id: profile.id,
+            topic_id: isUuid(q.topicId) ? q.topicId : null,
+            subject_id: attempt.subject_id,
+            question_id: isUuid(q.id) ? q.id : null,
+            source_kind: 'other',
+            source_ref: `sample:${attemptId}:${q.id}`,
+            source_reference: { attemptId, label: 'Timed Sample Paper' },
+            original_question: q.prompt.slice(0, 800),
+            incorrect_answer: String(ans ?? 'Skipped').slice(0, 200),
+            misconception_summary: `Sample paper gap in ${q.topicTitle}`,
+            correct_concept_summary: q.explanation.slice(0, 500),
+            status: 'due',
+            next_review_at: new Date().toISOString(),
+          },
+          { onConflict: 'user_id,source_kind,source_ref' },
+        );
       } catch {
         // Non-fatal
       }
@@ -387,7 +392,7 @@ export async function readLastPoints(
       .select('id, misconception_summary, correct_concept_summary')
       .eq('user_id', studentId)
       .eq('subject_id', subjectId)
-      .eq('status', 'active')
+      .in('status', ['due', 'scheduled'])
       .order('created_at', { ascending: false })
       .limit(8),
   ]);
@@ -421,7 +426,7 @@ export async function readLastNightPlan(
       .select('id, misconception_summary, correct_concept_summary')
       .eq('user_id', profile.id)
       .eq('subject_id', subjectId)
-      .eq('status', 'active')
+      .in('status', ['due', 'scheduled'])
       .limit(5),
     readRescueKitWindowState(db),
   ]);

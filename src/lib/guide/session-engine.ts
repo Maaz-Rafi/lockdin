@@ -1578,21 +1578,26 @@ export async function respondLockieSession(
     nextState.difficultyLevel = nextDifficulty;
 
     if (!graded.correct) {
-      // Save mistake safely to Mistake Notebook
+      // Save mistake safely to Mistake Notebook with unique per-question source_ref
       try {
-        await db.from('mistake_items').insert({
-          user_id: profile.id,
-          topic_id: isUuid(activeCheck.topicId) ? activeCheck.topicId : null,
-          subject_id: session.subject_id,
-          question_id: isUuid(currentQ.questionId) ? currentQ.questionId : null,
-          source_kind: 'other',
-          source_ref: currentQ.sourceLabel || 'Lockie Session',
-          source_reference: { sessionId, topicTitle: activeCheck.topicTitle },
-          original_question: currentQ.prompt.slice(0, 800),
-          incorrect_answer: displayStudentText.slice(0, 300),
-          misconception_summary: `Missed ${activeCheck.topicTitle}: ${currentQ.prompt.slice(0, 140)}`,
-          correct_concept_summary: currentQ.explanation.slice(0, 500),
-        });
+        await db.from('mistake_items').upsert(
+          {
+            user_id: profile.id,
+            topic_id: isUuid(activeCheck.topicId) ? activeCheck.topicId : null,
+            subject_id: session.subject_id,
+            question_id: isUuid(currentQ.questionId) ? currentQ.questionId : null,
+            source_kind: 'other',
+            source_ref: `guide:${sessionId}:${currentQ.questionId}`,
+            source_reference: { sessionId, topicTitle: activeCheck.topicTitle, sourceLabel: currentQ.sourceLabel },
+            original_question: currentQ.prompt.slice(0, 800),
+            incorrect_answer: displayStudentText.slice(0, 300),
+            misconception_summary: `Missed ${activeCheck.topicTitle}: ${currentQ.prompt.slice(0, 140)}`,
+            correct_concept_summary: currentQ.explanation.slice(0, 500),
+            status: 'due',
+            next_review_at: new Date().toISOString(),
+          },
+          { onConflict: 'user_id,source_kind,source_ref' },
+        );
       } catch {
         // Non-fatal
       }
@@ -2177,11 +2182,30 @@ export async function actionLockieSession(
   if (action === 'hint') {
     const { session } = await getLockieSession(db, profile.id, sessionId);
     const activeCheck = session.state?.activeCheck as
-      | { questions: LockieQuestionCardData[]; currentIndex: number }
+      | { questions: LockieQuestionCardData[]; currentIndex: number; hintStepByIndex?: Record<string, number> }
       | undefined;
     const q = activeCheck?.questions?.[activeCheck.currentIndex];
+    const hintStepMap = { ...(activeCheck?.hintStepByIndex ?? {}) };
+    const idxKey = String(activeCheck?.currentIndex ?? 0);
+    const step = Number(hintStepMap[idxKey] ?? 0);
+    const ladder = Array.isArray(q?.hintLadder) && q.hintLadder.length > 0 ? q.hintLadder : [];
     const hintText =
-      q?.hint || 'Check the key formula or definition in the cited slide pill just above.';
+      ladder[Math.min(step, Math.max(0, ladder.length - 1))] ||
+      q?.hint ||
+      'Write out the known values and the governing condition from the question stem first.';
+
+    if (activeCheck) {
+      hintStepMap[idxKey] = step + 1;
+      await db
+        .from('guide_sessions')
+        .update({
+          state: { ...session.state, activeCheck: { ...activeCheck, hintStepByIndex: hintStepMap } },
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', sessionId)
+        .eq('user_id', profile.id);
+    }
+
     const turn = await appendTurn(db, sessionId, profile.id, {
       speaker: 'lockie',
       stage: session.current_stage,

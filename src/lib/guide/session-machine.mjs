@@ -98,17 +98,19 @@ export function validateQuestionRelevance({
   if (expectedSubjectId && question.subject_id && question.subject_id !== expectedSubjectId) {
     return { valid: false, reason: 'subject_mismatch' };
   }
-  if (expectedChapterId && question.chapter_id && question.chapter_id !== expectedChapterId) {
-    return { valid: false, reason: 'chapter_mismatch' };
-  }
-  if (
-    expectedChapterId &&
-    !question.chapter_id &&
-    allowedTopicIds.length > 0 &&
-    question.topic_id &&
-    !allowedTopicIds.includes(question.topic_id)
-  ) {
-    return { valid: false, reason: 'topic_outside_chapter' };
+  if (expectedChapterId) {
+    if (question.chapter_id && question.chapter_id !== expectedChapterId) {
+      return { valid: false, reason: 'chapter_mismatch' };
+    }
+    if (!question.chapter_id) {
+      const hasTopicInChapter =
+        Boolean(question.topic_id) &&
+        allowedTopicIds.length > 0 &&
+        allowedTopicIds.includes(question.topic_id);
+      if (!hasTopicInChapter) {
+        return { valid: false, reason: 'topic_outside_chapter' };
+      }
+    }
   }
   return { valid: true, reason: null };
 }
@@ -360,4 +362,150 @@ export function verifySyllabusCoverage({ items = [], examType = null, selectedCh
     remainingTitles: remaining.map((i) => i.title),
     completedTitles: completed.map((i) => i.title),
   };
+}
+
+/**
+ * Deterministic prompt fingerprint for cross-assessment deduplication.
+ * @param {string} prompt
+ */
+export function buildQuestionFingerprint(prompt) {
+  const normalized = String(prompt || '')
+    .toLowerCase()
+    .replace(/\$\$?|\\begin\{[^}]+\}|\\end\{[^}]+\}/g, ' ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+  return normalized.slice(0, 160);
+}
+
+/**
+ * Flags trivial warm-up or Easy-tagged items so assessments default cleanly to Medium/Hard.
+ * @param {Record<string, any>} row
+ */
+export function isTrivialEasyQuestion(row) {
+  if (!row) return false;
+  const diff = String(row.difficulty || '').toLowerCase();
+  if (diff === 'easy') return true;
+  const srcObj = row.source && typeof row.source === 'object' ? row.source : {};
+  const label = `${srcObj.label || ''} ${srcObj.title || ''} ${row.sourceLabel || ''}`.toLowerCase();
+  return /\bwarm[- ]?up\b|_easy\b|\beasy\.pdf\b/.test(label);
+}
+
+/**
+ * Selects unseen questions prioritizing Medium/Hard mix and excluding seen fingerprints.
+ * @param {{
+ *   rows?: Array<Record<string, any>>;
+ *   limit?: number;
+ *   targetDifficulty?: string;
+ *   seenFingerprints?: Set<string> | string[];
+ *   mediumRatio?: number;
+ * }} [params]
+ */
+export function selectBalancedQuestionRows({
+  rows = [],
+  limit = 5,
+  targetDifficulty = 'hard',
+  seenFingerprints = new Set(),
+  mediumRatio = 0.6,
+} = {}) {
+  const seen = seenFingerprints instanceof Set ? seenFingerprints : new Set(seenFingerprints || []);
+  const allowEasy = String(targetDifficulty).toLowerCase() === 'easy';
+  const batchSeen = new Set();
+
+  const unseenNonTrivial = [];
+  for (const row of rows) {
+    const fp = buildQuestionFingerprint(row.question || row.prompt || '');
+    if (!fp || seen.has(fp) || batchSeen.has(fp)) continue;
+    if (!allowEasy && isTrivialEasyQuestion(row)) continue;
+    batchSeen.add(fp);
+    unseenNonTrivial.push(row);
+  }
+
+  if (unseenNonTrivial.length === 0) return [];
+
+  const mediums = unseenNonTrivial.filter((r) => String(r.difficulty || '').toLowerCase() === 'medium');
+  const hards = unseenNonTrivial.filter((r) => {
+    const d = String(r.difficulty || '').toLowerCase();
+    return d === 'hard' || d === 'exam_killer';
+  });
+
+  const desiredMedium =
+    targetDifficulty === 'exam_killer'
+      ? Math.max(0, Math.floor(limit * 0.25))
+      : targetDifficulty === 'medium'
+        ? Math.ceil(limit * 0.7)
+        : Math.round(limit * Number(mediumRatio || 0.6));
+
+  const picked = [];
+  const pickedIds = new Set();
+
+  for (const r of mediums.slice(0, desiredMedium)) {
+    const id = String(r.id || r.questionId || buildQuestionFingerprint(r.question || r.prompt));
+    if (!pickedIds.has(id)) {
+      picked.push(r);
+      pickedIds.add(id);
+    }
+  }
+  for (const r of hards) {
+    if (picked.length >= limit) break;
+    const id = String(r.id || r.questionId || buildQuestionFingerprint(r.question || r.prompt));
+    if (!pickedIds.has(id)) {
+      picked.push(r);
+      pickedIds.add(id);
+    }
+  }
+  for (const r of unseenNonTrivial) {
+    if (picked.length >= limit) break;
+    const id = String(r.id || r.questionId || buildQuestionFingerprint(r.question || r.prompt));
+    if (!pickedIds.has(id)) {
+      picked.push(r);
+      pickedIds.add(id);
+    }
+  }
+
+  return picked.slice(0, limit);
+}
+
+/**
+ * Produces distinct, problem-specific stepped hints without generic boilerplate fallbacks.
+ * @param {{ prompt?: string; workedSolution?: string[]; explanation?: string; topicTitle?: string; existingHints?: string[] }} [params]
+ */
+export function buildQuestionSpecificHints({
+  prompt = '',
+  workedSolution = [],
+  explanation = '',
+  topicTitle = 'this topic',
+  existingHints = [],
+} = {}) {
+  const cleanExisting = (existingHints || [])
+    .map((h) => String(h || '').trim())
+    .filter((h) => h.length > 8 && !/^Focus on the core rule for/i.test(h) && !/^Check the cited slide/i.test(h));
+  if (cleanExisting.length >= 2) return cleanExisting;
+
+  const steps = (workedSolution || []).map((s) => String(s || '').trim()).filter((s) => s.length > 10);
+  const hints = [...cleanExisting];
+
+  if (steps.length > 0 && hints.length === 0) {
+    const firstCue = steps[0].replace(/^Step\s*\d+\s*[:.)-]?\s*/i, '').slice(0, 140);
+    hints.push(`Start with setup: ${firstCue}${steps[0].length > 140 ? '…' : ''}`);
+  }
+  if (steps.length > 1 && hints.length < 2) {
+    const secondCue = steps[1].replace(/^Step\s*\d+\s*[:.)-]?\s*/i, '').slice(0, 140);
+    hints.push(`Next move: ${secondCue}${steps[1].length > 140 ? '…' : ''}`);
+  }
+
+  const trimmedPrompt = String(prompt || '').replace(/\s+/g, ' ').trim();
+  if (hints.length === 0 && trimmedPrompt) {
+    const numbersOrSymbols = trimmedPrompt.match(/[A-Za-z]\s*=|bmatrix|det|probability|elasticity|marginal|derivative|integral|matrix/i);
+    const cue = numbersOrSymbols
+      ? `Identify the given ${numbersOrSymbols[0].trim()} relationship in the prompt and write the standard ${topicTitle} equation before substituting.`
+      : `Extract every given constraint from the prompt ("${trimmedPrompt.slice(0, 65)}…") and match it to the governing ${topicTitle} condition.`;
+    hints.push(cue);
+  }
+  if (hints.length < 2 && explanation && explanation.trim().length > 15) {
+    hints.push(`Double-check your intermediate value using: ${explanation.trim().slice(0, 130)}${explanation.length > 130 ? '…' : ''}`);
+  }
+
+  return hints.length > 0
+    ? hints
+    : [`Break "${trimmedPrompt.slice(0, 60) || topicTitle}" into known inputs first, then apply the governing relation.`];
 }

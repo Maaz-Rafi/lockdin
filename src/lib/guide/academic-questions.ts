@@ -5,7 +5,12 @@ import OpenAI from 'openai';
 import { getStudentAIAvailability } from '@/lib/ai/gateway';
 import { openAIModels, openAIUsage } from '@/lib/ai/openai-responses.mjs';
 import { logActivity } from '@/lib/learning/activity-log';
-import { validateQuestionRelevance } from './session-machine.mjs';
+import {
+  buildQuestionFingerprint,
+  buildQuestionSpecificHints,
+  selectBalancedQuestionRows,
+  validateQuestionRelevance,
+} from './session-machine.mjs';
 
 export type AcademicDifficulty = 'easy' | 'medium' | 'hard' | 'exam_killer';
 
@@ -69,13 +74,6 @@ export interface AcademicQuestionMetadata {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID_RE.test(v);
 
-function difficultyOrderRank(target: AcademicDifficulty): Record<string, number> {
-  if (target === 'exam_killer') return { exam_killer: 0, hard: 1, medium: 2, easy: 3 };
-  if (target === 'medium') return { medium: 0, hard: 1, exam_killer: 2, easy: 3 };
-  if (target === 'easy') return { easy: 0, medium: 1, hard: 2, exam_killer: 3 };
-  return { hard: 0, exam_killer: 1, medium: 2, easy: 3 }; // default: Hard
-}
-
 function normalizeBankRow(
   row: Record<string, unknown>,
   topicTitle: string,
@@ -88,12 +86,21 @@ function normalizeBankRow(
       ? (row.answer_schema as AcademicQuestionMetadata['answerSchema'])
       : {};
   const answerType = String(row.answer_type || row.question_type || 'mcq') as AcademicAnswerType;
-  const hintLadder = Array.isArray(row.hint_ladder)
+  const rawHintLadder = Array.isArray(row.hint_ladder)
     ? row.hint_ladder.map(String).filter(Boolean)
     : [];
   const workedSolution = Array.isArray(row.worked_solution)
     ? row.worked_solution.map(String).filter(Boolean)
     : [String(row.explanation || 'Review the cited syllabus section.')];
+  const prompt = String(row.question);
+  const explanation = String(row.explanation || workedSolution[0] || '');
+  const hintLadder = buildQuestionSpecificHints({
+    prompt,
+    workedSolution,
+    explanation,
+    topicTitle,
+    existingHints: rawHintLadder,
+  });
 
   const srcLabel =
     typeof src.label === 'string'
@@ -111,17 +118,15 @@ function normalizeBankRow(
     difficulty: (row.difficulty as AcademicDifficulty) || 'hard',
     questionType: answerType,
     answerType,
-    prompt: String(row.question),
+    prompt,
     options: Array.isArray(row.options) ? row.options.map(String) : undefined,
     correctIndex: typeof row.correct === 'number' ? row.correct : Number(row.correct ?? 0),
     expectedNumber: typeof schema?.unitLabel === 'string' ? undefined : undefined,
     answerSchema: schema,
-    explanation: String(row.explanation || workedSolution[0] || ''),
+    explanation,
     workedSolution,
-    hintLadder: hintLadder.length
-      ? hintLadder
-      : [`Focus on the core rule for ${topicTitle}.`, workedSolution[0] || 'Check the cited slide carefully.'],
-    hint: hintLadder[0] || `Focus on ${topicTitle} fundamentals from your chapter slides.`,
+    hintLadder,
+    hint: hintLadder[0],
     sourceLabel: srcLabel,
     beyondNotes: Boolean(src.beyondNotes),
     validationMethod: String(row.validation_method || 'exact_choice'),
@@ -259,22 +264,40 @@ export async function fetchStrictChapterQuestions(params: {
     }
   }
 
-  // 5. Sort by adaptive difficulty rank (Hard/Exam Killer prioritized over trivial Easy!)
-  const rank = difficultyOrderRank(difficulty);
-  verifiedRows.sort((a, b) => {
-    const ra = rank[String(a.difficulty || 'medium')] ?? 2;
-    const rb = rank[String(b.difficulty || 'medium')] ?? 2;
-    if (ra !== rb) return ra - rb;
-    // Prefer direct topic match inside chapter
-    const ta = a.topic_id === topicId ? 0 : 1;
-    const tb = b.topic_id === topicId ? 0 : 1;
-    return ta - tb;
+  // 5. Read student_question_ledger so previously seen questions NEVER repeat across assessments
+  const scopeKey = isUuid(unitId) ? `${subjectId}:${unitId}` : subjectId;
+  const seenFingerprints = new Set<string>();
+  const recentSeenPrompts: string[] = [];
+  try {
+    const { data: ledgerRows } = await db
+      .from('student_question_ledger')
+      .select('question_fingerprint')
+      .eq('user_id', studentId)
+      .eq('scope_key', scopeKey)
+      .order('last_seen_at', { ascending: false })
+      .limit(120);
+    for (const lr of ledgerRows ?? []) {
+      const fp = String(lr.question_fingerprint || '');
+      if (fp) seenFingerprints.add(fp);
+    }
+  } catch {
+    // Stage 4 ledger table may not be applied yet cleanly
+  }
+
+  const pickedFromBank = selectBalancedQuestionRows({
+    rows: verifiedRows,
+    limit,
+    targetDifficulty: difficulty,
+    seenFingerprints,
   });
 
-  const pickedFromBank = verifiedRows.slice(0, limit);
   const results: AcademicQuestionMetadata[] = pickedFromBank.map((r, idx) =>
     normalizeBankRow(r, topicTitle, idx + 1, limit),
   );
+  for (const r of results) {
+    recentSeenPrompts.push(r.prompt.slice(0, 90));
+    seenFingerprints.add(buildQuestionFingerprint(r.prompt));
+  }
 
   // 6. Top up strictly from chapter materials via OpenAI Responses API if bank < limit
   if (results.length < limit) {
@@ -290,15 +313,48 @@ export async function fetchStrictChapterQuestions(params: {
       citations,
       difficulty,
       count: limit - results.length,
+      excludePrompts: recentSeenPrompts,
     });
-    results.push(...generated);
+    for (const g of generated) {
+      const fp = buildQuestionFingerprint(g.prompt);
+      if (fp && !seenFingerprints.has(fp)) {
+        seenFingerprints.add(fp);
+        results.push(g);
+      }
+    }
   }
 
-  return results.slice(0, limit).map((q, idx, arr) => ({
+  const finalResults = results.slice(0, limit).map((q, idx, arr) => ({
     ...q,
     index: idx + 1,
     total: arr.length,
   }));
+
+  // Record delivered questions in ledger so subsequent checks/tests serve fresh problems
+  if (finalResults.length > 0) {
+    try {
+      const nowIso = new Date().toISOString();
+      await db.from('student_question_ledger').upsert(
+        finalResults
+          .map((q) => ({
+            user_id: studentId,
+            subject_id: subjectId,
+            chapter_id: isUuid(unitId) ? unitId : null,
+            topic_id: isUuid(topicId) ? topicId : null,
+            scope_key: scopeKey,
+            question_id: q.questionId,
+            question_fingerprint: buildQuestionFingerprint(q.prompt),
+            last_seen_at: nowIso,
+          }))
+          .filter((row) => row.question_fingerprint.length > 0),
+        { onConflict: 'user_id,scope_key,question_fingerprint' },
+      );
+    } catch {
+      // Non-fatal prior to migration
+    }
+  }
+
+  return finalResults;
 }
 
 async function generateChapterExamQuestions(params: {
@@ -313,13 +369,14 @@ async function generateChapterExamQuestions(params: {
   citations: Array<{ title: string; pageNumber?: number | null }>;
   difficulty: AcademicDifficulty;
   count: number;
+  excludePrompts?: string[];
 }): Promise<AcademicQuestionMetadata[]> {
   const aiStatus = await getStudentAIAvailability(params.db, params.studentId);
   const apiKey = process.env.OPENAI_API_KEY?.trim();
 
   if (aiStatus.enabled && apiKey) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort('timeout'), 17000);
+    const timer = setTimeout(() => controller.abort('timeout'), 24000);
     try {
       const client = new OpenAI({ apiKey });
       const hasPassages = params.passages.length > 0;
@@ -327,7 +384,12 @@ async function generateChapterExamQuestions(params: {
         ? `CHAPTER-SCOPED MATERIALS:\n${params.passages.join('\n\n')}`
         : `No extracted chunks matched directly for "${params.topicTitle}". Set beyondNotes=true and create rigorous ${params.difficulty}-level TAPMI BBA exam problems strictly inside this exact topic.`;
 
-      const schemaInstruction = `Generate ${params.count} rigorous examination-grade question(s) at difficulty "${params.difficulty}" STRICTLY for subject "${params.subjectName}" and chapter/topic "${params.topicTitle}". NEVER borrow questions from any other chapter or topic!
+      const avoidClause =
+        params.excludePrompts && params.excludePrompts.length > 0
+          ? `\nDO NOT repeat or closely paraphrase any of these already-used stems: ${params.excludePrompts.join(' | ')}`
+          : '';
+
+      const schemaInstruction = `Generate ${params.count} rigorous examination-grade question(s) (mix ~60% medium, ~40% hard — NO trivial warm-ups) STRICTLY for subject "${params.subjectName}" and chapter/topic "${params.topicTitle}". NEVER borrow questions from any other chapter or topic!${avoidClause}
 Return ONLY valid JSON:
 {
   "questions": [
@@ -341,7 +403,7 @@ Return ONLY valid JSON:
       "expectedMatrix": [[1,2],[3,4]] (if matrix_grid),
       "answerSchema": { "rows": 2, "cols": 2, "variables": ["x"] },
       "keywords": ["..."] (if short_answer),
-      "hintLadder": ["Gentle nudge 1", "Key formula/step nudge 2"],
+      "hintLadder": ["Specific Hint 1 tailored to the numbers/terms in this exact problem", "Specific Hint 2 naming the next step without giving away the answer"],
       "workedSolution": ["Step 1: ...", "Step 2: ...", "Final takeaway: ..."],
       "explanation": "Concise exam takeaway",
       "sourceLabel": "${params.citations[0] ? `${params.citations[0].title}${params.citations[0].pageNumber ? `, slide ${params.citations[0].pageNumber}` : ''}` : hasPassages ? 'Chapter course materials' : 'Beyond your notes'}",
@@ -354,9 +416,9 @@ Return ONLY valid JSON:
         {
           model: openAIModels[0],
           instructions:
-            'You are an academic BBA examination setter and strict critic. Verify your own worked solution mathematically before returning JSON. Never leak unrelated chapters.',
+            'You are an academic BBA examination setter and strict mathematical critic. Double-check every arithmetic step, determinant, derivative, or case logic against your worked solution before emitting JSON. Never leak unrelated chapters or generic placeholder hints.',
           input: `${contextText}\n\n${schemaInstruction}`,
-          max_output_tokens: 1400,
+          max_output_tokens: 1800,
         },
         { signal: controller.signal },
       );
@@ -382,7 +444,13 @@ Return ONLY valid JSON:
           return items.slice(0, params.count).map((q, idx) => {
             const aType = String(q.answerType || 'short_answer') as AcademicAnswerType;
             const worked = Array.isArray(q.workedSolution) ? q.workedSolution.map(String) : [String(q.explanation || '')];
-            const hints = Array.isArray(q.hintLadder) ? q.hintLadder.map(String) : [];
+            const hints = buildQuestionSpecificHints({
+              prompt: String(q.prompt),
+              workedSolution: worked,
+              explanation: String(q.explanation || ''),
+              topicTitle: params.topicTitle,
+              existingHints: Array.isArray(q.hintLadder) ? q.hintLadder.map(String) : [],
+            });
             return {
               questionId: `gen-${randomUUID()}`,
               subjectId: params.subjectId,
@@ -407,7 +475,7 @@ Return ONLY valid JSON:
               keywords: Array.isArray(q.keywords) ? q.keywords.map(String) : undefined,
               explanation: String(q.explanation || worked.join(' ')),
               workedSolution: worked,
-              hintLadder: hints.length ? hints : [`Start by writing the core rule for ${params.topicTitle}.`],
+              hintLadder: hints,
               hint: hints[0],
               sourceLabel: String(q.sourceLabel || 'Chapter materials'),
               beyondNotes: Boolean(q.beyondNotes || !hasPassages),
