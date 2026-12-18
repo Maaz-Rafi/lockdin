@@ -18,10 +18,11 @@ import { AdminGuideAvatarPanel } from './AdminGuideAvatarPanel';
 import { AdminGuideContentQueue } from './AdminGuideContentQueue';
 import { AdminGuideKnowledgePanel } from './AdminGuideKnowledgePanel';
 import { AdminGuideSessionsPanel } from './AdminGuideSessionsPanel';
+import { AdminMemoryVideoPanel } from './AdminMemoryVideoPanel';
 import { useAdminSemester } from './AdminSemesterContext';
 import { sanitizeLockieText } from '@/lib/guide/persona.mjs';
 
-type AdminTab = 'settings' | 'sessions' | 'persona' | 'gates' | 'graph' | 'content' | 'knowledge' | 'analytics' | 'feedback';
+type AdminTab = 'settings' | 'sessions' | 'persona' | 'gates' | 'graph' | 'content' | 'knowledge' | 'memory_video' | 'analytics' | 'feedback';
 
 export function AdminGuideConsole() {
   const { matchesSubject } = useAdminSemester();
@@ -258,6 +259,7 @@ export function AdminGuideConsole() {
           { key: 'graph', label: 'Topic Graph', Icon: GitBranch },
           { key: 'content', label: 'Premium Content', Icon: Sparkles },
           { key: 'knowledge', label: 'Lockie Knowledge', Icon: History },
+          { key: 'memory_video', label: 'Memory Lab & Videos', Icon: Sparkles },
           { key: 'analytics', label: 'Analytics', Icon: History },
           { key: 'feedback', label: 'Quality Queue', Icon: ThumbsDown },
         ].map(({ key, label, Icon }) => (
@@ -908,6 +910,8 @@ export function AdminGuideConsole() {
           }}
         />
       )}
+
+      {tab === 'memory_video' && <AdminMemoryVideoPanel subjects={subjects} />}
 
       {tab === 'feedback' && (
         <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-3">

@@ -9,7 +9,8 @@ import { logActivity } from '@/lib/learning/activity-log';
 import { consumeEntitlement } from './entitlements-server';
 import { guideContext, guideDisabledResponse } from './server';
 import { buildLockieSystemInstructions, evaluateAssistantQuestionGuard, evaluateUpgradeNudgeEligibility, sanitizeLockieText } from './persona.mjs';
-import { executeGuideTool, GUIDE_OPENAI_TOOLS, type GuideToolRuntimeContext } from './tools';
+import { CAPABILITY_OPENAI_TOOLS, executeRegisteredCapability } from './capability-registry';
+import { type GuideToolRuntimeContext } from './tools';
 import { validateGuideAgentOutput } from './agent-cards.mjs';
 
 const MAX_TOOL_ROUNDS = 4;
@@ -187,8 +188,8 @@ export async function handleGuideChatRequest(request: Request) {
 
   // Preload calendar & progress summary once so Lockie never asks redundant questions
   const [cal, prog] = await Promise.all([
-    executeGuideTool('get_exam_calendar', { subjectId }, toolCtx),
-    executeGuideTool('get_progress', { subjectId }, toolCtx),
+    executeRegisteredCapability('get_exam_calendar', { subjectId }, toolCtx),
+    executeRegisteredCapability('get_progress', { subjectId }, toolCtx),
   ]);
 
   const hoursToNearestExam =
@@ -243,7 +244,7 @@ export async function handleGuideChatRequest(request: Request) {
               model,
               instructions,
               input: conversationItems,
-              tools: GUIDE_OPENAI_TOOLS,
+              tools: CAPABILITY_OPENAI_TOOLS,
               stream: true,
               store: false,
               max_output_tokens: 4096,
@@ -292,7 +293,7 @@ export async function handleGuideChatRequest(request: Request) {
             } catch {
               parsedArgs = {};
             }
-            const toolOutput = await executeGuideTool(call.name, parsedArgs, toolCtx);
+            const toolOutput = await executeRegisteredCapability(call.name, parsedArgs, toolCtx);
             nextItems.push({
               type: 'function_call',
               call_id: call.call_id,

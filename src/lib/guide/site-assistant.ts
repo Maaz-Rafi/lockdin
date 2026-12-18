@@ -6,6 +6,7 @@ import { logActivity } from '@/lib/learning/activity-log';
 import { getCanonicalChapterProgress } from '@/lib/learning/progress-server';
 import { type StudentContext } from '@/lib/learning/server';
 import { checkEntitlement, consumeEntitlement } from './entitlements-server';
+import { executeRegisteredCapability } from './capability-registry';
 import {
   buildContextualSuggestionChips,
   generateGroundedAnswer,
@@ -56,6 +57,8 @@ const VERIFIED_STUDENT_ROUTES = new Set([
   '/community',
   '/doubts',
   '/toppers',
+  '/memory-lab',
+  '/watch',
   '/premium',
   '/my-subscription',
   '/settings',
@@ -221,11 +224,26 @@ export async function runSiteAssistant(
   }
 
   const toolsUsed = ['search_site_knowledge', 'get_progress', 'get_exam_calendar', 'search_materials'];
-  const [ctxData, entitlement, aiAvailability] = await Promise.all([
+  const capCtx = {
+    db: context.db,
+    studentId: context.profile.id,
+    semester: context.profile.semester,
+    paid: context.paid,
+    authorizedResourceIds: new Set<string>(),
+    authorizedResourceTitles: new Map<string, string>(),
+  };
+  const wantsMemory = /\b(memory|mnemonic|trick|memorize|memorise|acronym|remember)\b/i.test(cleanMessage);
+  const wantsVideo = /\b(video|youtube|watch|walkthrough|lecture)\b/i.test(cleanMessage);
+
+  const [ctxData, entitlement, aiAvailability, memoryCap, videoCap] = await Promise.all([
     getAssistantContextData(context, cleanMessage, input.currentPath || '/'),
     checkEntitlement(context.db, context.profile.id, 'site_assistant'),
     getStudentAIAvailability(context.db, context.profile.id),
+    wantsMemory ? executeRegisteredCapability('get_memory_trick', { query: cleanMessage, subjectId: null }, capCtx) : Promise.resolve(null),
+    wantsVideo ? executeRegisteredCapability('get_video', { query: cleanMessage, subjectId: null }, capCtx) : Promise.resolve(null),
   ]);
+  if (wantsMemory && memoryCap?.ok) toolsUsed.push('get_memory_trick');
+  if (wantsVideo && videoCap?.ok) toolsUsed.push('get_video');
 
   // Deterministic fast-path for pure platform/navigation/calendar/progress queries (costs 0 AI credits)
   const lower = cleanMessage.toLowerCase();
@@ -339,11 +357,17 @@ export async function runSiteAssistant(
     `Student Subject Progress:\n${JSON.stringify(ctxData.progressRows)}`,
     `Accessible Course Excerpts:\n${JSON.stringify(ctxData.materialExcerpts)}`,
     `Accessible Resources:\n${JSON.stringify(ctxData.matchingResources.map((r) => ({ id: r.id, title: r.title, category: r.category })))}`,
+    ...(memoryCap?.ok && Number(memoryCap.count || 0) > 0
+      ? [`Memory Lab Tricks:\n${JSON.stringify(memoryCap.aids)}`]
+      : []),
+    ...(videoCap?.ok && Number(videoCap.count || 0) > 0
+      ? [`Curated Watch It Instead Videos:\n${JSON.stringify(videoCap.videos)}`]
+      : []),
     ``,
     `Strict Rules:`,
     `1. Give complete, thorough, well-structured explanations with headings, LaTeX math ($...$ / $$...$$), tables, formulas, and worked examples. When complete chapter notes are requested, cover EVERY topic listed in the Complete Chapter Outline — never truncate early.`,
     `2. Cite uploaded excerpts using exact title and page number. If using general academic knowledge beyond uploaded notes, set usedBeyondNotes = true and start that section with "**Beyond your notes**".${ctxData.webSearchEnabled ? ' If using live web search results, set usedWebSearch = true and label them "**From the web**".' : ''}`,
-    `3. ONLY include routes from Verified Knowledge Entries or /guide, /quiz, /vault, /subjects, /rescue-kit, /arena, /arena/group, /settings, /premium. Never invent routes or unverified facts.`,
+    `3. ONLY include routes from Verified Knowledge Entries or /guide, /quiz, /vault, /subjects, /rescue-kit, /memory-lab, /watch, /arena, /arena/group, /settings, /premium. Never invent routes or unverified facts.`,
   ].join('\n');
 
   const generated = await generateGroundedAnswer({

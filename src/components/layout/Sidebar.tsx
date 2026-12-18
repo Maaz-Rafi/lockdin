@@ -19,6 +19,8 @@ import {
   Compass,
   PanelLeftClose,
   PanelLeftOpen,
+  BrainCircuit,
+  PlayCircle,
 } from 'lucide-react';
 import { useMembershipTier } from '@/components/billing/MembershipIdentity';
 import { useStudent } from '@/components/auth/StudentProvider';
@@ -49,6 +51,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { title: 'The Vault', href: '/vault', icon: Archive },
       { title: 'Rescue Kit', href: '/rescue-kit', icon: LifeBuoy },
       { title: 'AI Study Companion', href: '/study-companion', icon: Sparkles },
+      { title: 'Memory Lab', href: '/memory-lab', icon: BrainCircuit },
+      { title: 'Watch It Instead', href: '/watch', icon: PlayCircle },
     ],
   },
   {
