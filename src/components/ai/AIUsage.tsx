@@ -8,6 +8,7 @@ type Usage = {
   resetAt: string | null;
   usage: Record<string, number>;
   targets: Record<string, number>;
+  allowanceUsedPct?: number;
 };
 
 const titles: Record<string, string> = {
@@ -47,12 +48,28 @@ export function AIUsage() {
             : 'Completed AI operations count toward your periodic allowance.'}
       </p>
       {!!values.length && (
-        <ul className="mt-2 space-y-1">
-          {values.map(([feature, target]) => (
-            <li key={feature}>
-              {titles[feature] ?? feature} · {data.usage[feature] ?? 0} of {target} completed
-            </li>
-          ))}
+        <ul className="mt-2 space-y-1.5">
+          {values.map(([feature, target]) => {
+            const used = data.usage[feature] ?? 0;
+            const requestPct = target > 0 ? Math.min(100, Math.round((used / target) * 100)) : 0;
+            const pct = typeof data.allowanceUsedPct === 'number' ? Math.max(requestPct, data.allowanceUsedPct) : requestPct;
+            return (
+              <li key={feature} className="space-y-1">
+                <div className="flex items-center justify-between gap-2 tabular-nums">
+                  <span>{titles[feature] ?? feature}</span>
+                  <span className="font-mono text-xs text-[var(--text-2)]">
+                    {used} of {target} completed
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-2)]">
+                  <div
+                    className="h-full rounded-full bg-[var(--accent)] transition-all"
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
       {!values.length && <p className="mt-2">Your current study tier allowances apply.</p>}

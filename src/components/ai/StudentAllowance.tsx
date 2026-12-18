@@ -5,7 +5,7 @@ import { useState } from 'react';
 const fields = [
   ['ordinary','Ordinary operations',10000],
   ['grades','Rescue Kit evaluations',10000],
-  ['spend_inr','Spending ceiling (INR)',10],
+  ['spend_inr','Spending ceiling (INR)',1000],
   ['bonus_credits','Bonus ordinary-operation credits',10000],
   ['bonus_tokens','Bonus tokens',1000000],
 ] as const;

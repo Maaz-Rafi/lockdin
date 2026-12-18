@@ -1,3 +1,4 @@
+import { computeAllowanceProgressPct } from '@/lib/ai/allowance-scale.mjs';
 import { getStudentAIAvailability, quotaEnforcementEnabled } from '@/lib/ai/gateway';
 import { failure, json, studentContext } from '@/lib/learning/server';
 import { provider, providerStatus } from '@/lib/ai/provider';
@@ -10,15 +11,15 @@ export async function GET() {
       db.rpc(openAI?'ai_openai_student_usage':'ai_gateway_student_usage',{p_student:profile.id}),
       getStudentAIAvailability(db, profile.id),
     ]);
-    if(openAI&&!error&&!data)return json({tier:'free',resetAt:null,usage:{},targets:{},mode:'unavailable',availability});
+    if(openAI&&!error&&!data)return json({tier:'free',resetAt:null,usage:{},targets:{},mode:'unavailable',allowanceUsedPct:0,availability});
     if (error || !data) throw new Error('AI usage unavailable');
     const { configuredEnforce, spentInr, spendCapInr, costInr, ...safeUsage } = data as Record<string, unknown>;
     void configuredEnforce;
-    void spentInr;
-    void spendCapInr;
     void costInr;
+    const allowanceUsedPct = computeAllowanceProgressPct(spentInr, spendCapInr);
     return json({
       ...safeUsage,
+      allowanceUsedPct,
       mode: configuredEnforce && (openAI ? providerStatus().isConfigured : quotaEnforcementEnabled()) ? 'enforced' : 'shadow',
       availability,
     });

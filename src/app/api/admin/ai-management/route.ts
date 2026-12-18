@@ -116,7 +116,7 @@ export async function POST(request: Request) {
       const settings = update === null ? null : {
         ordinary: update.ordinary === null ? null : number(update.ordinary, 0, 10000),
         grades: update.grades === null ? null : number(update.grades, 0, 10000),
-        spendInr: update.spendInr === null ? null : number(update.spendInr, 0, 45, false),
+        spendInr: update.spendInr === null ? null : number(update.spendInr, 0, 1000, false),
         bonusCredits: number(update.bonusCredits, 0, 10000),
         bonusTokens: number(update.bonusTokens, 0, 1000000),
       };
