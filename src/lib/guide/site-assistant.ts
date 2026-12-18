@@ -371,6 +371,8 @@ export async function runSiteAssistant(
   ].join('\n');
 
   const generated = await generateGroundedAnswer({
+    db: context.db,
+    studentId: context.profile.id,
     client,
     prompt,
     schema,

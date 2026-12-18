@@ -7,6 +7,7 @@ import { logActivity } from '@/lib/learning/activity-log';
 import { canPreview } from '@/lib/learning/policy.mjs';
 import { catalog, LearningError, rateLimit, type StudentContext } from '@/lib/learning/server';
 import { checkEntitlement, consumeEntitlement, refundEntitlement } from './entitlements-server';
+import { runHybridGuideJson, runHybridGuideText } from './hybrid-ai';
 import {
   buildExplainInsufficientMessage,
   EXPLAIN_MODE_META,
@@ -335,21 +336,20 @@ export async function generateSlideExplanation(
       evidence.nearbyContext ? `\nAdjacent Context:\n${evidence.nearbyContext}` : '',
     ].join('\n');
 
-    const response = await client.responses.create(
-      {
-        ...openAIRequest({
-          model: openAIModels[0],
-          prompt,
-          schema: null,
-          maxOutput: Math.min(maxOutput, 1800),
-          effort: 'low',
-        }),
-        text: { format: { type: 'text' } },
-      } as Parameters<typeof client.responses.create>[0],
-      { signal: AbortSignal.any([signal, AbortSignal.timeout(45000)]) },
-    );
+    const hybridResult = await runHybridGuideText({
+      db: context.db,
+      studentId: context.profile.id,
+      feature: 'guide_mode',
+      task: 'source-guide',
+      preferredTier: 'flash',
+      instructions: `Explain ONLY the visible slide/page in "${modeMeta.label}" mode (${modeMeta.description}). Keep it concise (120-240 words), structured, and include "${citationRef.citation}" at the end.`,
+      input: prompt,
+      maxOutputTokens: Math.min(maxOutput, 1800),
+      timeoutMs: 45000,
+      signal,
+    });
 
-    const outputText = String((response as { output_text?: string }).output_text ?? '').trim();
+    const outputText = String(hybridResult?.text ?? '').trim();
     if (!outputText) {
       throw new LearningError(502, 'Empty explanation returned. Please try again.', 'AI_EMPTY_RESPONSE');
     }
@@ -830,34 +830,54 @@ export async function advanceDocumentExplainJob(
       const startPage = batch[0]?.page ?? 1;
       const endPage = batch[batch.length - 1]?.page ?? startPage;
 
-      const resp = await client.responses.create(
-        {
-          ...openAIRequest({
-            model: openAIModels[0],
-            prompt: [
-              `You are Lockie, a senior BBA tutor explaining pages ${startPage}–${endPage} of "${resourceTitle}" (${totalPages} total pages).`,
-              `Create clear, concise teaching entries strictly for these pages:`,
-              `- batchSummary: 2 sentences summarizing pages ${startPage}–${endPage}.`,
-              `- walkthrough: entry per slide/page with pageNumber, title, complete teaching summary, keyConcept.`,
-              `- keyTerms, formulas (KaTeX $...$/$$...$$), workedExamples, practiceQuestions grounded ONLY in pages ${startPage}–${endPage}.`,
-              `- beyondNotes: leave empty unless external clarification is genuinely needed.`,
-              `\nPages ${startPage}–${endPage}:\n${batchText}`,
-            ].join('\n'),
-            schema: batchExplainSchema,
-            maxOutput: 2800,
-            effort: 'low',
-          }),
-        } as Parameters<typeof client.responses.create>[0],
-        {
-          signal: signal
-            ? AbortSignal.any([signal, AbortSignal.timeout(42000)])
-            : AbortSignal.timeout(42000),
-        },
-      );
+      const batchPrompt = [
+        `You are Lockie, a senior BBA tutor explaining pages ${startPage}–${endPage} of "${resourceTitle}" (${totalPages} total pages).`,
+        `Create clear, concise teaching entries strictly for these pages:`,
+        `- batchSummary: 2 sentences summarizing pages ${startPage}–${endPage}.`,
+        `- walkthrough: entry per slide/page with pageNumber, title, complete teaching summary, keyConcept.`,
+        `- keyTerms, formulas (KaTeX $...$/$$...$$), workedExamples, practiceQuestions grounded ONLY in pages ${startPage}–${endPage}.`,
+        `- beyondNotes: leave empty unless external clarification is genuinely needed.`,
+        `Return ONLY valid JSON matching keys: batchSummary, walkthrough, keyTerms, formulas, workedExamples, examFocus, practiceQuestions, beyondNotes.`,
+        `\nPages ${startPage}–${endPage}:\n${batchText}`,
+      ].join('\n');
 
-      const raw = String((resp as { output_text?: string }).output_text ?? '').trim();
-      if (!raw) throw new LearningError(502, 'Empty batch response.', 'AI_EMPTY_RESPONSE');
-      const parsed = JSON.parse(raw) as { batchSummary?: string } & Partial<FullDocSections>;
+      let parsed: ({ batchSummary?: string } & Partial<FullDocSections>) | null = null;
+      if (job.user_id) {
+        const hybridBatch = await runHybridGuideJson<{ batchSummary?: string } & Partial<FullDocSections>>({
+          db,
+          studentId: job.user_id,
+          feature: 'guide_mode',
+          task: 'source-guide',
+          preferredTier: 'lite',
+          instructions: 'Return structured batch explanation JSON grounded strictly in the provided pages.',
+          input: batchPrompt,
+          maxOutputTokens: 2800,
+          timeoutMs: 42000,
+          signal,
+        });
+        if (hybridBatch?.data) parsed = hybridBatch.data;
+      }
+      if (!parsed) {
+        const resp = await client.responses.create(
+          {
+            ...openAIRequest({
+              model: openAIModels[0],
+              prompt: batchPrompt,
+              schema: batchExplainSchema,
+              maxOutput: 2800,
+              effort: 'low',
+            }),
+          } as Parameters<typeof client.responses.create>[0],
+          {
+            signal: signal
+              ? AbortSignal.any([signal, AbortSignal.timeout(42000)])
+              : AbortSignal.timeout(42000),
+          },
+        );
+        const raw = String((resp as { output_text?: string }).output_text ?? '').trim();
+        if (!raw) throw new LearningError(502, 'Empty batch response.', 'AI_EMPTY_RESPONSE');
+        parsed = JSON.parse(raw) as { batchSummary?: string } & Partial<FullDocSections>;
+      }
 
       const merged: FullDocSections = {
         walkthrough: dedupeBy(
@@ -945,24 +965,42 @@ export async function advanceDocumentExplainJob(
       let finalOverview = nextSummaries.slice(0, 3).join(' ');
       let examFocus = merged.examFocus;
       try {
-        const reduceResp = await client.responses.create(
-          {
-            ...openAIRequest({
-              model: openAIModels[0],
-              prompt: [
-                `Synthesize a concise 3-4 sentence overview and 4-6 crisp examFocus takeaways for "${resourceTitle}" (${totalPages} pages) from these section summaries:`,
-                nextSummaries.map((s, idx) => `Section ${idx + 1}: ${s}`).join('\n'),
-              ].join('\n\n'),
-              schema: reduceOverviewSchema,
-              maxOutput: 1200,
-              effort: 'low',
-            }),
-          } as Parameters<typeof client.responses.create>[0],
-          { signal: AbortSignal.timeout(25000) },
-        );
-        const reduceRaw = String((reduceResp as { output_text?: string }).output_text ?? '').trim();
-        if (reduceRaw) {
-          const reduced = JSON.parse(reduceRaw) as { overview?: string; examFocus?: string[] };
+        const reducePrompt = [
+          `Synthesize a concise 3-4 sentence overview and 4-6 crisp examFocus takeaways for "${resourceTitle}" (${totalPages} pages) from these section summaries:`,
+          nextSummaries.map((s, idx) => `Section ${idx + 1}: ${s}`).join('\n'),
+        ].join('\n\n');
+        let reduced: { overview?: string; examFocus?: string[] } | null = null;
+        if (job.user_id) {
+          const hybridRed = await runHybridGuideJson<{ overview?: string; examFocus?: string[] }>({
+            db,
+            studentId: job.user_id,
+            feature: 'guide_mode',
+            task: 'study-pack',
+            preferredTier: 'frontier',
+            instructions: 'Return ONLY JSON with keys: overview (string), examFocus (string[]).',
+            input: reducePrompt,
+            maxOutputTokens: 1200,
+            timeoutMs: 25000,
+          });
+          if (hybridRed?.data) reduced = hybridRed.data;
+        }
+        if (!reduced) {
+          const reduceResp = await client.responses.create(
+            {
+              ...openAIRequest({
+                model: openAIModels[0],
+                prompt: reducePrompt,
+                schema: reduceOverviewSchema,
+                maxOutput: 1200,
+                effort: 'low',
+              }),
+            } as Parameters<typeof client.responses.create>[0],
+            { signal: AbortSignal.timeout(25000) },
+          );
+          const reduceRaw = String((reduceResp as { output_text?: string }).output_text ?? '').trim();
+          if (reduceRaw) reduced = JSON.parse(reduceRaw) as { overview?: string; examFocus?: string[] };
+        }
+        if (reduced) {
           if (reduced.overview?.trim()) finalOverview = reduced.overview.trim();
           if (Array.isArray(reduced.examFocus) && reduced.examFocus.length > 0) {
             examFocus = reduced.examFocus.slice(0, 8);
@@ -1190,26 +1228,23 @@ export async function generateFullDocumentExplanation(
     }
 
     try {
-      const client = new OpenAI({ apiKey });
-      const response = await client.responses.create(
-        {
-          ...openAIRequest({
-            model: openAIModels[0],
-            prompt: [
-              `You are Lockie teaching from "${resource.title}" (${evidence.pageCount} pages).`,
-              `Student follow-up question: ${followUpQuestion.trim().slice(0, 600)}`,
-              `Source document text:\n${evidence.combinedText.slice(0, 24000)}`,
-              `Rules: Cite exact page/slide numbers (e.g., "Slide 6"). Use clear KaTeX math ($...$/$$...$$). If answering beyond the slides, label clearly under "**Beyond your notes**".`,
-            ].join('\n\n'),
-            schema: null,
-            maxOutput: 1800,
-            effort: 'low',
-          }),
-          text: { format: { type: 'text' } },
-        } as Parameters<typeof client.responses.create>[0],
-        { signal: AbortSignal.any([signal, AbortSignal.timeout(45000)]) },
-      );
-      const ans = String((response as { output_text?: string }).output_text ?? '').trim();
+      const hybridAns = await runHybridGuideText({
+        db: context.db,
+        studentId: context.profile.id,
+        feature: 'guide_mode',
+        task: 'source-guide',
+        preferredTier: 'lite',
+        instructions: `Cite exact page/slide numbers (e.g., "Slide 6"). Use clear KaTeX math ($...$/$$...$$). If answering beyond the slides, label clearly under "**Beyond your notes**".`,
+        input: [
+          `You are Lockie teaching from "${resource.title}" (${evidence.pageCount} pages).`,
+          `Student follow-up question: ${followUpQuestion.trim().slice(0, 600)}`,
+          `Source document text:\n${evidence.combinedText.slice(0, 24000)}`,
+        ].join('\n\n'),
+        maxOutputTokens: 1800,
+        timeoutMs: 45000,
+        signal,
+      });
+      const ans = String(hybridAns?.text ?? '').trim();
       if (!ans) throw new LearningError(502, 'Empty answer returned. Please try again.', 'AI_EMPTY_RESPONSE');
 
       const base = existing
@@ -1454,39 +1489,57 @@ export async function generateFullDocumentExplanation(
   };
 
   try {
-    const client = new OpenAI({ apiKey });
-    const response = await client.responses.create(
-      {
-        ...openAIRequest({
-          model: openAIModels[0],
-          prompt: [
-            `You are Lockie, a senior BBA tutor teaching from "${resource.title}" (${evidence.pageCount} pages).`,
-            `Create a complete, high-clarity structured teaching breakdown covering ALL slides/pages provided:`,
-            `- overview: 3-4 clear sentences summarizing the whole document and how concepts build.`,
-            `- walkthrough: slide/section-by-slide teaching entries with accurate pageNumber, crisp title, complete explanation summary, and keyConcept.`,
-            `- keyTerms: essential definitions grounded in the document with pageNumber.`,
-            `- formulas: mathematical formulas/rules using KaTeX notation ($...$ or $$...$$) where relevant (or empty array if purely conceptual).`,
-            `- workedExamples: full step-by-step solved numerical/case examples grounded in the slides.`,
-            `- examFocus: common traps, exam angles, and must-remember takeaways.`,
-            `- practiceQuestions: 3-4 self-test questions with crisp answers and pageNumber.`,
-            `- beyondNotes: ONLY external clarifications clearly beyond the slides (keep empty if slides cover everything).`,
-            `Never invent slide numbers or fake professor hints.`,
-            `\nFull Extracted Document Content:\n${evidence.combinedText}`,
-          ].join('\n'),
-          schema: docSchema,
-          maxOutput: 4500,
-          effort: 'low',
-        }),
-      } as Parameters<typeof client.responses.create>[0],
-      { signal: AbortSignal.any([signal, AbortSignal.timeout(50000)]) },
-    );
+    const docPrompt = [
+      `You are Lockie, a senior BBA tutor teaching from "${resource.title}" (${evidence.pageCount} pages).`,
+      `Create a complete, high-clarity structured teaching breakdown covering ALL slides/pages provided:`,
+      `- overview: 3-4 clear sentences summarizing the whole document and how concepts build.`,
+      `- walkthrough: slide/section-by-slide teaching entries with accurate pageNumber, crisp title, complete explanation summary, and keyConcept.`,
+      `- keyTerms: essential definitions grounded in the document with pageNumber.`,
+      `- formulas: mathematical formulas/rules using KaTeX notation ($...$ or $$...$$) where relevant (or empty array if purely conceptual).`,
+      `- workedExamples: full step-by-step solved numerical/case examples grounded in the slides.`,
+      `- examFocus: common traps, exam angles, and must-remember takeaways.`,
+      `- practiceQuestions: 3-4 self-test questions with crisp answers and pageNumber.`,
+      `- beyondNotes: ONLY external clarifications clearly beyond the slides (keep empty if slides cover everything).`,
+      `Never invent slide numbers or fake professor hints.`,
+      `Return ONLY valid JSON matching keys: overview, walkthrough, keyTerms, formulas, workedExamples, examFocus, practiceQuestions, beyondNotes.`,
+      `\nFull Extracted Document Content:\n${evidence.combinedText}`,
+    ].join('\n');
 
-    const rawText = String((response as { output_text?: string }).output_text ?? '').trim();
-    if (!rawText) {
-      throw new LearningError(502, 'Empty document explanation returned. Please retry.', 'AI_EMPTY_RESPONSE');
+    let parsed: ({ overview?: string } & Partial<FullDocSections>) | null = null;
+    const hybridDoc = await runHybridGuideJson<{ overview?: string } & Partial<FullDocSections>>({
+      db: context.db,
+      studentId: context.profile.id,
+      feature: 'guide_mode',
+      task: 'study-pack',
+      preferredTier: 'frontier',
+      instructions: 'Return structured full-document explanation JSON grounded strictly in the slides.',
+      input: docPrompt,
+      maxOutputTokens: 4500,
+      timeoutMs: 50000,
+      signal,
+    });
+    if (hybridDoc?.data) {
+      parsed = hybridDoc.data;
+    } else {
+      const client = new OpenAI({ apiKey });
+      const response = await client.responses.create(
+        {
+          ...openAIRequest({
+            model: openAIModels[0],
+            prompt: docPrompt,
+            schema: docSchema,
+            maxOutput: 4500,
+            effort: 'low',
+          }),
+        } as Parameters<typeof client.responses.create>[0],
+        { signal: AbortSignal.any([signal, AbortSignal.timeout(50000)]) },
+      );
+      const rawText = String((response as { output_text?: string }).output_text ?? '').trim();
+      if (!rawText) {
+        throw new LearningError(502, 'Empty document explanation returned. Please retry.', 'AI_EMPTY_RESPONSE');
+      }
+      parsed = JSON.parse(rawText) as { overview?: string } & Partial<FullDocSections>;
     }
-
-    const parsed = JSON.parse(rawText) as { overview?: string } & Partial<FullDocSections>;
     const overview = String(parsed.overview ?? '').trim();
     if (!overview) {
       throw new LearningError(502, 'Incomplete document explanation returned. Please retry.', 'AI_EMPTY_RESPONSE');

@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import OpenAI from 'openai';
 import { getStudentAIAvailability } from '@/lib/ai/gateway';
-import { openAIModels, openAIUsage } from '@/lib/ai/openai-responses.mjs';
+import { openAIModels } from '@/lib/ai/openai-responses.mjs';
+import { runHybridGuideText, type HybridTier } from './hybrid-ai';
 import { checkMinorPromptSafety } from '@/lib/ai/safety.mjs';
 import { logActivity } from '@/lib/learning/activity-log';
 import { getEffectiveStudentSemester } from '@/lib/learning/semester-scope';
@@ -491,10 +492,11 @@ async function generateGroundedTutorText(params: {
   passages: string[];
   promptInstruction: string;
   fallbackText: string;
+  preferredTier?: HybridTier;
 }): Promise<{ text: string; aiUsed: boolean }> {
   const aiStatus = await getStudentAIAvailability(params.db, params.studentId);
-  const apiKey = process.env.OPENAI_API_KEY?.trim();
-  if (!aiStatus.enabled || !apiKey) {
+  const hasAnyKey = Boolean(process.env.OPENAI_API_KEY?.trim() || process.env.GEMINI_API_KEY?.trim());
+  if (!aiStatus.enabled || !hasAnyKey) {
     return { text: sanitizeSourcePassage(params.fallbackText), aiUsed: false };
   }
 
@@ -514,46 +516,36 @@ async function generateGroundedTutorText(params: {
     `- Never expose internal draft labels or cost metrics.`,
   ].join('\n');
 
-  const client = new OpenAI({ apiKey });
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort('timeout'), 28000);
-    try {
-      const response = await client.responses.create(
-        {
-          model: resolveGuideSessionModel(),
-          instructions,
-          input: `Subject: ${params.subjectName}\nTopic: ${params.topicTitle}\n\n${contextBlock}\n\nTask: ${params.promptInstruction}`,
-          max_output_tokens: 1800,
-        },
-        { signal: controller.signal },
-      );
-
-      const rawOut = String(response.output_text || '').trim();
-      const outputText = sanitizeSourcePassage(rawOut);
-      if (!outputText) {
-        return { text: sanitizeSourcePassage(params.fallbackText), aiUsed: false };
-      }
-
-      const usage = openAIUsage(response);
-      await logActivity(params.db, {
-        userId: params.studentId,
-        feature: 'guide_mode',
-        action: 'session:ai_turn',
-        status: 'completed',
-        summary: `${params.subjectName}: ${params.topicTitle}`.slice(0, 120),
-        metadata: { tokens: Number(usage?.totalTokenCount ?? 0) },
-      });
-
-      return { text: outputText, aiUsed: true };
-    } catch {
-      if (attempt === 0) continue;
+  try {
+    const result = await runHybridGuideText({
+      db: params.db,
+      studentId: params.studentId,
+      feature: 'guide_mode',
+      task: 'source-guide',
+      preferredTier: params.preferredTier ?? 'flash',
+      instructions,
+      input: `Subject: ${params.subjectName}\nTopic: ${params.topicTitle}\n\n${contextBlock}\n\nTask: ${params.promptInstruction}`,
+      maxOutputTokens: 1800,
+      timeoutMs: 28000,
+    });
+    const outputText = sanitizeSourcePassage(result?.text || '');
+    if (!outputText) {
       return { text: sanitizeSourcePassage(params.fallbackText), aiUsed: false };
-    } finally {
-      clearTimeout(timer);
     }
+
+    await logActivity(params.db, {
+      userId: params.studentId,
+      feature: 'guide_mode',
+      action: 'session:ai_turn',
+      status: 'completed',
+      summary: `${params.subjectName}: ${params.topicTitle}`.slice(0, 120),
+      metadata: { tokens: result?.totalTokens ?? 0, provider: result?.provider, model: result?.model },
+    });
+
+    return { text: outputText, aiUsed: true };
+  } catch {
+    return { text: sanitizeSourcePassage(params.fallbackText), aiUsed: false };
   }
-  return { text: sanitizeSourcePassage(params.fallbackText), aiUsed: false };
 }
 
 async function appendTurn(
@@ -1995,6 +1987,7 @@ export async function actionLockieSession(
       passages,
       promptInstruction: instructionByMode[mode] || instructionByMode.slower,
       fallbackText: buildCleanStructuredFallback(topicTitle, citations),
+      preferredTier: mode === 'example' ? 'flash' : 'lite',
     });
 
     const updatedAngles = [...prevAngles, angleTag].slice(-10);

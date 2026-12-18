@@ -1,10 +1,9 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import OpenAI from 'openai';
 import { getStudentAIAvailability } from '@/lib/ai/gateway';
-import { openAIModels, openAIUsage } from '@/lib/ai/openai-responses.mjs';
 import { logActivity } from '@/lib/learning/activity-log';
 import { getEffectiveStudentSemester } from '@/lib/learning/semester-scope';
+import { runHybridGuideJson } from './hybrid-ai';
 
 export interface ApprovedMemoryAid {
   id: string;
@@ -115,47 +114,40 @@ export async function generatePersonalMemoryAid(params: {
     aiUsed: false,
   };
 
-  if (!aiStatus.enabled || !apiKey) return fallback;
+  const hasAnyKey = Boolean(process.env.OPENAI_API_KEY?.trim() || process.env.GEMINI_API_KEY?.trim());
+  if (!aiStatus.enabled || !hasAnyKey) return fallback;
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort('timeout'), 16000);
   try {
-    const client = new OpenAI({ apiKey });
-    const resp = await client.responses.create(
-      {
-        model: process.env.OPENAI_GUIDE_MODEL?.trim() || openAIModels[0],
-        instructions:
-          'You create sticky, accurate memory tricks (acronyms, rhymes, visual hooks) for first-year TAPMI BBA students. Return ONLY JSON: {"mnemonic": string, "explanation": string, "formulaCue": string}. Never sacrifice accuracy.',
-        input: `Subject: ${params.subjectName}\nConcept: ${params.topicTitle}\nContext: ${params.conceptSummary || 'Core syllabus concept'}`,
-        max_output_tokens: 400,
-      },
-      { signal: controller.signal },
-    );
+    const res = await runHybridGuideJson<{ mnemonic?: string; explanation?: string; formulaCue?: string }>({
+      db: params.db,
+      studentId: params.studentId,
+      feature: 'guide_mode',
+      task: 'flashcards',
+      preferredTier: 'lite',
+      instructions:
+        'You create sticky, accurate memory tricks (acronyms, rhymes, visual hooks) for first-year TAPMI BBA students. Return ONLY JSON: {"mnemonic": string, "explanation": string, "formulaCue": string}. Never sacrifice accuracy.',
+      input: `Subject: ${params.subjectName}\nConcept: ${params.topicTitle}\nContext: ${params.conceptSummary || 'Core syllabus concept'}`,
+      maxOutputTokens: 450,
+      timeoutMs: 18000,
+    });
+    if (!res?.data?.mnemonic) return fallback;
 
-    const match = String(resp.output_text || '').match(/\{[\s\S]*\}/);
-    if (!match) return fallback;
-    const parsed = JSON.parse(match[0]) as { mnemonic?: string; explanation?: string; formulaCue?: string };
-    if (!parsed.mnemonic) return fallback;
-
-    const usage = openAIUsage(resp);
     await logActivity(params.db, {
       userId: params.studentId,
       feature: 'guide_mode',
       action: 'memory_lab:generate',
       status: 'completed',
       summary: `Generated memory trick for ${params.topicTitle}`.slice(0, 120),
-      metadata: { tokens: Number(usage?.totalTokenCount ?? 0) },
+      metadata: { tokens: res.totalTokens, provider: res.provider, model: res.model },
     });
 
     return {
-      mnemonic: String(parsed.mnemonic).slice(0, 500),
-      explanation: String(parsed.explanation || fallback.explanation).slice(0, 900),
-      formulaCue: String(parsed.formulaCue || '').slice(0, 260),
+      mnemonic: String(res.data.mnemonic).slice(0, 500),
+      explanation: String(res.data.explanation || fallback.explanation).slice(0, 900),
+      formulaCue: String(res.data.formulaCue || '').slice(0, 260),
       aiUsed: true,
     };
   } catch {
     return fallback;
-  } finally {
-    clearTimeout(timer);
   }
 }

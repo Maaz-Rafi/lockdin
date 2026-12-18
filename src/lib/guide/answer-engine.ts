@@ -4,6 +4,7 @@ import OpenAI from 'openai';
 import { openAIModels, openAIRequest } from '@/lib/ai/openai-responses.mjs';
 import { getEffectiveStudentSemester } from '@/lib/learning/semester-scope';
 import { catalog, type StudentContext } from '@/lib/learning/server';
+import { runHybridGuideJson } from './hybrid-ai';
 
 export interface CompleteChapterOutline {
   subjectName: string;
@@ -143,6 +144,8 @@ export function validateAnswerCompleteness(
 }
 
 export async function generateGroundedAnswer(params: {
+  db?: SupabaseClient;
+  studentId?: string;
   client: OpenAI;
   prompt: string;
   schema: Record<string, unknown>;
@@ -151,26 +154,7 @@ export async function generateGroundedAnswer(params: {
   outline: CompleteChapterOutline | null;
   signal: AbortSignal;
 }) {
-  const basePayload = openAIRequest({
-    model: openAIModels[0],
-    prompt: params.prompt,
-    schema: params.schema,
-    maxOutput: 4500,
-    effort: 'medium',
-  }) as Record<string, unknown>;
-
-  if (params.webSearchEnabled) {
-    basePayload.tools = [{ type: 'web_search' }];
-  }
-
-  const res = await params.client.responses.create(
-    basePayload as unknown as Parameters<typeof params.client.responses.create>[0],
-    { signal: AbortSignal.any([params.signal, AbortSignal.timeout(40000)]) },
-  );
-
-  const rawText = String((res as { output_text?: string }).output_text ?? '').trim();
-  if (!rawText) throw new Error('Lockie returned an empty response. Please try again.');
-  const parsed = JSON.parse(rawText) as {
+  type GroundedParsed = {
     answer?: string;
     usedBeyondNotes?: boolean;
     usedWebSearch?: boolean;
@@ -182,6 +166,53 @@ export async function generateGroundedAnswer(params: {
       pageNumber?: number;
     }>;
   };
+  let parsed: GroundedParsed | null = null;
+
+  if (params.db && params.studentId && !params.webSearchEnabled) {
+    try {
+      const hybrid = await runHybridGuideJson<GroundedParsed>({
+        db: params.db,
+        studentId: params.studentId,
+        feature: 'guide_mode',
+        task: params.outline ? 'study-pack' : 'source-guide',
+        preferredTier: params.outline ? 'frontier' : 'flash',
+        instructions:
+          'You are Lockie, the site-wide personal tutor on LOCKD.IN. Return ONLY valid JSON with keys: answer (string), usedBeyondNotes (boolean), usedWebSearch (boolean), suggestedActions (array of {type,label,href,resourceId,pageNumber}).',
+        input: params.prompt,
+        maxOutputTokens: 4500,
+        timeoutMs: 40000,
+        signal: params.signal,
+      });
+      if (hybrid?.data?.answer) {
+        parsed = hybrid.data;
+      }
+    } catch {
+      // Fallback to OpenAI below
+    }
+  }
+
+  if (!parsed) {
+    const basePayload = openAIRequest({
+      model: openAIModels[0],
+      prompt: params.prompt,
+      schema: params.schema,
+      maxOutput: 4500,
+      effort: 'medium',
+    }) as Record<string, unknown>;
+
+    if (params.webSearchEnabled) {
+      basePayload.tools = [{ type: 'web_search' }];
+    }
+
+    const res = await params.client.responses.create(
+      basePayload as unknown as Parameters<typeof params.client.responses.create>[0],
+      { signal: AbortSignal.any([params.signal, AbortSignal.timeout(40000)]) },
+    );
+
+    const rawText = String((res as { output_text?: string }).output_text ?? '').trim();
+    if (!rawText) throw new Error('Lockie returned an empty response. Please try again.');
+    parsed = JSON.parse(rawText) as GroundedParsed;
+  }
 
   let answer = String(parsed.answer ?? '').trim();
   const check = validateAnswerCompleteness(params.question, answer, params.outline);
