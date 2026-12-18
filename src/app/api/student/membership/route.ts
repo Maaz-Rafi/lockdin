@@ -38,8 +38,10 @@ export async function GET() {
     if (sourceOnlyAI()) benefits.push('AI Studio and Battle Arena with eligible course material');
     else if (syntheticAI() && (process.env.MEMBERSHIP_AI_STAGING_USERS || '').split(',').map(id => id.trim()).includes(profile.id))
       benefits.push('Synthetic staging tests for AI study tools and Battle Arena');
+    const ready = !membership.trial && checkoutEnabled(profile.id);
+    const isTestMode = ready && (process.env.RAZORPAY_KEY_ID ?? '').trim().startsWith('rzp_test_');
     return json({ membership, purchases, offers, benefits,
-      testCheckout: !membership.trial && checkoutEnabled(profile.id), asOf: Date.now() });
+      checkoutReady: ready, testCheckout: isTestMode, asOf: Date.now() });
   } catch (error) { return failure(error); }
 }
 
@@ -78,7 +80,7 @@ export async function POST(request: Request) {
     if (coupon && !/^[A-Z0-9-]{3,32}$/.test(coupon)) throw new LearningError(400, quoteMessages.coupon);
     const reserve = input.action === 'reserve';
     await rateLimit(db, (reserve ? 'billing-order:' : 'billing-coupon:') + profile.id, reserve ? 5 : 12, 60);
-    if (reserve && (!config || !checkoutEnabled(profile.id))) throw new LearningError(503, 'Test checkout is unavailable.');
+    if (reserve && (!config || !checkoutEnabled(profile.id))) throw new LearningError(503, 'Checkout is currently unavailable.');
     if (reserve && (typeof input.request !== 'string' || !uuid.test(input.request) || !input.quote || typeof input.quote !== 'object'))
       throw new LearningError(400, 'Review the quote before checking out.');
 

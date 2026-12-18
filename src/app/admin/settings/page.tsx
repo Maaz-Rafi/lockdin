@@ -25,22 +25,28 @@ export default function AdminSettingsPage() {
           : 'API key missing',
     ],
     [
-      'Razorpay Test Mode checkout',
+      'Razorpay checkout',
       billing.enabled
-        ? billing.allowlistConfigured
-          ? 'Enabled (staging test allowlist)'
-          : 'Enabled (staging Test Mode)'
-        : billing.targetOk && billing.credentialsOk && billing.flagEnabled && !billing.checkoutEnabled
-          ? 'Paused (separate re-enable flag is off)'
-        : billing.targetOk && billing.credentialsOk && billing.flagEnabled && billing.allowlistRequired && !billing.allowlistConfigured
-          ? 'Disabled (configure the staging test-account allowlist)'
-        : billing.hasLiveKey
-          ? 'Blocked (live key rejected in staging)'
-          : !billing.targetOk
-            ? 'Blocked (non-staging Supabase target)'
-            : !billing.credentialsOk
-              ? 'Unavailable (test credentials missing)'
-              : 'Disabled (staging checkout flags are off)',
+        ? billing.mode === 'live'
+          ? billing.allowlistConfigured
+            ? 'Enabled (Live Mode · allowlisted students)'
+            : 'Enabled (Live Mode)'
+          : billing.allowlistConfigured
+            ? 'Enabled (Test Mode · allowlisted students)'
+            : 'Enabled (Test Mode)'
+        : !billing.targetOk
+          ? process.env.NEXT_PUBLIC_SUPABASE_URL === 'https://cbspfkhtjigovxjhfrst.supabase.co'
+            ? 'Disabled (set BILLING_PRODUCTION_APPROVED=true)'
+            : 'Blocked (unapproved Supabase target)'
+          : !billing.checkoutEnabled
+            ? 'Disabled (set MEMBERSHIP_CHECKOUT_ENABLED=true)'
+            : billing.hasLiveKey && !billing.productionApproved
+              ? 'Blocked (live key requires BILLING_PRODUCTION_APPROVED=true)'
+              : !billing.credentialsOk
+                ? 'Unavailable (Razorpay credentials missing)'
+                : billing.allowlistRequired && !billing.allowlistConfigured
+                  ? 'Disabled (configure the staging test-account allowlist)'
+                  : 'Disabled (set MEMBERSHIP_TEST_CHECKOUT=true for test keys)',
     ],
     ['Study pack free tier confirmation', process.env.STUDY_FREE_TIER_CONFIRMED === '1' ? 'Enabled' : 'Pending'],
     ['Document upload limit', `${limits.maxUploadMb} MB`],

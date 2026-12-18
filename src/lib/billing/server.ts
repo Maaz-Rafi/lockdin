@@ -2,20 +2,24 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { LearningError } from '@/lib/learning/server';
-import { captureConfirmed, findOrder, orderPayments, readPayment, settlement, testGateway } from '../../../supabase/functions/_shared/membership-payments';
-import { getBillingDiagnostics, isStagingOrLocalBillingTarget, isTestCheckoutEnabled } from './checkout-gate.mjs';
+import { captureConfirmed, findOrder, orderPayments, razorpayGateway, readPayment, settlement } from '../../../supabase/functions/_shared/membership-payments';
+import { getBillingDiagnostics, isBillingTargetAllowed, isCheckoutEnabled, isProductionBillingApproved } from './checkout-gate.mjs';
 import type { Purchase } from './types';
 
 const safePurchaseFields = 'id,snapshot,listed,amount,state,reserved_until,created_at,starts_at,expires_at,refunded_amount';
 type StoredPurchase = Purchase & { provider_order: string | null; student_id: string };
 
 export function billingGateway() {
-  if (!isStagingOrLocalBillingTarget(process.env)) return null;
-  return testGateway(process.env.RAZORPAY_KEY_ID, process.env.RAZORPAY_KEY_SECRET);
+  if (!isBillingTargetAllowed(process.env)) return null;
+  return razorpayGateway(
+    process.env.RAZORPAY_KEY_ID,
+    process.env.RAZORPAY_KEY_SECRET,
+    isProductionBillingApproved(process.env),
+  );
 }
 
 export function checkoutEnabled(studentId?: string) {
-  return isTestCheckoutEnabled(studentId, process.env) && !!billingGateway();
+  return isCheckoutEnabled(studentId, process.env) && !!billingGateway();
 }
 
 export function billingDiagnostics() {
@@ -56,7 +60,7 @@ export async function attachOrder(db: SupabaseClient, purchase: StoredPurchase, 
 
 export async function reconcilePurchase(db: SupabaseClient, purchase: StoredPurchase, paymentId?: string) {
   const config = billingGateway();
-  if (!config) throw new LearningError(503, 'Razorpay Test Mode is not configured.');
+  if (!config) throw new LearningError(503, 'Razorpay is not configured.');
   const expired = Date.parse(purchase.reserved_until) <= Date.now();
   if (!purchase.provider_order && (expired || Date.now() - Date.parse(purchase.created_at) >= 30_000)) {
     const match = await findOrder(config, purchase.id);

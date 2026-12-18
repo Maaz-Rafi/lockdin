@@ -37,8 +37,17 @@ export function isAllowedWebhookTarget(url?: string, env: Record<string, string 
   return allowlist.includes(normalized);
 }
 
+export function razorpayGateway(key?: string, secret?: string, allowLive = false): GatewayConfig | null {
+  const normalizedKey = typeof key === 'string' ? key.trim() : '';
+  const normalizedSecret = typeof secret === 'string' ? secret.trim() : '';
+  if (!normalizedSecret) return null;
+  if (normalizedKey.startsWith('rzp_test_')) return { key: normalizedKey, secret: normalizedSecret };
+  if (allowLive && normalizedKey.startsWith('rzp_live_')) return { key: normalizedKey, secret: normalizedSecret };
+  return null;
+}
+
 export function testGateway(key?: string, secret?: string): GatewayConfig | null {
-  return key?.startsWith('rzp_test_') && secret ? { key, secret } : null;
+  return razorpayGateway(key, secret, false);
 }
 
 async function call<T>(config: GatewayConfig, path: string, payload?: object): Promise<T> {

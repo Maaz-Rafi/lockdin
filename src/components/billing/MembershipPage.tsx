@@ -10,7 +10,7 @@ import { MembershipCard } from './MembershipCard';
 import { formatDate, formatPrice, type Membership, type Plan, type Purchase, type Quote } from '@/lib/billing/types';
 
 type Offer = Plan & { id: string; quote: Quote };
-type Data = { offers: Offer[]; purchases: Purchase[]; membership: Membership; benefits?: string[]; testCheckout: boolean; asOf: number };
+type Data = { offers: Offer[]; purchases: Purchase[]; membership: Membership; benefits?: string[]; checkoutReady?: boolean; testCheckout: boolean; asOf: number };
 type Checkout = { order: string; key: string };
 type CheckoutResponse = { razorpay_payment_id: string; razorpay_signature: string };
 type Update = { purchase: Purchase; checkout?: Checkout | null };
@@ -136,7 +136,7 @@ export function MembershipPage({ account = false }: { account?: boolean }) {
       ['captured', 'disputed'].includes(p.state),
   );
   const monthly = data?.offers.find((item) => item.months === 1)?.amount;
-  const canPurchase = data?.testCheckout === true && !data.membership.trial;
+  const canPurchase = Boolean(data && (data.checkoutReady ?? data.testCheckout) === true && !data.membership.trial);
   const activeTier: 'free' | 'launch' | 'premium' =
     data?.membership.paidUntil || data?.membership.grantUntil || (data?.membership.premium && !data?.membership.trial)
       ? 'premium'

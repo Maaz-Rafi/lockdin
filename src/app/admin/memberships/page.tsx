@@ -128,7 +128,7 @@ export default function MembershipAdmin() {
       setError(''); void load(page, period).then(setData).catch(reason => setError(reason.message));
     }}>Try again</button>}
     {data && (section === 'Overview' || section === 'Analytics') && <>
-      <p className="text-sm text-[var(--text-2)]">Staging payment figures are Razorpay test amounts.</p>
+      <p className="text-sm text-[var(--text-2)]">Payment figures reflect verified Razorpay transactions.</p>
       {section === 'Analytics' && <form className={panel + ' ' + grid} onSubmit={event => onForm(event, form => {
         const selected = dates(form);
         setPeriod((selected.starts_at ? '&from=' + encodeURIComponent(selected.starts_at) : '') +

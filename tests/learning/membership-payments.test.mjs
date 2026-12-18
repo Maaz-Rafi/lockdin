@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import test from 'node:test';
-import { isAllowedWebhookTarget, readWebhook, settlement, testGateway, verifySignature } from '../../supabase/functions/_shared/membership-payments.ts';
-import { getBillingDiagnostics, isTestCheckoutEnabled } from '../../src/lib/billing/checkout-gate.mjs';
+import { isAllowedWebhookTarget, razorpayGateway, readWebhook, settlement, testGateway, verifySignature } from '../../supabase/functions/_shared/membership-payments.ts';
+import { getBillingDiagnostics, isCheckoutEnabled, isTestCheckoutEnabled } from '../../src/lib/billing/checkout-gate.mjs';
 import { streamStudyContent } from '../../src/lib/gemini/stream-study.mjs';
 
 test('checkout accepts only test credentials and signatures bind to both stored IDs', async () => {
@@ -104,4 +104,45 @@ test('webhook target allowlist is default-deny and blocks Production without exp
   assert.equal(isAllowedWebhookTarget(local, { ALLOWED_SUPABASE_URLS: `${staging}, ${local}` }), true, 'local allowed when allowlisted');
   assert.equal(isAllowedWebhookTarget(prod, { ALLOWED_SUPABASE_URLS: prod }), false, 'production blocked by default even if allowlisted');
   assert.equal(isAllowedWebhookTarget(prod, { ALLOWED_SUPABASE_URLS: prod, BILLING_PRODUCTION_APPROVED: 'true' }), true, 'production allowed only with explicit approval');
+});
+
+test('production live checkout requires explicit approval and supports all approved students unless allowlisted', () => {
+  assert.equal(razorpayGateway('rzp_live_example', 'sample', false), null);
+  assert.deepEqual(razorpayGateway('rzp_live_example', 'sample', true), { key: 'rzp_live_example', secret: 'sample' });
+
+  const prodBase = {
+    NODE_ENV: 'production',
+    NEXT_PUBLIC_SUPABASE_URL: 'https://cbspfkhtjigovxjhfrst.supabase.co',
+    RAZORPAY_KEY_ID: 'rzp_live_123456',
+    RAZORPAY_KEY_SECRET: 'live_secret',
+    MEMBERSHIP_CHECKOUT_ENABLED: 'true',
+  };
+
+  assert.equal(isCheckoutEnabled('student-1', prodBase), false, 'production live checkout stays off without BILLING_PRODUCTION_APPROVED');
+  assert.equal(
+    isCheckoutEnabled('student-1', { ...prodBase, BILLING_PRODUCTION_APPROVED: 'true' }),
+    true,
+    'approved production live checkout allows any approved student by default',
+  );
+  assert.equal(
+    isCheckoutEnabled('student-2', { ...prodBase, BILLING_PRODUCTION_APPROVED: 'true', MEMBERSHIP_TEST_CHECKOUT_USERS: 'student-1' }),
+    false,
+    'optional allowlist still restricts when configured',
+  );
+  assert.equal(
+    isCheckoutEnabled('student-1', {
+      ...prodBase,
+      BILLING_PRODUCTION_APPROVED: 'true',
+      RAZORPAY_KEY_ID: 'rzp_test_123456',
+      MEMBERSHIP_TEST_CHECKOUT: 'true',
+    }),
+    true,
+    'approved production also supports Razorpay Test Mode when explicitly flagged',
+  );
+
+  const liveDiag = getBillingDiagnostics({ ...prodBase, BILLING_PRODUCTION_APPROVED: 'true' });
+  assert.equal(liveDiag.enabled, true);
+  assert.equal(liveDiag.mode, 'live');
+  assert.equal(liveDiag.productionApproved, true);
+  assert.equal(liveDiag.liveCredentialsOk, true);
 });
