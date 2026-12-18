@@ -431,7 +431,7 @@ export function DocumentViewer({
             type="button"
             onClick={() => applyZoom(100, 'page')}
             className={`hidden sm:inline-flex min-h-9 items-center rounded-lg px-2 text-xs ${
-              fitMode === 'page' && zoom === 100 ? 'bg-[var(--blue-soft)] font-semibold text-[var(--blue-strong)]' : 'hover:bg-[var(--surface-3)]'
+              fitMode === 'page' && zoom === 100 ? 'bg-[var(--blue-soft)] font-semibold text-[var(--blue-on-surface)]' : 'hover:bg-[var(--surface-3)]'
             }`}
           >
             Fit Page
@@ -440,7 +440,7 @@ export function DocumentViewer({
             type="button"
             onClick={() => applyZoom(125, 'width')}
             className={`hidden sm:inline-flex min-h-9 items-center rounded-lg px-2 text-xs ${
-              fitMode === 'width' ? 'bg-[var(--blue-soft)] font-semibold text-[var(--blue-strong)]' : 'hover:bg-[var(--surface-3)]'
+              fitMode === 'width' ? 'bg-[var(--blue-soft)] font-semibold text-[var(--blue-on-surface)]' : 'hover:bg-[var(--surface-3)]'
             }`}
           >
             Fit Width

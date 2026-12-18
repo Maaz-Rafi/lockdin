@@ -154,7 +154,7 @@ export function MistakeNotebookPanel() {
             <li key={item.id} className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 space-y-2">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--blue-strong)]">
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--blue-on-surface)]">
                     <BookOpen size={12} />
                     {item.topics?.name || 'Concept review'} · Interval {item.interval_days}d
                   </span>

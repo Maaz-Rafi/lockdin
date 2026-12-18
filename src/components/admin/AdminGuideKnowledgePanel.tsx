@@ -259,7 +259,7 @@ export function AdminGuideKnowledgePanel({
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-bold text-[var(--text)]">{item.title}</span>
-                  <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 font-mono text-[11px] text-[var(--blue-strong)]">
+                  <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 font-mono text-[11px] text-[var(--blue-on-surface)]">
                     {item.route}
                   </span>
                   <span className="text-[11px] text-[var(--text-2)]">v{item.version}</span>

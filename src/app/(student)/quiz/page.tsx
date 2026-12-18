@@ -195,7 +195,7 @@ function QuizArena() {
             {(search.get('topic') || search.get('chapter')) && (
               <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--blue)]/30 bg-[var(--blue-soft)] px-3 py-2 text-xs text-[var(--text)]">
                 <span>Prefilled from Guide Mode</span>
-                <Link href="/quiz" className="font-semibold text-[var(--blue-strong)] underline">
+                <Link href="/quiz" className="font-semibold text-[var(--blue-on-surface)] underline">
                   Reset
                 </Link>
               </div>

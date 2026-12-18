@@ -574,6 +574,7 @@ export function AdminGuideConsole() {
                 <th className="py-2 pr-3">Tier</th>
                 <th className="py-2 pr-3">Daily limit</th>
                 <th className="py-2 pr-3">Free trial credits</th>
+                <th className="py-2 pr-3">Monthly free</th>
                 <th className="py-2 pr-3">Enabled</th>
                 <th className="py-2">Action</th>
               </tr>
@@ -629,6 +630,19 @@ export function AdminGuideConsole() {
                   </td>
                   <td className="py-2.5 pr-3">
                     <input
+                      type="number"
+                      min={0}
+                      value={Number(g.monthly_free_limit ?? 0)}
+                      onChange={(e) => {
+                        const copy = [...gates];
+                        copy[idx] = { ...g, monthly_free_limit: Number(e.target.value) };
+                        setGates(copy);
+                      }}
+                      className="w-20 min-h-9 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 text-[var(--text)]"
+                    />
+                  </td>
+                  <td className="py-2.5 pr-3">
+                    <input
                       type="checkbox"
                       checked={Boolean(g.enabled)}
                       onChange={(e) => {
@@ -642,7 +656,7 @@ export function AdminGuideConsole() {
                     <button
                       type="button"
                       onClick={() => void saveGate(g)}
-                      className="min-h-9 rounded-lg bg-[var(--blue-soft)] px-3 font-semibold text-[var(--blue)] hover:bg-[var(--blue)] hover:text-white"
+                      className="min-h-9 rounded-lg bg-[var(--blue-soft)] px-3 font-semibold text-[var(--blue-on-surface)] hover:bg-[var(--blue-strong)] hover:text-white"
                     >
                       Save
                     </button>

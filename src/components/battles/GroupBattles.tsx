@@ -36,17 +36,23 @@ export function CreateOrJoinGroupBattle() {
   const [joinCode, setJoinCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const reqIdRef = useRef<string | null>(null);
+  const reqSigRef = useRef<{ sig: string; id: string } | null>(null);
 
   const selectedSubject = subject || course?.subjects[0]?.id || '';
+  const formSig = `${selectedSubject}:${chapter}:${difficulty}:${count}:${timer}:${maxPlayers}:${hostModeratesOnly}`;
 
   const createRoom = async (e: FormEvent) => {
     e.preventDefault();
     if (busy || !selectedSubject) return;
+    if (course && !course.paid) {
+      setError('Hosting a group quiz room requires an active LOCKD+ subscription.');
+      return;
+    }
     setBusy(true);
     setError('');
-    const requestId = reqIdRef.current ?? crypto.randomUUID();
-    reqIdRef.current = requestId;
+    const requestId =
+      reqSigRef.current?.sig === formSig ? reqSigRef.current.id : crypto.randomUUID();
+    reqSigRef.current = { sig: formSig, id: requestId };
     try {
       const res = await hubFetch<{ id: string; roomCode: string }>(GROUP_API, {
         action: 'create',
@@ -59,9 +65,10 @@ export function CreateOrJoinGroupBattle() {
         maxPlayers: Number(maxPlayers),
         hostParticipates: !hostModeratesOnly,
       });
-      reqIdRef.current = null;
+      reqSigRef.current = null;
       router.push(`/arena/group/${res.id}`);
     } catch (err) {
+      reqSigRef.current = null;
       setError(err instanceof Error ? err.message : 'Could not create group room.');
     } finally {
       setBusy(false);
@@ -276,7 +283,7 @@ export function GroupBattleRoom({ roomId }: { roomId: string }) {
     const t = window.setTimeout(() => void loadRoom(), 0);
     const timer = window.setInterval(() => {
       if (!document.hidden) void loadRoom();
-    }, state?.status === 'active' || state?.status === 'waiting' ? 2500 : 12000);
+    }, state?.status === 'active' || state?.status === 'waiting' || state?.status === 'preparing' ? 2500 : 12000);
     return () => {
       window.clearTimeout(t);
       window.clearInterval(timer);

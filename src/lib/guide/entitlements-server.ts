@@ -2,13 +2,14 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getStudentAIAvailability } from '@/lib/ai/gateway';
 import { logActivity } from '@/lib/learning/activity-log';
-import { evaluateFeatureEntitlement, istDateKey } from './entitlements.mjs';
+import { evaluateFeatureEntitlement, istDateKey, istMonthKey } from './entitlements.mjs';
 
 export type FeatureGateRow = {
   feature_key: string;
   tier: 'free' | 'premium' | 'launch_pass';
   daily_limit: number | null;
   free_trial_credits: number;
+  monthly_free_limit?: number;
   enabled: boolean;
   title: string;
   description: string;
@@ -92,7 +93,7 @@ async function readVerifiedLaunchPassActive(db: SupabaseClient): Promise<{
 export async function readAllFeatureGates(db: SupabaseClient): Promise<FeatureGateRow[]> {
   const { data, error } = await db
     .from('feature_gates')
-    .select('feature_key, tier, daily_limit, free_trial_credits, enabled, title, description')
+    .select('*')
     .order('feature_key');
   if (error) return [];
   return (data ?? []) as FeatureGateRow[];
@@ -104,11 +105,12 @@ export async function checkEntitlement(
   featureKey: string,
 ) {
   const todayIst = istDateKey();
+  const monthPrefixIst = istMonthKey();
 
   const [gateRes, membershipRes, usageRes, aiAvailability, studentProfile] = await Promise.all([
     db
       .from('feature_gates')
-      .select('feature_key, tier, daily_limit, free_trial_credits, enabled, title, description')
+      .select('*')
       .eq('feature_key', featureKey)
       .maybeSingle(),
     db.rpc('membership_for_student', { p_student: userId }),
@@ -181,9 +183,12 @@ export async function checkEntitlement(
 
   let dailyUsed = 0;
   let trialUsed = 0;
+  let monthlyFreeUsed = 0;
   for (const row of usageRes.data ?? []) {
     if (row.usage_kind === 'free_trial') trialUsed += 1;
-    else if (row.usage_date_ist === todayIst) dailyUsed += 1;
+    else if (row.usage_kind === 'monthly_free' && String(row.usage_date_ist || '').startsWith(monthPrefixIst)) {
+      monthlyFreeUsed += 1;
+    } else if (row.usage_date_ist === todayIst) dailyUsed += 1;
   }
 
   const result = evaluateFeatureEntitlement({
@@ -191,6 +196,7 @@ export async function checkEntitlement(
     membership: membershipRes.data,
     dailyUsed,
     trialUsed,
+    monthlyFreeUsed,
     aiPaused,
   });
 
@@ -220,13 +226,15 @@ export async function consumeEntitlement(
   let rpcData: unknown = null;
   let rpcError: unknown = null;
   try {
-    const rpcPromise = db.rpc('consume_feature_entitlement', {
+    const rpcPromise = db.rpc('consume_feature_entitlement_v2', {
       p_user: userId,
       p_feature: featureKey,
       p_request_id: requestId,
-      p_use_trial: precheck.useTrialCredit,
+      p_use_trial: Boolean(precheck.useTrialCredit),
+      p_use_monthly_free: Boolean(precheck.useMonthlyFree),
       p_daily_limit: precheck.dailyLimit,
       p_trial_limit: precheck.trialCreditsTotal,
+      p_monthly_free_limit: precheck.monthlyFreeTotal ?? 0,
       p_usage_date_ist: istDateKey(),
     });
     const timeoutPromise = new Promise<{ data: null; error: Error }>((resolve) =>
@@ -238,15 +246,31 @@ export async function consumeEntitlement(
     };
     rpcData = raced.data;
     rpcError = raced.error;
+    // Graceful compatibility if SQL v2 RPC isn't migrated yet and feature is not monthly_free
+    if (rpcError && !precheck.useMonthlyFree && String((rpcError as { message?: string }).message || '').includes('consume_feature_entitlement_v2')) {
+      const legacy = await db.rpc('consume_feature_entitlement', {
+        p_user: userId,
+        p_feature: featureKey,
+        p_request_id: requestId,
+        p_use_trial: Boolean(precheck.useTrialCredit),
+        p_daily_limit: precheck.dailyLimit,
+        p_trial_limit: precheck.trialCreditsTotal,
+        p_usage_date_ist: istDateKey(),
+      });
+      rpcData = legacy.data;
+      rpcError = legacy.error;
+    }
   } catch (err) {
     rpcError = err;
   }
 
   if (rpcError || !Array.isArray(rpcData) || !rpcData[0]) {
-    // Narrow, verified Launch Pass fallback when ledger RPC transiently fails
+    // Narrow fallback ONLY for verified Launch Pass / Paid accounts when ledger RPC transiently fails
     const campaign = await readVerifiedLaunchPassActive(db);
     const launchPassVerified =
-      precheck.accessSource === 'launch_pass' || precheck.accessSource === 'paid' || campaign.active;
+      !precheck.useMonthlyFree &&
+      !precheck.useTrialCredit &&
+      (precheck.accessSource === 'launch_pass' || precheck.accessSource === 'paid' || campaign.active);
 
     if (
       launchPassVerified &&
@@ -294,8 +318,10 @@ export async function consumeEntitlement(
     usage_kind: string;
     daily_used: number;
     trial_used: number;
+    monthly_used?: number;
     deduplicated: boolean;
   };
+  const monthlyUsed = Number(row.monthly_used ?? precheck.monthlyFreeUsed ?? 0);
 
   return {
     ...precheck,
@@ -304,6 +330,26 @@ export async function consumeEntitlement(
     dailyUsed: row.daily_used,
     trialCreditsUsed: row.trial_used,
     trialCreditsRemaining: Math.max(0, precheck.trialCreditsTotal - row.trial_used),
+    monthlyFreeUsed: monthlyUsed,
+    monthlyFreeRemaining: Math.max(0, (precheck.monthlyFreeTotal ?? 0) - monthlyUsed),
     deduplicated: row.deduplicated,
   };
+}
+
+export async function refundEntitlement(
+  db: SupabaseClient,
+  userId: string,
+  featureKey: string,
+  requestId: string,
+): Promise<boolean> {
+  try {
+    const { data, error } = await db.rpc('refund_feature_entitlement', {
+      p_user: userId,
+      p_feature: featureKey,
+      p_request_id: requestId,
+    });
+    return !error && Boolean(data);
+  } catch {
+    return false;
+  }
 }

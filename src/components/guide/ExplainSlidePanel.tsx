@@ -6,7 +6,9 @@ import { BookOpen, RefreshCw, Send, Sparkles, X } from 'lucide-react';
 import { Lockie } from '@/components/guide/Lockie';
 import { GuideMarkdown } from '@/components/guide/GuideMarkdown';
 import { AcademicPaperCard } from '@/components/guide/AcademicPaperCard';
+import { SourcesExpander } from '@/components/guide/SourcesExpander';
 import { learningRequest } from '@/components/learning/use-learning';
+import { hasMathContent } from '@/lib/markdown/math-normalize';
 
 interface FullDocSections {
   walkthrough: Array<{ pageNumber: number; title: string; summary: string; keyConcept?: string }>;
@@ -24,7 +26,10 @@ type DocExplainResponse = {
   resourceTitle: string;
   fileKind: string;
   pageCount: number;
-  status: 'approved' | 'draft' | 'rejected' | 'insufficient_text';
+  processedPages?: number;
+  totalPages?: number;
+  status: 'queued' | 'processing' | 'approved' | 'draft' | 'rejected' | 'failed' | 'insufficient_text';
+  errorMessage?: string | null;
   isShared: boolean;
   adminPinned: boolean;
   cached: boolean;
@@ -116,6 +121,26 @@ export function ExplainSlidePanel({
     };
   }, [open, resourceId]);
 
+  useEffect(() => {
+    if (!open || !data || (data.status !== 'processing' && data.status !== 'queued')) return;
+    let active = true;
+    const timer = window.setInterval(() => {
+      void learningRequest(`/api/guide/documents/${encodeURIComponent(resourceId)}/explain/status`)
+        .then((next: DocExplainResponse) => {
+          if (!active) return;
+          if (next.overview) {
+            cacheRef.current.set(resourceId, next);
+          }
+          setData(next);
+        })
+        .catch(() => undefined);
+    }, 2600);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [open, resourceId, data]);
+
   const handleGenerate = async (followUpQuestion?: string) => {
     if (generating) return;
     setGenerating(true);
@@ -123,11 +148,10 @@ export function ExplainSlidePanel({
     setUpgradePrompt('');
     try {
       const res: DocExplainResponse = await learningRequest(
-        `/api/guide/resources/${encodeURIComponent(resourceId)}/explain`,
+        `/api/guide/documents/${encodeURIComponent(resourceId)}/explain`,
         {
           method: 'POST',
           body: JSON.stringify({
-            scope: 'full_doc',
             followUpQuestion: followUpQuestion || undefined,
             requestId: crypto.randomUUID(),
           }),
@@ -174,7 +198,7 @@ export function ExplainSlidePanel({
       <button
         type="button"
         onClick={() => onJumpToPage(targetPage)}
-        className="inline-flex min-h-7 items-center rounded-md border border-[#B7C8D3] bg-[#F4F6F8] px-2 py-0.5 text-[11px] font-semibold text-[#4F7391] hover:border-[#4F7391]"
+        className="inline-flex min-h-7 items-center rounded-md border border-[var(--line-strong)] bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-semibold text-[var(--blue-on-surface)] hover:border-[var(--accent)]"
       >
         Jump to p.{targetPage}
       </button>
@@ -264,6 +288,44 @@ export function ExplainSlidePanel({
           </div>
         )}
 
+        {data && (data.status === 'processing' || data.status === 'queued') && (
+          <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-[var(--blue-on-surface)]">
+                Processing document guide…
+              </span>
+              <span className="font-mono tabular-nums text-[var(--text-2)]">
+                {data.processedPages ?? 0}/{data.totalPages ?? data.pageCount} pages
+              </span>
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-3)]">
+              <div
+                className="h-full rounded-full bg-[var(--accent)] transition-all"
+                style={{
+                  width: `${Math.max(8, Math.min(100, Math.round(((data.processedPages ?? 0) * 100) / Math.max(1, data.totalPages ?? data.pageCount))))}%`,
+                }}
+              />
+            </div>
+          </div>
+        )}
+
+        {!loading && !generating && data?.status === 'failed' && (
+          <div
+            role="alert"
+            className="space-y-2 rounded-xl border border-[var(--danger)]/40 bg-[var(--danger-soft)] p-3 text-sm text-[var(--danger-text)]"
+          >
+            <p>{data.errorMessage || 'Document explanation could not finish. Retry safely.'}</p>
+            <button
+              type="button"
+              onClick={() => void handleGenerate()}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text)]"
+            >
+              <RefreshCw size={14} />
+              Try again
+            </button>
+          </div>
+        )}
+
         {!loading && !generating && upgradePrompt && (
           <div className="space-y-2.5 rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-soft)] p-3 text-sm text-[var(--text)]">
             <p className="font-medium">{upgradePrompt}</p>
@@ -280,16 +342,17 @@ export function ExplainSlidePanel({
           <div className="space-y-3">
             {activeTab === 'overview' && (
               <AcademicPaperCard
+                variant={hasMathContent(data.overview) ? 'paper' : 'bubble'}
                 title={data.resourceTitle}
                 subtitle={data.cached ? 'Cached breakdown' : 'Complete document guide'}
                 content={data.overview}
               >
                 {sections.examFocus.length > 0 && (
-                  <div className="mt-3 border-t border-[#E5E0D5] pt-2.5">
-                    <p className="text-xs font-bold uppercase tracking-wide text-[#4F7391]">
+                  <div className="mt-3 border-t border-[var(--line)] pt-2.5">
+                    <p className="text-xs font-bold uppercase tracking-wide text-[var(--blue-on-surface)]">
                       Exam Focus &amp; Takeaways
                     </p>
-                    <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-[#202B36]">
+                    <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-[var(--text)]">
                       {sections.examFocus.map((item, i) => (
                         <li key={i}>{item}</li>
                       ))}
@@ -297,8 +360,8 @@ export function ExplainSlidePanel({
                   </div>
                 )}
                 {sections.beyondNotes.length > 0 && (
-                  <div className="mt-3 rounded-xl border border-[#B7C8D3] bg-[#EBF0F4] p-2.5 text-xs text-[#202B36]">
-                    <p className="font-bold text-[#4F7391]">Beyond your notes</p>
+                  <div className="mt-3 rounded-xl border border-[var(--line-strong)] bg-[var(--surface-2)] p-2.5 text-xs text-[var(--text)]">
+                    <p className="font-bold text-[var(--blue-on-surface)]">Beyond your notes</p>
                     <ul className="mt-1 list-disc space-y-1 pl-4">
                       {sections.beyondNotes.map((note, i) => (
                         <li key={i}>{note}</li>
@@ -314,18 +377,17 @@ export function ExplainSlidePanel({
                 {sections.walkthrough.map((step, i) => (
                   <div
                     key={i}
-                    className="rounded-xl border border-[#D4CFC2] bg-[#FDFCF8] p-3 text-[#202B36] space-y-1.5"
-                    style={{ colorScheme: 'light' }}
+                    className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 text-[var(--text)] space-y-1.5"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#4F7391]">
+                      <span className="text-xs font-bold text-[var(--blue-on-surface)]">
                         Slide/Page {step.pageNumber} · {step.title}
                       </span>
                       {jumpButton(step.pageNumber)}
                     </div>
                     <GuideMarkdown content={step.summary} />
                     {step.keyConcept && (
-                      <p className="text-[11px] font-medium text-[#5B6B7A]">
+                      <p className="text-[11px] font-medium text-[var(--text-2)]">
                         Key concept: {step.keyConcept}
                       </p>
                     )}
@@ -337,16 +399,16 @@ export function ExplainSlidePanel({
             {activeTab === 'terms' && (
               <div className="space-y-3">
                 {sections.formulas.length > 0 && (
-                  <AcademicPaperCard title="Formulas &amp; Equations" content="">
+                  <AcademicPaperCard variant="paper" title="Formulas &amp; Equations" content="">
                     <div className="space-y-2.5">
                       {sections.formulas.map((f, i) => (
-                        <div key={i} className="rounded-lg border border-[#E5E0D5] bg-white p-2.5 space-y-1">
+                        <div key={i} className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)] p-2.5 space-y-1">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-bold">{f.name}</span>
+                            <span className="text-xs font-bold text-[var(--text)]">{f.name}</span>
                             {jumpButton(f.pageNumber)}
                           </div>
                           <GuideMarkdown content={f.expression} />
-                          {f.note && <p className="text-xs text-[#5B6B7A]">{f.note}</p>}
+                          {f.note && <p className="text-xs text-[var(--text-2)]">{f.note}</p>}
                         </div>
                       ))}
                     </div>
@@ -355,14 +417,13 @@ export function ExplainSlidePanel({
                 {sections.keyTerms.map((t, i) => (
                   <div
                     key={i}
-                    className="rounded-xl border border-[#D4CFC2] bg-[#FDFCF8] p-3 text-[#202B36] space-y-1"
-                    style={{ colorScheme: 'light' }}
+                    className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 text-[var(--text)] space-y-1"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold">{t.term}</span>
+                      <span className="text-xs font-bold text-[var(--text)]">{t.term}</span>
                       {jumpButton(t.pageNumber)}
                     </div>
-                    <p className="text-xs leading-relaxed">{t.definition}</p>
+                    <p className="text-xs leading-relaxed text-[var(--text-2)]">{t.definition}</p>
                   </div>
                 ))}
               </div>
@@ -375,6 +436,7 @@ export function ExplainSlidePanel({
                 ) : (
                   sections.workedExamples.map((ex, i) => (
                     <AcademicPaperCard
+                      variant="paper"
                       key={i}
                       title={ex.title}
                       sourceLabel={ex.pageNumber ? `Slide/Page ${ex.pageNumber}` : undefined}
@@ -393,13 +455,12 @@ export function ExplainSlidePanel({
                 {sections.practiceQuestions.map((pq, i) => (
                   <details
                     key={i}
-                    className="rounded-xl border border-[#D4CFC2] bg-[#FDFCF8] p-3 text-[#202B36]"
-                    style={{ colorScheme: 'light' }}
+                    className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 text-[var(--text)]"
                   >
-                    <summary className="cursor-pointer text-xs font-bold">
+                    <summary className="cursor-pointer text-xs font-bold text-[var(--text)]">
                       Q{i + 1}. <GuideMarkdown content={pq.question} />
                     </summary>
-                    <div className="mt-2 border-t border-[#E5E0D5] pt-2 text-xs">
+                    <div className="mt-2 border-t border-[var(--line)] pt-2 text-xs text-[var(--text)]">
                       <GuideMarkdown content={pq.answer} />
                       <div className="mt-1.5">{jumpButton(pq.pageNumber)}</div>
                     </div>
@@ -410,21 +471,23 @@ export function ExplainSlidePanel({
 
             {followUps.map((item, idx) => (
               <div key={idx} className="space-y-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 text-xs">
-                <p className="font-bold text-[var(--blue-strong)]">You asked: {item.q}</p>
-                <AcademicPaperCard content={item.a} />
+                <p className="font-bold text-[var(--blue-on-surface)]">You asked: {item.q}</p>
+                <AcademicPaperCard variant={hasMathContent(item.a) ? 'paper' : 'bubble'} content={item.a} />
               </div>
             ))}
 
             {data.citations.length > 0 && (
-              <div className="border-t border-[var(--line)] pt-2.5 text-xs text-[var(--text-2)]">
-                <p className="font-medium text-[var(--text)]">Grounded Sources</p>
-                {data.citations.slice(0, 5).map((c, idx) => (
-                  <p key={idx} className="mt-0.5 flex items-center gap-1.5">
-                    <BookOpen size={12} className="shrink-0" />
-                    <span>{c.citation || `${c.title}${c.page ? ` · page ${c.page}` : ''}`}</span>
-                  </p>
-                ))}
-              </div>
+              <SourcesExpander
+                sources={data.citations.map((c, idx) => ({
+                  id: `${data.resourceId}-${idx}`,
+                  resourceId: data.resourceId,
+                  pageNumber: c.page,
+                  label: c.citation || `${c.title}${c.page ? ` · page ${c.page}` : ''}`,
+                }))}
+                onOpenSource={(src) => {
+                  if (src.pageNumber && onJumpToPage) onJumpToPage(src.pageNumber);
+                }}
+              />
             )}
           </div>
         )}

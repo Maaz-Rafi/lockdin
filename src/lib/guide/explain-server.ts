@@ -6,7 +6,7 @@ import { openAIModels, openAIRequest, openAITaskLimits } from '@/lib/ai/openai-r
 import { logActivity } from '@/lib/learning/activity-log';
 import { canPreview } from '@/lib/learning/policy.mjs';
 import { catalog, LearningError, rateLimit, type StudentContext } from '@/lib/learning/server';
-import { checkEntitlement, consumeEntitlement } from './entitlements-server';
+import { checkEntitlement, consumeEntitlement, refundEntitlement } from './entitlements-server';
 import {
   buildExplainInsufficientMessage,
   EXPLAIN_MODE_META,
@@ -492,11 +492,15 @@ export interface FullDocSections {
 
 export interface FullDocumentExplainPayload {
   id: string | null;
+  jobId?: string | null;
   resourceId: string;
   resourceTitle: string;
   fileKind: string;
   pageCount: number;
-  status: 'approved' | 'draft' | 'rejected' | 'insufficient_text';
+  processedPages?: number;
+  totalPages?: number;
+  status: 'queued' | 'processing' | 'approved' | 'draft' | 'rejected' | 'failed' | 'insufficient_text';
+  errorMessage?: string | null;
   isShared: boolean;
   adminPinned: boolean;
   cached: boolean;
@@ -507,6 +511,8 @@ export interface FullDocumentExplainPayload {
   entitlement: Awaited<ReturnType<typeof checkEntitlement>> | Awaited<ReturnType<typeof consumeEntitlement>>;
   followUpAnswer?: string;
 }
+
+const EXPLAIN_BATCH_SIZE = 6;
 
 const EMPTY_DOC_SECTIONS: FullDocSections = {
   walkthrough: [],
@@ -531,7 +537,7 @@ async function readFullDocumentEvidence(
       .eq('version_id', versionId)
       .order('page_number', { ascending: true })
       .order('chunk_index', { ascending: true })
-      .limit(220),
+      .limit(1000),
     context.db
       .from('resource_versions')
       .select('id, checksum, page_count')
@@ -550,20 +556,22 @@ async function readFullDocumentEvidence(
   }
 
   const orderedPages = [...byPage.entries()].sort((a, b) => a[0] - b[0]);
-  const perPageBudget = Math.max(400, Math.min(1800, Math.floor(32000 / Math.max(orderedPages.length, 1))));
+  const fullJoined = orderedPages.map(([page, texts]) => `[Page/Slide ${page}]\n${texts.join(' ').slice(0, 2400)}`).join('\n\n');
+  const perPageBudget = Math.max(400, Math.min(2000, Math.floor(32000 / Math.max(orderedPages.length, 1))));
   const pageBlocks = orderedPages.map(([page, texts]) => ({
     page,
-    text: texts.join(' ').slice(0, perPageBudget),
+    text: texts.join(' ').slice(0, 2200),
+    compactText: texts.join(' ').slice(0, perPageBudget),
   }));
 
-  const combinedText = pageBlocks.map((b) => `[Page/Slide ${b.page}]\n${b.text}`).join('\n\n').slice(0, 34000);
+  const combinedText = pageBlocks.map((b) => `[Page/Slide ${b.page}]\n${b.compactText}`).join('\n\n').slice(0, 34000);
   const versionChecksum = String(versionRow?.checksum || versionId);
 
   return {
-    pageCount: Number(versionRow?.page_count ?? orderedPages.length ?? 0),
+    pageCount: Math.max(Number(versionRow?.page_count ?? 0), orderedPages.length),
     pageBlocks,
     combinedText,
-    sourceChecksum: sha256(`${versionChecksum}:full_doc:${combinedText.slice(0, 2000)}`),
+    sourceChecksum: sha256(`${versionChecksum}:full_doc_v2:${sha256(fullJoined)}`),
   };
 }
 
@@ -591,6 +599,7 @@ async function findCachedDocumentExplanation(
       .eq('source_checksum', sourceChecksum)
       .eq('format_version', 1)
       .eq('is_shared', false)
+      .neq('status', 'failed')
       .maybeSingle(),
   ]);
   if (sharedRes.error && !String(sharedRes.error.message || '').includes('guide_document_explanations')) {
@@ -647,7 +656,10 @@ export async function getFullDocumentExplanation(
       resourceTitle: resource.title,
       fileKind: resource.file_kind,
       pageCount: evidence.pageCount,
+      processedPages: Number(cached.processed_pages ?? (cached.status === 'processing' ? 0 : evidence.pageCount)),
+      totalPages: Number(cached.total_pages ?? evidence.pageCount),
       status: cached.status,
+      errorMessage: cached.error_message ?? null,
       isShared: Boolean(cached.is_shared),
       adminPinned: Boolean(cached.admin_pinned),
       cached: true,
@@ -665,6 +677,8 @@ export async function getFullDocumentExplanation(
     resourceTitle: resource.title,
     fileKind: resource.file_kind,
     pageCount: evidence.pageCount,
+    processedPages: 0,
+    totalPages: evidence.pageCount,
     status: 'draft',
     isShared: false,
     adminPinned: false,
@@ -675,6 +689,438 @@ export async function getFullDocumentExplanation(
     citations: [],
     entitlement,
   };
+}
+
+function dedupeBy<T>(items: T[], keyFn: (item: T) => string, max = 60): T[] {
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const item of items) {
+    const k = keyFn(item).toLowerCase().trim();
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    out.push(item);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+const batchExplainSchema = {
+  type: 'object',
+  properties: {
+    batchSummary: { type: 'string' },
+    walkthrough: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          pageNumber: { type: 'number' },
+          title: { type: 'string' },
+          summary: { type: 'string' },
+          keyConcept: { type: 'string' },
+        },
+      },
+    },
+    keyTerms: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          term: { type: 'string' },
+          definition: { type: 'string' },
+          pageNumber: { type: 'number' },
+        },
+      },
+    },
+    formulas: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          expression: { type: 'string' },
+          note: { type: 'string' },
+          pageNumber: { type: 'number' },
+        },
+      },
+    },
+    workedExamples: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          steps: { type: 'array', items: { type: 'string' } },
+          answer: { type: 'string' },
+          pageNumber: { type: 'number' },
+        },
+      },
+    },
+    practiceQuestions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          question: { type: 'string' },
+          answer: { type: 'string' },
+          pageNumber: { type: 'number' },
+        },
+      },
+    },
+    beyondNotes: { type: 'array', items: { type: 'string' } },
+  },
+};
+
+const reduceOverviewSchema = {
+  type: 'object',
+  properties: {
+    overview: { type: 'string' },
+    examFocus: { type: 'array', items: { type: 'string' } },
+  },
+};
+
+type ExplainJobPayload = {
+  explanationId: string;
+  resourceId: string;
+  versionId: string;
+  sourceChecksum: string;
+  resourceTitle: string;
+  requestId: string;
+  totalPages: number;
+  batches: Array<Array<{ page: number; text: string }>>;
+  nextBatchIndex: number;
+  batchSummaries: string[];
+};
+
+export async function advanceDocumentExplainJob(
+  db: StudentContext['db'],
+  job: { id: string; user_id: string | null; target_key: string; attempts: number; payload: ExplainJobPayload },
+  signal?: AbortSignal,
+): Promise<{ done: boolean; processedPages: number; totalPages: number; failed?: boolean; errorMessage?: string }> {
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) throw new LearningError(503, 'AI provider is not configured.', 'AI_NOT_CONFIGURED');
+
+  const payload = job.payload;
+  const { explanationId, resourceId, versionId, resourceTitle, requestId, totalPages, batches } = payload;
+  const nextIdx = Number(payload.nextBatchIndex ?? 0);
+
+  const { data: expRow } = await db
+    .from('guide_document_explanations')
+    .select('*')
+    .eq('id', explanationId)
+    .maybeSingle();
+
+  if (!expRow) {
+    await db
+      .from('guide_generation_jobs')
+      .update({ status: 'failed', error_message: 'Missing document explanation target.' })
+      .eq('id', job.id);
+    return { done: true, processedPages: 0, totalPages, failed: true, errorMessage: 'Missing explanation target.' };
+  }
+
+  const prevSections: FullDocSections = {
+    ...EMPTY_DOC_SECTIONS,
+    ...((expRow.sections_json as Partial<FullDocSections> | null) ?? {}),
+  };
+
+  try {
+    const client = new OpenAI({ apiKey });
+    if (nextIdx < batches.length) {
+      const batch = batches[nextIdx];
+      const batchText = batch.map((b) => `[Page/Slide ${b.page}]\n${b.text}`).join('\n\n');
+      const startPage = batch[0]?.page ?? 1;
+      const endPage = batch[batch.length - 1]?.page ?? startPage;
+
+      const resp = await client.responses.create(
+        {
+          ...openAIRequest({
+            model: openAIModels[0],
+            prompt: [
+              `You are Lockie, a senior BBA tutor explaining pages ${startPage}–${endPage} of "${resourceTitle}" (${totalPages} total pages).`,
+              `Create clear, concise teaching entries strictly for these pages:`,
+              `- batchSummary: 2 sentences summarizing pages ${startPage}–${endPage}.`,
+              `- walkthrough: entry per slide/page with pageNumber, title, complete teaching summary, keyConcept.`,
+              `- keyTerms, formulas (KaTeX $...$/$$...$$), workedExamples, practiceQuestions grounded ONLY in pages ${startPage}–${endPage}.`,
+              `- beyondNotes: leave empty unless external clarification is genuinely needed.`,
+              `\nPages ${startPage}–${endPage}:\n${batchText}`,
+            ].join('\n'),
+            schema: batchExplainSchema,
+            maxOutput: 2800,
+            effort: 'low',
+          }),
+        } as Parameters<typeof client.responses.create>[0],
+        {
+          signal: signal
+            ? AbortSignal.any([signal, AbortSignal.timeout(42000)])
+            : AbortSignal.timeout(42000),
+        },
+      );
+
+      const raw = String((resp as { output_text?: string }).output_text ?? '').trim();
+      if (!raw) throw new LearningError(502, 'Empty batch response.', 'AI_EMPTY_RESPONSE');
+      const parsed = JSON.parse(raw) as { batchSummary?: string } & Partial<FullDocSections>;
+
+      const merged: FullDocSections = {
+        walkthrough: dedupeBy(
+          [...prevSections.walkthrough, ...(Array.isArray(parsed.walkthrough) ? parsed.walkthrough : [])],
+          (w) => `${w.pageNumber}:${w.title}`,
+          120,
+        ).sort((a, b) => Number(a.pageNumber) - Number(b.pageNumber)),
+        keyTerms: dedupeBy(
+          [...prevSections.keyTerms, ...(Array.isArray(parsed.keyTerms) ? parsed.keyTerms : [])],
+          (t) => t.term,
+          80,
+        ),
+        formulas: dedupeBy(
+          [...prevSections.formulas, ...(Array.isArray(parsed.formulas) ? parsed.formulas : [])],
+          (f) => `${f.name}:${f.expression}`,
+          50,
+        ),
+        workedExamples: dedupeBy(
+          [...prevSections.workedExamples, ...(Array.isArray(parsed.workedExamples) ? parsed.workedExamples : [])],
+          (e) => e.title,
+          30,
+        ),
+        examFocus: prevSections.examFocus,
+        practiceQuestions: dedupeBy(
+          [...prevSections.practiceQuestions, ...(Array.isArray(parsed.practiceQuestions) ? parsed.practiceQuestions : [])],
+          (p) => p.question,
+          20,
+        ),
+        beyondNotes: dedupeBy(
+          [...prevSections.beyondNotes, ...(Array.isArray(parsed.beyondNotes) ? parsed.beyondNotes : [])],
+          (b) => b,
+          15,
+        ),
+      };
+
+      const nextSummaries = [
+        ...(Array.isArray(payload.batchSummaries) ? payload.batchSummaries : []),
+        String(parsed.batchSummary || `Pages ${startPage}–${endPage} covered.`).trim(),
+      ];
+      const pagesDone = Math.min(
+        totalPages,
+        batches.slice(0, nextIdx + 1).reduce((sum, b) => sum + b.length, 0),
+      );
+      const interimOverview =
+        String(expRow.overview || '').trim() ||
+        `${nextSummaries[0]} (Generating detailed walkthrough across ${totalPages} pages: ${pagesDone}/${totalPages} ready.)`;
+
+      const citations: SourceRef[] = merged.walkthrough.slice(0, 12).map((w) => ({
+        resource_id: resourceId,
+        title: resourceTitle,
+        page: Number(w.pageNumber) || 1,
+        version_id: versionId,
+        citation: formatSourceCitation({ title: resourceTitle, page: Number(w.pageNumber) || 1 }),
+      }));
+
+      const nextBatchIdx = nextIdx + 1;
+      const moreBatches = nextBatchIdx < batches.length;
+
+      if (moreBatches) {
+        await Promise.all([
+          db
+            .from('guide_document_explanations')
+            .update({
+              overview: interimOverview,
+              sections_json: merged,
+              citations_json: citations,
+              processed_pages: pagesDone,
+              status: 'processing',
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', explanationId),
+          db
+            .from('guide_generation_jobs')
+            .update({
+              status: 'queued',
+              payload: { ...payload, nextBatchIndex: nextBatchIdx, batchSummaries: nextSummaries },
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', job.id),
+        ]);
+        return { done: false, processedPages: pagesDone, totalPages };
+      }
+
+      // Final Reduce synthesis pass across all batch summaries
+      let finalOverview = nextSummaries.slice(0, 3).join(' ');
+      let examFocus = merged.examFocus;
+      try {
+        const reduceResp = await client.responses.create(
+          {
+            ...openAIRequest({
+              model: openAIModels[0],
+              prompt: [
+                `Synthesize a concise 3-4 sentence overview and 4-6 crisp examFocus takeaways for "${resourceTitle}" (${totalPages} pages) from these section summaries:`,
+                nextSummaries.map((s, idx) => `Section ${idx + 1}: ${s}`).join('\n'),
+              ].join('\n\n'),
+              schema: reduceOverviewSchema,
+              maxOutput: 1200,
+              effort: 'low',
+            }),
+          } as Parameters<typeof client.responses.create>[0],
+          { signal: AbortSignal.timeout(25000) },
+        );
+        const reduceRaw = String((reduceResp as { output_text?: string }).output_text ?? '').trim();
+        if (reduceRaw) {
+          const reduced = JSON.parse(reduceRaw) as { overview?: string; examFocus?: string[] };
+          if (reduced.overview?.trim()) finalOverview = reduced.overview.trim();
+          if (Array.isArray(reduced.examFocus) && reduced.examFocus.length > 0) {
+            examFocus = reduced.examFocus.slice(0, 8);
+          }
+        }
+      } catch {
+        // Fallback overview from mapped batch summaries stays valid and complete
+      }
+
+      const finalSections: FullDocSections = { ...merged, examFocus };
+      await Promise.all([
+        db
+          .from('guide_document_explanations')
+          .update({
+            overview: finalOverview,
+            sections_json: finalSections,
+            citations_json: citations,
+            processed_pages: totalPages,
+            status: 'draft',
+            error_message: null,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', explanationId),
+        db
+          .from('guide_generation_jobs')
+          .update({
+            status: 'completed',
+            payload: { ...payload, nextBatchIndex: nextBatchIdx, batchSummaries: nextSummaries },
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', job.id),
+      ]);
+
+      if (job.user_id) {
+        await logActivity(db, {
+          userId: job.user_id,
+          feature: 'guide_mode',
+          action: 'guide:explain_document',
+          status: 'completed',
+          summary: `Map-reduce document guide complete: ${resourceTitle}`.slice(0, 120),
+          correlationId: `guide:explain-doc:${requestId}`,
+          metadata: { resourceId, pageCount: totalPages },
+        });
+      }
+
+      return { done: true, processedPages: totalPages, totalPages };
+    }
+
+    await db.from('guide_document_explanations').update({ status: 'draft', processed_pages: totalPages }).eq('id', explanationId);
+    await db.from('guide_generation_jobs').update({ status: 'completed' }).eq('id', job.id);
+    return { done: true, processedPages: totalPages, totalPages };
+  } catch (err) {
+    const nextAttempts = Number(job.attempts ?? 0) + 1;
+    const msg = err instanceof LearningError ? err.message : 'Document batch could not complete.';
+    if (nextAttempts >= 3) {
+      await Promise.all([
+        db
+          .from('guide_document_explanations')
+          .update({ status: 'failed', error_message: 'Could not finish explaining this document cleanly. Please retry.' })
+          .eq('id', explanationId),
+        db
+          .from('guide_generation_jobs')
+          .update({ status: 'failed', attempts: nextAttempts, error_message: msg })
+          .eq('id', job.id),
+      ]);
+      if (job.user_id && requestId) {
+        await refundEntitlement(db, job.user_id, 'explain_this', requestId);
+      }
+      return { done: true, processedPages: Number(expRow.processed_pages ?? 0), totalPages, failed: true, errorMessage: msg };
+    }
+
+    await db
+      .from('guide_generation_jobs')
+      .update({ status: 'queued', attempts: nextAttempts, error_message: msg, updated_at: new Date().toISOString() })
+      .eq('id', job.id);
+    return { done: false, processedPages: Number(expRow.processed_pages ?? 0), totalPages, errorMessage: msg };
+  }
+}
+
+export async function processDocumentExplainWorkerTick(db: StudentContext['db']) {
+  const { data: queued } = await db
+    .from('guide_generation_jobs')
+    .select('*')
+    .eq('job_type', 'full_doc_explain')
+    .eq('status', 'queued')
+    .order('created_at', { ascending: true })
+    .limit(1)
+    .maybeSingle();
+
+  if (!queued) return { processed: false };
+
+  const { data: claimed } = await db
+    .from('guide_generation_jobs')
+    .update({ status: 'running', updated_at: new Date().toISOString() })
+    .eq('id', queued.id)
+    .eq('status', 'queued')
+    .select('*')
+    .maybeSingle();
+
+  if (!claimed) return { processed: false };
+
+  const step = await advanceDocumentExplainJob(
+    db,
+    claimed as unknown as {
+      id: string;
+      user_id: string | null;
+      target_key: string;
+      attempts: number;
+      payload: ExplainJobPayload;
+    },
+  );
+  return { processed: true, jobId: claimed.id, ...step };
+}
+
+export async function getOrAdvanceDocumentExplainStatus(
+  context: StudentContext,
+  resourceId: string,
+  advanceOneStep = false,
+): Promise<FullDocumentExplainPayload> {
+  const current = await getFullDocumentExplanation(context, resourceId);
+  if (!current.readable || current.status !== 'processing') {
+    return current;
+  }
+  if (advanceOneStep && current.id) {
+    const { data: job } = await context.db
+      .from('guide_generation_jobs')
+      .select('*')
+      .eq('job_type', 'full_doc_explain')
+      .eq('user_id', context.profile.id)
+      .in('status', ['queued'])
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (job && (job.payload as ExplainJobPayload)?.explanationId === current.id) {
+      const { data: claimed } = await context.db
+        .from('guide_generation_jobs')
+        .update({ status: 'running', updated_at: new Date().toISOString() })
+        .eq('id', job.id)
+        .eq('status', 'queued')
+        .select('*')
+        .maybeSingle();
+      if (claimed) {
+        await advanceDocumentExplainJob(
+          context.db,
+          claimed as unknown as {
+            id: string;
+            user_id: string | null;
+            target_key: string;
+            attempts: number;
+            payload: ExplainJobPayload;
+          },
+        );
+        return getFullDocumentExplanation(context, resourceId);
+      }
+    }
+  }
+  return current;
 }
 
 export async function generateFullDocumentExplanation(
@@ -723,7 +1169,7 @@ export async function generateFullDocumentExplanation(
     if (!entitlement.allowed) {
       throw new LearningError(
         403,
-        entitlement.reason || 'Upgrade to LOCKD+ or use a free trial credit for document Q&A.',
+        entitlement.message || 'Upgrade to LOCKD+ to continue document Q&A.',
         'SUBSCRIPTION_REQUIRED',
       );
     }
@@ -734,72 +1180,95 @@ export async function generateFullDocumentExplanation(
     const apiKey = process.env.OPENAI_API_KEY;
     if (!apiKey) throw new LearningError(503, 'AI provider is not configured.', 'AI_NOT_CONFIGURED');
 
-    const client = new OpenAI({ apiKey });
-    const response = await client.responses.create(
-      {
-        ...openAIRequest({
-          model: openAIModels[0],
-          prompt: [
-            `You are Lockie teaching from "${resource.title}" (${evidence.pageCount} pages).`,
-            `Student follow-up question: ${followUpQuestion.trim().slice(0, 600)}`,
-            `Source document text:\n${evidence.combinedText.slice(0, 24000)}`,
-            `Rules: Cite exact page/slide numbers (e.g., "Slide 6"). Use clear KaTeX math ($...$/$$...$$). If answering beyond the slides, label clearly under "**Beyond your notes**".`,
-          ].join('\n\n'),
-          schema: null,
-          maxOutput: 1800,
-          effort: 'low',
-        }),
-        text: { format: { type: 'text' } },
-      } as Parameters<typeof client.responses.create>[0],
-      { signal: AbortSignal.any([signal, AbortSignal.timeout(45000)]) },
-    );
-    const ans = String((response as { output_text?: string }).output_text ?? '').trim();
-    if (!ans) throw new LearningError(502, 'Empty answer returned. Please try again.', 'AI_EMPTY_RESPONSE');
     const consumed = await consumeEntitlement(context.db, context.profile.id, 'explain_this', requestId);
+    if (!consumed.allowed) {
+      throw new LearningError(
+        403,
+        consumed.message || 'Monthly free document allowance reached. Upgrade to LOCKD+ to continue.',
+        'SUBSCRIPTION_REQUIRED',
+      );
+    }
 
-    const base = existing
-      ? {
-          id: existing.id,
-          resourceId,
-          resourceTitle: resource.title,
-          fileKind: resource.file_kind,
-          pageCount: evidence.pageCount,
-          status: existing.status,
-          isShared: Boolean(existing.is_shared),
-          adminPinned: Boolean(existing.admin_pinned),
-          cached: true,
-          readable: true,
-          overview: String(existing.overview ?? ''),
-          sections: { ...EMPTY_DOC_SECTIONS, ...(existing.sections_json as Partial<FullDocSections> | null) },
-          citations: Array.isArray(existing.citations_json) ? (existing.citations_json as SourceRef[]) : [],
-        }
-      : {
-          id: null,
-          resourceId,
-          resourceTitle: resource.title,
-          fileKind: resource.file_kind,
-          pageCount: evidence.pageCount,
-          status: 'draft' as const,
-          isShared: false,
-          adminPinned: false,
-          cached: false,
-          readable: true,
-          overview: '',
-          sections: EMPTY_DOC_SECTIONS,
-          citations: [],
-        };
+    try {
+      const client = new OpenAI({ apiKey });
+      const response = await client.responses.create(
+        {
+          ...openAIRequest({
+            model: openAIModels[0],
+            prompt: [
+              `You are Lockie teaching from "${resource.title}" (${evidence.pageCount} pages).`,
+              `Student follow-up question: ${followUpQuestion.trim().slice(0, 600)}`,
+              `Source document text:\n${evidence.combinedText.slice(0, 24000)}`,
+              `Rules: Cite exact page/slide numbers (e.g., "Slide 6"). Use clear KaTeX math ($...$/$$...$$). If answering beyond the slides, label clearly under "**Beyond your notes**".`,
+            ].join('\n\n'),
+            schema: null,
+            maxOutput: 1800,
+            effort: 'low',
+          }),
+          text: { format: { type: 'text' } },
+        } as Parameters<typeof client.responses.create>[0],
+        { signal: AbortSignal.any([signal, AbortSignal.timeout(45000)]) },
+      );
+      const ans = String((response as { output_text?: string }).output_text ?? '').trim();
+      if (!ans) throw new LearningError(502, 'Empty answer returned. Please try again.', 'AI_EMPTY_RESPONSE');
 
-    return { ...base, entitlement: consumed, followUpAnswer: ans };
+      const base = existing
+        ? {
+            id: existing.id,
+            resourceId,
+            resourceTitle: resource.title,
+            fileKind: resource.file_kind,
+            pageCount: evidence.pageCount,
+            processedPages: Number(existing.processed_pages ?? evidence.pageCount),
+            totalPages: Number(existing.total_pages ?? evidence.pageCount),
+            status: existing.status,
+            isShared: Boolean(existing.is_shared),
+            adminPinned: Boolean(existing.admin_pinned),
+            cached: true,
+            readable: true,
+            overview: String(existing.overview ?? ''),
+            sections: { ...EMPTY_DOC_SECTIONS, ...(existing.sections_json as Partial<FullDocSections> | null) },
+            citations: Array.isArray(existing.citations_json) ? (existing.citations_json as SourceRef[]) : [],
+          }
+        : {
+            id: null,
+            resourceId,
+            resourceTitle: resource.title,
+            fileKind: resource.file_kind,
+            pageCount: evidence.pageCount,
+            processedPages: 0,
+            totalPages: evidence.pageCount,
+            status: 'draft' as const,
+            isShared: false,
+            adminPinned: false,
+            cached: false,
+            readable: true,
+            overview: '',
+            sections: EMPTY_DOC_SECTIONS,
+            citations: [],
+          };
+
+      return { ...base, entitlement: consumed, followUpAnswer: ans };
+    } catch (err) {
+      await refundEntitlement(context.db, context.profile.id, 'explain_this', requestId);
+      throw err;
+    }
   }
 
   if (existing) {
+    if (existing.status === 'processing') {
+      return getOrAdvanceDocumentExplainStatus(context, resourceId, true);
+    }
     return {
       id: existing.id,
       resourceId,
       resourceTitle: resource.title,
       fileKind: resource.file_kind,
       pageCount: evidence.pageCount,
+      processedPages: Number(existing.processed_pages ?? evidence.pageCount),
+      totalPages: Number(existing.total_pages ?? evidence.pageCount),
       status: existing.status,
+      errorMessage: existing.error_message ?? null,
       isShared: Boolean(existing.is_shared),
       adminPinned: Boolean(existing.admin_pinned),
       cached: true,
@@ -814,7 +1283,7 @@ export async function generateFullDocumentExplanation(
   if (!entitlement.allowed) {
     throw new LearningError(
       403,
-      entitlement.reason || 'Upgrade to LOCKD+ or use a free trial credit for Explain This.',
+      entitlement.message || 'Monthly free document allowance reached. Upgrade to LOCKD+ for unlimited explanations.',
       'SUBSCRIPTION_REQUIRED',
     );
   }
@@ -827,6 +1296,95 @@ export async function generateFullDocumentExplanation(
   await rateLimit(context.db, `guide-explain-doc:${context.profile.id}`, 12, 3600);
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) throw new LearningError(503, 'AI provider is not configured.', 'AI_NOT_CONFIGURED');
+
+  // Consume atomically BEFORE spawning expensive multi-page or full-doc generation (idempotent on requestId)
+  const consumed = await consumeEntitlement(context.db, context.profile.id, 'explain_this', requestId);
+  if (!consumed.allowed) {
+    throw new LearningError(
+      403,
+      consumed.message || 'Monthly free document allowance reached. Upgrade to LOCKD+ for unlimited explanations.',
+      'SUBSCRIPTION_REQUIRED',
+    );
+  }
+
+  // Heavy documents (> 8 pages, e.g. 49-page decks) use progressive Map-Reduce batches via guide_generation_jobs
+  if (evidence.pageBlocks.length > 8) {
+    const batches: Array<Array<{ page: number; text: string }>> = [];
+    for (let i = 0; i < evidence.pageBlocks.length; i += EXPLAIN_BATCH_SIZE) {
+      batches.push(
+        evidence.pageBlocks.slice(i, i + EXPLAIN_BATCH_SIZE).map((b) => ({ page: b.page, text: b.text })),
+      );
+    }
+
+    const { data: createdExp, error: expErr } = await context.db
+      .from('guide_document_explanations')
+      .upsert(
+        {
+          resource_id: resourceId,
+          resource_version_id: versionId,
+          source_checksum: evidence.sourceChecksum,
+          format_version: 1,
+          overview: `Processing "${resource.title}" (${evidence.pageCount} pages)… Overview and walkthrough appear as each section finishes.`,
+          sections_json: EMPTY_DOC_SECTIONS,
+          citations_json: [],
+          status: 'processing',
+          total_pages: evidence.pageCount,
+          processed_pages: 0,
+          error_message: null,
+          is_shared: false,
+          requested_by: context.profile.id,
+        },
+        { onConflict: 'requested_by,resource_id,source_checksum,format_version' },
+      )
+      .select('id')
+      .maybeSingle();
+
+    if (expErr || !createdExp?.id) {
+      await refundEntitlement(context.db, context.profile.id, 'explain_this', requestId);
+      throw new LearningError(503, 'Could not queue document explanation. Please retry.');
+    }
+
+    const jobPayload: ExplainJobPayload = {
+      explanationId: String(createdExp.id),
+      resourceId,
+      versionId,
+      sourceChecksum: evidence.sourceChecksum,
+      resourceTitle: resource.title,
+      requestId,
+      totalPages: evidence.pageCount,
+      batches,
+      nextBatchIndex: 0,
+      batchSummaries: [],
+    };
+
+    const { data: jobRow, error: jobErr } = await context.db
+      .from('guide_generation_jobs')
+      .insert({
+        job_type: 'full_doc_explain',
+        target_key: `${resourceId}:${evidence.sourceChecksum}`,
+        user_id: context.profile.id,
+        status: 'running',
+        attempts: 0,
+        payload: jobPayload,
+      })
+      .select('id, user_id, target_key, attempts, payload')
+      .single();
+
+    if (jobErr || !jobRow) {
+      await refundEntitlement(context.db, context.profile.id, 'explain_this', requestId);
+      throw new LearningError(503, 'Could not schedule progressive document analysis. Please retry.');
+    }
+
+    // Immediately execute batch 0 so Overview + first 6 pages appear right away
+    await advanceDocumentExplainJob(
+      context.db,
+      jobRow as unknown as { id: string; user_id: string | null; target_key: string; attempts: number; payload: ExplainJobPayload },
+      signal,
+    );
+
+    const updatedPayload = await getFullDocumentExplanation(context, resourceId);
+    return { ...updatedPayload, jobId: String(jobRow.id), entitlement: consumed };
+  }
 
   const docSchema = {
     type: 'object',
@@ -895,7 +1453,6 @@ export async function generateFullDocumentExplanation(
     },
   };
 
-  const operation = aiOperation(context.db, context.profile.id, 'study', requestId);
   try {
     const client = new OpenAI({ apiKey });
     const response = await client.responses.create(
@@ -921,7 +1478,7 @@ export async function generateFullDocumentExplanation(
           effort: 'low',
         }),
       } as Parameters<typeof client.responses.create>[0],
-      { signal: AbortSignal.any([signal, AbortSignal.timeout(55000)]) },
+      { signal: AbortSignal.any([signal, AbortSignal.timeout(50000)]) },
     );
 
     const rawText = String((response as { output_text?: string }).output_text ?? '').trim();
@@ -934,11 +1491,6 @@ export async function generateFullDocumentExplanation(
     if (!overview) {
       throw new LearningError(502, 'Incomplete document explanation returned. Please retry.', 'AI_EMPTY_RESPONSE');
     }
-
-    await operation.complete();
-
-    // Consume credit ONLY after verified full response
-    const consumed = await consumeEntitlement(context.db, context.profile.id, 'explain_this', requestId);
 
     const sections: FullDocSections = {
       walkthrough: Array.isArray(parsed.walkthrough) ? parsed.walkthrough : [],
@@ -960,18 +1512,24 @@ export async function generateFullDocumentExplanation(
 
     const { data: saved } = await context.db
       .from('guide_document_explanations')
-      .insert({
-        resource_id: resourceId,
-        resource_version_id: versionId,
-        source_checksum: evidence.sourceChecksum,
-        format_version: 1,
-        overview,
-        sections_json: sections,
-        citations_json: citations,
-        status: 'draft',
-        is_shared: false,
-        requested_by: context.profile.id,
-      })
+      .upsert(
+        {
+          resource_id: resourceId,
+          resource_version_id: versionId,
+          source_checksum: evidence.sourceChecksum,
+          format_version: 1,
+          overview,
+          sections_json: sections,
+          citations_json: citations,
+          status: 'draft',
+          total_pages: evidence.pageCount,
+          processed_pages: evidence.pageCount,
+          error_message: null,
+          is_shared: false,
+          requested_by: context.profile.id,
+        },
+        { onConflict: 'requested_by,resource_id,source_checksum,format_version' },
+      )
       .select('id')
       .maybeSingle();
 
@@ -991,6 +1549,8 @@ export async function generateFullDocumentExplanation(
       resourceTitle: resource.title,
       fileKind: resource.file_kind,
       pageCount: evidence.pageCount,
+      processedPages: evidence.pageCount,
+      totalPages: evidence.pageCount,
       status: 'draft',
       isShared: false,
       adminPinned: false,
@@ -1002,6 +1562,7 @@ export async function generateFullDocumentExplanation(
       entitlement: consumed,
     };
   } catch (err) {
+    await refundEntitlement(context.db, context.profile.id, 'explain_this', requestId);
     await logActivity(context.db, {
       userId: context.profile.id,
       feature: 'guide_mode',

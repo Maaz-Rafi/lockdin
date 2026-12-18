@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { PageShell } from '@/components/layout/PageShell';
+import { SourcesExpander } from '@/components/guide/SourcesExpander';
 import { DocumentViewer } from '@/components/learning/LazyDocumentViewer';
 import { defaultTTSProvider } from '@/lib/guide/tts';
 import { Lockie, type LockieState } from './Lockie';
@@ -190,9 +191,11 @@ function makeRequestId(prefix: string) {
 export function LockieSessionChat({
   initialSubjectId,
   initialChapterId,
+  initialSessionId,
 }: {
   initialSubjectId?: string;
   initialChapterId?: string;
+  initialSessionId?: string;
 } = {}) {
   const [boot, setBoot] = useState<BootstrapState | null>(null);
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>(initialSubjectId || '');
@@ -273,7 +276,10 @@ export function LockieSessionChat({
 
   useEffect(() => {
     let active = true;
-    const qs = initialSubjectId ? `?subjectId=${encodeURIComponent(initialSubjectId)}` : '';
+    const params = new URLSearchParams();
+    if (initialSubjectId) params.set('subjectId', initialSubjectId);
+    if (initialSessionId) params.set('sessionId', initialSessionId);
+    const qs = params.toString() ? `?${params.toString()}` : '';
     fetch(`/api/guide/session/bootstrap${qs}`, { cache: 'no-store' })
       .then(async (res) => {
         const data = (await res.json()) as BootstrapState & { error?: string };
@@ -311,7 +317,7 @@ export function LockieSessionChat({
       active = false;
       defaultTTSProvider.stop();
     };
-  }, [applyBootstrapPayload, initialSubjectId, initialChapterId]);
+  }, [applyBootstrapPayload, initialSubjectId, initialChapterId, initialSessionId]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -1027,7 +1033,7 @@ export function LockieSessionChat({
 
                 {/* Lockie Narrator Bubble */}
                 <div className="mt-4 w-full rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-5 text-left shadow-sm">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--blue-strong)]">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--blue-on-surface)]">
                     {boot?.persona?.lockie_name || 'Lockie'}
                     {boot?.student?.semesterName ? ` · ${boot.student.semesterName}` : ''}
                   </p>
@@ -1084,7 +1090,7 @@ export function LockieSessionChat({
                             }`}
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[var(--blue-strong)]">
+                              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[var(--blue-on-surface)]">
                                 {idx < 4 && (
                                   <kbd className="rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-2)]">
                                     {idx + 1}
@@ -1143,7 +1149,7 @@ export function LockieSessionChat({
                           >
                             <div>
                               <div className="flex items-center justify-between gap-2">
-                                <span className="text-[11px] font-bold uppercase text-[var(--blue-strong)]">
+                                <span className="text-[11px] font-bold uppercase text-[var(--blue-on-surface)]">
                                   Chapter {ch.unitNumber}
                                 </span>
                                 <span className="rounded-full bg-[var(--surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-2)]">
@@ -1309,7 +1315,7 @@ export function LockieSessionChat({
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                       <h3 className="text-sm font-bold text-[var(--text)]">{card.title}</h3>
                                       {card.subtitle && (
-                                        <span className="text-[11px] font-medium text-[var(--blue-strong)]">
+                                        <span className="text-[11px] font-medium text-[var(--blue-on-surface)]">
                                           {card.subtitle}
                                         </span>
                                       )}
@@ -1327,7 +1333,7 @@ export function LockieSessionChat({
                                           >
                                             <div className="space-y-1">
                                               <div className="flex flex-wrap items-center justify-between gap-1.5">
-                                                <span className="text-[11px] font-bold uppercase text-[var(--blue-strong)]">
+                                                <span className="text-[11px] font-bold uppercase text-[var(--blue-on-surface)]">
                                                   Chapter {ch.unitNumber}
                                                 </span>
                                                 <div className="flex items-center gap-1">
@@ -1449,7 +1455,7 @@ export function LockieSessionChat({
                                   <div className="flex flex-wrap items-center justify-between gap-2">
                                     <h3 className="text-sm font-bold text-[var(--text)]">{card.title}</h3>
                                     {card.badge && (
-                                      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--blue-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--blue-strong)]">
+                                      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--blue-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--blue-on-surface)]">
                                         {card.type === 'progress' && <Flame className="h-3 w-3 text-[var(--accent-strong)]" />}
                                         {card.badge}
                                       </span>
@@ -1469,26 +1475,25 @@ export function LockieSessionChat({
                           </div>
                         )}
 
-                        {/* Clickable Source Citations opening exact slide in DocumentViewer */}
+                        {/* Compact Sources (N) Disclosure opening exact slide in DocumentViewer */}
                         {Array.isArray(turn.citations) && turn.citations.length > 0 && (
-                          <div className="mt-3 flex flex-wrap gap-1.5 border-t border-[var(--border)]/60 pt-2.5">
-                            {turn.citations.map((cit, cIdx) => (
-                              <button
-                                key={`${cit.resourceId}-${cIdx}`}
-                                type="button"
-                                onClick={() =>
-                                  setViewerDoc({
-                                    resourceId: cit.resourceId,
-                                    pageNumber: Number(cit.pageNumber) || 1,
-                                  })
-                                }
-                                className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--blue-strong)] hover:border-[var(--blue)]"
-                              >
-                                <FileText className="h-3 w-3" />
-                                {cit.label}
-                              </button>
-                            ))}
-                          </div>
+                          <SourcesExpander
+                            className="mt-3"
+                            sources={turn.citations.map((cit, cIdx) => ({
+                              id: `${cit.resourceId}-${cIdx}`,
+                              resourceId: cit.resourceId,
+                              pageNumber: Number(cit.pageNumber) || 1,
+                              label: cit.label,
+                            }))}
+                            onOpenSource={(src) => {
+                              if (src.resourceId) {
+                                setViewerDoc({
+                                  resourceId: src.resourceId,
+                                  pageNumber: Number(src.pageNumber) || 1,
+                                });
+                              }
+                            }}
+                          />
                         )}
 
                         {/* Tap-Chips below the latest Lockie turn */}
@@ -1620,7 +1625,7 @@ export function LockieSessionChat({
               {drawerTab === 'overview' && (
                 <div className="space-y-4">
                   <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-4">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-[var(--blue-strong)]">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-[var(--blue-on-surface)]">
                       Canonical Progress · {activeSubject?.code || 'Subject'}
                     </p>
                     <p className="mt-1 font-display text-2xl font-bold text-[var(--text)]">
@@ -1698,7 +1703,7 @@ export function LockieSessionChat({
                 <div className="space-y-4">
                   {whyThisPlan && (
                     <div className="rounded-xl border border-[var(--blue)]/40 bg-[var(--blue-soft)] p-3 text-xs text-[var(--text)]">
-                      <span className="font-bold text-[var(--blue-strong)]">Why this plan? </span>
+                      <span className="font-bold text-[var(--blue-on-surface)]">Why this plan? </span>
                       {whyThisPlan}
                     </div>
                   )}
@@ -1713,7 +1718,7 @@ export function LockieSessionChat({
                           <span className="font-display text-sm font-bold text-[var(--text)]">
                             {day.dayLabel} · {day.date}
                           </span>
-                          <span className="rounded-full bg-[var(--surface)] px-2 py-0.5 text-[11px] font-semibold text-[var(--blue-strong)]">
+                          <span className="rounded-full bg-[var(--surface)] px-2 py-0.5 text-[11px] font-semibold text-[var(--blue-on-surface)]">
                             {day.daysRemaining !== null ? `${day.daysRemaining}d before exam` : `${day.totalMinutes} min`}
                           </span>
                         </div>
@@ -1725,7 +1730,7 @@ export function LockieSessionChat({
                               className="flex items-start justify-between gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2.5"
                             >
                               <div className="min-w-0">
-                                <span className="text-[10px] font-bold uppercase tracking-wide text-[var(--blue-strong)]">
+                                <span className="text-[10px] font-bold uppercase tracking-wide text-[var(--blue-on-surface)]">
                                   {blk.blockType} · {blk.estimatedMinutes}m
                                 </span>
                                 <p className="text-xs font-semibold text-[var(--text)]">{blk.title}</p>
@@ -1762,7 +1767,7 @@ export function LockieSessionChat({
                         className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3"
                       >
                         <div>
-                          <p className="text-xs font-semibold text-[var(--blue-strong)]">
+                          <p className="text-xs font-semibold text-[var(--blue-on-surface)]">
                             {item.scheduled_date} · {item.mission_type} · {item.estimated_minutes} min
                           </p>
                           <p className="text-sm font-semibold text-[var(--text)]">{item.title}</p>

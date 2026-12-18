@@ -608,7 +608,7 @@ export function GuideWorkspace() {
                           className={`inline-flex min-h-10 items-center rounded-xl px-3.5 text-xs font-semibold transition-colors ${
                             done
                               ? 'border border-[var(--border)] text-[var(--text-2)] opacity-70'
-                              : 'bg-[var(--blue-soft)] text-[var(--blue)] hover:bg-[var(--blue)] hover:text-white'
+                              : 'bg-[var(--blue-soft)] text-[var(--blue-on-surface)] hover:bg-[var(--blue-strong)] hover:text-white'
                           }`}
                         >
                           {done ? 'Done' : completingId === m.id ? 'Saving…' : 'Mark complete'}

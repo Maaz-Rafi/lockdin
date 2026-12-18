@@ -12,6 +12,7 @@ import { provider } from '@/lib/ai/provider';
 import { recordQuizOrBattleMasteryFeedback } from '@/lib/guide/content-server';
 import { recordMistakeFromQuizAnswer } from '@/lib/guide/mistakes-server';
 import { logActivity } from './activity-log';
+import { recordLastActivityBestEffort } from './last-activity';
 import { catalog, LearningError, rateLimit, studentContext } from './server';
 import { studyUuid } from './study-sources';
 
@@ -293,6 +294,14 @@ export async function quizArena(context: Context, raw: Record<string, unknown>, 
       summary: `${subject.name} (${difficulty}, ${count} questions)`,
       correlationId: `quiz:create:${requestId}`,
       metadata: { subjectId, subjectName: subject.name, difficulty, questionCount: count, costEstimated: usedAi },
+    });
+    await recordLastActivityBestEffort(context.db, context.profile.id, {
+      activityType: 'quiz',
+      subjectId,
+      chapterId: chapterId === 'all' ? null : chapterId,
+      title: `Quiz Arena · ${subject.name}`,
+      subtitle: `${count} questions · ${difficulty}`,
+      href: '/quiz',
     });
     return response(requestId, result, difficulty);
   } catch (error) {

@@ -43,6 +43,8 @@ def run_once(
     empty_marker = (
         'No Community media job was available.'
         if script_name == 'community.py'
+        else 'No document explain job was available.'
+        if script_name == 'guide_explain.py'
         else 'No document job was available.'
     )
     had_job = empty_marker not in out
@@ -99,8 +101,9 @@ def drain_all() -> int:
         doc_ok, doc_job = run_once('run.py', env)
         media_ok, media_job = run_once('community.py', env)
         graph_ok, graph_job = run_once('guide_graph.py', env)
-        failed |= (not doc_ok) or (not media_ok) or (not graph_ok)
-        if not doc_job and not media_job and not graph_job:
+        explain_ok, explain_job = run_once('guide_explain.py', env)
+        failed |= (not doc_ok) or (not media_ok) or (not graph_ok) or (not explain_ok)
+        if not doc_job and not media_job and not graph_job and not explain_job:
             break
     return 1 if failed else 0
 
@@ -129,10 +132,11 @@ def main() -> int:
             env = {'WORKER_PRIVATE_FIRST': str(cycle % 2)}
             _, doc_job = run_once('run.py', env)
             _, media_job = run_once('community.py', env, None if should_purge else ['--skip-purge'])
+            _, explain_job = run_once('guide_explain.py', env)
             if should_purge:
                 last_purge = now
             cycle += 1
-            if doc_job or media_job:
+            if doc_job or media_job or explain_job:
                 idle_streak = 0
                 continue
             idle_streak += 1

@@ -87,9 +87,9 @@ export function QuestionInputEngine({
             type="button"
             disabled={disabled}
             onClick={() => onSubmit(idx)}
-            className="flex min-h-11 items-center gap-3 rounded-xl border border-[#D4CFC2] bg-white px-3.5 py-2.5 text-left text-xs sm:text-sm font-medium text-[#202B36] transition hover:border-[#FF9F1C] hover:bg-[#FFEACC]/50 disabled:cursor-not-allowed disabled:opacity-55"
+            className="flex min-h-11 items-center gap-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2.5 text-left text-xs sm:text-sm font-medium text-[var(--text)] transition hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] disabled:cursor-not-allowed disabled:opacity-55"
           >
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#B7C8D3] bg-[#F4F6F8] text-xs font-bold text-[#202B36]">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--surface-2)] text-xs font-bold text-[var(--text)]">
               {String.fromCharCode(65 + idx)}
             </span>
             <span className="flex-1">
@@ -104,7 +104,7 @@ export function QuestionInputEngine({
   if (mode === 'multi_select' && Array.isArray(question.options)) {
     return (
       <div className="mt-3 space-y-2.5">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-[#4F7391]">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--blue-on-surface)]">
           Select all correct statements
         </p>
         <div className="grid gap-2">
@@ -114,8 +114,8 @@ export function QuestionInputEngine({
               <label
                 key={idx}
                 className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm ${
-                  checked ? 'border-[#FF9F1C] bg-[#FFEACC]/60' : 'border-[#D4CFC2] bg-white'
-                } text-[#202B36]`}
+                  checked ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : 'border-[var(--line)] bg-[var(--surface)]'
+                } text-[var(--text)]`}
               >
                 <input
                   type="checkbox"
@@ -152,13 +152,13 @@ export function QuestionInputEngine({
     return (
       <div className="mt-3 space-y-3">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-[#4F7391]">
+          <span className="text-xs font-semibold text-[var(--blue-on-surface)]">
             {isTable ? `Fill Table (${rows} × ${cols})` : `Enter ${rows} × ${cols} Matrix Values`}
           </span>
           <button
             type="button"
             onClick={() => setShowPlainFallback(true)}
-            className="text-[11px] font-medium text-[#5B6B7A] underline"
+            className="text-[11px] font-medium text-[var(--text-2)] underline"
           >
             Switch to plain text fallback
           </button>
@@ -166,15 +166,15 @@ export function QuestionInputEngine({
 
         <div className="overflow-x-auto">
           <div
-            className={`inline-block rounded-xl bg-white p-3 ${
+            className={`inline-block rounded-xl bg-[var(--surface)] p-3 ${
               isTable
-                ? 'border border-[#B7C8D3]'
-                : 'border-x-4 border-y border-[#202B36]'
+                ? 'border border-[var(--line-strong)]'
+                : 'border-x-4 border-y border-[var(--text)]'
             }`}
           >
             {isTable && Array.isArray(schema.columnHeaders) && (
               <div
-                className="mb-1.5 grid gap-2 text-center text-[11px] font-bold text-[#4F7391]"
+                className="mb-1.5 grid gap-2 text-center text-[11px] font-bold text-[var(--blue-on-surface)]"
                 style={{ gridTemplateColumns: `repeat(${cols}, minmax(64px, 1fr))` }}
               >
                 {schema.columnHeaders.slice(0, cols).map((h, ci) => (
@@ -208,7 +208,7 @@ export function QuestionInputEngine({
                         );
                       }}
                       placeholder="0"
-                      className="min-h-11 w-full rounded-lg border border-[#B7C8D3] bg-[#F4F6F8] px-2 text-center font-mono text-sm text-[#202B36] focus:border-[#4F7391] focus:outline-none"
+                      className="min-h-11 w-full rounded-lg border border-[var(--line-strong)] bg-[var(--surface-2)] px-2 text-center font-mono text-sm text-[var(--text)] focus:border-[var(--blue-on-surface)] focus:outline-none"
                     />
                   ))}
                 </div>
@@ -217,7 +217,7 @@ export function QuestionInputEngine({
           </div>
         </div>
 
-        {validationMsg && <p className="text-xs font-medium text-[#C42B30]">{validationMsg}</p>}
+        {validationMsg && <p className="text-xs font-medium text-[var(--danger-text)]">{validationMsg}</p>}
 
         <button
           type="button"
@@ -242,17 +242,17 @@ export function QuestionInputEngine({
     return (
       <div className="mt-3 space-y-2.5">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-[#4F7391]">Enter Ordered Vector / Tuple</span>
+          <span className="text-xs font-semibold text-[var(--blue-on-surface)]">Enter Ordered Vector / Tuple</span>
           <button
             type="button"
             onClick={() => setShowPlainFallback(true)}
-            className="text-[11px] font-medium text-[#5B6B7A] underline"
+            className="text-[11px] font-medium text-[var(--text-2)] underline"
           >
             Plain text fallback
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-lg font-bold text-[#202B36]">(</span>
+          <span className="font-mono text-lg font-bold text-[var(--text)]">(</span>
           {vectorCells.map((val, idx) => (
             <React.Fragment key={idx}>
               <input
@@ -267,14 +267,14 @@ export function QuestionInputEngine({
                   setVectorCells((prev) => prev.map((v, i) => (i === idx ? nextVal : v)));
                 }}
                 placeholder={`c${idx + 1}`}
-                className="min-h-11 w-20 rounded-lg border border-[#B7C8D3] bg-white px-2 text-center font-mono text-sm text-[#202B36]"
+                className="min-h-11 w-20 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-2 text-center font-mono text-sm text-[var(--text)]"
               />
               {idx < vectorCells.length - 1 && <span className="font-mono text-base font-bold">,</span>}
             </React.Fragment>
           ))}
-          <span className="font-mono text-lg font-bold text-[#202B36]">)</span>
+          <span className="font-mono text-lg font-bold text-[var(--text)]">)</span>
         </div>
-        {validationMsg && <p className="text-xs font-medium text-[#C42B30]">{validationMsg}</p>}
+        {validationMsg && <p className="text-xs font-medium text-[var(--danger-text)]">{validationMsg}</p>}
         <button
           type="button"
           disabled={disabled}
@@ -296,10 +296,10 @@ export function QuestionInputEngine({
   if (mode === 'step_math' || mode === 'step_by_step') {
     return (
       <div className="mt-3 space-y-2.5">
-        <p className="text-xs font-semibold text-[#4F7391]">Show working steps &amp; final numeric value</p>
+        <p className="text-xs font-semibold text-[var(--blue-on-surface)]">Show working steps &amp; final numeric value</p>
         {stepLabels.map((lbl, idx) => (
           <label key={idx} className="block space-y-1">
-            <span className="text-[11px] font-medium text-[#5B6B7A]">{lbl}</span>
+            <span className="text-[11px] font-medium text-[var(--text-2)]">{lbl}</span>
             <input
               type="text"
               disabled={disabled}
@@ -309,13 +309,13 @@ export function QuestionInputEngine({
                 setStepsDraft((prev) => prev.map((s, i) => (i === idx ? v : s)));
               }}
               placeholder="Write intermediate equation or value (optional)"
-              className="min-h-11 w-full rounded-xl border border-[#B7C8D3] bg-white px-3 py-2 text-xs sm:text-sm text-[#202B36]"
+              className="min-h-11 w-full rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-2 text-xs sm:text-sm text-[var(--text)]"
             />
           </label>
         ))}
 
         <label className="block space-y-1">
-          <span className="text-xs font-bold text-[#202B36]">
+          <span className="text-xs font-bold text-[var(--text)]">
             Final Answer {schema.unitLabel ? `(${schema.unitLabel})` : ''}
           </span>
           <div className="flex flex-col gap-2 sm:flex-row">
@@ -328,7 +328,7 @@ export function QuestionInputEngine({
                 setStepFinalDraft(e.target.value);
               }}
               placeholder="e.g. 24.5 or 3/4"
-              className="min-h-11 flex-1 rounded-xl border border-[#B7C8D3] bg-white px-3 py-2 font-mono text-sm text-[#202B36]"
+              className="min-h-11 flex-1 rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-2 font-mono text-sm text-[var(--text)]"
             />
             <button
               type="button"
@@ -347,11 +347,11 @@ export function QuestionInputEngine({
   if (mode === 'matching_ordering' && matchLeft.length > 0 && matchRight.length > 0) {
     return (
       <div className="mt-3 space-y-2.5">
-        <p className="text-xs font-semibold text-[#4F7391]">Match each item cleanly</p>
+        <p className="text-xs font-semibold text-[var(--blue-on-surface)]">Match each item cleanly</p>
         <div className="space-y-2">
           {matchLeft.map((leftItem, idx) => (
-            <div key={idx} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#D4CFC2] bg-white p-2.5 text-xs">
-              <span className="font-semibold text-[#202B36]">{leftItem}</span>
+            <div key={idx} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2.5 text-xs">
+              <span className="font-semibold text-[var(--text)]">{leftItem}</span>
               <select
                 disabled={disabled}
                 aria-label={`Match for ${leftItem}`}
@@ -360,7 +360,7 @@ export function QuestionInputEngine({
                   const val = e.target.value;
                   setMatchOrder((prev) => prev.map((m, i) => (i === idx ? val : m)));
                 }}
-                className="min-h-10 rounded-lg border border-[#B7C8D3] bg-[#F4F6F8] px-2.5 text-xs text-[#202B36]"
+                className="min-h-10 rounded-lg border border-[var(--line-strong)] bg-[var(--surface-2)] px-2.5 text-xs text-[var(--text)]"
               >
                 {matchRight.map((rOpt, rIdx) => (
                   <option key={rIdx} value={rOpt}>
@@ -394,7 +394,7 @@ export function QuestionInputEngine({
     return (
       <div className="mt-3 space-y-2.5">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-[#4F7391]">
+          <span className="text-xs font-semibold text-[var(--blue-on-surface)]">
             {isEquationMode
               ? 'Mathematical Expression / Equation Editor'
               : `Numeric Answer ${schema.unitLabel ? `(${schema.unitLabel})` : ''}`}
@@ -402,7 +402,7 @@ export function QuestionInputEngine({
           <button
             type="button"
             onClick={() => setShowPlainFallback(true)}
-            className="text-[11px] font-medium text-[#5B6B7A] underline"
+            className="text-[11px] font-medium text-[var(--text-2)] underline"
           >
             Plain input
           </button>
@@ -416,7 +416,7 @@ export function QuestionInputEngine({
               type="button"
               disabled={disabled}
               onClick={() => setTextDraft((prev) => prev + sym)}
-              className="min-h-9 min-w-9 rounded-lg border border-[#B7C8D3] bg-white px-2.5 font-mono text-xs font-semibold text-[#202B36] hover:border-[#4F7391] disabled:opacity-50"
+              className="min-h-9 min-w-9 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 font-mono text-xs font-semibold text-[var(--text)] hover:border-[var(--blue-on-surface)] disabled:opacity-50"
             >
               {sym.trim() || '='}
             </button>
@@ -424,8 +424,8 @@ export function QuestionInputEngine({
         </div>
 
         {textDraft.trim() && isEquationMode && (
-          <div className="rounded-xl border border-[#D4CFC2] bg-white px-3 py-2 text-sm text-[#202B36]">
-            <span className="mr-2 font-sans text-[11px] font-semibold uppercase text-[#5B6B7A]">
+          <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)]">
+            <span className="mr-2 font-sans text-[11px] font-semibold uppercase text-[var(--text-2)]">
               Preview:
             </span>
             <GuideMarkdown content={toKatexPreview(textDraft)} />
@@ -446,7 +446,7 @@ export function QuestionInputEngine({
                 ? 'e.g. x^2 - 5x + 6 = 0 or (x - 2)(x - 3)'
                 : 'e.g. 12.5, 3/4, or 15%'
             }
-            className="min-h-11 flex-1 rounded-xl border border-[#B7C8D3] bg-white px-3.5 py-2 font-mono text-sm text-[#202B36] focus:border-[#4F7391] focus:outline-none"
+            className="min-h-11 flex-1 rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 py-2 font-mono text-sm text-[var(--text)] focus:border-[var(--blue-on-surface)] focus:outline-none"
           />
           <button
             type="button"
@@ -468,7 +468,7 @@ export function QuestionInputEngine({
         <button
           type="button"
           onClick={() => setShowPlainFallback(false)}
-          className="text-[11px] font-medium text-[#4F7391] underline"
+          className="text-[11px] font-medium text-[var(--blue-on-surface)] underline"
         >
           Back to structured math editor
         </button>
@@ -479,7 +479,7 @@ export function QuestionInputEngine({
         value={textDraft}
         onChange={(e) => setTextDraft(e.target.value)}
         placeholder="Write your clear exam response, steps, or answer..."
-        className="w-full rounded-xl border border-[#B7C8D3] bg-white px-3.5 py-2.5 text-sm text-[#202B36] focus:border-[#4F7391] focus:outline-none"
+        className="w-full rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 py-2.5 text-sm text-[var(--text)] focus:border-[var(--blue-on-surface)] focus:outline-none"
       />
       <button
         type="button"

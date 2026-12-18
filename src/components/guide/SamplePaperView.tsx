@@ -125,7 +125,7 @@ export function SamplePaperView({
     return (
       <div className="space-y-4">
         <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-4">
-          <p className="text-xs font-semibold uppercase text-[var(--blue-strong)]">Sample Paper Complete</p>
+          <p className="text-xs font-semibold uppercase text-[var(--blue-on-surface)]">Sample Paper Complete</p>
           <p className="mt-1 font-display text-2xl font-bold text-[var(--text)]">
             {result.score} / {result.maxScore} marks
           </p>
@@ -189,7 +189,7 @@ export function SamplePaperView({
               className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3.5 space-y-2"
             >
               <div className="flex justify-between text-[11px] text-[var(--text-2)]">
-                <span className="font-semibold text-[var(--blue-strong)]">
+                <span className="font-semibold text-[var(--blue-on-surface)]">
                   Q{idx + 1} · {q.topicTitle}
                 </span>
                 <span>{q.marks} marks</span>
@@ -258,7 +258,7 @@ export function SamplePaperView({
       {upgradePrompt && (
         <div className="rounded-lg border border-[var(--accent)] bg-[var(--accent-soft)] p-3 text-xs space-y-1.5">
           <p className="font-semibold text-[var(--text)]">{upgradePrompt}</p>
-          <Link href="/memberships" className="inline-block font-bold underline text-[var(--blue-strong)]">
+          <Link href="/memberships" className="inline-block font-bold underline text-[var(--blue-on-surface)]">
             View Launch Pass & LOCKD+ →
           </Link>
         </div>

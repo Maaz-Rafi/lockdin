@@ -33,6 +33,7 @@ export async function PUT(request: Request) {
         ? null
         : Math.max(0, Number(input.daily_limit));
     const freeTrialCredits = Math.max(0, Math.round(Number(input.free_trial_credits ?? 0)));
+    const monthlyFreeLimit = Math.max(0, Math.round(Number(input.monthly_free_limit ?? 0)));
     const enabled = Boolean(input.enabled);
     const title = typeof input.title === 'string' ? input.title.trim().slice(0, 80) : featureKey;
     const description =
@@ -46,6 +47,7 @@ export async function PUT(request: Request) {
           tier,
           daily_limit: Number.isFinite(dailyLimit as number) ? dailyLimit : null,
           free_trial_credits: Number.isFinite(freeTrialCredits) ? freeTrialCredits : 0,
+          monthly_free_limit: Number.isFinite(monthlyFreeLimit) ? monthlyFreeLimit : 0,
           enabled,
           title,
           description,

@@ -378,13 +378,17 @@ export async function handleGroupBattleAction(
       if (error || !room) {
         throw new LearningError(503, 'Could not open the group quiz room.');
       }
-      await db.from('group_battle_participants').insert({
+      const { error: hostSeatError } = await db.from('group_battle_participants').insert({
         room_id: room.id,
         user_id: profile.id,
         display_name: studentDisplayName(profile),
         is_host: true,
         is_playing: hostParticipates,
       });
+      if (hostSeatError) {
+        await db.from('group_battle_rooms').delete().eq('id', room.id);
+        throw new LearningError(503, 'Could not prepare your host lobby seat. Please retry.');
+      }
       await logActivity(db, {
         userId: profile.id,
         feature: 'battle_arena',
@@ -405,9 +409,10 @@ export async function handleGroupBattleAction(
     }
     const { data: room } = await db
       .from('group_battle_rooms')
-      .select('id, status, max_players, host_id, host_participates')
+      .select('id, status, max_players, host_id, host_participates, expires_at')
       .eq('room_code', code)
-      .in('status', ['waiting', 'active'])
+      .in('status', ['waiting', 'preparing', 'active'])
+      .gt('expires_at', new Date().toISOString())
       .maybeSingle();
     if (!room) {
       throw new LearningError(404, 'Group room not found or no longer accepting players.');
@@ -429,13 +434,24 @@ export async function handleGroupBattleAction(
       if ((count ?? 0) >= Number(room.max_players)) {
         throw new LearningError(409, 'This group room is full.');
       }
-      await db.from('group_battle_participants').insert({
+      const { error: joinErr } = await db.from('group_battle_participants').insert({
         room_id: room.id,
         user_id: profile.id,
         display_name: studentDisplayName(profile),
         is_host: room.host_id === profile.id,
         is_playing: room.host_id === profile.id ? Boolean(room.host_participates) : true,
       });
+      if (joinErr && joinErr.code !== '23505') {
+        throw new LearningError(503, 'Could not join the group quiz room. Please retry.');
+      }
+      const { count: afterCount } = await db
+        .from('group_battle_participants')
+        .select('user_id', { count: 'exact', head: true })
+        .eq('room_id', room.id);
+      if ((afterCount ?? 0) > Number(room.max_players)) {
+        await db.from('group_battle_participants').delete().eq('room_id', room.id).eq('user_id', profile.id);
+        throw new LearningError(409, 'This group room is full.');
+      }
     }
     return { id: room.id };
   }
@@ -483,11 +499,12 @@ export async function handleGroupBattleAction(
         explanation: q.explanation,
         source: q.source,
       }));
-      await db.from('group_battle_questions').upsert(rows, { onConflict: 'room_id,round' });
+      const { error: qErr } = await db.from('group_battle_questions').upsert(rows, { onConflict: 'room_id,round' });
+      if (qErr) throw new LearningError(503, 'Could not save room questions. Please retry.');
       if (operation && usedAi) await operation.complete();
 
       const startMs = Date.now();
-      await db
+      const { error: actErr } = await db
         .from('group_battle_rooms')
         .update({
           status: 'active',
@@ -498,6 +515,7 @@ export async function handleGroupBattleAction(
           reveal_until: null,
         })
         .eq('id', roomId);
+      if (actErr) throw new LearningError(503, 'Could not start the group quiz cleanly.');
     } catch (err) {
       const msg = err instanceof LearningError ? err.message : 'Questions could not be prepared.';
       await db

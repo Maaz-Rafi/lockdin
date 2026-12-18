@@ -237,9 +237,16 @@ async function loadSubjectLearningCatalog(
 
   if (!isLiveFallback) {
     items = graph.topics
-      .filter((t) => t.level === 'topic' || t.level === 'subtopic' || graph.topics.length <= 4)
+      .filter(
+        (t) =>
+          !t.chapter_coverage &&
+          (t.level === 'topic' || t.level === 'subtopic' || graph.topics.length <= 4),
+      )
       .map((t: GuideTopicRow) => {
         const mastery = graph.masteryByTopic.get(t.id);
+        const masteryScore = mastery?.mastery_score ?? 0;
+        const assessed =
+          Boolean(mastery?.last_assessed_at) || mastery?.mastery_level === 'strong' || mastery?.mastery_level === 'shaky';
         return {
           id: t.id,
           unitId: t.unit_id,
@@ -250,7 +257,8 @@ async function loadSubjectLearningCatalog(
           adminPin: Boolean(t.admin_pin),
           isLiveMaterial: false,
           completed: graph.completedTopicIds.has(t.id),
-          masteryScore: mastery?.mastery_score ?? (graph.completedTopicIds.has(t.id) ? 100 : 0),
+          masteryScore,
+          assessed,
         };
       });
   } else {
@@ -266,6 +274,7 @@ async function loadSubjectLearningCatalog(
       isLiveMaterial: true,
       completed: liveCompletedIds.includes(`live-unit-${u.id}`),
       masteryScore: liveCompletedIds.includes(`live-unit-${u.id}`) ? 100 : 0,
+      assessed: liveCompletedIds.includes(`live-unit-${u.id}`),
     }));
   }
 
@@ -515,6 +524,7 @@ export async function bootstrapLockieSession(
   db: SupabaseClient,
   profile: { id: string; full_name?: string | null; nickname?: string | null; semester: number },
   requestedSubjectId?: string | null,
+  requestedSessionId?: string | null,
 ) {
   const todayIst = istDateKey();
   const [
@@ -548,7 +558,15 @@ export async function bootstrapLockieSession(
       .maybeSingle(),
     getStudentAIAvailability(db, profile.id),
     checkEntitlement(db, profile.id, 'guide_session'),
-    (requestedSubjectId
+    (requestedSessionId
+      ? db
+          .from('guide_sessions')
+          .select('*')
+          .eq('id', requestedSessionId)
+          .eq('user_id', profile.id)
+          .gt('expires_at', new Date().toISOString())
+          .maybeSingle()
+      : requestedSubjectId
       ? db
           .from('guide_sessions')
           .select('*')
@@ -572,7 +590,7 @@ export async function bootstrapLockieSession(
       .from('mistake_items')
       .select('id', { count: 'exact', head: true })
       .eq('user_id', profile.id)
-      .eq('status', 'active')
+      .in('status', ['due', 'scheduled'])
       .lte('next_review_at', new Date().toISOString()),
     readRescueKitWindowState(db),
     readSessionSettings(db),
@@ -604,13 +622,13 @@ export async function bootstrapLockieSession(
           .order('sort_order', { ascending: true }),
         db
           .from('student_chapter_progress')
-          .select('unit_id')
-          .eq('user_id', profile.id),
+          .select('chapter_id')
+          .eq('student_id', profile.id),
       ])
     : [{ data: [] }, { data: [] }];
 
   const completedChapterIds = new Set(
-    ((chapterProgressRes.data ?? []) as Array<{ unit_id: string }>).map((row) => row.unit_id),
+    ((chapterProgressRes.data ?? []) as Array<{ chapter_id: string }>).map((row) => row.chapter_id),
   );
   const chaptersBySubject: Record<
     string,
@@ -702,23 +720,38 @@ export async function bootstrapLockieSession(
 
 async function buildActionableChapterCards(
   catalog: Awaited<ReturnType<typeof loadSubjectLearningCatalog>>,
+  masteryThreshold = 80,
 ) {
   const chapterCards = catalog.units.map((u, idx) => {
     const chItems = catalog.items.filter((i) => i.unitId === u.id);
     const completedCount = chItems.filter((i) => i.completed).length;
-    const totalCount = Math.max(chItems.length, 1);
-    const pct = Math.round((completedCount * 100) / totalCount);
-    const avgMastery = chItems.length
-      ? Math.round(chItems.reduce((acc, it) => acc + Number(it.masteryScore || 0), 0) / chItems.length)
-      : 0;
-    const status = pct >= 100 ? 'Mastered' : pct > 0 || avgMastery > 0 ? 'In progress' : 'Not started';
+    const totalCount = chItems.length;
+    const pct = totalCount > 0 ? Math.round((completedCount * 100) / totalCount) : 0;
+    const assessedItems = chItems.filter((i) => Boolean((i as MaterialUnitTopic & { assessed?: boolean }).assessed));
+    const avgMastery =
+      assessedItems.length > 0
+        ? Math.round(
+            assessedItems.reduce((acc, it) => acc + Number(it.masteryScore || 0), 0) / assessedItems.length,
+          )
+        : 0;
+    const hasEvidence = assessedItems.length > 0;
+    const status =
+      totalCount > 0 && pct >= 100 && hasEvidence && avgMastery >= masteryThreshold
+        ? 'Mastered'
+        : pct > 0 || hasEvidence
+          ? 'In progress'
+          : 'Not started';
     return {
       id: u.id,
       unitNumber: u.unit_number,
       name: u.name,
       topicCount: chItems.length,
       completionPercent: pct,
-      readinessLabel: avgMastery >= 80 ? 'Exam ready' : avgMastery > 0 ? `${avgMastery}% ready` : 'Unassessed',
+      readinessLabel: !hasEvidence
+        ? 'Not assessed'
+        : avgMastery >= masteryThreshold
+          ? 'Exam ready'
+          : `${avgMastery}% ready`,
       status,
       recommended: false,
       sortIdx: idx,

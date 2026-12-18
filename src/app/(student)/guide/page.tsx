@@ -5,7 +5,7 @@ import { LockieSessionChat } from '@/components/guide/LockieSessionChat';
 export default async function GuidePage({
   searchParams,
 }: {
-  searchParams: Promise<{ subjectId?: string; chapterId?: string }>;
+  searchParams: Promise<{ subjectId?: string; chapterId?: string; sessionId?: string }>;
 }) {
   const settings = await readGuideSettings();
   if (!settings.enabled) {
@@ -16,6 +16,7 @@ export default async function GuidePage({
     <LockieSessionChat
       initialSubjectId={typeof sp?.subjectId === 'string' ? sp.subjectId : undefined}
       initialChapterId={typeof sp?.chapterId === 'string' ? sp.chapterId : undefined}
+      initialSessionId={typeof sp?.sessionId === 'string' ? sp.sessionId : undefined}
     />
   );
 }

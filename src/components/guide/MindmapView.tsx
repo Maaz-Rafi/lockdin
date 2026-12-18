@@ -378,7 +378,7 @@ export function MindmapView({
     <div className="space-y-4">
       {isLiveFallback && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--blue)]/40 bg-[var(--blue-soft)] px-3.5 py-2 text-xs">
-          <span className="font-bold uppercase tracking-wide text-[var(--blue-strong)]">
+          <span className="font-bold uppercase tracking-wide text-[var(--blue-on-surface)]">
             LIVE FROM MATERIALS
           </span>
           <span className="text-[var(--text-2)]">
@@ -627,7 +627,7 @@ export function MindmapView({
                         key={kIdx}
                         className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-2.5 text-xs"
                       >
-                        <span className="font-bold text-[var(--blue-strong)]">{kp.label}: </span>
+                        <span className="font-bold text-[var(--blue-on-surface)]">{kp.label}: </span>
                         <span className="text-[var(--text-2)]">{kp.detail}</span>
                       </div>
                     ))}

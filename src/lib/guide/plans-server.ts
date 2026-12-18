@@ -242,13 +242,15 @@ export async function completeStudentMission(
     return { mission, alreadyCompleted: true, xpAwarded: 0 };
   }
 
-  // Update existing topic progress & Guide mastery cleanly
-  await db
-    .from('student_topic_progress')
-    .upsert(
-      { student_id: studentId, topic_id: mission.topic_id, completed: true, updated_at: nowIso },
-      { onConflict: 'student_id,topic_id' },
-    );
+  // Record real mission progress; only checkpoints count as full topic assessment completion
+  if (mission.mission_type === 'checkpoint') {
+    await db
+      .from('student_topic_progress')
+      .upsert(
+        { student_id: studentId, topic_id: mission.topic_id, completed: true, updated_at: nowIso },
+        { onConflict: 'student_id,topic_id' },
+      );
+  }
 
   const { data: curMastery } = await db
     .from('topic_mastery')

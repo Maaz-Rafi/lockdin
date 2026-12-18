@@ -305,6 +305,7 @@ export async function dashboardCatalog(context: StudentContext, viewingSemester?
     effectiveSem,
     docRowsRaw,
     sessionRowsRaw,
+    lastActivityRow,
     activityRowsRaw,
     leaderboardRowsRaw,
   ] = await Promise.all([
@@ -315,8 +316,8 @@ export async function dashboardCatalog(context: StudentContext, viewingSemester?
     safeQuery(() =>
       context.db
         .from('student_document_progress')
-        .select('resource_id, last_page, total_pages, updated_at')
-        .eq('student_id', context.profile.id)
+        .select('resource_id, last_page, last_zoom, updated_at')
+        .eq('user_id', context.profile.id)
         .order('updated_at', { ascending: false })
         .limit(6),
     ),
@@ -324,10 +325,17 @@ export async function dashboardCatalog(context: StudentContext, viewingSemester?
       context.db
         .from('guide_sessions')
         .select('id, subject_id, current_stage, current_topic_id, updated_at')
-        .eq('student_id', context.profile.id)
-        .eq('status', 'active')
+        .eq('user_id', context.profile.id)
+        .in('status', ['active', 'paused_for_day'])
         .order('updated_at', { ascending: false })
         .limit(4),
+    ),
+    safeQuery(() =>
+      context.db
+        .from('student_last_activity')
+        .select('activity_type, resource_id, session_id, subject_id, chapter_id, topic_id, page_number, title, subtitle, href, metadata, updated_at')
+        .eq('user_id', context.profile.id)
+        .maybeSingle(),
     ),
     safeQuery(() =>
       context.db
@@ -353,15 +361,46 @@ export async function dashboardCatalog(context: StudentContext, viewingSemester?
     .filter((c) => c.chapter_completed && scopedChapterIds.has(c.chapter_id))
     .map((c) => c.chapter_id);
 
-  // Resolve ONE true Continue Learning item strictly within displayed semester
+  // Resolve ONE true Continue Learning item strictly from real last-activity records within displayed semester
   let continueItem: DashboardContinueItem | null = null;
-  const docRows = Array.isArray(docRowsRaw)
-    ? (docRowsRaw as Array<{ resource_id: string; last_page: number | null; total_pages: number | null }>)
+  const lastAct = (lastActivityRow ?? null) as {
+    activity_type: 'document' | 'guide_concept' | 'quiz' | 'session';
+    resource_id: string | null;
+    session_id: string | null;
+    subject_id: string | null;
+    page_number: number | null;
+    title: string;
+    subtitle: string;
+    href: string;
+    metadata?: { totalPages?: number };
+  } | null;
+
+  if (lastAct && (!lastAct.subject_id || scopedSubjectIds.has(lastAct.subject_id))) {
+    const totalPages = Number(lastAct.metadata?.totalPages ?? 0);
+    const pageNum = Number(lastAct.page_number ?? 1);
+    const pct = totalPages > 0 ? Math.min(100, Math.max(5, Math.round((pageNum * 100) / totalPages))) : null;
+    continueItem = {
+      href: lastAct.href,
+      label: lastAct.title || 'Continue Learning',
+      detail: lastAct.subtitle || 'Pick up from your latest session',
+      percent: pct,
+      remainingMinutes: totalPages > pageNum ? Math.max(5, Math.min(45, (totalPages - pageNum) * 2)) : null,
+      sourceType:
+        lastAct.activity_type === 'document'
+          ? 'document'
+          : lastAct.activity_type === 'quiz'
+            ? 'chapter'
+            : 'session',
+    };
+  }
+
+  const docRows = !continueItem && Array.isArray(docRowsRaw)
+    ? (docRowsRaw as Array<{ resource_id: string; last_page: number | null }>)
     : [];
   if (docRows.length > 0 && scopedSubjectIds.size > 0) {
     const { data: resRows } = await context.db
       .from('resources')
-      .select('id, title, subject_id, unit_id')
+      .select('id, title, subject_id, unit_id, page_count')
       .in('id', docRows.map((d) => d.resource_id))
       .in('subject_id', [...scopedSubjectIds]);
     const resMap = new Map((resRows ?? []).map((r) => [String(r.id), r]));
@@ -372,13 +411,13 @@ export async function dashboardCatalog(context: StudentContext, viewingSemester?
       if (!resource) continue;
       const subj = subMap.get(String(resource.subject_id));
       const chap = resource.unit_id ? chapMap.get(String(resource.unit_id)) : undefined;
-      const totalPages = Number(d.total_pages ?? 0);
+      const totalPages = Number(resource.page_count ?? 0);
       const lastPage = Number(d.last_page ?? 1);
       const pct = totalPages > 0 ? Math.min(100, Math.max(5, Math.round((lastPage * 100) / totalPages))) : null;
       continueItem = {
-        href: `/vault?resource=${encodeURIComponent(String(resource.id))}`,
+        href: `/vault?resource=${encodeURIComponent(String(resource.id))}&page=${lastPage}`,
         label: String(resource.title),
-        detail: `${subj?.name ?? 'Subject'}${chap ? ` · Ch. ${chap.display_label?.trim() || chap.unit_number}` : ''}${totalPages > 0 ? ` · Page ${lastPage} of ${totalPages}` : ''}`,
+        detail: `${subj?.name ?? 'Subject'}${chap ? ` · Ch. ${chap.display_label?.trim() || chap.unit_number}` : ''}${totalPages > 0 ? ` · Page ${lastPage} of ${totalPages}` : ` · Page ${lastPage}`}`,
         percent: pct,
         remainingMinutes: totalPages > lastPage ? Math.max(5, Math.min(45, (totalPages - lastPage) * 2)) : null,
         sourceType: 'document',
@@ -404,29 +443,6 @@ export async function dashboardCatalog(context: StudentContext, viewingSemester?
           sourceType: 'session',
         };
       }
-    }
-  }
-
-  if (!continueItem) {
-    const chapMap = new Map(scopedChapters.map((c) => [c.id, c]));
-    const subMap = new Map(scopedSubjects.map((s) => [s.id, s]));
-    for (const topic of scopedTopics) {
-      if (completedTopicSet.has(topic.id)) continue;
-      const chap = chapMap.get(topic.unit_id);
-      const subj = chap ? subMap.get(chap.subject_id) : undefined;
-      if (!chap || !subj) continue;
-      const chapTopics = scopedTopics.filter((t) => t.unit_id === chap.id);
-      const doneInChap = chapTopics.filter((t) => completedTopicSet.has(t.id)).length;
-      const pct = chapTopics.length > 0 ? Math.round((doneInChap * 100) / chapTopics.length) : 0;
-      continueItem = {
-        href: `/subjects/${subj.slug}/chapters/${chap.id}`,
-        label: chap.name,
-        detail: `${subj.name} · ${topic.chapter_coverage ? 'Chapter syllabus' : topic.name}`,
-        percent: pct,
-        remainingMinutes: Math.max(10, (chapTopics.length - doneInChap) * 8),
-        sourceType: 'chapter',
-      };
-      break;
     }
   }
 

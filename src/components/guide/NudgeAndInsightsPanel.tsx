@@ -114,7 +114,7 @@ export function NudgeAndInsightsPanel() {
               </button>
             </div>
             <div className="flex items-center gap-2">
-              <Link href={n.action_href} className="text-xs font-semibold text-[var(--blue-strong)] underline">
+              <Link href={n.action_href} className="text-xs font-semibold text-[var(--blue-on-surface)] underline">
                 Open now
               </Link>
               <button

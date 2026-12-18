@@ -164,18 +164,9 @@ export default function DashboardPage() {
     };
   }, [learning]);
 
-  const continueCard = learning?.continueItem ?? (resumeTarget
-    ? {
-        href: resumeTarget.href,
-        label: resumeTarget.label,
-        detail: resumeTarget.detail,
-        percent: resumeTarget.percent,
-        remainingMinutes: null,
-        sourceType: 'chapter' as const,
-      }
-    : null);
+  const continueCard = learning?.continueItem ?? null;
 
-  const lockInHref = continueCard?.href ?? '/subjects';
+  const lockInHref = continueCard?.href ?? '/guide';
   const displayName = studentDisplayName(profile);
   const firstName = displayName.split(/\s+/)[0] || displayName;
   const effectiveSemName =
@@ -340,14 +331,14 @@ export default function DashboardPage() {
             </div>
             <div className="min-w-0 flex-1 space-y-1.5">
               <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-3)]">
-                Pick up where you left off
+                Continue Learning
               </div>
               <div className="text-sm font-semibold text-[var(--text)] truncate">
-                {continueCard ? continueCard.label : 'Start your next chapter'}
+                {continueCard ? continueCard.label : 'Start your first topic'}
               </div>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-2)]">
                 <span className="truncate">
-                  {continueCard ? continueCard.detail : `Explore ${effectiveSemName} chapters & notes.`}
+                  {continueCard ? continueCard.detail : `Pick a ${effectiveSemName} subject or start a guided Lockie session.`}
                 </span>
                 {continueCard?.percent != null && (
                   <span className="font-mono font-semibold tabular-nums text-[var(--text)]">

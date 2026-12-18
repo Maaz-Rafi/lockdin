@@ -5,7 +5,9 @@ import { usePathname, useRouter } from 'next/navigation';
 import { ExternalLink, RefreshCw, Send, X } from 'lucide-react';
 import { Lockie } from '@/components/guide/Lockie';
 import { AcademicPaperCard } from '@/components/guide/AcademicPaperCard';
+import { SourcesExpander } from '@/components/guide/SourcesExpander';
 import { DocumentViewer } from '@/components/learning/LazyDocumentViewer';
+import { hasMathContent } from '@/lib/markdown/math-normalize';
 
 interface ActionLink {
   type: 'navigate' | 'open_document' | 'start_guide_session' | 'start_quiz';
@@ -225,6 +227,7 @@ export function FloatingLockieAssistant() {
                   </span>
                 </div>
                 <AcademicPaperCard
+                  variant={hasMathContent(item.reply.answer) ? 'paper' : 'bubble'}
                   beyondNotes={item.reply.usedBeyondNotes}
                   fromWeb={item.reply.usedWebSearch}
                   content={item.reply.answer}
@@ -246,13 +249,32 @@ export function FloatingLockieAssistant() {
                               router.push(act.href);
                             }
                           }}
-                          className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-[#EBF0F4] px-2.5 py-1 text-[11px] font-semibold text-[#202B36] hover:bg-[#DCE6EC]"
+                          className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface-3)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text)] hover:border-[var(--accent)]"
                         >
                           <ExternalLink size={12} />
                           {act.label}
                         </button>
                       ))}
                     </div>
+                  )}
+                  {Array.isArray(item.reply.citations) && item.reply.citations.length > 0 && (
+                    <SourcesExpander
+                      className="mt-2.5"
+                      sources={item.reply.citations.map((c) => ({
+                        id: c.resourceId,
+                        resourceId: c.resourceId,
+                        pageNumber: c.pageNumber,
+                        label: c.label || `${c.title}${c.pageNumber ? ` · p.${c.pageNumber}` : ''}`,
+                      }))}
+                      onOpenSource={(src) => {
+                        if (src.resourceId) {
+                          setViewerDoc({
+                            resourceId: src.resourceId,
+                            pageNumber: src.pageNumber || 1,
+                          });
+                        }
+                      }}
+                    />
                   )}
                 </AcademicPaperCard>
               </div>
