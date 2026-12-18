@@ -40,7 +40,7 @@ CREATE POLICY memory_aids_approved_student_read
       JOIN public.profiles p ON p.id = auth.uid()
       WHERE s.id = memory_aids.subject_id
         AND s.status = 'published'
-        AND (p.semester_id IS NULL OR s.semester_id IS NULL OR s.semester_id = p.semester_id OR s.semester = p.semester)
+        AND (s.semester IS NULL OR s.semester = p.semester)
     )
   );
 
@@ -83,6 +83,6 @@ CREATE POLICY video_recommendations_approved_student_read
       JOIN public.profiles p ON p.id = auth.uid()
       WHERE s.id = video_recommendations.subject_id
         AND s.status = 'published'
-        AND (p.semester_id IS NULL OR s.semester_id IS NULL OR s.semester_id = p.semester_id OR s.semester = p.semester)
+        AND (s.semester IS NULL OR s.semester = p.semester)
     )
   );
