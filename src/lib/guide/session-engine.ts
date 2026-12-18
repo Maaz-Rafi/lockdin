@@ -8,6 +8,7 @@ import { checkMinorPromptSafety } from '@/lib/ai/safety.mjs';
 import { logActivity } from '@/lib/learning/activity-log';
 import { getEffectiveStudentSemester } from '@/lib/learning/semester-scope';
 import { getCanonicalChapterProgress } from '@/lib/learning/progress-server';
+import { recordLastActivityBestEffort } from '@/lib/learning/last-activity';
 import { LearningError, rateLimit } from '@/lib/learning/server';
 import { readRescueKitWindowState } from './content-server';
 import { checkEntitlement, consumeEntitlement } from './entitlements-server';
@@ -17,12 +18,16 @@ import { buildSubjectHierarchicalMindmap } from './mindmap-builder';
 import { ensureOrReadStudentPlan } from './plans-server';
 import { guideContext, guideDisabledResponse } from './server';
 import {
+  DEFAULT_CONCEPT_QUIZ_COUNT,
   evaluateSessionMasteryOutcome,
   gradeSessionQuestion,
+  isBoilerplatePrefacePassage,
   isValidSessionTransition,
   nextAdaptiveDifficulty,
   repairInvalidSessionStage,
   resolveConfidencePathStage,
+  sanitizeSourcePassage,
+  verifySyllabusCoverage,
 } from './session-machine.mjs';
 import {
   fetchStrictChapterQuestions,
@@ -184,7 +189,7 @@ async function readSessionSettings(db: SupabaseClient): Promise<GuideSessionSett
       .maybeSingle();
     if (!error && data) {
       return {
-        mastery_threshold: Number(data.mastery_threshold) || 80,
+        mastery_threshold: Number(data.mastery_threshold) || 50,
         daily_free_limit: Number(data.daily_free_limit) || 2,
         break_interval_minutes: Number(data.break_interval_minutes) || 25,
         kill_switch_sessions: Boolean(data.kill_switch_sessions),
@@ -194,7 +199,7 @@ async function readSessionSettings(db: SupabaseClient): Promise<GuideSessionSett
     // Stage 4 table may not exist yet before Stage 4 migration runs
   }
   return {
-    mastery_threshold: 80,
+    mastery_threshold: 50,
     daily_free_limit: 2,
     break_interval_minutes: 25,
     kill_switch_sessions: false,
@@ -206,8 +211,9 @@ async function loadSubjectLearningCatalog(
   subjectId: string,
   studentId: string,
   liveCompletedIds: string[] = [],
+  examType?: 'mid_sem' | 'end_sem' | 'general' | null,
 ) {
-  const [graph, unitsRes, resourcesRes] = await Promise.all([
+  const [graph, unitsRes, resourcesRes, syllabusRevRes] = await Promise.all([
     readApprovedSubjectGraph(db, subjectId, studentId),
     db
       .from('units')
@@ -221,6 +227,11 @@ async function loadSubjectLearningCatalog(
       .eq('subject_id', subjectId)
       .eq('status', 'published')
       .limit(20),
+    db
+      .from('syllabus_revisions')
+      .select('id, exam_type')
+      .eq('subject_id', subjectId)
+      .eq('status', 'published'),
   ]);
 
   const units = (unitsRes.data ?? []) as Array<{ id: string; name: string; unit_number: number }>;
@@ -232,8 +243,38 @@ async function loadSubjectLearningCatalog(
     active_version_id: string | null;
   }>;
 
+  const syllabusTopicExamTypes = new Map<string, string[]>();
+  const syllabusSortOrder = new Map<string, number>();
+  const matchingRevisions = (syllabusRevRes.data ?? []).filter(
+    (r) => !examType || examType === 'general' || r.exam_type === examType,
+  );
+  if (matchingRevisions.length > 0) {
+    const revIds = matchingRevisions.map((r) => String(r.id));
+    const revTypeById = new Map(matchingRevisions.map((r) => [String(r.id), String(r.exam_type)]));
+    const { data: sylItems } = await db
+      .from('syllabus_items')
+      .select('syllabus_id, topic_id, included, sort_order')
+      .in('syllabus_id', revIds)
+      .eq('included', true)
+      .order('sort_order', { ascending: true });
+
+    for (const row of sylItems ?? []) {
+      const tId = String(row.topic_id);
+      const exType = revTypeById.get(String(row.syllabus_id));
+      if (exType) {
+        const list = syllabusTopicExamTypes.get(tId) ?? [];
+        if (!list.includes(exType)) list.push(exType);
+        syllabusTopicExamTypes.set(tId, list);
+      }
+      if (!syllabusSortOrder.has(tId)) {
+        syllabusSortOrder.set(tId, Number(row.sort_order ?? 0));
+      }
+    }
+  }
+
+  const unitOrderById = new Map(units.map((u, i) => [u.id, u.unit_number ?? i]));
   const isLiveFallback = graph.topics.length === 0;
-  let items: MaterialUnitTopic[] = [];
+  let items: Array<MaterialUnitTopic & { examTypes?: string[]; sortOrder?: number }> = [];
 
   if (!isLiveFallback) {
     items = graph.topics
@@ -259,8 +300,13 @@ async function loadSubjectLearningCatalog(
           completed: graph.completedTopicIds.has(t.id),
           masteryScore,
           assessed,
+          examTypes: syllabusTopicExamTypes.get(t.id) ?? [],
+          sortOrder:
+            syllabusSortOrder.get(t.id) ??
+            (t.unit_id ? (unitOrderById.get(t.unit_id) ?? 99) * 100 : 9900) + (t.sort_order ?? 0),
         };
-      });
+      })
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
   } else {
     // Live from uploaded course materials so no subject ever stalls
     items = units.map((u, idx) => ({
@@ -275,6 +321,8 @@ async function loadSubjectLearningCatalog(
       completed: liveCompletedIds.includes(`live-unit-${u.id}`),
       masteryScore: liveCompletedIds.includes(`live-unit-${u.id}`) ? 100 : 0,
       assessed: liveCompletedIds.includes(`live-unit-${u.id}`),
+      examTypes: [],
+      sortOrder: idx,
     }));
   }
 
@@ -337,12 +385,39 @@ async function gatherSubjectCitationsAndPassages(
   const versionIds = uniqueResources.map((r) => String(r.active_version_id));
   const resById = new Map(uniqueResources.map((r) => [String(r.id), r]));
 
-  const { data: chunks } = await db
-    .from('document_chunks')
-    .select('resource_id, page_number, content')
-    .in('version_id', versionIds)
-    .order('page_number', { ascending: true })
-    .limit(24);
+  let rawChunks: Array<{ resource_id: string; page_number: number; content: string; score?: number }> = [];
+  try {
+    const { data: rpcChunks, error: rpcErr } = await db.rpc('study_passages', {
+      p_versions: versionIds,
+      p_question: queryHint || 'key concepts definitions formula examples',
+      p_overview: false,
+    });
+    if (!rpcErr && Array.isArray(rpcChunks) && rpcChunks.length > 0) {
+      rawChunks = rpcChunks.map((row) => ({
+        resource_id: String(row.resource_id),
+        page_number: Number(row.page_number) || 1,
+        content: String(row.content || ''),
+        score: Number(row.score || 0),
+      }));
+    }
+  } catch {
+    // fallback below
+  }
+
+  if (rawChunks.length === 0) {
+    const { data: fallbackChunks } = await db
+      .from('document_chunks')
+      .select('resource_id, page_number, content')
+      .in('version_id', versionIds)
+      .order('page_number', { ascending: true })
+      .limit(48);
+    rawChunks = (fallbackChunks ?? []).map((c) => ({
+      resource_id: String(c.resource_id),
+      page_number: Number(c.page_number) || 1,
+      content: String(c.content || ''),
+      score: 0,
+    }));
+  }
 
   const terms = queryHint
     .toLowerCase()
@@ -350,15 +425,25 @@ async function gatherSubjectCitationsAndPassages(
     .filter((w) => w.length >= 4)
     .slice(0, 6);
 
-  const scored = (chunks ?? [])
+  const scoredAll = rawChunks
     .map((chunk) => {
-      const text = String(chunk.content || '').trim();
-      const lower = text.toLowerCase();
+      const cleaned = sanitizeSourcePassage(chunk.content);
+      const lower = cleaned.toLowerCase();
       const hits = terms.reduce((acc, term) => (lower.includes(term) ? acc + 1 : acc), 0);
-      return { chunk, text, hits };
+      const isPreface = isBoilerplatePrefacePassage(cleaned);
+      const effectiveScore =
+        (chunk.score ?? 0) * 10 +
+        hits * 3 +
+        (Number(chunk.page_number) > 1 ? 1.5 : 0) -
+        (isPreface ? 20 : 0);
+      return { chunk, text: cleaned, hits, isPreface, effectiveScore };
     })
-    .filter((item) => item.text.length >= 25)
-    .sort((a, b) => b.hits - a.hits)
+    .filter((item) => item.text.length >= 30);
+
+  const nonPreface = scoredAll.filter((i) => !i.isPreface);
+  const candidatePool = nonPreface.length >= 2 ? nonPreface : scoredAll;
+  const scored = candidatePool
+    .sort((a, b) => b.effectiveScore - a.effectiveScore)
     .slice(0, 8);
 
   const passages: string[] = [];
@@ -369,7 +454,7 @@ async function gatherSubjectCitationsAndPassages(
     const res = resById.get(String(item.chunk.resource_id));
     if (!res) continue;
     const pageNum = Number(item.chunk.page_number) || 1;
-    passages.push(`[${res.title} · page ${pageNum}]\n${item.text.slice(0, 850)}`);
+    passages.push(`Source (${res.title}, slide/page ${pageNum}):\n${item.text.slice(0, 950)}`);
     const key = `${res.id}:${pageNum}`;
     if (!seen.has(key)) {
       seen.add(key);
@@ -385,6 +470,18 @@ async function gatherSubjectCitationsAndPassages(
   return { passages, citations };
 }
 
+function buildCleanStructuredFallback(topicTitle: string, citations: LockieCitation[]) {
+  const sourceNote = citations[0]?.label
+    ? `Reference slide: **${citations[0].label}** (open from Sources below).`
+    : 'Check your subject slides in **Notes Vault** alongside this topic.';
+  return [
+    `### ${topicTitle}`,
+    `**Core idea:** Focus on the main definition, assumptions, and governing formula for **${topicTitle}**.`,
+    `**Exam check:** Practise setting up the problem step by step before plugging in numbers.`,
+    sourceNote,
+  ].join('\n\n');
+}
+
 async function generateGroundedTutorText(params: {
   db: SupabaseClient;
   studentId: string;
@@ -398,57 +495,65 @@ async function generateGroundedTutorText(params: {
   const aiStatus = await getStudentAIAvailability(params.db, params.studentId);
   const apiKey = process.env.OPENAI_API_KEY?.trim();
   if (!aiStatus.enabled || !apiKey) {
-    return { text: params.fallbackText, aiUsed: false };
+    return { text: sanitizeSourcePassage(params.fallbackText), aiUsed: false };
   }
 
   const persona = normalizePersona(params.personaRow);
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort('timeout'), 16000);
+  const contextBlock = params.passages.length
+    ? `APPROVED COURSE SOURCES:\n${params.passages.join('\n\n')}`
+    : 'No uploaded passage chunks matched directly. Teach accurately at TAPMI first-year BBA level and explicitly label outside-notes portions as "Beyond your notes".';
 
-  try {
-    const client = new OpenAI({ apiKey });
-    const contextBlock = params.passages.length
-      ? `APPROVED COURSE SOURCES:\n${params.passages.join('\n\n')}`
-      : 'No uploaded passage chunks matched directly. Keep explanation strictly aligned with the topic title and explicitly note when checking slides is helpful.';
+  const instructions = [
+    `You are ${persona.lockie_name}, an exceptional personal BBA tutor for first-year TAPMI students.`,
+    `Tone dial: ${persona.tone_dial}. Hinglish allowed: ${persona.hinglish_enabled ? 'yes (light)' : 'no, crisp English'}.`,
+    `TEACHING RULES:`,
+    `- Actually teach in your own clear, student-friendly voice. NEVER copy-paste raw PDF headers, prefaces, tables of contents, or bracketed chunk tags like "[File - page 1]".`,
+    `- Structure thorough explanations cleanly using Markdown headings: Intuition, Core Rule / Formula, Worked TAPMI Business Example, and Exam Traps.`,
+    `- Format ALL math cleanly using KaTeX delimiters: inline $...$ or display $$...$$. Never leak bare LaTeX environments like \\begin{bmatrix} outside math delimiters.`,
+    `- Cite slides cleanly in prose like "(Title, p. N)" ONLY from provided sources. Never invent slide numbers, past papers, or exam guarantees.`,
+    `- Never expose internal draft labels or cost metrics.`,
+  ].join('\n');
 
-    const instructions = [
-      `You are ${persona.lockie_name}, an encouraging Gen-Z personal study tutor for first-year TAPMI BBA students.`,
-      `Tone dial: ${persona.tone_dial}. Hinglish allowed: ${persona.hinglish_enabled ? 'yes (light)' : 'no, crisp English'}.`,
-      `Write 2-4 crisp, clear sentences first, using LaTeX ($...$ or $$...$$) only for genuine math expressions. Never show system tags or internal draft labels.`,
-      `Cite exact source titles and page numbers ONLY from the provided sources, e.g. [Title · page 4]. Never invent citations or exam guarantees.`,
-    ].join('\n');
+  const client = new OpenAI({ apiKey });
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort('timeout'), 28000);
+    try {
+      const response = await client.responses.create(
+        {
+          model: resolveGuideSessionModel(),
+          instructions,
+          input: `Subject: ${params.subjectName}\nTopic: ${params.topicTitle}\n\n${contextBlock}\n\nTask: ${params.promptInstruction}`,
+          max_output_tokens: 1800,
+        },
+        { signal: controller.signal },
+      );
 
-    const response = await client.responses.create(
-      {
-        model: resolveGuideSessionModel(),
-        instructions,
-        input: `Subject: ${params.subjectName}\nTopic: ${params.topicTitle}\n\n${contextBlock}\n\nTask: ${params.promptInstruction}`,
-        max_output_tokens: 420,
-      },
-      { signal: controller.signal },
-    );
+      const rawOut = String(response.output_text || '').trim();
+      const outputText = sanitizeSourcePassage(rawOut);
+      if (!outputText) {
+        return { text: sanitizeSourcePassage(params.fallbackText), aiUsed: false };
+      }
 
-    const outputText = String(response.output_text || '').trim();
-    if (!outputText) {
-      return { text: params.fallbackText, aiUsed: false };
+      const usage = openAIUsage(response);
+      await logActivity(params.db, {
+        userId: params.studentId,
+        feature: 'guide_mode',
+        action: 'session:ai_turn',
+        status: 'completed',
+        summary: `${params.subjectName}: ${params.topicTitle}`.slice(0, 120),
+        metadata: { tokens: Number(usage?.totalTokenCount ?? 0) },
+      });
+
+      return { text: outputText, aiUsed: true };
+    } catch {
+      if (attempt === 0) continue;
+      return { text: sanitizeSourcePassage(params.fallbackText), aiUsed: false };
+    } finally {
+      clearTimeout(timer);
     }
-
-    const usage = openAIUsage(response);
-    await logActivity(params.db, {
-      userId: params.studentId,
-      feature: 'guide_mode',
-      action: 'session:ai_turn',
-      status: 'completed',
-      summary: `${params.subjectName}: ${params.topicTitle}`.slice(0, 120),
-      metadata: { tokens: Number(usage?.totalTokenCount ?? 0) },
-    });
-
-    return { text: outputText, aiUsed: true };
-  } catch {
-    return { text: params.fallbackText, aiUsed: false };
-  } finally {
-    clearTimeout(timer);
   }
+  return { text: sanitizeSourcePassage(params.fallbackText), aiUsed: false };
 }
 
 async function appendTurn(
@@ -1010,6 +1115,20 @@ export async function startLockieSession(
     metadata: { sessionId: sessionRow.id, subjectId: pickedSubject.id },
   });
 
+  await recordLastActivityBestEffort(db, profile.id, {
+    activityType: 'session',
+    sessionId: sessionRow.id,
+    subjectId: pickedSubject.id,
+    chapterId: targetedChapter?.id ?? nextTopic?.unitId ?? null,
+    topicId: nextTopic && !nextTopic.isLiveMaterial ? nextTopic.id : null,
+    stepKey: initialStage,
+    title: targetedChapter
+      ? `${pickedSubject.code}: Ch.${targetedChapter.unit_number} ${targetedChapter.name}`
+      : `${pickedSubject.code}: ${pickedSubject.name}`,
+    subtitle: 'Lockie Session',
+    href: `/guide?sessionId=${sessionRow.id}`,
+  });
+
   return {
     session: sessionRow as LockieSessionRecord,
     turns: [welcomeTurn],
@@ -1096,7 +1215,13 @@ export async function transitionLockieSession(
   const liveCompletedIds = Array.isArray(typedSession.state?.liveCompletedIds)
     ? (typedSession.state.liveCompletedIds as string[])
     : [];
-  const catalog = await loadSubjectLearningCatalog(db, subjectId, profile.id, liveCompletedIds);
+  const catalog = await loadSubjectLearningCatalog(
+    db,
+    subjectId,
+    profile.id,
+    liveCompletedIds,
+    typedSession.exam_type,
+  );
   const subjectName = String(typedSession.state?.subjectName || 'this subject');
 
   const selectedChapters =
@@ -1188,9 +1313,18 @@ export async function transitionLockieSession(
       .eq('is_active', true)
       .maybeSingle();
 
-    const fallbackTeach = passages.length
-      ? `Here's the core of **${topicTitle}** directly from your TAPMI slides:\n\n${passages[0].slice(0, 650)}\n\nTap a source pill below to open the slide, or try a quick check whenever you're ready.`
-      : `Let's lock down **${topicTitle}**. Break it into: (1) core definition, (2) governing formula or rule, and (3) one exam application.`;
+    const fallbackTeach = buildCleanStructuredFallback(topicTitle, foundCitations);
+
+    const chapterSiblings = pickedTopic?.unitId
+      ? catalog.items.filter((i) => i.unitId === pickedTopic.unitId)
+      : catalog.items.slice(0, 6);
+    const conceptOrderLine =
+      chapterSiblings.length > 1
+        ? `This chapter has **${chapterSiblings.length} concept${chapterSiblings.length === 1 ? '' : 's'}** — here's the syllabus order: ${chapterSiblings
+            .slice(0, 6)
+            .map((s, idx) => (s.id === pickedTopic?.id ? `**${idx + 1}. ${s.title}** (now)` : `${idx + 1}. ${s.title}`))
+            .join(' → ')}.`
+        : `Let's master **${topicTitle}**.`;
 
     const aiTeach = await generateGroundedTutorText({
       db,
@@ -1199,11 +1333,11 @@ export async function transitionLockieSession(
       subjectName,
       topicTitle,
       passages,
-      promptInstruction: `Teach ${topicTitle} thoroughly for a TAPMI BBA exam. Provide structured headings: intuition/definition, core steps or formulas (using KaTeX $...$/$$...$$), one worked business example, and common exam traps.`,
+      promptInstruction: `Teach ${topicTitle} thoroughly for a TAPMI BBA exam. Provide structured headings: (1) Intuition & plain-English meaning, (2) Core rule or formula (using $...$ / $$...$$), (3) Worked TAPMI business example step-by-step, and (4) Exam traps to avoid. Never copy raw PDF headers or prefaces.`,
       fallbackText: fallbackTeach,
     });
 
-    lockieText = `Alright, let's master **${topicTitle}**.`;
+    lockieText = conceptOrderLine;
     lockieState = 'talking';
     cards.push({
       type: 'concept',
@@ -1213,8 +1347,16 @@ export async function transitionLockieSession(
       badge: passages.length === 0 ? 'Beyond your notes' : catalog.isLiveFallback ? 'Live from materials' : 'Core concept',
     });
     chips = [
-      { id: 'chk-ready', label: 'Check my understanding', action: 'start_mastery_check', variant: 'primary' },
-      { id: 'chk-example', label: 'Show another worked example', action: 'ask_quick', payload: { prompt: `Show one exam-style worked numerical or business example for ${topicTitle}` }, variant: 'secondary' },
+      { id: 'chk-ready', label: 'Got it, keep going', action: 'start_mastery_check', variant: 'primary' },
+      { id: 'chk-slower', label: 'Go slower', action: 'tutor_follow_up', payload: { mode: 'slower' }, variant: 'secondary' },
+      { id: 'chk-example', label: 'Show another example', action: 'tutor_follow_up', payload: { mode: 'example' }, variant: 'secondary' },
+      { id: 'chk-lost', label: "I'm lost", action: 'tutor_follow_up', payload: { mode: 'lost' }, variant: 'secondary' },
+      { id: 'chk-notes', label: 'Short notes', action: 'short_notes', variant: 'secondary' },
+      { id: 'chk-rev', label: 'Revision mode', action: 'revision_mode', variant: 'secondary' },
+      { id: 'chk-mem', label: 'Memory trick', action: 'memory_trick', variant: 'secondary' },
+      { id: 'chk-vid', label: 'Watch a video', action: 'watch_video', variant: 'secondary' },
+      { id: 'chk-test', label: 'Test me', action: 'start_mastery_check', variant: 'secondary' },
+      { id: 'chk-left', label: "What's left?", action: 'whats_left', variant: 'ghost' },
       { id: 'chk-done-day', label: 'Done for today', action: 'done_for_today', variant: 'ghost' },
     ];
   } else if (targetStage === 'topic_mastery_check' || targetStage === 'chapter_test') {
@@ -1228,7 +1370,7 @@ export async function transitionLockieSession(
       topicTitle,
     );
     citations = foundCitations;
-    const countNeeded = targetStage === 'chapter_test' ? 5 : 3;
+    const countNeeded = targetStage === 'chapter_test' ? DEFAULT_CONCEPT_QUIZ_COUNT : DEFAULT_CONCEPT_QUIZ_COUNT;
     const difficultyLevel = (String(typedSession.state?.difficultyLevel || 'hard') as AcademicDifficulty);
     const questions = await fetchStrictChapterQuestions({
       db,
@@ -1298,6 +1440,18 @@ export async function transitionLockieSession(
     chips,
     lockieState,
     requestId: requestId ? `tr:${requestId}` : null,
+  });
+
+  await recordLastActivityBestEffort(db, profile.id, {
+    activityType: 'guide_concept',
+    sessionId,
+    subjectId,
+    chapterId: pickedTopic?.unitId ?? typedSession.current_chapter_id,
+    topicId: pickedTopic && !pickedTopic.isLiveMaterial ? pickedTopic.id : null,
+    stepKey: targetStage,
+    title: pickedTopic?.title || subjectName,
+    subtitle: `${subjectName} · Lockie Session`,
+    href: `/guide?sessionId=${sessionId}`,
   });
 
   return {
@@ -1662,9 +1816,7 @@ export async function respondLockieSession(
     .eq('is_active', true)
     .maybeSingle();
 
-  const deterministicFallback = passages.length
-    ? `From your course notes (${citations[0]?.label || 'attached slides'}):\n\n${passages[0].slice(0, 620)}`
-    : `AI explanations are currently paused, and no slide excerpt matched directly. Open **Subjects** or **Notes Vault** for ${subjectName}, or tap **Check my understanding** to keep practising!`;
+  const deterministicFallback = buildCleanStructuredFallback(topicTitle, citations);
 
   const aiResult = await generateGroundedTutorText({
     db,
@@ -1795,6 +1947,233 @@ export async function actionLockieSession(
     });
   }
 
+  if (action === 'tutor_follow_up' || action === 'short_notes' || action === 'revision_mode') {
+    const { session } = await getLockieSession(db, profile.id, sessionId);
+    const topicTitle = String(session.state?.activeTopicTitle || session.state?.subjectName || 'Course Topic');
+    const subjectName = String(session.state?.subjectName || 'this subject');
+    const { passages, citations } = await gatherSubjectCitationsAndPassages(
+      db,
+      session.subject_id || '',
+      session.current_chapter_id,
+      session.current_topic_id,
+      `${topicTitle} ${action}`,
+    );
+    const { data: personaRow } = await db
+      .from('guide_persona_versions')
+      .select('lockie_name, tone_dial, emoji_level, hinglish_enabled, greeting_template, style_instructions')
+      .eq('is_active', true)
+      .maybeSingle();
+
+    const prevAngles = Array.isArray(session.state?.followUpAngles)
+      ? (session.state.followUpAngles as string[])
+      : [];
+    const mode = action === 'tutor_follow_up' ? String(payload.mode || 'slower') : action;
+    const angleTag = `${mode}#${prevAngles.length + 1}`;
+    const avoidClause = prevAngles.length
+      ? `Avoid repeating previous angles (${prevAngles.slice(-4).join(', ')}); use a completely fresh analogy or numerical example.`
+      : '';
+
+    const instructionByMode: Record<string, string> = {
+      slower: `Explain ${topicTitle} more slowly in 3 tiny atomic micro-steps with plain everyday language first, then link back to the formula. ${avoidClause}`,
+      example: `Give a brand-new step-by-step TAPMI BBA numerical or business case example for ${topicTitle} showing every intermediate calculation clearly. ${avoidClause}`,
+      lost: `The student said "I'm lost" on ${topicTitle}. Reset gently using a totally different intuitive analogy (coffee shop / college fest / startup budget), strip intimidating notation first, then show the 1 formula slowly. ${avoidClause}`,
+      short_notes: `Produce ultra-crisp 1-page exam revision notes for ${topicTitle}: Definition (1 line), Formula Box (KaTeX), 3 Key Rules, and 2 Common Traps.`,
+      revision_mode: `Switch to high-speed Revision Mode for ${topicTitle}: give 4 rapid recall bullets + 1 quick self-check prompt at the end.`,
+    };
+
+    const aiResult = await generateGroundedTutorText({
+      db,
+      studentId: profile.id,
+      personaRow,
+      subjectName,
+      topicTitle,
+      passages,
+      promptInstruction: instructionByMode[mode] || instructionByMode.slower,
+      fallbackText: buildCleanStructuredFallback(topicTitle, citations),
+    });
+
+    const updatedAngles = [...prevAngles, angleTag].slice(-10);
+    await db
+      .from('guide_sessions')
+      .update({
+        state: { ...session.state, followUpAngles: updatedAngles },
+        last_activity_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', sessionId)
+      .eq('user_id', profile.id);
+
+    const turn = await appendTurn(db, sessionId, profile.id, {
+      speaker: 'lockie',
+      stage: session.current_stage,
+      content: aiResult.text,
+      citations,
+      chips: [
+        { id: 'fu-ready', label: 'Got it, test me', action: 'start_mastery_check', variant: 'primary' },
+        { id: 'fu-ex', label: 'Another example', action: 'tutor_follow_up', payload: { mode: 'example' }, variant: 'secondary' },
+        { id: 'fu-lost', label: 'Try a simpler analogy', action: 'tutor_follow_up', payload: { mode: 'lost' }, variant: 'secondary' },
+        { id: 'fu-notes', label: 'Short notes', action: 'short_notes', variant: 'ghost' },
+      ],
+      lockieState: 'talking',
+      requestId: input.requestId ? `fu:${input.requestId}` : null,
+    });
+    return { session, turn };
+  }
+
+  if (action === 'whats_left') {
+    const { session } = await getLockieSession(db, profile.id, sessionId);
+    const subjectId = session.subject_id || '';
+    const liveCompleted = Array.isArray(session.state?.liveCompletedIds)
+      ? (session.state.liveCompletedIds as string[])
+      : [];
+    const catalog = subjectId
+      ? await loadSubjectLearningCatalog(db, subjectId, profile.id, liveCompleted, session.exam_type)
+      : { items: [], units: [], resources: [], graph: { topics: [] }, isLiveFallback: false };
+    const selectedChapterIds = Array.isArray(session.state?.selectedChapterIds)
+      ? (session.state.selectedChapterIds as string[])
+      : [];
+    const cov = verifySyllabusCoverage({
+      items: catalog.items,
+      examType: session.exam_type,
+      selectedChapterIds,
+    });
+
+    const checklistBody = [
+      `**Syllabus completion:** **${cov.completionPct}%** (${cov.completedCount}/${cov.total} concepts completed)`,
+      cov.remainingTitles.length
+        ? `**Remaining next:**\n${cov.remainingTitles.slice(0, 6).map((t, i) => `${i + 1}. ${t}`).join('\n')}`
+        : '**Everything in this selected scope is complete!** Ready for a full chapter test.',
+    ].join('\n\n');
+
+    const turn = await appendTurn(db, sessionId, profile.id, {
+      speaker: 'lockie',
+      stage: session.current_stage,
+      content: `Here is your live syllabus check for **${String(session.state?.subjectName || 'this subject')}**:`,
+      cards: [
+        {
+          type: 'progress',
+          title: "What's left in your syllabus",
+          badge: `${cov.remainingCount} remaining`,
+          body: checklistBody,
+          data: { completionPct: cov.completionPct, remainingCount: cov.remainingCount },
+        },
+      ],
+      chips: [
+        { id: 'wl-go', label: 'Back to current concept', action: 'go_learn', variant: 'primary' },
+        { id: 'wl-test', label: 'Chapter test', action: 'start_chapter_test', variant: 'secondary' },
+        { id: 'wl-done', label: 'Done for today', action: 'done_for_today', variant: 'ghost' },
+      ],
+      lockieState: 'pointing',
+      requestId: input.requestId ? `wl:${input.requestId}` : null,
+    });
+    return { session, turn };
+  }
+
+  if (action === 'memory_trick') {
+    const { session } = await getLockieSession(db, profile.id, sessionId);
+    const topicTitle = String(session.state?.activeTopicTitle || session.state?.subjectName || 'Course Topic');
+    const subjectName = String(session.state?.subjectName || 'this subject');
+    let savedAid: { title: string; mnemonic: string; explanation: string } | null = null;
+    try {
+      const q = db
+        .from('memory_aids')
+        .select('title, mnemonic, explanation')
+        .eq('status', 'approved')
+        .limit(1);
+      const filtered = session.current_topic_id
+        ? await q.eq('topic_id', session.current_topic_id)
+        : session.current_chapter_id
+          ? await q.eq('unit_id', session.current_chapter_id)
+          : await q;
+      const row = (filtered.data ?? [])[0];
+      if (row) savedAid = { title: String(row.title), mnemonic: String(row.mnemonic), explanation: String(row.explanation || '') };
+    } catch {
+      // memory_aids migration arrives in Stage 5
+    }
+
+    if (savedAid) {
+      const turn = await appendTurn(db, sessionId, profile.id, {
+        speaker: 'lockie',
+        stage: session.current_stage,
+        content: `Here's a sticky memory hook for **${topicTitle}**:\n\n> **${savedAid.mnemonic}**\n\n${savedAid.explanation}`,
+        chips: [
+          { id: 'mem-test', label: 'Test me on it', action: 'start_mastery_check', variant: 'primary' },
+          { id: 'mem-lab', label: 'Open Memory Lab', action: 'go_learn', variant: 'secondary' },
+        ],
+        lockieState: 'happy',
+      });
+      return { session, turn };
+    }
+
+    const { passages, citations } = await gatherSubjectCitationsAndPassages(
+      db,
+      session.subject_id || '',
+      session.current_chapter_id,
+      session.current_topic_id,
+      topicTitle,
+    );
+    const aiResult = await generateGroundedTutorText({
+      db,
+      studentId: profile.id,
+      personaRow: null,
+      subjectName,
+      topicTitle,
+      passages,
+      promptInstruction: `Create one memorable acronym, visual hook, or 2-line rhyme so a TAPMI student never forgets the key formula or steps of ${topicTitle}.`,
+      fallbackText: `Memory hook for **${topicTitle}**: anchor the **Definition → Condition → Formula → Business Check** sequence before solving.`,
+    });
+    const turn = await appendTurn(db, sessionId, profile.id, {
+      speaker: 'lockie',
+      stage: session.current_stage,
+      content: aiResult.text,
+      citations,
+      chips: [
+        { id: 'mem-chk', label: 'Got it, test me', action: 'start_mastery_check', variant: 'primary' },
+        { id: 'mem-back', label: 'Back to lesson', action: 'go_learn', variant: 'secondary' },
+      ],
+      lockieState: 'happy',
+    });
+    return { session, turn };
+  }
+
+  if (action === 'watch_video') {
+    const { session } = await getLockieSession(db, profile.id, sessionId);
+    const topicTitle = String(session.state?.activeTopicTitle || session.state?.subjectName || 'Course Topic');
+    const subjectName = String(session.state?.subjectName || 'this subject');
+    let videos: Array<{ id: string; title: string; youtube_url: string; duration_label?: string }> = [];
+    try {
+      const q = db
+        .from('video_recommendations')
+        .select('id, title, youtube_url, duration_label')
+        .eq('status', 'approved')
+        .limit(3);
+      const filtered = session.current_topic_id
+        ? await q.eq('topic_id', session.current_topic_id)
+        : session.current_chapter_id
+          ? await q.eq('unit_id', session.current_chapter_id)
+          : await q;
+      videos = (filtered.data ?? []) as typeof videos;
+    } catch {
+      // video_recommendations arrives in Stage 5
+    }
+
+    const content = videos.length
+      ? `Here are curated videos for **${topicTitle}**:\n\n${videos.map((v) => `- [${v.title}](${v.youtube_url})${v.duration_label ? ` (${v.duration_label})` : ''}`).join('\n')}`
+      : `We're matching the best walkthrough video for **${topicTitle}** (${subjectName}) inside [Watch It Instead](/watch). Meanwhile, want another worked example right here?`;
+
+    const turn = await appendTurn(db, sessionId, profile.id, {
+      speaker: 'lockie',
+      stage: session.current_stage,
+      content,
+      chips: [
+        { id: 'vid-ex', label: 'Show worked example here', action: 'tutor_follow_up', payload: { mode: 'example' }, variant: 'primary' },
+        { id: 'vid-chk', label: 'Test me', action: 'start_mastery_check', variant: 'secondary' },
+      ],
+      lockieState: 'pointing',
+    });
+    return { session, turn };
+  }
+
   if (action === 'hint') {
     const { session } = await getLockieSession(db, profile.id, sessionId);
     const activeCheck = session.state?.activeCheck as
@@ -1873,6 +2252,18 @@ export async function actionLockieSession(
       ],
       lockieState: 'sleeping',
       requestId: input.requestId ? `done:${input.requestId}` : null,
+    });
+
+    await recordLastActivityBestEffort(db, profile.id, {
+      activityType: 'session',
+      sessionId,
+      subjectId: session.subject_id,
+      chapterId: session.current_chapter_id,
+      topicId: session.current_topic_id,
+      stepKey: session.current_stage,
+      title: `Paused: ${activeTitle}`,
+      subtitle: `${subjectName} · Resume where you left off`,
+      href: `/guide?sessionId=${sessionId}`,
     });
 
     return {

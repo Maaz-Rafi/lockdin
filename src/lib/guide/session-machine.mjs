@@ -49,10 +49,7 @@ export function repairInvalidSessionStage(currentStage, targetStage) {
   if (SESSION_STAGES.includes(targetStage) && isValidSessionTransition(currentStage, targetStage)) {
     return targetStage;
   }
-  if (SESSION_STAGES.includes(targetStage)) {
-    return targetStage;
-  }
-  return 'learn';
+  return SESSION_STAGES.includes(currentStage) ? currentStage : 'learn';
 }
 
 export function resolveConfidencePathStage(confidencePath) {
@@ -283,14 +280,84 @@ export function gradeSessionQuestion({ question, studentAnswer }) {
 export function evaluateSessionMasteryOutcome({
   correctCount,
   totalCount,
-  thresholdPercent = 80,
+  thresholdPercent = 50,
 }) {
   const safeTotal = Math.max(1, Number(totalCount) || 1);
   const scorePct = Math.round(((Number(correctCount) || 0) * 100) / safeTotal);
-  const locked = scorePct >= Number(thresholdPercent || 80);
+  const locked = scorePct >= Number(thresholdPercent || 50);
   return {
     scorePct,
     locked,
     lockieState: locked ? 'celebrating' : 'concerned',
+  };
+}
+
+export const DEFAULT_CONCEPT_QUIZ_COUNT = 5;
+
+export const ALLOWED_TUTOR_FOLLOWUP_MODES = ['slower', 'example', 'lost'];
+
+/**
+ * Strips raw PDF/RAG chunk headers, OCR page markers, and bracketed page tags
+ * so internal retrieval artifacts never leak into student-facing prose.
+ */
+export function sanitizeSourcePassage(raw) {
+  let text = String(raw || '');
+  text = text.replace(/\[[^\]]*(?:\bpage\b|\bslide\b|\.pdf|\.pptx?)[^\]]*\]\s*/gi, '');
+  text = text.replace(/^---\s*(?:page|slide)\s*\d+[^\n]*---\s*$/gim, '');
+  text = text.replace(/^(?:ocr\s*)?(?:page|slide)\s+\d+(?:\s+of\s+\d+)?\s*:?\s*$/gim, '');
+  text = text.replace(/^\s*(?:source|file)\s*:\s*[^\n]+\.(?:pdf|pptx?)\s*$/gim, '');
+  text = text.replace(/\n{3,}/g, '\n\n').trim();
+  return text;
+}
+
+export function isBoilerplatePrefacePassage(raw) {
+  const cleaned = sanitizeSourcePassage(raw).toLowerCase();
+  if (!cleaned || cleaned.length < 40) return true;
+  const prefaceSignals = [
+    'table of contents',
+    'course outline',
+    'module overview',
+    'session plan',
+    'syllabus overview',
+    'reference textbook',
+    'prescribed book',
+    'learning outcomes:',
+    'course objectives:',
+    'bachelor of business administration',
+  ];
+  const matches = prefaceSignals.filter((sig) => cleaned.includes(sig)).length;
+  return matches >= 2 || (cleaned.length < 180 && matches >= 1);
+}
+
+/**
+ * Computes syllabus coverage and remaining chapters/concepts filtered cleanly
+ * by exam_type / syllabus_items so "What's left?" never invents scope.
+ * @param {{ items?: Array<{ title: string; unitId?: string | null; completed?: boolean; mastered?: boolean; examTypes?: string[] }>; examType?: string | null; selectedChapterIds?: string[] }} [params]
+ */
+export function verifySyllabusCoverage({ items = [], examType = null, selectedChapterIds = [] } = {}) {
+  const normalizedExam = examType ? String(examType).trim().toLowerCase() : null;
+  const selectedSet = new Set((selectedChapterIds || []).map(String));
+
+  const scoped = (items || []).filter((item) => {
+    if (selectedSet.size > 0 && item.unitId && !selectedSet.has(String(item.unitId))) {
+      return false;
+    }
+    if (normalizedExam && Array.isArray(item.examTypes) && item.examTypes.length > 0) {
+      return item.examTypes.some((t) => String(t).trim().toLowerCase() === normalizedExam);
+    }
+    return true;
+  });
+
+  const targetList = scoped.length > 0 ? scoped : (items || []);
+  const completed = targetList.filter((i) => Boolean(i.completed) || Boolean(i.mastered));
+  const remaining = targetList.filter((i) => !i.completed && !i.mastered);
+
+  return {
+    total: targetList.length,
+    completedCount: completed.length,
+    remainingCount: remaining.length,
+    completionPct: targetList.length > 0 ? Math.round((completed.length * 100) / targetList.length) : 0,
+    remainingTitles: remaining.map((i) => i.title),
+    completedTitles: completed.map((i) => i.title),
   };
 }
