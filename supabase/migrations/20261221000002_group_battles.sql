@@ -3,12 +3,12 @@
 -- 1. Extend student_xp_awards kind constraint to include group_battle
 ALTER TABLE public.student_xp_awards DROP CONSTRAINT IF EXISTS student_xp_awards_kind_check;
 ALTER TABLE public.student_xp_awards ADD CONSTRAINT student_xp_awards_kind_check
-  CHECK (kind IN ('doubt_asked', 'doubt_solved', 'quiz', 'battle', 'group_battle'));
+  CHECK (kind IN ('doubt_asked', 'doubt_solved', 'quiz', 'battle', 'mission', 'group_battle'));
 
 DROP INDEX IF EXISTS public.student_xp_doubt_idx;
 CREATE UNIQUE INDEX IF NOT EXISTS student_xp_doubt_idx
   ON public.student_xp_awards(kind, source_id)
-  WHERE kind NOT IN ('quiz', 'battle', 'group_battle');
+  WHERE kind NOT IN ('quiz', 'battle', 'mission', 'group_battle');
 
 -- 2. Group Battle Rooms
 CREATE TABLE IF NOT EXISTS public.group_battle_rooms (
@@ -105,9 +105,13 @@ GRANT ALL ON public.group_battle_questions TO service_role;
 GRANT ALL ON public.group_battle_participants TO service_role;
 GRANT ALL ON public.group_battle_answers TO service_role;
 
+DROP POLICY IF EXISTS group_battle_rooms_no_client ON public.group_battle_rooms;
 CREATE POLICY group_battle_rooms_no_client ON public.group_battle_rooms FOR ALL TO anon, authenticated USING (false) WITH CHECK (false);
+DROP POLICY IF EXISTS group_battle_questions_no_client ON public.group_battle_questions;
 CREATE POLICY group_battle_questions_no_client ON public.group_battle_questions FOR ALL TO anon, authenticated USING (false) WITH CHECK (false);
+DROP POLICY IF EXISTS group_battle_participants_no_client ON public.group_battle_participants;
 CREATE POLICY group_battle_participants_no_client ON public.group_battle_participants FOR ALL TO anon, authenticated USING (false) WITH CHECK (false);
+DROP POLICY IF EXISTS group_battle_answers_no_client ON public.group_battle_answers;
 CREATE POLICY group_battle_answers_no_client ON public.group_battle_answers FOR ALL TO anon, authenticated USING (false) WITH CHECK (false);
 
 -- 7. Realtime private broadcast signals on group_battle:<room_id>

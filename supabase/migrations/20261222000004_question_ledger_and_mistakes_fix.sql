@@ -23,6 +23,7 @@ REVOKE ALL ON public.student_question_ledger FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.student_question_ledger TO authenticated;
 GRANT ALL ON public.student_question_ledger TO service_role;
 
+DROP POLICY IF EXISTS student_question_ledger_owner ON public.student_question_ledger;
 CREATE POLICY student_question_ledger_owner
   ON public.student_question_ledger FOR ALL TO authenticated
   USING (auth.uid() = user_id)

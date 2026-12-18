@@ -29,6 +29,7 @@ REVOKE ALL ON public.memory_aids FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.memory_aids TO authenticated;
 GRANT ALL ON public.memory_aids TO service_role;
 
+DROP POLICY IF EXISTS memory_aids_approved_student_read ON public.memory_aids;
 CREATE POLICY memory_aids_approved_student_read
   ON public.memory_aids FOR SELECT TO authenticated
   USING (
@@ -71,6 +72,7 @@ REVOKE ALL ON public.video_recommendations FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.video_recommendations TO authenticated;
 GRANT ALL ON public.video_recommendations TO service_role;
 
+DROP POLICY IF EXISTS video_recommendations_approved_student_read ON public.video_recommendations;
 CREATE POLICY video_recommendations_approved_student_read
   ON public.video_recommendations FOR SELECT TO authenticated
   USING (
