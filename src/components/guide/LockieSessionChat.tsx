@@ -1036,11 +1036,28 @@ export function LockieSessionChat({
             <button
               type="button"
               onClick={() => {
+                setDrawerOpen(false);
+                setSession(null);
+                setTurns([]);
+                setSelectedChapters([]);
+                setStoryStep('pick_subject');
+                setLockieState('greeting');
+              }}
+              className="motion-press inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-[#202B36] hover:opacity-90"
+              title="Start a brand new Lockie chat (previous chat stays saved in History)"
+            >
+              <Plus className="h-4 w-4" />
+              <span>New chat</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
                 setDrawerTab('history');
                 setDrawerOpen(true);
                 void loadSessionHistory();
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs font-semibold text-[var(--text)] hover:border-[var(--blue)]"
+              className="motion-press inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs font-semibold text-[var(--text)] hover:border-[var(--blue)]"
               title="Resume or delete past Lockie sessions"
             >
               <History className="h-4 w-4 text-[var(--blue)]" />

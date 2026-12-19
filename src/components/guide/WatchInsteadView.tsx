@@ -149,7 +149,7 @@ export function WatchInsteadView() {
             No curated walkthrough videos are published for this subject filter yet. Check back soon or ask Lockie in Guide Mode!
           </div>
         ) : (
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="motion-stagger grid gap-3 md:grid-cols-2">
             {items.map((vid) => {
               const selected = activeVideo?.id === vid.id;
               return (
@@ -157,7 +157,7 @@ export function WatchInsteadView() {
                   key={vid.id}
                   type="button"
                   onClick={() => setActiveVideo(vid)}
-                  className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition ${
+                  className={`motion-press motion-lift flex items-start gap-3 rounded-2xl border p-4 text-left transition ${
                     selected
                       ? 'border-[var(--amber)] bg-[var(--amber-soft)]/30'
                       : 'border-[var(--border)] bg-[var(--card)] hover:border-[var(--blue)]'

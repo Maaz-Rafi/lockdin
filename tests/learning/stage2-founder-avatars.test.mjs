@@ -7,7 +7,10 @@ test('/founder page preserves exact copy, portrait, noindex, and absence from na
   assert.match(founder, /index:\s*false/);
   assert.match(founder, /follow:\s*false/);
   assert.match(founder, /Studying shouldn&apos;t feel like a/);
+  assert.match(founder, /But for one semester, that&apos;s exactly what it was\./);
+  assert.doesNotMatch(founder, /—/, 'Founder page must contain zero em dashes');
   assert.match(founder, /The studying was never the hard part\./);
+  assert.match(founder, /width=\{200\}/);
   assert.match(founder, /\/founder\/maaz-rafi\.jpg/);
   assert.match(founder, /Built for TAPMI Bengaluru · tapmi-lockd\.in/);
   assert.equal(existsSync(new URL('../../public/founder/maaz-rafi.jpg', import.meta.url)), true);

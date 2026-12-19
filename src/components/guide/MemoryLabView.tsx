@@ -194,11 +194,11 @@ export function MemoryLabView() {
               No curated memory hooks published for this filter yet. Generate one above anytime!
             </div>
           ) : (
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="motion-stagger grid gap-4 md:grid-cols-2">
               {items.map((item) => (
                 <article
                   key={item.id}
-                  className="flex flex-col justify-between rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5"
+                  className="motion-lift flex flex-col justify-between rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">

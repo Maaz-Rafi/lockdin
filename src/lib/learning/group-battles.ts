@@ -400,6 +400,7 @@ export async function handleGroupBattleAction(
         .single();
       if (error?.code === '23505') continue;
       if (error || !room) {
+        console.error('group_battle_rooms insert failed', { code: error?.code, message: error?.message });
         throw new LearningError(503, 'Could not open the group quiz room.');
       }
       const { error: hostSeatError } = await db.from('group_battle_participants').insert({
@@ -410,6 +411,7 @@ export async function handleGroupBattleAction(
         is_playing: hostParticipates,
       });
       if (hostSeatError) {
+        console.error('group_battle_participants host seat insert failed', { code: hostSeatError.code, message: hostSeatError.message });
         await db.from('group_battle_rooms').delete().eq('id', room.id);
         throw new LearningError(503, 'Could not prepare your host lobby seat. Please retry.');
       }

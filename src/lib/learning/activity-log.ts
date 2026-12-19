@@ -68,12 +68,8 @@ export async function logActivity(db: SupabaseClient, input: LogActivityInput): 
       metadata: filterActivityMetadata(input.metadata ?? {}),
     };
 
-    const query = correlationId
-      ? db.from('activity_log').upsert(payload, { onConflict: 'correlation_id', ignoreDuplicates: true })
-      : db.from('activity_log').insert(payload);
-
-    const { error } = await query;
-    if (error && error.code !== '42P01' && error.code !== 'PGRST205') {
+    const { error } = await db.from('activity_log').insert(payload);
+    if (error && error.code !== '42P01' && error.code !== 'PGRST205' && error.code !== '23505') {
       console.error('activity_log write failed', {
         code: error.code ?? null,
         feature,

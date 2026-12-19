@@ -3,7 +3,7 @@ import Link from 'next/link';
 import styles from './founder.module.css';
 
 export const metadata: Metadata = {
-  title: 'A little story behind LOCKD.IN — Maaz Rafi',
+  title: 'A little story behind LOCKD.IN | Maaz Rafi',
   description: 'A note from Maaz Rafi on why LOCKD.IN was built.',
   robots: {
     index: false,
@@ -28,7 +28,7 @@ export default function FounderPage() {
           <h1 className={styles.h1}>
             Studying shouldn&apos;t feel like a <span className={styles.hl}>scavenger hunt</span>.
           </h1>
-          <p className={styles.sub}>But for three semesters, that&apos;s exactly what it was.</p>
+          <p className={styles.sub}>But for one semester, that&apos;s exactly what it was.</p>
         </div>
       </header>
 
@@ -69,7 +69,7 @@ export default function FounderPage() {
         </p>
 
         <div className={styles.pull}>
-          Somewhere between the fifteenth copy-paste and the &ldquo;okay, last prompt, I promise&rdquo; — it hit me.
+          Somewhere between the fifteenth copy-paste and the &ldquo;okay, last prompt, I promise&rdquo;, it hit me.
         </div>
 
         <p>
@@ -78,7 +78,7 @@ export default function FounderPage() {
 
         <p className={styles.soft}>
           So I built the thing I kept wishing existed. One place where your notes, your revision, your practice and an
-          AI that actually knows your syllabus all live together. Not another app to manage — a study zone that
+          AI that actually knows your syllabus all live together. Not another app to manage, just a study zone that
           already knows what you&apos;re walking into.
         </p>
 
@@ -88,20 +88,22 @@ export default function FounderPage() {
         </p>
 
         <div className={styles.sig}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/founder/maaz-rafi.jpg"
-            alt="Maaz Rafi, founder of LOCKD.IN"
-            width={116}
-            height={116}
-            className={styles.portrait}
-          />
-          <div>
+          <div className={styles.portraitWrap}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/founder/maaz-rafi.jpg"
+              alt="Maaz Rafi, founder of LOCKD.IN"
+              width={200}
+              height={200}
+              className={styles.portrait}
+            />
+          </div>
+          <div className={styles.sigBody}>
             <div className={styles.nm}>Maaz Rafi</div>
             <div className={styles.ro}>FOUNDER · LOCKD.IN</div>
             <div className={styles.bl}>
-              Still a student. Still taking the same exams. Which is exactly why this thing is built the way it is —
-              if it doesn&apos;t help me at 2 a.m. the night before, it doesn&apos;t ship.
+              Still a student. Still taking the same exams. Which is exactly why this thing is built the way it is.
+              If it doesn&apos;t help me at 2 a.m. the night before, it doesn&apos;t ship.
             </div>
           </div>
         </div>

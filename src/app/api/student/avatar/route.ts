@@ -112,7 +112,7 @@ export async function PATCH(request: Request) {
     let nextKey = profile.avatar_key || defaultAvatarKeyForSeed(profile.id);
     if (body.action !== 'reset') {
       if (!isValidAvatarKey(body.avatar_key)) {
-        return NextResponse.json({ error: 'Choose one of the 16 preset avatars.' }, { status: 400 });
+        return NextResponse.json({ error: 'Choose one of the 60 preset avatars.' }, { status: 400 });
       }
       nextKey = String(body.avatar_key).trim();
     }

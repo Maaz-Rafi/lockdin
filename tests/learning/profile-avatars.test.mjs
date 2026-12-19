@@ -31,8 +31,10 @@ test('profile avatars migration configures private storage bucket, constraints, 
 
 test('StudentAvatar is wired across Navbar, Profile, Settings, Dashboard, Leaderboard, Battles, Community, and Admin', () => {
   const presets = readFileSync('src/lib/auth/avatars.ts', 'utf8');
-  const matches = presets.match(/lockdin-avatar-\d\d/g) ?? [];
-  assert.equal(matches.length, 16);
+  assert.match(presets, /AVATAR_KEY_RE\s*=\s*\/\^lockdin-avatar-\(0\[1-9\]\|\[1-5\]\[0-9\]\|60\)\$\//);
+  const labelList = presets.match(/AVATAR_LABELS[\s\S]*?\];/)?.[0] ?? '';
+  const quoted = labelList.match(/'[^']+'/g) ?? [];
+  assert.equal(quoted.length, 60);
 
   for (const file of [
     'src/components/layout/Navbar.tsx',

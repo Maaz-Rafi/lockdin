@@ -78,6 +78,12 @@ test.describe('LOCKD.IN Next Release — Stages 0–6 Regression & Playwright Ve
       path: path.join(ARTIFACT_DIR, 'next-release-founder-desktop-1280-light.png'),
       fullPage: false,
     });
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.waitForTimeout(350);
+    await page.screenshot({
+      path: path.join(ARTIFACT_DIR, 'next-release-founder-signature-1280-light.png'),
+      fullPage: false,
+    });
 
     // Switch to Dark Mode in a dark colorScheme context (matching OS Dark preference)
     const darkCtx = await browser.newContext({ colorScheme: 'dark' });

@@ -32,15 +32,52 @@ export async function GET() {
       if (result.error) throw result.error;
       return { id: plan.id, ...plan.published, quote: result.data as Quote };
     }));
-    const benefits = ['Premium Notes Vault'];
-    if (hub.data?.enabled) benefits.push('Community and Study Rooms');
-    if (rescue.data?.enabled && rescue.data.override !== 'closed') benefits.push('Rescue Kit during its opening window');
+    const benefitGroups = [
+      {
+        title: 'Lockie & AI Teaching',
+        items: [
+          'Lockie Session step-by-step guided tutoring with syllabus-ordered concepts & adaptive follow-ups',
+          'Site-wide floating Lockie assistant across every page',
+          'AI Study Companion & Studio with 4-model Hybrid Gemini + OpenAI fallback',
+          'Dynamic monthly AI study allowance scaled cleanly inside your profile settings',
+        ],
+      },
+      {
+        title: 'Notes & Document Tools',
+        items: [
+          'Full Premium Notes Vault with clean previews and brand-only downloads',
+          'Explain This slide-by-slide & full-document PDF/PPT breakdowns (ELI5, Exam Answer, TAPMI Case Style)',
+          'KaTeX math rendering, worked examples, and collapsible source citations',
+        ],
+      },
+      {
+        title: 'Arenas & Exam Revision',
+        items: [
+          ...(rescue.data?.enabled && rescue.data.override !== 'closed'
+            ? ['Last-Night Rescue Kit during its opening window']
+            : ['Last-Night Rescue Kit (when opened for exams)']),
+          'Solo Quiz Arena with adaptive Medium/Hard balance and zero question repeats',
+          'Live 1v1 duels & Host-code Group Quiz Rooms (2–50 players) with real-time leaderboard XP',
+          'Mistake Notebook spaced repetition, Teach-it-to-Lockie & timed Sample Papers',
+        ],
+      },
+      {
+        title: 'Memory, Community & Extras',
+        items: [
+          'Memory Lab curated mnemonics & custom on-demand recall hooks',
+          'Watch It Instead vetted YouTube topic walkthroughs scoped to your semester',
+          ...(hub.data?.enabled ? ['Community Feed, Doubt Drop & Study Rooms'] : []),
+          'All 60 LOCKD.IN profile avatar badges plus custom photo uploads & 90-day session history',
+        ],
+      },
+    ];
+    const benefits = benefitGroups.flatMap((group) => group.items);
     if (sourceOnlyAI()) benefits.push('AI Studio and Battle Arena with eligible course material');
     else if (syntheticAI() && (process.env.MEMBERSHIP_AI_STAGING_USERS || '').split(',').map(id => id.trim()).includes(profile.id))
       benefits.push('Synthetic staging tests for AI study tools and Battle Arena');
     const ready = !membership.trial && checkoutEnabled(profile.id);
     const isTestMode = ready && (process.env.RAZORPAY_KEY_ID ?? '').trim().startsWith('rzp_test_');
-    return json({ membership, purchases, offers, benefits,
+    return json({ membership, purchases, offers, benefits, benefitGroups,
       checkoutReady: ready, testCheckout: isTestMode, asOf: Date.now() });
   } catch (error) { return failure(error); }
 }

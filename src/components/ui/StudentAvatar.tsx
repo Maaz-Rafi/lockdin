@@ -6,77 +6,16 @@ import { AVATAR_PRESETS, resolveAvatarPreset, type AvatarPreset } from '@/lib/au
 import { useStudent } from '@/components/auth/StudentProvider';
 import { cn } from '@/lib/utils';
 
-function PresetMotifSvg({ preset }: { preset: AvatarPreset }) {
-  const id = `av-${preset.key}`;
+function PresetBadgeImg({ preset, className = '' }: { preset: AvatarPreset; className?: string }) {
   return (
-    <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-      <defs>
-        <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor={preset.bgStart} />
-          <stop offset="100%" stopColor={preset.bgEnd} />
-        </linearGradient>
-      </defs>
-      <rect width="64" height="64" rx="16" fill={`url(#${id})`} />
-      {/* Friendly mascot head */}
-      <circle cx="32" cy="36" r="16" fill={preset.faceBg} />
-      {/* Eyes + smile */}
-      {preset.motif === 'wink' ? (
-        <>
-          <circle cx="26" cy="35" r="2.2" fill="#202B36" />
-          <path d="M35 35 Q38 32 41 35" stroke="#202B36" strokeWidth="2.2" strokeLinecap="round" fill="none" />
-        </>
-      ) : (
-        <>
-          <circle cx="26" cy="35" r="2.1" fill="#FFFFFF" />
-          <circle cx="38" cy="35" r="2.1" fill="#FFFFFF" />
-          <circle cx="26" cy="35" r="1" fill="#202B36" />
-          <circle cx="38" cy="35" r="1" fill="#202B36" />
-        </>
-      )}
-      <path d="M27 41 Q32 45 37 41" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" fill="none" />
-      {/* Top motif */}
-      {preset.motif === 'crown' && (
-        <path d="M22 22 L25 13 L32 19 L39 13 L42 22 Z" fill={preset.accent} stroke="#202B36" strokeWidth="1.5" strokeLinejoin="round" />
-      )}
-      {preset.motif === 'star' && (
-        <polygon points="32,8 35,15 43,15 37,20 39,27 32,22 25,27 27,20 21,15 29,15" fill={preset.accent} />
-      )}
-      {preset.motif === 'bolt' && (
-        <polygon points="34,8 25,21 31,21 29,29 39,17 33,17" fill={preset.accent} stroke="#202B36" strokeWidth="1.2" />
-      )}
-      {preset.motif === 'flame' && (
-        <path d="M32 9 C38 15 39 22 32 24 C25 22 26 15 32 9 Z" fill={preset.accent} />
-      )}
-      {preset.motif === 'headphones' && (
-        <>
-          <path d="M16 35 C16 20 48 20 48 35" stroke="#202B36" strokeWidth="3" fill="none" strokeLinecap="round" />
-          <rect x="13" y="31" width="5" height="9" rx="2.5" fill={preset.accent} />
-          <rect x="46" y="31" width="5" height="9" rx="2.5" fill={preset.accent} />
-        </>
-      )}
-      {preset.motif === 'glasses' && (
-        <>
-          <circle cx="26" cy="35" r="5" stroke={preset.accent} strokeWidth="2.2" fill="none" />
-          <circle cx="38" cy="35" r="5" stroke={preset.accent} strokeWidth="2.2" fill="none" />
-          <line x1="31" y1="35" x2="33" y2="35" stroke={preset.accent} strokeWidth="2.2" />
-        </>
-      )}
-      {preset.motif === 'heart' && (
-        <path d="M32 22 C28 18 22 18 22 14 C22 11 26 9 32 13 C38 9 42 11 42 14 C42 18 36 18 32 22 Z" fill={preset.accent} />
-      )}
-      {preset.motif === 'moon' && (
-        <path d="M36 10 C28 11 26 20 33 23 C28 24 23 19 25 13 C27 9 32 8 36 10 Z" fill={preset.accent} />
-      )}
-      {preset.motif === 'book' && (
-        <rect x="24" y="13" width="16" height="10" rx="2" fill={preset.accent} />
-      )}
-      {preset.motif === 'cap' && (
-        <path d="M22 22 Q32 12 42 22 Z" fill={preset.accent} />
-      )}
-      {(preset.motif === 'coin' || preset.motif === 'spark' || preset.motif === 'rocket' || preset.motif === 'ears' || preset.motif === 'beanie') && (
-        <circle cx="32" cy="15" r="5" fill={preset.accent} />
-      )}
-    </svg>
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={preset.imageUrl}
+      alt={preset.label}
+      loading="lazy"
+      decoding="async"
+      className={cn('h-full w-full object-cover', className)}
+    />
   );
 }
 
@@ -127,7 +66,7 @@ export function StudentAvatar({
     />
   ) : (
     <div className="h-full w-full overflow-hidden rounded-full">
-      <PresetMotifSvg preset={preset} />
+      <PresetBadgeImg preset={preset} />
     </div>
   );
 
@@ -248,7 +187,7 @@ export function AvatarCustomizer() {
           <div>
             <h2 className="type-card-title text-[var(--text)]">Profile Avatar</h2>
             <p className="text-xs text-[var(--text-2)]">
-              Pick one of 16 LOCKD.IN characters or upload your own square PNG/JPEG/WebP photo (max 2 MB).
+              Pick one of 60 LOCKD.IN avatar badges or upload your own square PNG/JPEG/WebP photo (max 2 MB).
             </p>
           </div>
         </div>
@@ -299,7 +238,7 @@ export function AvatarCustomizer() {
         </p>
       )}
 
-      <div className="grid grid-cols-4 gap-2.5 sm:grid-cols-8">
+      <div className="grid max-h-[360px] grid-cols-5 gap-2 overflow-y-auto pr-1 sm:grid-cols-8 md:grid-cols-10">
         {AVATAR_PRESETS.map((preset) => {
           const isSelected = profile.avatar_status !== 'approved' && activeKey === preset.key;
           return (
@@ -312,18 +251,18 @@ export function AvatarCustomizer() {
               title={preset.label}
               onClick={() => void selectPreset(preset.key)}
               className={cn(
-                'relative flex aspect-square items-center justify-center rounded-2xl border-2 p-1 transition-all',
+                'motion-press relative flex aspect-square items-center justify-center rounded-2xl border-2 p-0.5 transition-all hover:-translate-y-0.5',
                 isSelected
                   ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/35 scale-[1.03]'
                   : 'border-[var(--line)] hover:border-[var(--line-strong)]',
               )}
             >
               <div className="h-full w-full overflow-hidden rounded-xl">
-                <PresetMotifSvg preset={preset} />
+                <PresetBadgeImg preset={preset} />
               </div>
               {isSelected && (
-                <span className="absolute -right-1 -top-1 grid h-5 w-5 place-items-center rounded-full bg-[var(--accent)] text-[#202B36] shadow">
-                  <Check size={12} strokeWidth={2.5} aria-hidden="true" />
+                <span className="absolute -right-1 -top-1 grid h-4 w-4 place-items-center rounded-full bg-[var(--accent)] text-[#202B36] shadow">
+                  <Check size={10} strokeWidth={3} aria-hidden="true" />
                 </span>
               )}
             </button>

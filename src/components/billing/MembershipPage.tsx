@@ -10,7 +10,8 @@ import { MembershipCard } from './MembershipCard';
 import { formatDate, formatPrice, type Membership, type Plan, type Purchase, type Quote } from '@/lib/billing/types';
 
 type Offer = Plan & { id: string; quote: Quote };
-type Data = { offers: Offer[]; purchases: Purchase[]; membership: Membership; benefits?: string[]; checkoutReady?: boolean; testCheckout: boolean; asOf: number };
+type BenefitGroup = { title: string; items: string[] };
+type Data = { offers: Offer[]; purchases: Purchase[]; membership: Membership; benefits?: string[]; benefitGroups?: BenefitGroup[]; checkoutReady?: boolean; testCheckout: boolean; asOf: number };
 type Checkout = { order: string; key: string };
 type CheckoutResponse = { razorpay_payment_id: string; razorpay_signature: string };
 type Update = { purchase: Purchase; checkout?: Checkout | null };
@@ -435,29 +436,102 @@ export function MembershipPage({ account = false }: { account?: boolean }) {
             </section>
           )}
 
-          <section className={`${panel} space-y-3`}>
-            <h2 className="type-card-title text-[var(--text)]">Premium access</h2>
-            <ul className="space-y-1.5 text-sm text-[var(--text-2)]">
-              {(data.benefits ?? ['Premium Notes Vault']).map((benefit) => (
-                <li key={benefit}>· {benefit}</li>
-              ))}
-            </ul>
-            <details className="border-t border-[var(--line)] pt-3">
-              <summary className="cursor-pointer text-sm font-medium text-[var(--text)]">
-                What happens when my membership ends?
-              </summary>
-              <p className="mt-2 text-sm text-[var(--text-2)]">
-                Free access continues and your saved progress stays in your account.
+          <section className={`${panel} motion-enter space-y-5`}>
+            <div className="space-y-1">
+              <h2 className="type-card-title text-[var(--text)]">Everything included in LOCKD+</h2>
+              <p className="text-sm text-[var(--text-2)]">
+                Built specifically around your TAPMI BBA semester, syllabus, and uploaded course materials.
               </p>
-            </details>
-            <details className="border-t border-[var(--line)] pt-3">
-              <summary className="cursor-pointer text-sm font-medium text-[var(--text)]">
-                How do I check a payment?
-              </summary>
-              <p className="mt-2 text-sm text-[var(--text-2)]">
-                Open My Subscription. If a payment is still pending, check its status there before paying again.
-              </p>
-            </details>
+            </div>
+
+            {Array.isArray(data.benefitGroups) && data.benefitGroups.length > 0 ? (
+              <div className="motion-stagger grid gap-3.5 sm:grid-cols-2">
+                {data.benefitGroups.map((group) => (
+                  <div
+                    key={group.title}
+                    className="motion-lift rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-4 space-y-2"
+                  >
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
+                      {group.title}
+                    </h3>
+                    <ul className="space-y-1.5 text-sm text-[var(--text-2)]">
+                      {group.items.map((item) => (
+                        <li key={item} className="flex items-start gap-2">
+                          <span aria-hidden="true" className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]" />
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <ul className="space-y-1.5 text-sm text-[var(--text-2)]">
+                {(data.benefits ?? ['Premium Notes Vault']).map((benefit) => (
+                  <li key={benefit}>· {benefit}</li>
+                ))}
+              </ul>
+            )}
+
+            <div className="pt-2 space-y-1">
+              <h3 className="text-sm font-semibold text-[var(--text)]">Frequently Asked Questions</h3>
+              <details className="border-t border-[var(--line)] pt-3">
+                <summary className="cursor-pointer text-sm font-medium text-[var(--text)]">
+                  What is the difference between Free access and LOCKD+?
+                </summary>
+                <p className="mt-2 text-sm text-[var(--text-2)]">
+                  Free gives you core navigation, limited monthly previews, and your saved notes. LOCKD+ unlocks the full Premium Notes Vault, unlimited Explain This slide and PDF breakdowns, Lockie Session guided teaching, Memory Lab, Watch It Instead, Solo &amp; Group Quiz Rooms, Rescue Kit windows, and your full monthly AI study allowance.
+                </p>
+              </details>
+              <details className="border-t border-[var(--line)] pt-3">
+                <summary className="cursor-pointer text-sm font-medium text-[var(--text)]">
+                  How does the AI study allowance work?
+                </summary>
+                <p className="mt-2 text-sm text-[var(--text-2)]">
+                  LOCKD+ routes explanations across our fast 4-model Hybrid Gemini cascade first and automatically falls back to OpenAI when needed for harder problems or JSON grading. You can track your remaining monthly request allowance anytime inside My Subscription and Settings.
+                </p>
+              </details>
+              <details className="border-t border-[var(--line)] pt-3">
+                <summary className="cursor-pointer text-sm font-medium text-[var(--text)]">
+                  Does Explain This work on large 40+ page PDFs and PPTs?
+                </summary>
+                <p className="mt-2 text-sm text-[var(--text-2)]">
+                  Yes. Single slides explain immediately in ELI5, Exam Answer, or TAPMI Case Style, while long decks run in progressive batches so you get a detailed, well-formatted overview, walkthrough, formulas, worked examples, and exam traps without timeouts.
+                </p>
+              </details>
+              <details className="border-t border-[var(--line)] pt-3">
+                <summary className="cursor-pointer text-sm font-medium text-[var(--text)]">
+                  Are Group Quiz Rooms, Memory Lab, and Watch It Instead included?
+                </summary>
+                <p className="mt-2 text-sm text-[var(--text-2)]">
+                  Yes. Host or join live group quiz rooms with up to 50 classmates using a 6-character code, explore curated Memory Lab mnemonics, and watch vetted topic walkthroughs right inside Watch It Instead.
+                </p>
+              </details>
+              <details className="border-t border-[var(--line)] pt-3">
+                <summary className="cursor-pointer text-sm font-medium text-[var(--text)]">
+                  What happens when my membership ends?
+                </summary>
+                <p className="mt-2 text-sm text-[var(--text-2)]">
+                  Free access continues automatically and all of your saved progress, XP, tasks, avatars, and study history remain safely in your account.
+                </p>
+              </details>
+              <details className="border-t border-[var(--line)] pt-3">
+                <summary className="cursor-pointer text-sm font-medium text-[var(--text)]">
+                  Does LOCKD+ auto-renew?
+                </summary>
+                <p className="mt-2 text-sm text-[var(--text-2)]">
+                  No. Every LOCKD+ plan is a one-time prepaid pass with zero automatic recurring charges. You only renew when you choose.
+                </p>
+              </details>
+              <details className="border-t border-[var(--line)] pt-3">
+                <summary className="cursor-pointer text-sm font-medium text-[var(--text)]">
+                  How do I check a payment or Launch Pass status?
+                </summary>
+                <p className="mt-2 text-sm text-[var(--text-2)]">
+                  Open My Subscription to view active passes, expiry dates, and receipts. If a payment is still pending, use &ldquo;Check payment status&rdquo; there before trying to pay again.
+                </p>
+              </details>
+            </div>
           </section>
         </>
       )}

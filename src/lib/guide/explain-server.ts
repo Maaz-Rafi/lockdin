@@ -16,6 +16,55 @@ import {
   normalizeExplainMode,
 } from './explain.mjs';
 
+async function upsertPrivateDocumentExplanation(
+  db: StudentContext['db'],
+  row: {
+    resource_id: string;
+    resource_version_id: string | null;
+    source_checksum: string;
+    format_version: number;
+    overview: string;
+    sections_json: FullDocSections;
+    citations_json: SourceRef[];
+    status: string;
+    total_pages: number;
+    processed_pages: number;
+    error_message: string | null;
+    is_shared: boolean;
+    requested_by: string;
+  },
+): Promise<{ data: { id: string } | null; error: { message?: string; code?: string } | null }> {
+  const { data: existing } = await db
+    .from('guide_document_explanations')
+    .select('id')
+    .eq('requested_by', row.requested_by)
+    .eq('resource_id', row.resource_id)
+    .eq('source_checksum', row.source_checksum)
+    .eq('format_version', row.format_version)
+    .eq('is_shared', false)
+    .maybeSingle();
+
+  if (existing?.id) {
+    const { data, error } = await db
+      .from('guide_document_explanations')
+      .update({
+        ...row,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', existing.id)
+      .select('id')
+      .maybeSingle();
+    return { data: data ? { id: String(data.id) } : null, error };
+  }
+
+  const { data, error } = await db
+    .from('guide_document_explanations')
+    .insert(row)
+    .select('id')
+    .maybeSingle();
+  return { data: data ? { id: String(data.id) } : null, error };
+}
+
 export type ExplainMode = 'eli5' | 'exam_answer' | 'tapmi_case';
 
 export type SourceRef = {
@@ -342,10 +391,10 @@ export async function generateSlideExplanation(
       feature: 'guide_mode',
       task: 'source-guide',
       preferredTier: 'flash',
-      instructions: `Explain ONLY the visible slide/page in "${modeMeta.label}" mode (${modeMeta.description}). Keep it concise (120-240 words), structured, and include "${citationRef.citation}" at the end.`,
+      instructions: `You are Lockie, a top-tier TAPMI BBA personal tutor. Explain ONLY the visible slide/page thoroughly in "${modeMeta.label}" mode (${modeMeta.description}). Use clean Markdown headings (Core Intuition, Key Definitions & Formulas using KaTeX $...$/$$...$$, Step-by-Step Walkthrough / Example, Common Exam Traps), aim for deep clarity and completeness with no artificial brevity cap, and end with "${citationRef.citation}".`,
       input: prompt,
-      maxOutputTokens: Math.min(maxOutput, 1800),
-      timeoutMs: 45000,
+      maxOutputTokens: Math.max(2400, Math.min(maxOutput, 4500)),
+      timeoutMs: 60000,
       signal,
     });
 
@@ -359,30 +408,44 @@ export async function generateSlideExplanation(
     // Consume entitlement atomically ONLY after verified non-empty output
     const consumed = await consumeEntitlement(context.db, context.profile.id, 'explain_this', requestId);
 
-    const { data: saved, error: saveErr } = await context.db
+    const { data: existingExpRow } = await context.db
       .from('guide_explanations')
-      .upsert(
-        {
-          resource_id: resourceId,
-          resource_version_id: versionId,
-          page_number: pageNumber,
-          mode,
-          source_hash: evidence.sourceHash,
-          explanation_content: outputText,
-          source_references: [citationRef],
-          status: 'draft',
-          is_shared: false,
-          requested_by: context.profile.id,
-          readable_status: 'readable',
-          version: 1,
-        },
-        {
-          onConflict: 'requested_by,resource_id,page_number,mode,COALESCE(resource_version_id::text, \'\'),source_hash',
-          ignoreDuplicates: false,
-        },
-      )
-      .select('*')
+      .select('id')
+      .eq('requested_by', context.profile.id)
+      .eq('resource_id', resourceId)
+      .eq('page_number', pageNumber)
+      .eq('mode', mode)
+      .eq('source_hash', evidence.sourceHash)
+      .eq('is_shared', false)
       .maybeSingle();
+
+    const slideRowPayload = {
+      resource_id: resourceId,
+      resource_version_id: versionId,
+      page_number: pageNumber,
+      mode,
+      source_hash: evidence.sourceHash,
+      explanation_content: outputText,
+      source_references: [citationRef],
+      status: 'draft',
+      is_shared: false,
+      requested_by: context.profile.id,
+      readable_status: 'readable',
+      version: 1,
+    };
+
+    const { data: saved, error: saveErr } = existingExpRow?.id
+      ? await context.db
+          .from('guide_explanations')
+          .update(slideRowPayload)
+          .eq('id', existingExpRow.id)
+          .select('*')
+          .maybeSingle()
+      : await context.db
+          .from('guide_explanations')
+          .insert(slideRowPayload)
+          .select('*')
+          .maybeSingle();
 
     if (saveErr) {
       // Fallback insert if functional unique index isn't matched by PostgREST upsert syntax
@@ -849,10 +912,10 @@ export async function advanceDocumentExplainJob(
           feature: 'guide_mode',
           task: 'source-guide',
           preferredTier: 'lite',
-          instructions: 'Return structured batch explanation JSON grounded strictly in the provided pages.',
+          instructions: 'Return thorough, deeply clear batch explanation JSON grounded strictly in the provided pages, with clean Markdown formatting, KaTeX math, worked examples, and zero artificial truncation.',
           input: batchPrompt,
-          maxOutputTokens: 2800,
-          timeoutMs: 42000,
+          maxOutputTokens: 4500,
+          timeoutMs: 65000,
           signal,
         });
         if (hybridBatch?.data) parsed = hybridBatch.data;
@@ -977,10 +1040,10 @@ export async function advanceDocumentExplainJob(
             feature: 'guide_mode',
             task: 'study-pack',
             preferredTier: 'frontier',
-            instructions: 'Return ONLY JSON with keys: overview (string), examFocus (string[]).',
+            instructions: 'Return ONLY JSON with keys: overview (detailed 4-6 sentence synthesis), examFocus (6-8 high-yield exam takeaways).',
             input: reducePrompt,
-            maxOutputTokens: 1200,
-            timeoutMs: 25000,
+            maxOutputTokens: 2400,
+            timeoutMs: 40000,
           });
           if (hybridRed?.data) reduced = hybridRed.data;
         }
@@ -1234,14 +1297,14 @@ export async function generateFullDocumentExplanation(
         feature: 'guide_mode',
         task: 'source-guide',
         preferredTier: 'lite',
-        instructions: `Cite exact page/slide numbers (e.g., "Slide 6"). Use clear KaTeX math ($...$/$$...$$). If answering beyond the slides, label clearly under "**Beyond your notes**".`,
+        instructions: `Give a detailed, well-structured teaching answer with clear Markdown headings, step-by-step reasoning, and clean KaTeX math ($...$/$$...$$). Cite exact page/slide numbers (e.g., "Slide 6"). If answering beyond the slides, label clearly under "**Beyond your notes**".`,
         input: [
           `You are Lockie teaching from "${resource.title}" (${evidence.pageCount} pages).`,
           `Student follow-up question: ${followUpQuestion.trim().slice(0, 600)}`,
-          `Source document text:\n${evidence.combinedText.slice(0, 24000)}`,
+          `Source document text:\n${evidence.combinedText.slice(0, 48000)}`,
         ].join('\n\n'),
-        maxOutputTokens: 1800,
-        timeoutMs: 45000,
+        maxOutputTokens: 3500,
+        timeoutMs: 60000,
         signal,
       });
       const ans = String(hybridAns?.text ?? '').trim();
@@ -1351,30 +1414,24 @@ export async function generateFullDocumentExplanation(
       );
     }
 
-    const { data: createdExp, error: expErr } = await context.db
-      .from('guide_document_explanations')
-      .upsert(
-        {
-          resource_id: resourceId,
-          resource_version_id: versionId,
-          source_checksum: evidence.sourceChecksum,
-          format_version: 1,
-          overview: `Processing "${resource.title}" (${evidence.pageCount} pages)… Overview and walkthrough appear as each section finishes.`,
-          sections_json: EMPTY_DOC_SECTIONS,
-          citations_json: [],
-          status: 'processing',
-          total_pages: evidence.pageCount,
-          processed_pages: 0,
-          error_message: null,
-          is_shared: false,
-          requested_by: context.profile.id,
-        },
-        { onConflict: 'requested_by,resource_id,source_checksum,format_version' },
-      )
-      .select('id')
-      .maybeSingle();
+    const { data: createdExp, error: expErr } = await upsertPrivateDocumentExplanation(context.db, {
+      resource_id: resourceId,
+      resource_version_id: versionId,
+      source_checksum: evidence.sourceChecksum,
+      format_version: 1,
+      overview: `Processing "${resource.title}" (${evidence.pageCount} pages)… Overview and walkthrough appear as each section finishes.`,
+      sections_json: EMPTY_DOC_SECTIONS,
+      citations_json: [],
+      status: 'processing',
+      total_pages: evidence.pageCount,
+      processed_pages: 0,
+      error_message: null,
+      is_shared: false,
+      requested_by: context.profile.id,
+    });
 
     if (expErr || !createdExp?.id) {
+      console.error('guide_document_explanations save failed', { code: expErr?.code, message: expErr?.message });
       await refundEntitlement(context.db, context.profile.id, 'explain_this', requestId);
       throw new LearningError(503, 'Could not queue document explanation. Please retry.');
     }
@@ -1512,10 +1569,10 @@ export async function generateFullDocumentExplanation(
       feature: 'guide_mode',
       task: 'study-pack',
       preferredTier: 'frontier',
-      instructions: 'Return structured full-document explanation JSON grounded strictly in the slides.',
+      instructions: 'Return a thorough, richly formatted full-document teaching breakdown JSON grounded strictly in the slides, with clear headings, KaTeX formulas, worked examples, and exam traps.',
       input: docPrompt,
-      maxOutputTokens: 4500,
-      timeoutMs: 50000,
+      maxOutputTokens: 7000,
+      timeoutMs: 75000,
       signal,
     });
     if (hybridDoc?.data) {
@@ -1563,28 +1620,21 @@ export async function generateFullDocumentExplanation(
       citation: formatSourceCitation({ title: resource.title, page: Number(w.pageNumber) || 1 }),
     }));
 
-    const { data: saved } = await context.db
-      .from('guide_document_explanations')
-      .upsert(
-        {
-          resource_id: resourceId,
-          resource_version_id: versionId,
-          source_checksum: evidence.sourceChecksum,
-          format_version: 1,
-          overview,
-          sections_json: sections,
-          citations_json: citations,
-          status: 'draft',
-          total_pages: evidence.pageCount,
-          processed_pages: evidence.pageCount,
-          error_message: null,
-          is_shared: false,
-          requested_by: context.profile.id,
-        },
-        { onConflict: 'requested_by,resource_id,source_checksum,format_version' },
-      )
-      .select('id')
-      .maybeSingle();
+    const { data: saved } = await upsertPrivateDocumentExplanation(context.db, {
+      resource_id: resourceId,
+      resource_version_id: versionId,
+      source_checksum: evidence.sourceChecksum,
+      format_version: 1,
+      overview,
+      sections_json: sections,
+      citations_json: citations,
+      status: 'draft',
+      total_pages: evidence.pageCount,
+      processed_pages: evidence.pageCount,
+      error_message: null,
+      is_shared: false,
+      requested_by: context.profile.id,
+    });
 
     await logActivity(context.db, {
       userId: context.profile.id,

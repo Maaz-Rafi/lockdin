@@ -283,6 +283,48 @@ a {
   padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
 }
 
+:root {
+  --ease-out-crisp: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring-soft: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dur-press: 140ms;
+  --dur-enter: 280ms;
+}
+
+@keyframes lockdinEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .motion-press {
+    transition: transform var(--dur-press) var(--ease-out-crisp);
+  }
+  .motion-press:active {
+    transform: scale(0.97);
+  }
+  .motion-lift {
+    transition: transform 200ms var(--ease-out-crisp), border-color 180ms ease, box-shadow 200ms ease;
+  }
+  .motion-lift:hover {
+    transform: translateY(-2px);
+  }
+  .motion-enter {
+    animation: lockdinEnter var(--dur-enter) var(--ease-out-crisp) both;
+  }
+  .motion-stagger > *:nth-child(1) { animation: lockdinEnter var(--dur-enter) var(--ease-out-crisp) 0ms both; }
+  .motion-stagger > *:nth-child(2) { animation: lockdinEnter var(--dur-enter) var(--ease-out-crisp) 40ms both; }
+  .motion-stagger > *:nth-child(3) { animation: lockdinEnter var(--dur-enter) var(--ease-out-crisp) 80ms both; }
+  .motion-stagger > *:nth-child(4) { animation: lockdinEnter var(--dur-enter) var(--ease-out-crisp) 120ms both; }
+  .motion-stagger > *:nth-child(5) { animation: lockdinEnter var(--dur-enter) var(--ease-out-crisp) 160ms both; }
+  .motion-stagger > *:nth-child(6) { animation: lockdinEnter var(--dur-enter) var(--ease-out-crisp) 200ms both; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
