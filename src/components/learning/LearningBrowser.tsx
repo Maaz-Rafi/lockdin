@@ -70,7 +70,7 @@ export function LearningBrowser({
   const [semester, setSemester] = useState('all'),
     [subjectFilter, setSubjectFilter] = useState<string | null>(null),
     [search, setSearch] = useState(''),
-    [exam, setExam] = useState('mid_sem'),
+    [examOverride, setExamOverride] = useState<string | null>(null),
     [viewer, setViewer] = useState<string | null>(initialResource || null),
     [saving, setSaving] = useState<string | null>(null),
     [saveError, setSaveError] = useState(''),
@@ -124,6 +124,15 @@ export function LearningBrowser({
     (s) => effectiveSubject === 'all' || s.id === effectiveSubject,
   );
   const subjectIds = new Set(subjects.map((s) => s.id));
+  const hasMidSemSyllabus = Boolean(
+    data?.syllabi.some((s) => subjectIds.has(s.subject_id) && s.exam_type === 'mid_sem'),
+  );
+  const hasEndSemSyllabus = Boolean(
+    data?.syllabi.some((s) => subjectIds.has(s.subject_id) && s.exam_type === 'end_sem'),
+  );
+  const exam =
+    examOverride ??
+    (!hasMidSemSyllabus && hasEndSemSyllabus ? 'end_sem' : 'mid_sem');
   const progress = new Set(data?.progress || []);
   const completedChapters = new Set(data?.chapterProgress || []);
   const vaultChapters = (data?.chapters || []).filter((c) => subjectIds.has(c.subject_id));
@@ -485,7 +494,7 @@ export function LearningBrowser({
               <select
                 aria-label="Examination type"
                 value={exam}
-                onChange={(e) => setExam(e.target.value)}
+                onChange={(e) => setExamOverride(e.target.value)}
                 className={link}
               >
                 <option value="mid_sem">Mid-Semester</option>
