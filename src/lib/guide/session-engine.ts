@@ -1342,14 +1342,26 @@ export async function transitionLockieSession(
 
   if (targetStage === 'scope_select') {
     const chapterCards = await buildActionableChapterCards(catalog);
-    lockieText = `Which chapter of **${subjectName}** do you want to tackle next? Tap **Start** on any chapter card below.`;
+    const examLabel =
+      typedSession.exam_type === 'mid_sem'
+        ? 'Mid-Sem'
+        : typedSession.exam_type === 'end_sem'
+          ? 'End-Sem'
+          : 'revision';
+    const scopeChapterList = catalog.units.map((u) => `- **Ch.${u.unit_number}: ${u.name}**`).join('\n');
+    nextState.examScopeChapterIds = catalog.units.map((u) => u.id);
+    lockieText =
+      catalog.units.length > 0
+        ? `This is everything in your **${subjectName} ${examLabel}** scope (${catalog.units.length} chapter${catalog.units.length === 1 ? '' : 's'}) — I'll stick with you until we cover **all of it**:\n\n${scopeChapterList}\n\nPick a chapter below to choose its topics, or let me plan the order.`
+        : `No chapters are published in **${subjectName}** yet. Ask your admin to publish the syllabus chapters, or switch subjects.`;
     lockieState = 'pointing';
     cards.push({
       type: 'scope_chapters',
-      title: `${subjectName} · Chapters`,
-      subtitle: 'Pick any chapter directly',
+      title: `${subjectName} · ${examLabel} Scope (${catalog.units.length} chapters)`,
+      subtitle: 'Pick any chapter to select its approved topics',
       data: {
         subjectId,
+        examType: typedSession.exam_type,
         chapters: chapterCards,
       },
     });
