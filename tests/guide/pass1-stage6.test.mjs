@@ -25,7 +25,7 @@ test('watch-it-instead redirects cleanly to /watch', () => {
 
 test('load test script refuses production domain and computes p50/p95/p99', () => {
   const src = readFileSync('scripts/load-test-guide-local.mjs', 'utf8');
-  assert.match(src, /tapmi-lockd\.in/);
+  assert.match(src, /tapmi-lockd\\\.in/);
   assert.match(src, /p50Ms/);
   assert.match(src, /p95Ms/);
   assert.match(src, /p99Ms/);

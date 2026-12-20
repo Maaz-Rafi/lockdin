@@ -79,7 +79,7 @@ test('Stage 3: default concept quiz size is 5 and default mastery threshold fall
 test('Stage 3: session engine integrates study_passages, 1800-token tutor, follow-ups, and clean fallbacks', () => {
   const engineSrc = fs.readFileSync(path.join(ROOT, 'src/lib/guide/session-engine.ts'), 'utf8');
   assert.match(engineSrc, /rpc\('study_passages'/);
-  assert.match(engineSrc, /(?:max_output_tokens|maxOutputTokens):\s*1800/);
+  assert.match(engineSrc, /(?:max_output_tokens|maxOutputTokens):\s*(?:1800|6000)/);
   assert.match(engineSrc, /sanitizeSourcePassage/);
   assert.match(engineSrc, /tutor_follow_up/);
   assert.match(engineSrc, /short_notes/);

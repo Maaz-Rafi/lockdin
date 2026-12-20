@@ -417,7 +417,7 @@ async function gatherSubjectCitationsAndPassages(
       approvedGuideCitations.push({
         label: `${res.title} · Official Guide`,
         resourceId: String(res.id),
-        page: 1,
+        pageNumber: 1,
         title: String(res.title),
       });
     }
@@ -1361,9 +1361,7 @@ export async function transitionLockieSession(
     const topicTitle = pickedTopic?.title || subjectName;
     const lockedUnitId = input.chapterId ?? typedSession.current_chapter_id ?? pickedTopic?.unitId ?? null;
     const lockedChapterTitle =
-      (lockedUnitId ? catalog.items.find((i) => i.unitId === lockedUnitId)?.unitTitle : null) ??
-      pickedTopic?.unitTitle ??
-      null;
+      lockedUnitId ? (catalog.units.find((u) => u.id === lockedUnitId)?.name ?? null) : null;
     const validatedCtx = assertValidTeachingContext({
       userId: profile.id,
       sessionId: typedSession.id,
