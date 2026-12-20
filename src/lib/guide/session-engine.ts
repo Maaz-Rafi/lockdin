@@ -2330,9 +2330,9 @@ export async function actionLockieSession(
       : '';
 
     const instructionByMode: Record<string, string> = {
-      slower: `Explain ${topicTitle} more slowly in 3 tiny atomic micro-steps with plain everyday language first, then link back to the formula. ${avoidClause}`,
-      example: `Give a brand-new step-by-step TAPMI BBA numerical or business case example for ${topicTitle} showing every intermediate calculation clearly. ${avoidClause}`,
-      lost: `The student said "I'm lost" on ${topicTitle}. Reset gently using a totally different intuitive analogy (coffee shop / college fest / startup budget), strip intimidating notation first, then show the 1 formula slowly. ${avoidClause}`,
+      slower: `Explain ${topicTitle} much more slowly in tiny steps using: (1) a brand-new everyday analogy, (2) one fresh step-by-step worked example with every intermediate calculation, and (3) a crisp memory trick. ${avoidClause}`,
+      example: `Give a brand-new step-by-step TAPMI BBA numerical or business case example for ${topicTitle} showing every intermediate calculation clearly with a short reason per line. ${avoidClause}`,
+      lost: `The student said "I'm lost" on ${topicTitle}. Reset gently using: (1) a completely new simple analogy (coffee shop / college fest / startup budget), (2) one ultra-clear worked example with zero skipped steps, and (3) a 1-line memory trick. ${avoidClause}`,
       short_notes: `Produce ultra-crisp 1-page exam revision notes for ${topicTitle}: Definition (1 line), Formula Box (KaTeX), 3 Key Rules, and 2 Common Traps.`,
       revision_mode: `Switch to high-speed Revision Mode for ${topicTitle}: give 4 rapid recall bullets + 1 quick self-check prompt at the end.`,
     };
@@ -2343,11 +2343,38 @@ export async function actionLockieSession(
       personaRow,
       subjectName,
       topicTitle,
+      chapterId: session.current_chapter_id,
+      topicId: session.current_topic_id,
+      sessionId,
       passages,
       promptInstruction: instructionByMode[mode] || instructionByMode.slower,
       fallbackText: buildCleanStructuredFallback(topicTitle, citations),
-      preferredTier: mode === 'example' ? 'flash' : 'lite',
+      preferredTier: mode === 'example' ? 'flash' : 'frontier',
     });
+
+    let finalFollowUpText = aiResult.text;
+    if (mode === 'slower' || mode === 'lost') {
+      let videoNote = '';
+      try {
+        const vQuery = db
+          .from('video_recommendations')
+          .select('title, youtube_url, duration_label')
+          .eq('status', 'approved')
+          .limit(1);
+        const vRes = session.current_topic_id
+          ? await vQuery.eq('topic_id', session.current_topic_id)
+          : session.current_chapter_id
+            ? await vQuery.eq('unit_id', session.current_chapter_id)
+            : await vQuery;
+        const vid = (vRes.data ?? [])[0] as { title?: string; youtube_url?: string; duration_label?: string } | undefined;
+        videoNote = vid?.youtube_url
+          ? `\n\n**Watch it instead:** [${vid.title}](${vid.youtube_url})${vid.duration_label ? ` (${vid.duration_label})` : ''}`
+          : `\n\n**Video:** No vetted walkthrough video is linked for **${topicTitle}** yet — check [Watch It Instead](/watch) later.`;
+      } catch {
+        videoNote = `\n\n**Video:** No vetted walkthrough video is linked for **${topicTitle}** yet.`;
+      }
+      finalFollowUpText = `${aiResult.text}${videoNote}`;
+    }
 
     const updatedAngles = [...prevAngles, angleTag].slice(-10);
     await db
@@ -2363,12 +2390,13 @@ export async function actionLockieSession(
     const turn = await appendTurn(db, sessionId, profile.id, {
       speaker: 'lockie',
       stage: session.current_stage,
-      content: aiResult.text,
+      content: finalFollowUpText,
       citations,
       chips: [
-        { id: 'fu-ready', label: 'Got it, test me', action: 'start_mastery_check', variant: 'primary' },
-        { id: 'fu-ex', label: 'Another example', action: 'tutor_follow_up', payload: { mode: 'example' }, variant: 'secondary' },
-        { id: 'fu-lost', label: 'Try a simpler analogy', action: 'tutor_follow_up', payload: { mode: 'lost' }, variant: 'secondary' },
+        { id: 'fu-ready', label: 'Got it, keep going', action: 'start_mastery_check', variant: 'primary' },
+        { id: 'fu-slower', label: 'Go slower', action: 'tutor_follow_up', payload: { mode: 'slower' }, variant: 'secondary' },
+        { id: 'fu-ex', label: 'Show another example', action: 'tutor_follow_up', payload: { mode: 'example' }, variant: 'secondary' },
+        { id: 'fu-lost', label: "I'm lost", action: 'tutor_follow_up', payload: { mode: 'lost' }, variant: 'secondary' },
         { id: 'fu-notes', label: 'Short notes', action: 'short_notes', variant: 'ghost' },
       ],
       lockieState: 'talking',
