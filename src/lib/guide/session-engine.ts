@@ -581,6 +581,7 @@ async function generateGroundedTutorText(params: {
     `- Structure thorough explanations cleanly using Markdown headings: Intuition, Core Rule / Formula, Worked TAPMI Business Example, and Exam Traps.`,
     `- Format ALL math cleanly using KaTeX delimiters: inline $...$ or display $$...$$. Never leak bare LaTeX environments like \\begin{bmatrix} outside math delimiters.`,
     `- SHOW EVERY CALCULATION STEP: For ANY numerical or mathematical problem, write ONE LINE per algebraic/arithmetic step followed by a brief reason in parentheses. NEVER jump straight from equation to final answer.`,
+    `- EXPLAIN FORMULAS, DON'T ANNOUNCE THEM: For every formula you introduce, (a) define EVERY symbol/variable/unit, (b) explain WHY the formula works in plain English, and (c) state WHEN it applies (and when it does not).`,
     `- Cite slides cleanly in prose like "(Title, p. N)" ONLY from provided sources. Never invent slide numbers, past papers, or exam guarantees.`,
     `- Never expose internal draft labels or cost metrics.`,
   ].join('\n');
