@@ -1078,7 +1078,11 @@ export async function startLockieSession(
       : catalog.items.find((t) => !t.completed) ?? catalog.items[0]) ??
     null;
 
-  const initialStage: SessionStage = targetedChapter ? 'confidence_check' : 'scope_select';
+  const initialStage: SessionStage = targetedChapter
+    ? 'confidence_check'
+    : input.examType
+      ? 'scope_select'
+      : 'exam_select';
 
   const { data: sessionRow, error: createErr } = await db
     .from('guide_sessions')
@@ -1134,6 +1138,13 @@ export async function startLockieSession(
       { id: 'conf-bit', label: 'Know a bit', action: 'set_confidence', payload: { confidencePath: 'know_a_bit' }, variant: 'secondary' },
       { id: 'conf-got', label: 'Got this — test me (Hard)', action: 'set_confidence', payload: { confidencePath: 'got_this' }, variant: 'secondary' },
       { id: 'conf-skip', label: 'Skip / you decide', action: 'set_confidence', payload: { confidencePath: 'new' }, variant: 'ghost' },
+    ];
+  } else if (initialStage === 'exam_select') {
+    welcomeContent = `Hey ${firstName}! ${countdownLine} **Which exam are we locking in for?**`;
+    welcomeChips = [
+      { id: 'exam-mid', label: 'Mid-Sem', action: 'select_exam', payload: { examType: 'mid_sem' }, variant: 'secondary' },
+      { id: 'exam-end', label: 'End-Sem', action: 'select_exam', payload: { examType: 'end_sem' }, variant: 'primary' },
+      { id: 'exam-rev', label: 'Just revising', action: 'select_exam', payload: { examType: 'general' }, variant: 'ghost' },
     ];
   } else {
     const chapterCards = await buildActionableChapterCards(catalog);
@@ -1948,6 +1959,68 @@ export async function actionLockieSession(
 ) {
   const action = String(input.action || '').trim();
   const payload = input.payload ?? {};
+
+  if (action === 'select_exam') {
+    const requestedType: 'mid_sem' | 'end_sem' | 'general' =
+      payload.examType === 'mid_sem' || payload.examType === 'end_sem' ? payload.examType : 'general';
+    const { session } = await getLockieSession(db, profile.id, sessionId);
+    const subjectId = session.subject_id || '';
+    const subjectName = String(session.state?.subjectName || 'this subject');
+    const { data: revisions } = await db
+      .from('syllabus_revisions')
+      .select('id, exam_type')
+      .eq('subject_id', subjectId)
+      .eq('status', 'published');
+    const availableTypes = Array.from(new Set((revisions ?? []).map((r) => String(r.exam_type))));
+    const hasRequested = requestedType === 'general' || availableTypes.includes(requestedType);
+
+    if (!hasRequested) {
+      const altChips: LockieSessionChip[] = availableTypes.map((t) => ({
+        id: `exam-alt-${t}`,
+        label: t === 'end_sem' ? 'Switch to End-Sem' : t === 'mid_sem' ? 'Switch to Mid-Sem' : `Switch to ${t}`,
+        action: 'select_exam',
+        payload: { examType: t },
+        variant: 'primary',
+      }));
+      altChips.push({
+        id: 'exam-rev-fallback',
+        label: 'Just revising',
+        action: 'select_exam',
+        payload: { examType: 'general' },
+        variant: 'secondary',
+      });
+      const label = requestedType === 'mid_sem' ? 'Mid-Sem' : 'End-Sem';
+      const altText = availableTypes.length
+        ? ` We DO have a published syllabus for **${availableTypes.map((t) => (t === 'end_sem' ? 'End-Sem' : t === 'mid_sem' ? 'Mid-Sem' : t)).join(', ')}**.`
+        : ' No exam syllabus is published yet, so we can revise straight from your uploaded chapters.';
+      const turn = await appendTurn(db, sessionId, profile.id, {
+        speaker: 'lockie',
+        stage: 'exam_select',
+        content: `Heads up: there's no published **${label}** syllabus for **${subjectName}** yet.${altText}`,
+        chips: altChips,
+        lockieState: 'pointing',
+        requestId: input.requestId ? `exam:${input.requestId}` : null,
+      });
+      return { session, turn };
+    }
+
+    await db
+      .from('guide_sessions')
+      .update({
+        exam_type: requestedType,
+        current_stage: 'scope_select',
+        state: { ...session.state, examTypeChosen: requestedType },
+        last_activity_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', sessionId)
+      .eq('user_id', profile.id);
+
+    return transitionLockieSession(db, profile, sessionId, {
+      toStage: 'scope_select',
+      requestId: input.requestId,
+    });
+  }
 
   if (action === 'set_scope' || action === 'plan_for_me') {
     const scopeMode = action === 'plan_for_me' ? 'full' : typeof payload.scopeMode === 'string' ? payload.scopeMode : 'full';
