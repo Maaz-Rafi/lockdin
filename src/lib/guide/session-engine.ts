@@ -2054,12 +2054,95 @@ export async function actionLockieSession(
 
   if (action === 'start_chapter') {
     const chapterId = typeof payload.chapterId === 'string' ? payload.chapterId : null;
-    return transitionLockieSession(db, profile, sessionId, {
-      toStage: 'confidence_check',
-      chapterId,
-      chapterIds: chapterId ? [chapterId] : undefined,
-      requestId: input.requestId,
+    if (!chapterId) {
+      return transitionLockieSession(db, profile, sessionId, {
+        toStage: 'scope_select',
+        requestId: input.requestId,
+      });
+    }
+    const { session } = await getLockieSession(db, profile.id, sessionId);
+    const subjectId = session.subject_id || '';
+    const subjectName = String(session.state?.subjectName || 'this subject');
+    const liveCompleted = Array.isArray(session.state?.liveCompletedIds)
+      ? (session.state.liveCompletedIds as string[])
+      : [];
+    const catalog = await loadSubjectLearningCatalog(db, subjectId, profile.id, liveCompleted, session.exam_type);
+    const chapter = catalog.units.find((u) => u.id === chapterId);
+    if (!chapter) {
+      throw new LearningError(404, 'Selected chapter was not found in this subject.');
+    }
+    const chapterTopics = catalog.items.filter(
+      (item) => item.unitId === chapterId && !item.isLiveMaterial,
+    );
+    const allTopics = chapterTopics.length > 0 ? chapterTopics : catalog.items.filter((item) => item.unitId === chapterId);
+
+    if (allTopics.length === 0) {
+      const turn = await appendTurn(db, sessionId, profile.id, {
+        speaker: 'lockie',
+        stage: 'scope_select',
+        content: `No approved topics are mapped yet for **Ch.${chapter.unit_number}: ${chapter.name}** (${subjectName}). Pick another chapter or let me know once your admin approves topics for this chapter.`,
+        chips: [{ id: 'back-chapters', label: 'Back to chapters', action: 'add_chapter', variant: 'primary' }],
+        lockieState: 'concerned',
+        requestId: input.requestId ? `ch:${input.requestId}` : null,
+      });
+      return { session, turn };
+    }
+
+    const nextState: Record<string, unknown> = {
+      ...session.state,
+      activeChapterId: chapterId,
+      selectedChapterIds: [chapterId],
+      chapterTopicsCandidateIds: allTopics.map((t) => t.id),
+    };
+
+    await db
+      .from('guide_sessions')
+      .update({
+        current_chapter_id: chapterId,
+        current_stage: 'scope_select',
+        state: nextState,
+        last_activity_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', sessionId)
+      .eq('user_id', profile.id);
+
+    const topicChips: LockieSessionChip[] = [
+      {
+        id: 'ch-teach-all',
+        label: 'Teach the whole chapter',
+        action: 'select_topics',
+        payload: { chapterId, topicIds: allTopics.map((t) => t.id), studyMode: 'teach' },
+        variant: 'primary',
+      },
+      {
+        id: 'ch-revise-all',
+        label: 'Revise the whole chapter',
+        action: 'select_topics',
+        payload: { chapterId, topicIds: allTopics.map((t) => t.id), studyMode: 'revise' },
+        variant: 'secondary',
+      },
+      ...allTopics.map((t, idx) => ({
+        id: `topic-pick-${idx}`,
+        label: `${idx + 1}. ${t.title}`,
+        action: 'select_topics',
+        payload: { chapterId, topicIds: [t.id], studyMode: 'teach' },
+        variant: 'ghost' as const,
+      })),
+    ];
+
+    const listText = allTopics
+      .map((t, idx) => `${idx + 1}. **${t.title}**${t.completed ? ' ✅' : ''}`)
+      .join('\n');
+    const turn = await appendTurn(db, sessionId, profile.id, {
+      speaker: 'lockie',
+      stage: 'scope_select',
+      content: `Here are the **${allTopics.length} approved topic${allTopics.length === 1 ? '' : 's'}** in **Chapter ${chapter.unit_number}: ${chapter.name}**:\n\n${listText}\n\nPick a specific topic, or choose to teach or revise the whole chapter.`,
+      chips: topicChips,
+      lockieState: 'pointing',
+      requestId: input.requestId ? `ch:${input.requestId}` : null,
     });
+    return { session: { ...session, current_chapter_id: chapterId, state: nextState }, turn };
   }
 
   if (action === 'add_chapter') {
