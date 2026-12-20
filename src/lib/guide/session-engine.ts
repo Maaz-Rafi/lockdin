@@ -1830,7 +1830,7 @@ export async function respondLockieSession(
     if (!graded.correct) {
       // Save mistake safely to Mistake Notebook with unique per-question source_ref
       try {
-        await db.from('mistake_items').upsert(
+        const { error: mistakeErr } = await db.from('mistake_items').upsert(
           {
             user_id: profile.id,
             topic_id: isUuid(activeCheck.topicId) ? activeCheck.topicId : null,
@@ -1838,18 +1838,27 @@ export async function respondLockieSession(
             question_id: isUuid(currentQ.questionId) ? currentQ.questionId : null,
             source_kind: 'other',
             source_ref: `guide:${sessionId}:${currentQ.questionId}`,
-            source_reference: { sessionId, topicTitle: activeCheck.topicTitle, sourceLabel: currentQ.sourceLabel },
+            source_reference: {
+              sessionId,
+              chapterId: session.current_chapter_id,
+              topicTitle: activeCheck.topicTitle,
+              sourceLabel: currentQ.sourceLabel,
+              questionType: currentQ.questionType,
+            },
             original_question: currentQ.prompt.slice(0, 800),
             incorrect_answer: displayStudentText.slice(0, 300),
             misconception_summary: `Missed ${activeCheck.topicTitle}: ${currentQ.prompt.slice(0, 140)}`,
-            correct_concept_summary: currentQ.explanation.slice(0, 500),
+            correct_concept_summary: (graded.feedback || currentQ.explanation).slice(0, 500),
             status: 'due',
             next_review_at: new Date().toISOString(),
           },
           { onConflict: 'user_id,source_kind,source_ref' },
         );
-      } catch {
-        // Non-fatal
+        if (mistakeErr) {
+          console.warn('[guide] mistake_items upsert failed', { code: mistakeErr.code, message: mistakeErr.message });
+        }
+      } catch (err) {
+        console.warn('[guide] mistake_items upsert threw', err instanceof Error ? err.message : String(err));
       }
     }
 
