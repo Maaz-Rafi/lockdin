@@ -415,7 +415,7 @@ async function gatherSubjectCitationsAndPassages(
       guide.sections_json as Partial<FullDocSections> | null,
     );
     if (knowledge.trim()) {
-      approvedGuidePassages.push(`[Approved Official Guide — ${res.title}]\n${knowledge.slice(0, 6000)}`);
+      approvedGuidePassages.push(`[Approved Official Guide — ${res.title}]\n${knowledge.slice(0, 14000)}`);
       approvedGuideCitations.push({
         label: `${res.title} · Official Guide`,
         resourceId: String(res.id),
