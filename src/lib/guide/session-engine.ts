@@ -2147,6 +2147,17 @@ export async function actionLockieSession(
   const action = String(input.action || '').trim();
   const payload = input.payload ?? {};
 
+  // Per-student rate limit (never global) so rapid retries from one student never affect others
+  try {
+    await rateLimit(db, `guide-session-action:${profile.id}`, 30);
+  } catch {
+    throw new LearningError(
+      429,
+      "Whoa, slow down a sec! You've sent a lot of actions very quickly — give me a few seconds and tap again.",
+      'RATE_LIMITED',
+    );
+  }
+
   if (action === 'select_exam') {
     const requestedType: 'mid_sem' | 'end_sem' | 'general' =
       payload.examType === 'mid_sem' || payload.examType === 'end_sem' ? payload.examType : 'general';
