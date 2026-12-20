@@ -1768,11 +1768,14 @@ export async function respondLockieSession(
     const updatedAnswered = activeCheck.answeredCount + 1;
     const streakCorrect = graded.correct ? Number(nextState.streakCorrect || 0) + 1 : 0;
     const streakWrong = graded.correct ? 0 : Number(nextState.streakWrong || 0) + 1;
-    const nextDifficulty = nextAdaptiveDifficulty(
-      String(nextState.difficultyLevel || 'hard'),
-      streakCorrect,
-      streakWrong,
-    );
+    const currentDiff = String(nextState.difficultyLevel || 'medium');
+    const ladder: AcademicDifficulty[] = ['easy', 'medium', 'hard', 'exam_killer'];
+    const curRank = Math.max(0, ladder.indexOf(currentDiff as AcademicDifficulty));
+    const nextDifficulty: AcademicDifficulty = graded.correct
+      ? ladder[Math.min(ladder.length - 1, curRank + 1)]
+      : streakWrong >= 2
+        ? ladder[Math.max(1, curRank - 1)]
+        : (ladder[curRank] ?? nextAdaptiveDifficulty(currentDiff, streakCorrect, streakWrong));
     nextState.streakCorrect = streakCorrect;
     nextState.streakWrong = streakWrong;
     nextState.difficultyLevel = nextDifficulty;
