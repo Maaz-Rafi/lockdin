@@ -31,6 +31,8 @@ export function MemoryLabView() {
   const [search, setSearch] = useState('');
   const [semesterLabel, setSemesterLabel] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [retryCount, setRetryCount] = useState(0);
 
   const [topicTitle, setTopicTitle] = useState('');
   const [subjectName, setSubjectName] = useState('');
@@ -46,17 +48,24 @@ export function MemoryLabView() {
     let cancelled = false;
     async function load() {
       setLoading(true);
+      setLoadError('');
       try {
         const params = new URLSearchParams();
         if (selectedSubject) params.set('subjectId', selectedSubject);
         if (search.trim()) params.set('q', search.trim());
         const res = await fetch(`/api/guide/memory-lab?${params.toString()}`, { cache: 'no-store' });
-        const data = await res.json();
-        if (!cancelled && res.ok) {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          if (!cancelled) setLoadError(data.error || 'Could not load memory hooks right now.');
+          return;
+        }
+        if (!cancelled) {
           setSubjects(data.subjects ?? []);
           setItems(data.items ?? []);
           setSemesterLabel(data.semesterName || `Semester ${data.semesterNumber || 1}`);
         }
+      } catch {
+        if (!cancelled) setLoadError('Could not load memory hooks right now. Please check your connection and retry.');
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -65,7 +74,7 @@ export function MemoryLabView() {
     return () => {
       cancelled = true;
     };
-  }, [selectedSubject, search]);
+  }, [selectedSubject, search, retryCount]);
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -188,6 +197,17 @@ export function MemoryLabView() {
           {loading ? (
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-8 text-center text-sm text-[var(--text-muted)]">
               Loading approved memory hooks...
+            </div>
+          ) : loadError ? (
+            <div role="alert" className="rounded-2xl border border-[var(--danger)]/40 bg-[var(--danger-soft)] p-6 text-center space-y-3">
+              <p className="text-sm text-[var(--text)]">{loadError}</p>
+              <button
+                type="button"
+                onClick={() => setRetryCount((n) => n + 1)}
+                className="inline-flex min-h-10 items-center rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-4 text-xs font-semibold text-[var(--text)] hover:border-[var(--blue)]"
+              >
+                Retry
+              </button>
             </div>
           ) : items.length === 0 ? (
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-8 text-center text-sm text-[var(--text-muted)]">
