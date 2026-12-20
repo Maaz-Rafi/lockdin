@@ -32,7 +32,7 @@ export async function getCanonicalChapterProgress(
   }
 
   // Fallback computation if RPC isn't yet deployed in a local preview DB
-  const [{ data: units }, { data: manual }, { data: topicRows }, { data: masteryRows }, { data: topicProg }] =
+  const [{ data: units }, { data: manual }, { data: topicRows }, { data: masteryRows }] =
     await Promise.all([
       subjectId
         ? db.from('units').select('id, subject_id').eq('subject_id', subjectId).eq('status', 'published')
@@ -43,25 +43,23 @@ export async function getCanonicalChapterProgress(
         .select('id, unit_id, exam_weightage, chapter_coverage, status')
         .in('status', ['approved', 'published']),
       db.from('topic_mastery').select('topic_id, mastery_score').eq('user_id', studentId),
-      db.from('student_topic_progress').select('topic_id').eq('student_id', studentId),
     ]);
 
-  const manualMap = new Map((manual ?? []).map((m) => [m.chapter_id, Boolean(m.manually_completed ?? true)]));
+  const manualMap = new Map((manual ?? []).map((m) => [m.chapter_id, m.manually_completed === true]));
   const masteryMap = new Map((masteryRows ?? []).map((m) => [m.topic_id, Number(m.mastery_score ?? 0)]));
-  const legacyTopics = new Set((topicProg ?? []).map((t) => t.topic_id));
 
   const chapters: CanonicalChapterRow[] = (units ?? []).map((u) => {
     const reqTopics = (topicRows ?? []).filter((t) => t.unit_id === u.id && !t.chapter_coverage);
     const lockedCount = reqTopics.filter(
-      (t) => (masteryMap.get(t.id) ?? 0) >= 80 || legacyTopics.has(t.id),
+      (t) => (masteryMap.get(t.id) ?? 0) >= 80,
     ).length;
-    const manuallyCompleted = manualMap.get(u.id) ?? false;
+    const manuallyCompleted = manualMap.get(u.id) === true;
     const allLocked = reqTopics.length > 0 && lockedCount === reqTopics.length;
     let weightTotal = 0;
     let weightedSum = 0;
     let assessedCount = 0;
     for (const t of reqTopics) {
-      const mScore = masteryMap.get(t.id) ?? (legacyTopics.has(t.id) ? 100 : null);
+      const mScore = masteryMap.has(t.id) ? masteryMap.get(t.id)! : null;
       if (mScore !== null) {
         const w = Math.max(0.1, Number(t.exam_weightage ?? 1));
         weightTotal += w;

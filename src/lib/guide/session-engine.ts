@@ -179,8 +179,9 @@ async function computeCanonicalSubjectProgress(
   subjectId: string,
 ) {
   const { summary } = await getCanonicalChapterProgress(db, studentId, subjectId);
+  const hasRealCompletion = summary.completedChapters > 0 && summary.totalChapters > 0;
   return {
-    completionPercent: summary.completionPercent,
+    completionPercent: hasRealCompletion ? summary.completionPercent : 0,
     completedItems: summary.completedChapters,
     totalItems: summary.totalChapters,
     readinessPercent: summary.readinessPercent,
