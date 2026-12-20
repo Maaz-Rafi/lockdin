@@ -1549,6 +1549,16 @@ export async function transitionLockieSession(
           ? 4
           : DEFAULT_CONCEPT_QUIZ_COUNT;
     const difficultyLevel = (String(typedSession.state?.difficultyLevel || 'medium') as AcademicDifficulty);
+    const subjectLower = subjectName.toLowerCase();
+    const defaultQuestionProfile: 'mcq' | 'written' | 'mixed' =
+      subjectLower.includes('anthropology') || subjectLower.includes('rhetoric') || subjectLower.includes('language')
+        ? 'written'
+        : subjectLower.includes('technology')
+          ? 'mixed'
+          : 'mcq';
+    const configuredProfile = (String(typedSession.state?.questionProfile || defaultQuestionProfile) as 'mcq' | 'written' | 'mixed');
+    nextState.questionProfile = configuredProfile;
+
     const questions = await fetchStrictChapterQuestions({
       db,
       studentId: profile.id,
