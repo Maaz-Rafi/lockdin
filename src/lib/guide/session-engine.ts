@@ -37,6 +37,12 @@ import {
   type AcademicQuestionMetadata,
 } from './academic-questions';
 import { readApprovedSubjectGraph, type GuideTopicRow } from './topic-graph';
+import {
+  assertValidTeachingContext,
+  estimateTokenCostInr,
+  formatTeachingActivitySummary,
+} from './teaching-context';
+import { formatGuideSectionsAsKnowledge, type FullDocSections } from './explain-server';
 
 export type SessionStage =
   | 'exam_select'
@@ -385,8 +391,45 @@ async function gatherSubjectCitationsAndPassages(
 
   const versionIds = uniqueResources.map((r) => String(r.active_version_id));
   const resById = new Map(uniqueResources.map((r) => [String(r.id), r]));
+  const approvedGuidePassages: string[] = [];
+  const approvedGuideCitations: LockieCitation[] = [];
+
+  // Approved Guide-first: reuse admin-approved centralized document explanations inside the locked chapter!
+  const { data: approvedGuides } = await db
+    .from('guide_document_explanations')
+    .select('resource_id, overview, sections_json')
+    .in(
+      'resource_id',
+      uniqueResources.map((r) => String(r.id)),
+    )
+    .eq('is_shared', true)
+    .eq('status', 'approved');
+
+  for (const guide of approvedGuides ?? []) {
+    const res = resById.get(String(guide.resource_id));
+    if (!res) continue;
+    const knowledge = formatGuideSectionsAsKnowledge(
+      String(guide.overview ?? ''),
+      guide.sections_json as Partial<FullDocSections> | null,
+    );
+    if (knowledge.trim()) {
+      approvedGuidePassages.push(`[Approved Official Guide — ${res.title}]\n${knowledge.slice(0, 6000)}`);
+      approvedGuideCitations.push({
+        label: `${res.title} · Official Guide`,
+        resourceId: String(res.id),
+        page: 1,
+        title: String(res.title),
+      });
+    }
+  }
 
   let rawChunks: Array<{ resource_id: string; page_number: number; content: string; score?: number }> = [];
+  if (approvedGuidePassages.length > 0 && !/\b(slide|page|pg)\s*\d+/i.test(queryHint)) {
+    return {
+      passages: approvedGuidePassages.slice(0, 4),
+      citations: approvedGuideCitations.slice(0, 6),
+    };
+  }
   try {
     const { data: rpcChunks, error: rpcErr } = await db.rpc('study_passages', {
       p_versions: versionIds,
@@ -489,6 +532,11 @@ async function generateGroundedTutorText(params: {
   personaRow: Record<string, unknown> | null;
   subjectName: string;
   topicTitle: string;
+  chapterTitle?: string | null;
+  subjectId?: string | null;
+  chapterId?: string | null;
+  topicId?: string | null;
+  sessionId?: string | null;
   passages: string[];
   promptInstruction: string;
   fallbackText: string;
@@ -510,6 +558,7 @@ async function generateGroundedTutorText(params: {
     `Tone dial: ${persona.tone_dial}. Hinglish allowed: ${persona.hinglish_enabled ? 'yes (light)' : 'no, crisp English'}.`,
     `TEACHING RULES:`,
     `- Actually teach in your own clear, student-friendly voice. NEVER copy-paste raw PDF headers, prefaces, tables of contents, or bracketed chunk tags like "[File - page 1]".`,
+    `- Return CLEAN MARKDOWN ONLY. NEVER return JSON, braces, or keys like "heading"/"body"/"content".`,
     `- Structure thorough explanations cleanly using Markdown headings: Intuition, Core Rule / Formula, Worked TAPMI Business Example, and Exam Traps.`,
     `- Format ALL math cleanly using KaTeX delimiters: inline $...$ or display $$...$$. Never leak bare LaTeX environments like \\begin{bmatrix} outside math delimiters.`,
     `- Cite slides cleanly in prose like "(Title, p. N)" ONLY from provided sources. Never invent slide numbers, past papers, or exam guarantees.`,
@@ -522,24 +571,44 @@ async function generateGroundedTutorText(params: {
       studentId: params.studentId,
       feature: 'guide_mode',
       task: 'source-guide',
-      preferredTier: params.preferredTier ?? 'flash',
+      preferredTier: params.preferredTier ?? 'frontier',
       instructions,
-      input: `Subject: ${params.subjectName}\nTopic: ${params.topicTitle}\n\n${contextBlock}\n\nTask: ${params.promptInstruction}`,
-      maxOutputTokens: 1800,
-      timeoutMs: 28000,
+      input: `Subject: ${params.subjectName}\n${params.chapterTitle ? `Chapter: ${params.chapterTitle}\n` : ''}Topic: ${params.topicTitle}\n\n${contextBlock}\n\nTask: ${params.promptInstruction}`,
+      maxOutputTokens: 6000,
+      timeoutMs: 65000,
     });
     const outputText = sanitizeSourcePassage(result?.text || '');
     if (!outputText) {
       return { text: sanitizeSourcePassage(params.fallbackText), aiUsed: false };
     }
 
+    const totalTokens = Number(result?.totalTokens ?? 0);
+    const estimatedCostInr = estimateTokenCostInr({
+      model: result?.model,
+      totalTokens,
+    });
+
     await logActivity(params.db, {
       userId: params.studentId,
       feature: 'guide_mode',
       action: 'session:ai_turn',
       status: 'completed',
-      summary: `${params.subjectName}: ${params.topicTitle}`.slice(0, 120),
-      metadata: { tokens: result?.totalTokens ?? 0, provider: result?.provider, model: result?.model },
+      summary: formatTeachingActivitySummary({
+        subjectName: params.subjectName,
+        chapterTitle: params.chapterTitle,
+        topicTitle: params.topicTitle,
+      }),
+      costInr: estimatedCostInr,
+      metadata: {
+        tokens: totalTokens,
+        provider: result?.provider,
+        model: result?.model,
+        subject_id: params.subjectId ?? null,
+        chapter_id: params.chapterId ?? null,
+        topic_id: params.topicId ?? null,
+        session_id: params.sessionId ?? null,
+        cost_source: 'calculated_estimate',
+      },
     });
 
     return { text: outputText, aiUsed: true };
@@ -1290,12 +1359,27 @@ export async function transitionLockieSession(
     ];
   } else if (targetStage === 'learn') {
     const topicTitle = pickedTopic?.title || subjectName;
+    const lockedUnitId = input.chapterId ?? typedSession.current_chapter_id ?? pickedTopic?.unitId ?? null;
+    const lockedChapterTitle =
+      (lockedUnitId ? catalog.items.find((i) => i.unitId === lockedUnitId)?.unitTitle : null) ??
+      pickedTopic?.unitTitle ??
+      null;
+    const validatedCtx = assertValidTeachingContext({
+      userId: profile.id,
+      sessionId: typedSession.id,
+      subjectId,
+      chapterId: lockedUnitId,
+      topicId: pickedTopic?.id ?? null,
+      topicTitle,
+      chapterTitle: lockedChapterTitle,
+      subjectName,
+    });
     const { passages, citations: foundCitations } = await gatherSubjectCitationsAndPassages(
       db,
       subjectId,
-      pickedTopic?.unitId ?? null,
+      validatedCtx.chapterId,
       pickedTopic && !pickedTopic.isLiveMaterial ? pickedTopic.id : null,
-      topicTitle,
+      validatedCtx.topicTitle,
     );
     citations = foundCitations;
 
@@ -1323,9 +1407,14 @@ export async function transitionLockieSession(
       studentId: profile.id,
       personaRow,
       subjectName,
-      topicTitle,
+      topicTitle: validatedCtx.topicTitle,
+      chapterTitle: validatedCtx.chapterTitle,
+      subjectId,
+      chapterId: validatedCtx.chapterId,
+      topicId: validatedCtx.topicId,
+      sessionId: typedSession.id,
       passages,
-      promptInstruction: `Teach ${topicTitle} thoroughly for a TAPMI BBA exam. Provide structured headings: (1) Intuition & plain-English meaning, (2) Core rule or formula (using $...$ / $$...$$), (3) Worked TAPMI business example step-by-step, and (4) Exam traps to avoid. Never copy raw PDF headers or prefaces.`,
+      promptInstruction: `Teach ${validatedCtx.topicTitle}${validatedCtx.chapterTitle ? ` (from ${validatedCtx.chapterTitle})` : ''} thoroughly for a TAPMI BBA exam. Provide structured Markdown headings: (1) Intuition & plain-English meaning, (2) Core rule or formula (using $...$ / $$...$$), (3) Worked TAPMI business example step-by-step, and (4) Exam traps to avoid. Never copy raw PDF headers or prefaces.`,
       fallbackText: fallbackTeach,
     });
 
