@@ -24,7 +24,7 @@ import { sanitizeLockieText } from '@/lib/guide/persona.mjs';
 
 type AdminTab = 'settings' | 'sessions' | 'persona' | 'gates' | 'graph' | 'content' | 'knowledge' | 'memory_video' | 'analytics' | 'feedback';
 
-export function AdminGuideConsole() {
+export function AdminGuideConsole({ initialTab }: { initialTab?: AdminTab } = {}) {
   const { matchesSubject } = useAdminSemester();
   const [tab, setTab] = useState<AdminTab>(() => {
     if (typeof window !== 'undefined') {
@@ -34,7 +34,7 @@ export function AdminGuideConsole() {
         return requested as AdminTab;
       }
     }
-    return 'settings';
+    return initialTab ?? 'settings';
   });
   const [statusMsg, setStatusMsg] = useState('');
   const [errMsg, setErrMsg] = useState('');
