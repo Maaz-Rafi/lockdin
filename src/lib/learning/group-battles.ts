@@ -497,8 +497,8 @@ export async function handleGroupBattleAction(
       .select('user_id', { count: 'exact', head: true })
       .eq('room_id', roomId)
       .eq('is_playing', true);
-    if ((playingCount ?? 0) < 2) {
-      throw new LearningError(409, 'Need at least 2 players before starting.');
+    if ((playingCount ?? 0) < 1) {
+      throw new LearningError(409, 'Need at least 1 player before starting.');
     }
 
     const { error: claimErr } = await db

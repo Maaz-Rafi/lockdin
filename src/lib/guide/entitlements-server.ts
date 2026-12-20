@@ -137,6 +137,13 @@ export async function checkEntitlement(
   const aiPaused = Boolean(aiAvailability && !aiAvailability.enabled);
 
   if (gateRes.error || membershipRes.error) {
+    const diagReason = [
+      gateRes.error ? `gate_err:${gateRes.error.code ?? 'unknown'}:${gateRes.error.message ?? ''}` : '',
+      membershipRes.error ? `membership_err:${membershipRes.error.code ?? 'unknown'}:${membershipRes.error.message ?? ''}` : '',
+    ]
+      .filter(Boolean)
+      .join(' | ');
+    console.warn('[entitlements] primary check failed', { featureKey, userId, diagReason });
     // Controlled Launch Pass fallback if student is verified approved, AI is not paused, and campaign is active
     const isApproved = studentProfile.data?.status === 'approved';
     const campaign = isApproved && !aiPaused ? await readVerifiedLaunchPassActive(db) : { active: false, startsAt: null, expiresAt: null };
@@ -150,10 +157,10 @@ export async function checkEntitlement(
       await logActivity(db, {
         userId,
         feature: 'guide_mode',
-        action: 'entitlement:fallback',
-        status: 'completed',
-        summary: `Active Launch Pass fallback for ${featureKey}`.slice(0, 120),
-        metadata: { featureKey, reason: 'check_rpc_error' },
+        action: 'entitlement:fallback_warning',
+        status: 'failed',
+        summary: `ADMIN WARNING: Launch Pass fallback used for ${featureKey}`.slice(0, 120),
+        metadata: { featureKey, reason: 'check_rpc_error', diagReason: diagReason.slice(0, 240) },
       });
       return evaluateFeatureEntitlement({
         gate: gateRes.data ?? { feature_key: featureKey, tier: 'launch_pass', daily_limit: null, free_trial_credits: 0, enabled: true },

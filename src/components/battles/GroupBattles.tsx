@@ -255,6 +255,7 @@ export function GroupBattleRoom({ roomId }: { roomId: string }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
   const [pickedChoice, setPickedChoice] = useState<number | null>(null);
   const roundRef = useRef<number | null>(null);
 
@@ -446,7 +447,7 @@ export function GroupBattleRoom({ roomId }: { roomId: string }) {
                 <div className="flex flex-wrap items-center gap-3 border-t border-[var(--line)] pt-4">
                   <button
                     type="button"
-                    disabled={busy || state.playingCount < 2}
+                    disabled={busy || state.playingCount < 1}
                     onClick={() => void runAction({ action: 'start' })}
                     className={primary}
                   >
@@ -454,21 +455,45 @@ export function GroupBattleRoom({ roomId }: { roomId: string }) {
                     <span>
                       {busy
                         ? 'Preparing questions…'
-                        : state.playingCount < 2
-                          ? 'Need at least 2 players'
-                          : `Start Group Quiz (${state.playingCount} players)`}
+                        : state.playingCount < 1
+                          ? 'Need at least 1 player'
+                          : state.playingCount === 1
+                            ? 'Start Solo Quiz (1 player)'
+                            : `Start Group Quiz (${state.playingCount} players)`}
                     </span>
                   </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => {
-                      if (window.confirm('Close this group room?')) void runAction({ action: 'cancel' });
-                    }}
-                    className={button}
-                  >
-                    Close room
-                  </button>
+                  {confirmClose ? (
+                    <div role="alertdialog" aria-label="Confirm close room" className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-[var(--danger)]/40 bg-[var(--danger-soft)] px-3 py-1.5 text-xs">
+                      <span className="font-semibold text-[var(--text)]">Close this room?</span>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setConfirmClose(false);
+                          void runAction({ action: 'cancel' });
+                        }}
+                        className="rounded-lg bg-[var(--danger)] px-2.5 py-1 font-semibold text-white"
+                      >
+                        Yes, close
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmClose(false)}
+                        className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 font-medium text-[var(--text)]"
+                      >
+                        Keep open
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setConfirmClose(true)}
+                      className={button}
+                    >
+                      Close room
+                    </button>
+                  )}
                 </div>
               ) : (
                 <p role="status" className="text-sm font-medium text-[var(--text-2)]">
