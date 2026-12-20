@@ -1535,7 +1535,7 @@ export function LockieSessionChat({
                                     className="rounded-xl border border-[var(--accent)] bg-[var(--accent-soft)] p-3.5"
                                   >
                                     <p className="text-sm font-bold text-[var(--text)]">{card.title}</p>
-                                    {card.body && <p className="mt-1 text-xs text-[var(--text-2)]">{card.body}</p>}
+                                    {card.body && <GuideMarkdown content={card.body} className="mt-1 text-xs text-[var(--text-2)]" />}
                                     <Link
                                       href={ctaHref}
                                       className="mt-2.5 inline-flex items-center gap-1 rounded-xl bg-[var(--accent)] px-3.5 py-1.5 text-xs font-bold text-[#202B36]"
