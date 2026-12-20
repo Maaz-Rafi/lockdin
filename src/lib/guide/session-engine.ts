@@ -526,6 +526,24 @@ function buildCleanStructuredFallback(topicTitle: string, citations: LockieCitat
   ].join('\n\n');
 }
 
+function formatPositionAnnouncement(params: {
+  chapterNumber?: number | null;
+  chapterTitle?: string | null;
+  topicIndex: number;
+  topicTotal: number;
+  topicTitle: string;
+}): string {
+  const chPart =
+    params.chapterTitle
+      ? `**Chapter ${params.chapterNumber ?? ''}${params.chapterNumber ? ': ' : ''}${params.chapterTitle}**`
+      : '';
+  const posPart =
+    params.topicTotal > 0
+      ? `topic **${Math.min(params.topicIndex + 1, params.topicTotal)} of ${params.topicTotal}**: **${params.topicTitle}**`
+      : `**${params.topicTitle}**`;
+  return chPart ? `${chPart} — ${posPart}.` : `${posPart}.`;
+}
+
 async function generateGroundedTutorText(params: {
   db: SupabaseClient;
   studentId: string;
@@ -1464,7 +1482,19 @@ export async function transitionLockieSession(
       fallbackText: fallbackTeach,
     });
 
-    lockieText = conceptOrderLine;
+    const lockedUnitObj = lockedUnitId ? catalog.units.find((u) => u.id === lockedUnitId) : null;
+    const plannedIds = Array.isArray(nextState.plannedTopicIds)
+      ? (nextState.plannedTopicIds as string[])
+      : chapterSiblings.map((s) => s.id);
+    const posIdx = pickedTopic ? Math.max(0, plannedIds.indexOf(pickedTopic.id)) : 0;
+    const positionLine = formatPositionAnnouncement({
+      chapterNumber: lockedUnitObj?.unit_number ?? null,
+      chapterTitle: lockedChapterTitle,
+      topicIndex: posIdx,
+      topicTotal: plannedIds.length,
+      topicTitle: validatedCtx.topicTitle,
+    });
+    lockieText = `${positionLine}\n\n${conceptOrderLine}`;
     lockieState = 'talking';
     cards.push({
       type: 'concept',
