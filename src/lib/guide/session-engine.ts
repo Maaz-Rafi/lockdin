@@ -1606,6 +1606,19 @@ export async function transitionLockieSession(
     requestId: requestId ? `tr:${requestId}` : null,
   });
 
+  const resumeUnit = pickedTopic?.unitId
+    ? catalog.units.find((u) => u.id === pickedTopic.unitId)
+    : typedSession.current_chapter_id
+      ? catalog.units.find((u) => u.id === typedSession.current_chapter_id)
+      : null;
+  const resumePlanned = Array.isArray(nextState.plannedTopicIds)
+    ? (nextState.plannedTopicIds as string[])
+    : [];
+  const resumeTopicPos = pickedTopic && resumePlanned.length > 0 ? resumePlanned.indexOf(pickedTopic.id) + 1 : 0;
+  const resumeCardTitle = resumeUnit
+    ? `Chapter ${resumeUnit.unit_number}: ${resumeUnit.name}${resumeTopicPos > 0 ? ` — topic ${resumeTopicPos}` : ''}`
+    : pickedTopic?.title || subjectName;
+
   await recordLastActivityBestEffort(db, profile.id, {
     activityType: 'guide_concept',
     sessionId,
@@ -1613,8 +1626,8 @@ export async function transitionLockieSession(
     chapterId: pickedTopic?.unitId ?? typedSession.current_chapter_id,
     topicId: pickedTopic && !pickedTopic.isLiveMaterial ? pickedTopic.id : null,
     stepKey: targetStage,
-    title: pickedTopic?.title || subjectName,
-    subtitle: `${subjectName} · Lockie Session`,
+    title: resumeCardTitle,
+    subtitle: pickedTopic?.title ? `${pickedTopic.title} · ${subjectName}` : `${subjectName} · Lockie Session`,
     href: `/guide?sessionId=${sessionId}`,
   });
 
