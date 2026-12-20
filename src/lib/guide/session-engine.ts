@@ -2281,6 +2281,31 @@ export async function actionLockieSession(
     return { session: { ...session, current_chapter_id: activeChapterId, state: nextState }, turn };
   }
 
+  if (action === 'next_chapter_in_syllabus') {
+    const { session } = await getLockieSession(db, profile.id, sessionId);
+    const subjectId = session.subject_id || '';
+    const liveCompleted = Array.isArray(session.state?.liveCompletedIds)
+      ? (session.state.liveCompletedIds as string[])
+      : [];
+    const catalog = await loadSubjectLearningCatalog(db, subjectId, profile.id, liveCompleted, session.exam_type);
+    const scopeIds = Array.isArray(session.state?.examScopeChapterIds)
+      ? (session.state.examScopeChapterIds as string[])
+      : catalog.units.map((u) => u.id);
+    const orderedUnits = scopeIds.length
+      ? catalog.units.filter((u) => scopeIds.includes(u.id))
+      : catalog.units;
+    const curIdx = orderedUnits.findIndex((u) => u.id === session.current_chapter_id);
+    const nextUnit = curIdx >= 0 ? orderedUnits[curIdx + 1] : orderedUnits[0];
+    if (!nextUnit) {
+      return completeLockieSession(db, profile.id, sessionId);
+    }
+    return actionLockieSession(db, profile, sessionId, {
+      action: 'start_chapter',
+      payload: { chapterId: nextUnit.id },
+      requestId: input.requestId,
+    });
+  }
+
   if (action === 'add_chapter') {
     return transitionLockieSession(db, profile, sessionId, {
       toStage: 'scope_select',
