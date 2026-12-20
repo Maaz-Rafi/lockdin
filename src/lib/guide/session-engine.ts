@@ -43,6 +43,7 @@ import {
   formatTeachingActivitySummary,
 } from './teaching-context';
 import { formatGuideSectionsAsKnowledge, type FullDocSections } from './explain-server';
+import { isSafeInlineSvg } from './safe-diagram';
 
 export type SessionStage =
   | 'exam_select'
@@ -582,6 +583,7 @@ async function generateGroundedTutorText(params: {
     `- Format ALL math cleanly using KaTeX delimiters: inline $...$ or display $$...$$. Never leak bare LaTeX environments like \\begin{bmatrix} outside math delimiters.`,
     `- SHOW EVERY CALCULATION STEP: For ANY numerical or mathematical problem, write ONE LINE per algebraic/arithmetic step followed by a brief reason in parentheses. NEVER jump straight from equation to final answer.`,
     `- EXPLAIN FORMULAS, DON'T ANNOUNCE THEM: For every formula you introduce, (a) define EVERY symbol/variable/unit, (b) explain WHY the formula works in plain English, and (c) state WHEN it applies (and when it does not).`,
+    `- INLINE SVG DIAGRAMS: Whenever a visual helps (graphs, curves, shaded area under/between curves, matrix layout, process flows), include ONE clean inline diagram inside a \`\`\`svg fenced code block using viewBox="0 0 360 180", theme-aware stroke="currentColor", crisp labels, aria-label="...", and NO scripts/foreignObject/external URLs.`,
     `- Cite slides cleanly in prose like "(Title, p. N)" ONLY from provided sources. Never invent slide numbers, past papers, or exam guarantees.`,
     `- Never expose internal draft labels or cost metrics.`,
   ].join('\n');
@@ -598,7 +600,12 @@ async function generateGroundedTutorText(params: {
       maxOutputTokens: 6000,
       timeoutMs: 65000,
     });
-    const outputText = sanitizeSourcePassage(result?.text || '');
+    const rawOutputText = sanitizeSourcePassage(result?.text || '');
+    // Strip any unsafe SVG fenced blocks strictly through safe-diagram.ts before storing or displaying
+    const outputText = rawOutputText.replace(/```svg\s*([\s\S]*?)```/gi, (full, svgBody: string) => {
+      const trimmedSvg = String(svgBody || '').trim();
+      return isSafeInlineSvg(trimmedSvg) ? full : '\n*(Diagram omitted for safety.)*\n';
+    });
     if (!outputText) {
       return { text: sanitizeSourcePassage(params.fallbackText), aiUsed: false };
     }

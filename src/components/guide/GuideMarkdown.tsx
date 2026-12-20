@@ -8,6 +8,7 @@ import rehypeKatex from 'rehype-katex';
 import 'katex/dist/katex.min.css';
 import { normalizeMathDelimiters } from '@/lib/markdown/math-normalize';
 import { normalizeLegacyTeachingOutput } from '@/lib/markdown/legacy-teaching-normalize';
+import { isSafeInlineSvg } from '@/lib/guide/safe-diagram';
 
 export function GuideMarkdown({
   content,
@@ -25,6 +26,29 @@ export function GuideMarkdown({
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[[rehypeKatex, { trust: false, strict: 'ignore' }]]}
         skipHtml
+        components={{
+          code({ className: codeClass, children, ...props }) {
+            const match = /language-svg/i.exec(codeClass || '');
+            if (match) {
+              const rawSvg = String(children || '').trim();
+              if (isSafeInlineSvg(rawSvg)) {
+                return (
+                  <div
+                    className="my-3 w-full overflow-x-auto rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 text-[var(--text)] [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-full"
+                    role="img"
+                    aria-label="Lockie teaching diagram"
+                    dangerouslySetInnerHTML={{ __html: rawSvg }}
+                  />
+                );
+              }
+            }
+            return (
+              <code className={codeClass} {...props}>
+                {children}
+              </code>
+            );
+          },
+        }}
       >
         {normalized}
       </ReactMarkdown>
