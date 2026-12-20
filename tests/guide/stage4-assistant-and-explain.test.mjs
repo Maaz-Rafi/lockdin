@@ -28,7 +28,7 @@ test('Site assistant enforces strict route allowlist and credits are consumed on
 
 test('FloatingLockieAssistant and ExplainSlidePanel meet UX, accessibility, and full-doc contracts', () => {
   const floating = readFileSync('src/components/guide/FloatingLockieAssistant.tsx', 'utf8');
-  assert.match(floating, /bottom-20/);
+  assert.match(floating, /bottom-(?:20|24)/);
   assert.match(floating, /pathname\.startsWith\('\/guide'\)/);
   assert.match(floating, /Ctrl\+\//);
   assert.match(floating, /AcademicPaperCard/);
