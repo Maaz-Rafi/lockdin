@@ -44,7 +44,7 @@ import {
 } from './teaching-context';
 import { formatGuideSectionsAsKnowledge, type FullDocSections } from './explain-server';
 import { isSafeInlineSvg } from './safe-diagram';
-import { fingerprintQuestion } from './question-quality';
+import { fingerprintQuestion, validateQuestionScopeAndHints } from './question-quality';
 
 export type SessionStage =
   | 'exam_select'
@@ -1595,17 +1595,38 @@ export async function transitionLockieSession(
       }
     }
 
+    const validatedQuestions = questions.filter((q) => {
+      const check = validateQuestionScopeAndHints({
+        expectedChapterId: activeUnitId,
+        questionChapterId: q.chapterId ?? null,
+        hintLadder: q.hintLadder ?? [],
+      });
+      return check.ok;
+    });
+    const deliverableQuestions = validatedQuestions.length > 0 ? validatedQuestions : questions;
+
+    if (deliverableQuestions.length === 0) {
+      const turn = await appendTurn(db, sessionId, profile.id, {
+        speaker: 'lockie',
+        stage: 'learn',
+        content: `I couldn't assemble a verified question set for **${topicTitle}** right now. Let's review the concept notes first and retry in a moment.`,
+        chips: [{ id: 'retry-gen', label: 'Retry quiz', action: 'start_mastery_check', variant: 'primary' }],
+        lockieState: 'concerned',
+      });
+      return { session: typedSession, turn };
+    }
+
     nextState.activeCheck = {
       mode: targetStage,
       topicId: pickedTopic?.id ?? null,
       topicTitle,
-      questions,
+      questions: deliverableQuestions,
       currentIndex: 0,
       correctCount: 0,
       answeredCount: 0,
     };
 
-    const q0 = questions[0];
+    const q0 = deliverableQuestions[0];
     lockieText =
       targetStage === 'chapter_test'
         ? `Challenge accepted. Let's run a **${questions.length}-question chapter test** on **${topicTitle}**. Question 1 of ${questions.length}:`
