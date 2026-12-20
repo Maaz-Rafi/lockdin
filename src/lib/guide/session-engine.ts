@@ -1,4 +1,4 @@
-import 'server-only';
+﻿import 'server-only';
 import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import OpenAI from 'openai';
@@ -44,6 +44,7 @@ import {
 } from './teaching-context';
 import { formatGuideSectionsAsKnowledge, type FullDocSections } from './explain-server';
 import { isSafeInlineSvg } from './safe-diagram';
+import { fingerprintQuestion } from './question-quality';
 
 export type SessionStage =
   | 'exam_select'
@@ -415,9 +416,9 @@ async function gatherSubjectCitationsAndPassages(
       guide.sections_json as Partial<FullDocSections> | null,
     );
     if (knowledge.trim()) {
-      approvedGuidePassages.push(`[Approved Official Guide — ${res.title}]\n${knowledge.slice(0, 14000)}`);
+      approvedGuidePassages.push(`[Approved Official Guide â€” ${res.title}]\n${knowledge.slice(0, 14000)}`);
       approvedGuideCitations.push({
-        label: `${res.title} · Official Guide`,
+        label: `${res.title} Â· Official Guide`,
         resourceId: String(res.id),
         pageNumber: 1,
         title: String(res.title),
@@ -507,7 +508,7 @@ async function gatherSubjectCitationsAndPassages(
       citations.push({
         resourceId: String(res.id),
         title: String(res.title),
-        label: `${res.title} · page ${pageNum}`,
+        label: `${res.title} Â· page ${pageNum}`,
         pageNumber: pageNum,
       });
     }
@@ -543,7 +544,7 @@ function formatPositionAnnouncement(params: {
     params.topicTotal > 0
       ? `topic **${Math.min(params.topicIndex + 1, params.topicTotal)} of ${params.topicTotal}**: **${params.topicTitle}**`
       : `**${params.topicTitle}**`;
-  return chPart ? `${chPart} — ${posPart}.` : `${posPart}.`;
+  return chPart ? `${chPart} â€” ${posPart}.` : `${posPart}.`;
 }
 
 async function generateGroundedTutorText(params: {
@@ -1037,7 +1038,7 @@ export async function startLockieSession(
         type: 'upgrade',
         title: 'Daily free session limit reached',
         subtitle: ent.reason,
-        body: 'You have used today’s free Lockie sessions. Unlock unlimited sessions anytime, or come back tomorrow.',
+        body: 'You have used todayâ€™s free Lockie sessions. Unlock unlimited sessions anytime, or come back tomorrow.',
         data: { ctaHref: '/memberships', ctaLabel: 'View Launch Pass & LOCKD+' },
       } satisfies LockieSessionCard,
     };
@@ -1171,7 +1172,7 @@ export async function startLockieSession(
     welcomeChips = [
       { id: 'conf-new', label: 'Never seen this', action: 'set_confidence', payload: { confidencePath: 'new' }, variant: 'primary' },
       { id: 'conf-bit', label: 'Know a bit', action: 'set_confidence', payload: { confidencePath: 'know_a_bit' }, variant: 'secondary' },
-      { id: 'conf-got', label: 'Got this — test me (Hard)', action: 'set_confidence', payload: { confidencePath: 'got_this' }, variant: 'secondary' },
+      { id: 'conf-got', label: 'Got this â€” test me (Hard)', action: 'set_confidence', payload: { confidencePath: 'got_this' }, variant: 'secondary' },
       { id: 'conf-skip', label: 'Skip / you decide', action: 'set_confidence', payload: { confidencePath: 'new' }, variant: 'ghost' },
     ];
   } else if (initialStage === 'exam_select') {
@@ -1187,9 +1188,9 @@ export async function startLockieSession(
     welcomeCards = [
       {
         type: 'scope_chapters',
-        title: `${pickedSubject.code} · Choose your starting chapter`,
+        title: `${pickedSubject.code} Â· Choose your starting chapter`,
         subtitle: catalog.isLiveFallback
-          ? 'LIVE FROM MATERIALS — synced directly from your uploaded chapters'
+          ? 'LIVE FROM MATERIALS â€” synced directly from your uploaded chapters'
           : `${catalog.items.filter((i) => !i.completed).length} of ${catalog.items.length} topics remaining`,
         data: {
           subjectId: pickedSubject.id,
@@ -1407,12 +1408,12 @@ export async function transitionLockieSession(
     nextState.examScopeChapterIds = catalog.units.map((u) => u.id);
     lockieText =
       catalog.units.length > 0
-        ? `This is everything in your **${subjectName} ${examLabel}** scope (${catalog.units.length} chapter${catalog.units.length === 1 ? '' : 's'}) — I'll stick with you until we cover **all of it**:\n\n${scopeChapterList}\n\nPick a chapter below to choose its topics, or let me plan the order.`
+        ? `This is everything in your **${subjectName} ${examLabel}** scope (${catalog.units.length} chapter${catalog.units.length === 1 ? '' : 's'}) â€” I'll stick with you until we cover **all of it**:\n\n${scopeChapterList}\n\nPick a chapter below to choose its topics, or let me plan the order.`
         : `No chapters are published in **${subjectName}** yet. Ask your admin to publish the syllabus chapters, or switch subjects.`;
     lockieState = 'pointing';
     cards.push({
       type: 'scope_chapters',
-      title: `${subjectName} · ${examLabel} Scope (${catalog.units.length} chapters)`,
+      title: `${subjectName} Â· ${examLabel} Scope (${catalog.units.length} chapters)`,
       subtitle: 'Pick any chapter to select its approved topics',
       data: {
         subjectId,
@@ -1432,7 +1433,7 @@ export async function transitionLockieSession(
     chips = [
       { id: 'conf-new', label: 'Never seen this', action: 'set_confidence', payload: { confidencePath: 'new' }, variant: 'primary' },
       { id: 'conf-bit', label: 'Know a bit', action: 'set_confidence', payload: { confidencePath: 'know_a_bit' }, variant: 'secondary' },
-      { id: 'conf-got', label: 'Got this — test me', action: 'set_confidence', payload: { confidencePath: 'got_this' }, variant: 'secondary' },
+      { id: 'conf-got', label: 'Got this â€” test me', action: 'set_confidence', payload: { confidencePath: 'got_this' }, variant: 'secondary' },
       { id: 'conf-skip', label: 'Skip / you decide', action: 'set_confidence', payload: { confidencePath: 'new' }, variant: 'ghost' },
     ];
   } else if (targetStage === 'learn') {
@@ -1472,10 +1473,10 @@ export async function transitionLockieSession(
       : catalog.items.slice(0, 6);
     const conceptOrderLine =
       chapterSiblings.length > 1
-        ? `This chapter has **${chapterSiblings.length} concept${chapterSiblings.length === 1 ? '' : 's'}** — here's the syllabus order: ${chapterSiblings
+        ? `This chapter has **${chapterSiblings.length} concept${chapterSiblings.length === 1 ? '' : 's'}** â€” here's the syllabus order: ${chapterSiblings
             .slice(0, 6)
             .map((s, idx) => (s.id === pickedTopic?.id ? `**${idx + 1}. ${s.title}** (now)` : `${idx + 1}. ${s.title}`))
-            .join(' → ')}.`
+            .join(' â†’ ')}.`
         : `Let's master **${topicTitle}**.`;
 
     const aiTeach = await generateGroundedTutorText({
@@ -1573,6 +1574,27 @@ export async function transitionLockieSession(
       limit: countNeeded,
     });
 
+    // Record delivered questions in guide_asked_questions ledger so re-quizzes never repeat prompts
+    if (questions.length > 0) {
+      try {
+        await db.from('guide_asked_questions').upsert(
+          questions.map((q) => ({
+            user_id: profile.id,
+            session_id: sessionId,
+            subject_id: subjectId,
+            chapter_id: activeUnitId,
+            topic_id: pickedTopic?.id ?? null,
+            question_id: q.questionId,
+            question_fingerprint: fingerprintQuestion(q.prompt),
+            asked_at: new Date().toISOString(),
+          })),
+          { onConflict: 'session_id,question_fingerprint' },
+        );
+      } catch {
+        // Non-fatal if migration not yet applied in an isolated test environment
+      }
+    }
+
     nextState.activeCheck = {
       mode: targetStage,
       topicId: pickedTopic?.id ?? null,
@@ -1639,7 +1661,7 @@ export async function transitionLockieSession(
     : [];
   const resumeTopicPos = pickedTopic && resumePlanned.length > 0 ? resumePlanned.indexOf(pickedTopic.id) + 1 : 0;
   const resumeCardTitle = resumeUnit
-    ? `Chapter ${resumeUnit.unit_number}: ${resumeUnit.name}${resumeTopicPos > 0 ? ` — topic ${resumeTopicPos}` : ''}`
+    ? `Chapter ${resumeUnit.unit_number}: ${resumeUnit.name}${resumeTopicPos > 0 ? ` â€” topic ${resumeTopicPos}` : ''}`
     : pickedTopic?.title || subjectName;
 
   await recordLastActivityBestEffort(db, profile.id, {
@@ -1650,7 +1672,7 @@ export async function transitionLockieSession(
     topicId: pickedTopic && !pickedTopic.isLiveMaterial ? pickedTopic.id : null,
     stepKey: targetStage,
     title: resumeCardTitle,
-    subtitle: pickedTopic?.title ? `${pickedTopic.title} · ${subjectName}` : `${subjectName} · Lockie Session`,
+    subtitle: pickedTopic?.title ? `${pickedTopic.title} Â· ${subjectName}` : `${subjectName} Â· Lockie Session`,
     href: `/guide?sessionId=${sessionId}`,
   });
 
@@ -1818,8 +1840,8 @@ export async function respondLockieSession(
     const cards: LockieSessionCard[] = [
       {
         type: 'feedback',
-        title: graded.correct ? `Spot on!${perAnswerXp > 0 ? ` +${perAnswerXp} XP` : ''}` : 'Not quite — worked solution below',
-        badge: graded.correct ? (perAnswerXp > 0 ? `Correct · +${perAnswerXp} XP` : 'Correct') : 'Saved to Mistake Notebook',
+        title: graded.correct ? `Spot on!${perAnswerXp > 0 ? ` +${perAnswerXp} XP` : ''}` : 'Not quite â€” worked solution below',
+        badge: graded.correct ? (perAnswerXp > 0 ? `Correct Â· +${perAnswerXp} XP` : 'Correct') : 'Saved to Mistake Notebook',
         body: graded.feedback || currentQ.explanation,
         data: {
           correct: graded.correct,
@@ -1836,7 +1858,8 @@ export async function respondLockieSession(
     if (hasMore) {
       const nextIdx = activeCheck.currentIndex + 1;
       const nextQ = activeCheck.questions[nextIdx];
-      nextState.activeCheck = {
+
+    nextState.activeCheck = {
         ...activeCheck,
         currentIndex: nextIdx,
         correctCount: updatedCorrect,
@@ -1861,7 +1884,7 @@ export async function respondLockieSession(
         stage: session.current_stage,
         content: graded.correct
           ? `Nice! That's ${updatedCorrect}/${updatedAnswered} so far. Next question:`
-          : `Good attempt — saved that point to your Mistake Notebook so we reinforce it. Next question:`,
+          : `Good attempt â€” saved that point to your Mistake Notebook so we reinforce it. Next question:`,
         cards,
         chips: [
           { id: 'q-hint', label: 'Need a hint', action: 'hint', variant: 'secondary' },
@@ -1937,9 +1960,9 @@ export async function respondLockieSession(
     cards.push({
       type: 'progress',
       title: outcome.locked ? `${activeCheck.topicTitle} locked!` : `${activeCheck.topicTitle} needs one more round`,
-      badge: outcome.locked ? `${outcome.scorePct}% · Locked${xpEarned ? ` · +${xpEarned} XP` : ''}` : `${outcome.scorePct}% score`,
+      badge: outcome.locked ? `${outcome.scorePct}% Â· Locked${xpEarned ? ` Â· +${xpEarned} XP` : ''}` : `${outcome.scorePct}% score`,
       body: outcome.locked
-        ? `You scored ${updatedCorrect}/${updatedAnswered} (threshold ${settings.mastery_threshold}%). Progress: **${canonical?.completedItems ?? 0}/${canonical?.totalItems ?? 0} topics · ${canonical?.completionPercent ?? 0}%**.`
+        ? `You scored ${updatedCorrect}/${updatedAnswered} (threshold ${settings.mastery_threshold}%). Progress: **${canonical?.completedItems ?? 0}/${canonical?.totalItems ?? 0} topics Â· ${canonical?.completionPercent ?? 0}%**.`
         : `You got ${updatedCorrect}/${updatedAnswered}. Let's quickly revisit the key idea or try one more check.`,
       data: {
         locked: outcome.locked,
@@ -1953,7 +1976,7 @@ export async function respondLockieSession(
       cards.push({
         type: 'break_reminder',
         title: 'Quick breather check',
-        body: 'You’ve put in a solid streak here. Grab water or take a 5-minute stretch if you want — your progress is saved.',
+        body: 'Youâ€™ve put in a solid streak here. Grab water or take a 5-minute stretch if you want â€” your progress is saved.',
       });
       nextState.turnsSinceBreak = 0;
     }
@@ -1977,11 +2000,11 @@ export async function respondLockieSession(
       ? [
           ...(isChapterTestDone
             ? [
-                { id: 'next-chapter', label: 'Start next chapter →', action: 'next_chapter_in_syllabus', variant: 'primary' as const },
+                { id: 'next-chapter', label: 'Start next chapter â†’', action: 'next_chapter_in_syllabus', variant: 'primary' as const },
                 { id: 'drill-more', label: 'Nah, drill this more', action: 'start_mastery_check', variant: 'secondary' as const },
               ]
             : [
-                { id: 'next-topic', label: 'Yes, next topic →', action: 'next_topic', variant: 'primary' as const },
+                { id: 'next-topic', label: 'Yes, next topic â†’', action: 'next_topic', variant: 'primary' as const },
                 { id: 'drill-more', label: 'Nah, drill this more', action: 'start_mastery_check', variant: 'secondary' as const },
                 { id: 'chap-test', label: 'Take chapter test', action: 'start_chapter_test', variant: 'secondary' as const },
               ]),
@@ -2003,8 +2026,8 @@ export async function respondLockieSession(
       speaker: 'lockie',
       stage: nextStage,
       content: outcome.locked
-        ? `You're solid 💪 what's next? ${xpEarned > 0 ? `(+${xpEarned} XP earned!)` : ''}`
-        : `You scored **${outcome.scorePct}%** (${updatedCorrect}/${updatedAnswered}) — below the **${settings.mastery_threshold}%** mark. Let's re-teach exactly what tripped you up, then hit a fresh set of **different questions**.`,
+        ? `You're solid ðŸ’ª what's next? ${xpEarned > 0 ? `(+${xpEarned} XP earned!)` : ''}`
+        : `You scored **${outcome.scorePct}%** (${updatedCorrect}/${updatedAnswered}) â€” below the **${settings.mastery_threshold}%** mark. Let's re-teach exactly what tripped you up, then hit a fresh set of **different questions**.`,
       cards,
       chips,
       lockieState: outcome.lockieState,
@@ -2245,7 +2268,7 @@ export async function actionLockieSession(
     ];
 
     const listText = allTopics
-      .map((t, idx) => `${idx + 1}. **${t.title}**${t.completed ? ' ✅' : ''}`)
+      .map((t, idx) => `${idx + 1}. **${t.title}**${t.completed ? ' âœ…' : ''}`)
       .join('\n');
     const turn = await appendTurn(db, sessionId, profile.id, {
       speaker: 'lockie',
@@ -2312,7 +2335,7 @@ export async function actionLockieSession(
       chips: [
         {
           id: 'start-plan-go',
-          label: 'Start this plan →',
+          label: 'Start this plan â†’',
           action: 'next_topic',
           payload: { topicId: chosen[0].id, chapterId: activeChapterId },
           variant: 'primary',
@@ -2481,7 +2504,7 @@ export async function actionLockieSession(
         const vid = (vRes.data ?? [])[0] as { title?: string; youtube_url?: string; duration_label?: string } | undefined;
         videoNote = vid?.youtube_url
           ? `\n\n**Watch it instead:** [${vid.title}](${vid.youtube_url})${vid.duration_label ? ` (${vid.duration_label})` : ''}`
-          : `\n\n**Video:** No vetted walkthrough video is linked for **${topicTitle}** yet — check [Watch It Instead](/watch) later.`;
+          : `\n\n**Video:** No vetted walkthrough video is linked for **${topicTitle}** yet â€” check [Watch It Instead](/watch) later.`;
       } catch {
         videoNote = `\n\n**Video:** No vetted walkthrough video is linked for **${topicTitle}** yet.`;
       }
@@ -2617,7 +2640,7 @@ export async function actionLockieSession(
       topicTitle,
       passages,
       promptInstruction: `Create one memorable acronym, visual hook, or 2-line rhyme so a TAPMI student never forgets the key formula or steps of ${topicTitle}.`,
-      fallbackText: `Memory hook for **${topicTitle}**: anchor the **Definition → Condition → Formula → Business Check** sequence before solving.`,
+      fallbackText: `Memory hook for **${topicTitle}**: anchor the **Definition â†’ Condition â†’ Formula â†’ Business Check** sequence before solving.`,
     });
     const turn = await appendTurn(db, sessionId, profile.id, {
       speaker: 'lockie',
@@ -2754,19 +2777,19 @@ export async function actionLockieSession(
 
     const summaryCard: LockieSessionCard = {
       type: 'summary',
-      title: 'See you tomorrow · Today’s wrap-up saved',
+      title: 'See you tomorrow Â· Todayâ€™s wrap-up saved',
       subtitle: subjectName,
       body: [
-        `• **Today:** Covered **${activeTitle}**${qProgressNote} in ${subjectName}.`,
-        `• **Progress:** **${canonical?.completionPercent ?? 0}%** syllabus completion (${canonical?.completedItems ?? 0}/${canonical?.totalItems ?? 0} units).`,
-        `• **Next session:** Pick up directly on **${activeTitle}** with zero lost progress.`,
+        `â€¢ **Today:** Covered **${activeTitle}**${qProgressNote} in ${subjectName}.`,
+        `â€¢ **Progress:** **${canonical?.completionPercent ?? 0}%** syllabus completion (${canonical?.completedItems ?? 0}/${canonical?.totalItems ?? 0} units).`,
+        `â€¢ **Next session:** Pick up directly on **${activeTitle}** with zero lost progress.`,
       ].join('\n'),
     };
 
     const turn = await appendTurn(db, sessionId, profile.id, {
       speaker: 'lockie',
       stage: session.current_stage,
-      content: 'Nice shift today! See you tomorrow — your exact spot is saved safely.',
+      content: 'Nice shift today! See you tomorrow â€” your exact spot is saved safely.',
       cards: [summaryCard],
       chips: [
         { id: 'resume-btn', label: `Continue ${activeTitle}`, action: 'resume_session', variant: 'primary' },
@@ -2784,7 +2807,7 @@ export async function actionLockieSession(
       topicId: session.current_topic_id,
       stepKey: session.current_stage,
       title: `Paused: ${activeTitle}`,
-      subtitle: `${subjectName} · Resume where you left off`,
+      subtitle: `${subjectName} Â· Resume where you left off`,
       href: `/guide?sessionId=${sessionId}`,
     });
 
@@ -2825,8 +2848,8 @@ export async function completeLockieSession(
   const allVerified = inScopeTopics.length > 0 && gapTopics.length === 0;
   const checklistLines = inScopeTopics.slice(0, 30).map((t) =>
     t.completed && t.assessed
-      ? `✅ **${t.title}** — taught & passed`
-      : `⚠️ **${t.title}** — ${t.assessed ? 'needs higher score' : 'not assessed yet'}`,
+      ? `âœ… **${t.title}** â€” taught & passed`
+      : `âš ï¸ **${t.title}** â€” ${t.assessed ? 'needs higher score' : 'not assessed yet'}`,
   );
 
   const testedReady =
@@ -2867,11 +2890,11 @@ export async function completeLockieSession(
     cards: [
       {
         type: 'summary',
-        title: allVerified ? `${subjectName} — Full Syllabus Verified ✅` : `${subjectName} — Syllabus Gap Checklist ⚠️`,
+        title: allVerified ? `${subjectName} â€” Full Syllabus Verified âœ…` : `${subjectName} â€” Syllabus Gap Checklist âš ï¸`,
         body:
           checklistLines.length > 0
             ? checklistLines.join('\n')
-            : `Completion: **${canonical?.completionPercent ?? 0}%** · Weightage tested: **${testedReady}**.`,
+            : `Completion: **${canonical?.completionPercent ?? 0}%** Â· Weightage tested: **${testedReady}**.`,
       },
     ],
     chips: allVerified
@@ -2959,7 +2982,7 @@ export async function resumeLockieSession(db: SupabaseClient, studentId: string,
 
   const resumeChapterLabel =
     session.current_chapter_id && session.state?.subjectCode
-      ? `${String(session.state.subjectCode)} · `
+      ? `${String(session.state.subjectCode)} Â· `
       : '';
   const resumePrompt = activeQuestion
     ? `Welcome back! Ready to continue **${resumeChapterLabel}${activeTitle}**, question ${activeQuestion.index} of ${activeQuestion.total}?`
