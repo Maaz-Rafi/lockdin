@@ -584,6 +584,7 @@ async function generateGroundedTutorText(params: {
     `- SHOW EVERY CALCULATION STEP: For ANY numerical or mathematical problem, write ONE LINE per algebraic/arithmetic step followed by a brief reason in parentheses. NEVER jump straight from equation to final answer.`,
     `- EXPLAIN FORMULAS, DON'T ANNOUNCE THEM: For every formula you introduce, (a) define EVERY symbol/variable/unit, (b) explain WHY the formula works in plain English, and (c) state WHEN it applies (and when it does not).`,
     `- INLINE SVG DIAGRAMS: Whenever a visual helps (graphs, curves, shaded area under/between curves, matrix layout, process flows), include ONE clean inline diagram inside a \`\`\`svg fenced code block using viewBox="0 0 360 180", theme-aware stroke="currentColor", crisp labels, aria-label="...", and NO scripts/foreignObject/external URLs.`,
+    `- BUSINESS EXAMPLES: Every taught topic MUST include at least one realistic BBA business application (pricing, demand/supply, budgeting, marketing, operations, customer behaviour, or tech adoption). Never invent facts about TAPMI events or claim fictional company results are real.`,
     `- Cite slides cleanly in prose like "(Title, p. N)" ONLY from provided sources. Never invent slide numbers, past papers, or exam guarantees.`,
     `- Never expose internal draft labels or cost metrics.`,
   ].join('\n');
