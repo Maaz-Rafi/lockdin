@@ -3,14 +3,22 @@
 
 -- 1. Quarantine known contaminated accounting topics under Business Mathematics (BBA102)
 UPDATE public.topics t
-SET graph_status = 'rejected'
+SET status = 'archived'
 WHERE lower(t.name) IN ('journal entries', 'trial balance rectification', 'accounting equation')
-  AND EXISTS (
-    SELECT 1
-    FROM public.units u
-    JOIN public.subjects s ON s.id = u.subject_id
-    WHERE u.id = t.unit_id
-      AND (lower(s.code) = 'bba102' OR lower(s.name) LIKE '%business math%')
+  AND (
+    EXISTS (
+      SELECT 1
+      FROM public.units u
+      JOIN public.subjects s ON s.id = u.subject_id
+      WHERE u.id = t.unit_id
+        AND (lower(s.code) = 'bba102' OR lower(s.name) LIKE '%business math%')
+    )
+    OR EXISTS (
+      SELECT 1
+      FROM public.subjects s
+      WHERE s.id = t.subject_id
+        AND (lower(s.code) = 'bba102' OR lower(s.name) LIKE '%business math%')
+    )
   );
 
 -- 2. Add topic extraction provenance columns where absent
