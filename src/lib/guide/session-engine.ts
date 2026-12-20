@@ -902,22 +902,27 @@ async function buildActionableChapterCards(
         : 0;
     const hasEvidence = assessedItems.length > 0;
     const status =
-      totalCount > 0 && pct >= 100 && hasEvidence && avgMastery >= masteryThreshold
-        ? 'Mastered'
-        : pct > 0 || hasEvidence
-          ? 'In progress'
-          : 'Not started';
+      totalCount === 0
+        ? 'No topics mapped'
+        : pct >= 100 && hasEvidence && avgMastery >= masteryThreshold
+          ? 'Mastered'
+          : completedCount > 0 || hasEvidence
+            ? 'In progress'
+            : 'Not started';
     return {
       id: u.id,
       unitNumber: u.unit_number,
       name: u.name,
       topicCount: chItems.length,
-      completionPercent: pct,
-      readinessLabel: !hasEvidence
-        ? 'Not assessed'
-        : avgMastery >= masteryThreshold
-          ? 'Exam ready'
-          : `${avgMastery}% ready`,
+      completionPercent: totalCount > 0 && (completedCount > 0 || hasEvidence) ? pct : 0,
+      readinessLabel:
+        totalCount === 0
+          ? 'Pending topics'
+          : !hasEvidence
+            ? 'Not assessed'
+            : avgMastery >= masteryThreshold
+              ? 'Exam ready'
+              : `${avgMastery}% ready`,
       status,
       recommended: false,
       sortIdx: idx,
