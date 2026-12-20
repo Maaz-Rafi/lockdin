@@ -4,6 +4,10 @@ import {
   requireGuideSessionContext,
 } from '@/lib/guide/session-engine';
 
+function sseEvent(event: string, data: unknown): string {
+  return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+}
+
 export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
@@ -20,7 +24,61 @@ export async function POST(
       requestId?: string | null;
     };
 
-    return json(await actionLockieSession(ctx.db, ctx.profile, id, body));
+    const wantsStream = (request.headers.get('accept') || '').includes('text/event-stream');
+    if (!wantsStream) {
+      return json(await actionLockieSession(ctx.db, ctx.profile, id, body));
+    }
+
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream({
+      async start(controller) {
+        const send = (event: string, payload: unknown) => {
+          if (request.signal.aborted) return;
+          try {
+            controller.enqueue(encoder.encode(sseEvent(event, payload)));
+          } catch {
+            // Stream closed by client
+          }
+        };
+
+        try {
+          send('status', { phase: 'resolving_context', message: 'Locking chapter & topic context…' });
+          const heartbeat = setInterval(() => {
+            send('status', { phase: 'drafting_lesson', message: 'Lockie is writing your explanation…' });
+          }, 4000);
+
+          try {
+            send('status', { phase: 'retrieving_notes', message: 'Checking chapter notes & official guides…' });
+            const result = await actionLockieSession(ctx.db, ctx.profile, id, body);
+            if (!request.signal.aborted) {
+              send('final', result);
+            }
+          } finally {
+            clearInterval(heartbeat);
+          }
+        } catch (err) {
+          send('error', {
+            message: err instanceof Error ? err.message : 'Lockie could not finish this step. Please retry.',
+          });
+        } finally {
+          try {
+            controller.close();
+          } catch {
+            // Already closed
+          }
+        }
+      },
+    });
+
+    return new Response(stream, {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive',
+        'X-Accel-Buffering': 'no',
+      },
+    });
   } catch (error) {
     return failure(error);
   }
