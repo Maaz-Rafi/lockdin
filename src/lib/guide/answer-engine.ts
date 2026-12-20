@@ -82,40 +82,120 @@ export async function retrieveSemesterScopedMaterials(
   const accessible = course.resources.filter((r) => r.accessible);
   if (!accessible.length) return [];
 
+  const resourceIds = accessible.slice(0, 30).map((r) => r.id);
+  const resMap = new Map(accessible.map((r) => [r.id, r]));
   const words = query
     .toLowerCase()
     .split(/\s+/)
     .filter((w) => w.length >= 3)
     .slice(0, 4);
+  const asksSpecificSlide = /\b(slide|page|pg|p\.?)\s*#?\s*(\d+)\b/i.exec(query);
+  const targetPage = asksSpecificSlide ? Number(asksSpecificSlide[2]) : null;
 
-  let q = db
-    .from('document_chunks')
-    .select('resource_id, page_number, content')
-    .in(
-      'resource_id',
-      accessible.slice(0, 30).map((r) => r.id),
-    )
-    .limit(limit);
+  // 1. Approved Guide-first: pull centralized admin-approved document explanations first
+  const results: RetrievedMaterialExcerpt[] = [];
+  const approvedResourceIds = new Set<string>();
+  const { data: approvedGuides } = await db
+    .from('guide_document_explanations')
+    .select('resource_id, overview, sections_json')
+    .in('resource_id', resourceIds)
+    .eq('is_shared', true)
+    .eq('status', 'approved');
 
-  if (words.length > 0) {
-    q = q.ilike('content', `%${words[0]}%`);
+  for (const guide of approvedGuides ?? []) {
+    const rid = String(guide.resource_id ?? '');
+    const res = resMap.get(rid);
+    if (!res) continue;
+    approvedResourceIds.add(rid);
+
+    const sections = (guide.sections_json as Record<string, unknown> | null) ?? {};
+    const walkthrough = Array.isArray(sections.walkthrough) ? sections.walkthrough : [];
+    const keyTerms = Array.isArray(sections.keyTerms) ? sections.keyTerms : [];
+    const formulas = Array.isArray(sections.formulas) ? sections.formulas : [];
+    const workedExamples = Array.isArray(sections.workedExamples) ? sections.workedExamples : [];
+    const examFocus = Array.isArray(sections.examFocus) ? sections.examFocus : [];
+
+    const guideChunks: Array<{ page: number; text: string }> = [];
+    const ov = String(guide.overview ?? '').trim();
+    if (ov) {
+      guideChunks.push({ page: 1, text: `[Approved Guide Overview] ${ov}` });
+    }
+    for (const w of walkthrough as Array<{ pageNumber?: number; title?: string; summary?: string; keyConcept?: string }>) {
+      const txt = `${w.title ?? ''}: ${w.summary ?? ''}${w.keyConcept ? ` (${w.keyConcept})` : ''}`.trim();
+      if (txt) guideChunks.push({ page: Number(w.pageNumber ?? 1), text: `[Approved Guide] ${txt}` });
+    }
+    for (const t of keyTerms as Array<{ term?: string; definition?: string; pageNumber?: number | null }>) {
+      const txt = `${t.term ?? ''}: ${t.definition ?? ''}`.trim();
+      if (txt) guideChunks.push({ page: Number(t.pageNumber ?? 1), text: `[Key Term] ${txt}` });
+    }
+    for (const f of formulas as Array<{ name?: string; expression?: string; note?: string; pageNumber?: number | null }>) {
+      const txt = `${f.name ?? ''}: ${f.expression ?? ''}${f.note ? ` — ${f.note}` : ''}`.trim();
+      if (txt) guideChunks.push({ page: Number(f.pageNumber ?? 1), text: `[Formula] ${txt}` });
+    }
+    for (const ex of workedExamples as Array<{ title?: string; steps?: string[]; answer?: string; pageNumber?: number | null }>) {
+      const txt = `${ex.title ?? ''}: ${(ex.steps ?? []).join(' -> ')}${ex.answer ? ` | Ans: ${ex.answer}` : ''}`.trim();
+      if (txt) guideChunks.push({ page: Number(ex.pageNumber ?? 1), text: `[Worked Example] ${txt}` });
+    }
+    if (examFocus.length > 0) {
+      guideChunks.push({ page: 1, text: `[Exam Focus] ${examFocus.map(String).join(' | ')}` });
+    }
+
+    const matched = guideChunks
+      .map((c) => {
+        const lower = c.text.toLowerCase();
+        const score =
+          (targetPage && c.page === targetPage ? 5 : 0) +
+          words.reduce((acc, w) => acc + (lower.includes(w) ? 2 : 0), 0);
+        return { ...c, score };
+      })
+      .sort((a, b) => b.score - a.score);
+
+    const picks = matched.filter((m) => m.score > 0 || words.length === 0).slice(0, 3);
+    const fallbackPick = picks.length > 0 ? picks : matched.slice(0, 1);
+    for (const p of fallbackPick) {
+      if (results.length >= limit) break;
+      results.push({
+        resourceId: res.id,
+        title: `${res.title} (Approved Guide)`,
+        pageNumber: p.page,
+        excerpt: p.text.slice(0, 650),
+      });
+    }
   }
 
-  const { data: chunks } = await q;
-  const resMap = new Map(accessible.map((r) => [r.id, r]));
+  // 2. Fetch raw document_chunks ONLY for resources without an approved guide,
+  //    or when the student asked about a specific slide/page number.
+  const rawResourceIds = targetPage
+    ? resourceIds
+    : resourceIds.filter((id) => !approvedResourceIds.has(id));
 
-  return (chunks ?? [])
-    .map((c) => {
+  if (rawResourceIds.length > 0 && results.length < limit) {
+    let q = db
+      .from('document_chunks')
+      .select('resource_id, page_number, content')
+      .in('resource_id', rawResourceIds)
+      .limit(Math.max(1, limit - results.length));
+
+    if (targetPage) {
+      q = q.eq('page_number', targetPage);
+    } else if (words.length > 0) {
+      q = q.ilike('content', `%${words[0]}%`);
+    }
+
+    const { data: chunks } = await q;
+    for (const c of chunks ?? []) {
       const res = resMap.get(String(c.resource_id));
-      if (!res) return null;
-      return {
+      if (!res) continue;
+      results.push({
         resourceId: res.id,
         title: res.title,
         pageNumber: Number(c.page_number ?? 1),
         excerpt: String(c.content ?? '').slice(0, 500),
-      };
-    })
-    .filter((x): x is RetrievedMaterialExcerpt => Boolean(x));
+      });
+    }
+  }
+
+  return results.slice(0, limit);
 }
 
 export function validateAnswerCompleteness(

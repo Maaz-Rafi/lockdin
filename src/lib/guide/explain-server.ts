@@ -65,6 +65,115 @@ async function upsertPrivateDocumentExplanation(
   return { data: data ? { id: String(data.id) } : null, error };
 }
 
+export async function upsertSharedDocumentExplanation(
+  db: StudentContext['db'],
+  row: {
+    resource_id: string;
+    resource_version_id: string;
+    source_checksum: string;
+    format_version: number;
+    overview: string;
+    sections_json: FullDocSections;
+    citations_json: SourceRef[];
+    status: 'draft' | 'approved' | 'rejected';
+    total_pages: number;
+    processed_pages: number;
+    error_message: string | null;
+    is_shared: boolean;
+    requested_by: string;
+    edited_by?: string | null;
+    approved_by?: string | null;
+    approved_at?: string | null;
+  },
+): Promise<{ data: { id: string } | null; error: { message?: string; code?: string } | null }> {
+  const { data: existing } = await db
+    .from('guide_document_explanations')
+    .select('id')
+    .eq('resource_id', row.resource_id)
+    .eq('source_checksum', row.source_checksum)
+    .eq('format_version', row.format_version)
+    .eq('is_shared', true)
+    .maybeSingle();
+
+  if (existing?.id) {
+    const { data, error } = await db
+      .from('guide_document_explanations')
+      .update({
+        ...row,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', existing.id)
+      .select('id')
+      .maybeSingle();
+    return { data: data ? { id: String(data.id) } : null, error };
+  }
+
+  const { data, error } = await db
+    .from('guide_document_explanations')
+    .insert(row)
+    .select('id')
+    .maybeSingle();
+  return { data: data ? { id: String(data.id) } : null, error };
+}
+
+export function formatGuideSectionsAsKnowledge(
+  overview: string,
+  rawSections: Partial<FullDocSections> | null | undefined,
+): string {
+  const sections: FullDocSections = {
+    walkthrough: Array.isArray(rawSections?.walkthrough) ? rawSections.walkthrough : [],
+    keyTerms: Array.isArray(rawSections?.keyTerms) ? rawSections.keyTerms : [],
+    formulas: Array.isArray(rawSections?.formulas) ? rawSections.formulas : [],
+    workedExamples: Array.isArray(rawSections?.workedExamples) ? rawSections.workedExamples : [],
+    examFocus: Array.isArray(rawSections?.examFocus) ? rawSections.examFocus : [],
+    practiceQuestions: Array.isArray(rawSections?.practiceQuestions) ? rawSections.practiceQuestions : [],
+    beyondNotes: Array.isArray(rawSections?.beyondNotes) ? rawSections.beyondNotes : [],
+  };
+  const parts: string[] = [];
+  if (overview.trim()) {
+    parts.push(`OVERVIEW:\n${overview.trim()}`);
+  }
+  if (sections.walkthrough.length > 0) {
+    parts.push(
+      `WALKTHROUGH:\n${sections.walkthrough
+        .map((w) => `- Slide ${w.pageNumber || 1} â€” ${w.title}: ${w.summary}${w.keyConcept ? ` [Key: ${w.keyConcept}]` : ''}`)
+        .join('\n')}`,
+    );
+  }
+  if (sections.keyTerms.length > 0) {
+    parts.push(
+      `KEY TERMS:\n${sections.keyTerms
+        .map((t) => `- ${t.term}: ${t.definition}${t.pageNumber ? ` (Slide ${t.pageNumber})` : ''}`)
+        .join('\n')}`,
+    );
+  }
+  if (sections.formulas.length > 0) {
+    parts.push(
+      `FORMULAS:\n${sections.formulas
+        .map((f) => `- ${f.name}: ${f.expression}${f.note ? ` â€” ${f.note}` : ''}${f.pageNumber ? ` (Slide ${f.pageNumber})` : ''}`)
+        .join('\n')}`,
+    );
+  }
+  if (sections.workedExamples.length > 0) {
+    parts.push(
+      `WORKED EXAMPLES:\n${sections.workedExamples
+        .map((ex) => `- ${ex.title}${ex.pageNumber ? ` (Slide ${ex.pageNumber})` : ''}: ${(ex.steps || []).join(' -> ')}${ex.answer ? ` | Ans: ${ex.answer}` : ''}`)
+        .join('\n')}`,
+    );
+  }
+  if (sections.examFocus.length > 0) {
+    parts.push(`EXAM FOCUS:\n${sections.examFocus.map((e) => `- ${e}`).join('\n')}`);
+  }
+  if (sections.practiceQuestions.length > 0) {
+    parts.push(
+      `PRACTICE QUESTIONS:\n${sections.practiceQuestions
+        .map((q) => `- Q: ${q.question} | A: ${q.answer}${q.pageNumber ? ` (Slide ${q.pageNumber})` : ''}`)
+        .join('\n')}`,
+    );
+  }
+  return parts.join('\n\n');
+}
+
 export type ExplainMode = 'eli5' | 'exam_answer' | 'tapmi_case';
 
 export type SourceRef = {
@@ -894,14 +1003,14 @@ export async function advanceDocumentExplainJob(
       const endPage = batch[batch.length - 1]?.page ?? startPage;
 
       const batchPrompt = [
-        `You are Lockie, a senior BBA tutor explaining pages ${startPage}–${endPage} of "${resourceTitle}" (${totalPages} total pages).`,
+        `You are Lockie, a senior BBA tutor explaining pages ${startPage}â€“${endPage} of "${resourceTitle}" (${totalPages} total pages).`,
         `Create clear, concise teaching entries strictly for these pages:`,
-        `- batchSummary: 2 sentences summarizing pages ${startPage}–${endPage}.`,
+        `- batchSummary: 2 sentences summarizing pages ${startPage}â€“${endPage}.`,
         `- walkthrough: entry per slide/page with pageNumber, title, complete teaching summary, keyConcept.`,
-        `- keyTerms, formulas (KaTeX $...$/$$...$$), workedExamples, practiceQuestions grounded ONLY in pages ${startPage}–${endPage}.`,
+        `- keyTerms, formulas (KaTeX $...$/$$...$$), workedExamples, practiceQuestions grounded ONLY in pages ${startPage}â€“${endPage}.`,
         `- beyondNotes: leave empty unless external clarification is genuinely needed.`,
         `Return ONLY valid JSON matching keys: batchSummary, walkthrough, keyTerms, formulas, workedExamples, examFocus, practiceQuestions, beyondNotes.`,
-        `\nPages ${startPage}–${endPage}:\n${batchText}`,
+        `\nPages ${startPage}â€“${endPage}:\n${batchText}`,
       ].join('\n');
 
       let parsed: ({ batchSummary?: string } & Partial<FullDocSections>) | null = null;
@@ -978,7 +1087,7 @@ export async function advanceDocumentExplainJob(
 
       const nextSummaries = [
         ...(Array.isArray(payload.batchSummaries) ? payload.batchSummaries : []),
-        String(parsed.batchSummary || `Pages ${startPage}–${endPage} covered.`).trim(),
+        String(parsed.batchSummary || `Pages ${startPage}â€“${endPage} covered.`).trim(),
       ];
       const pagesDone = Math.min(
         totalPages,
@@ -1291,6 +1400,13 @@ export async function generateFullDocumentExplanation(
     }
 
     try {
+      const approvedGuideContext =
+        existing && existing.status === 'approved' && existing.is_shared
+          ? formatGuideSectionsAsKnowledge(
+              String(existing.overview ?? ''),
+              existing.sections_json as Partial<FullDocSections> | null,
+            ).slice(0, 28000)
+          : '';
       const hybridAns = await runHybridGuideText({
         db: context.db,
         studentId: context.profile.id,
@@ -1301,7 +1417,9 @@ export async function generateFullDocumentExplanation(
         input: [
           `You are Lockie teaching from "${resource.title}" (${evidence.pageCount} pages).`,
           `Student follow-up question: ${followUpQuestion.trim().slice(0, 600)}`,
-          `Source document text:\n${evidence.combinedText.slice(0, 48000)}`,
+          approvedGuideContext
+            ? `Admin-approved official document guide (primary source):\n${approvedGuideContext}\n\nCompact raw slide reference (for exact wording verification):\n${evidence.combinedText.slice(0, 14000)}`
+            : `Source document text:\n${evidence.combinedText.slice(0, 48000)}`,
         ].join('\n\n'),
         maxOutputTokens: 3500,
         timeoutMs: 60000,
@@ -1419,7 +1537,7 @@ export async function generateFullDocumentExplanation(
       resource_version_id: versionId,
       source_checksum: evidence.sourceChecksum,
       format_version: 1,
-      overview: `Processing "${resource.title}" (${evidence.pageCount} pages)… Overview and walkthrough appear as each section finishes.`,
+      overview: `Processing "${resource.title}" (${evidence.pageCount} pages)â€¦ Overview and walkthrough appear as each section finishes.`,
       sections_json: EMPTY_DOC_SECTIONS,
       citations_json: [],
       status: 'processing',
@@ -1677,4 +1795,227 @@ export async function generateFullDocumentExplanation(
     });
     throw err;
   }
+}
+
+export async function generateAdminDocumentExplanation({
+  db,
+  actor,
+  resourceId,
+  model = 'gpt-6.1-terra',
+  signal,
+}: {
+  db: StudentContext['db'];
+  actor: string;
+  resourceId: string;
+  model?: 'gpt-6.1-terra' | 'gpt-6-luna';
+  signal?: AbortSignal;
+}) {
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) {
+    throw new LearningError(503, 'OPENAI_API_KEY is not configured for Admin Terra generation.', 'AI_NOT_CONFIGURED');
+  }
+
+  const { data: resource, error: resErr } = await db
+    .from('resources')
+    .select('id, title, file_kind, active_version_id')
+    .eq('id', resourceId)
+    .maybeSingle();
+  if (resErr || !resource) {
+    throw new LearningError(404, 'Resource not found.');
+  }
+  const versionId = resource.active_version_id as string | null;
+  if (!versionId) {
+    throw new LearningError(400, 'This resource does not have an active processed version yet.');
+  }
+
+  const pseudoContext = { db } as StudentContext;
+  const evidence = await readFullDocumentEvidence(pseudoContext, resourceId, versionId);
+  if (!isSlideTextSufficient(evidence.combinedText, 40)) {
+    throw new LearningError(400, 'This document has insufficient extractable text (possibly scanned images).');
+  }
+
+  const terraPrompt = [
+    `You are a master TAPMI BBA academic author creating the SINGLE OFFICIAL centralized study guide for "${resource.title}" (${evidence.pageCount} pages/slides).`,
+    `Your output will be reviewed by the Admin and published to ALL students AND reused as primary RAG knowledge by Lockie.`,
+    `Make every section thorough, clear, well-structured, accurate, and exam-ready:`,
+    `- overview: Rich multi-paragraph executive summary explaining the big picture, how concepts connect, and why this topic matters in BBA exams.`,
+    `- walkthrough: Complete slide/page-by-slide teaching entries covering the entire document with accurate pageNumber, crisp title, detailed explanation summary, and keyConcept.`,
+    `- keyTerms: Every essential academic term with a clear definition and accurate pageNumber.`,
+    `- formulas: Every mathematical formula/rule using clean KaTeX ($...$ or $$...$$) with variable note and pageNumber (empty array if conceptual).`,
+    `- workedExamples: Thorough step-by-step solved numerical or business case examples grounded in the slides, with explicit steps, final answer, and pageNumber.`,
+    `- examFocus: High-yield exam angles, common mistakes/traps, and must-remember takeaways.`,
+    `- practiceQuestions: 5-8 medium-to-hard exam-style practice questions with complete answers and pageNumber.`,
+    `- beyondNotes: Optional concise external context clearly separated from the slides.`,
+    `Never invent slide numbers or fake professor hints.`,
+    `Return ONLY valid JSON with keys: overview, walkthrough, keyTerms, formulas, workedExamples, examFocus, practiceQuestions, beyondNotes.`,
+    `\nExtracted Document Content:\n${evidence.combinedText.slice(0, 64000)}`,
+  ].join('\n');
+
+  const docSchema = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['overview', 'walkthrough', 'keyTerms', 'formulas', 'workedExamples', 'examFocus', 'practiceQuestions', 'beyondNotes'],
+    properties: {
+      overview: { type: 'string' },
+      walkthrough: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['pageNumber', 'title', 'summary'],
+          properties: {
+            pageNumber: { type: 'number' },
+            title: { type: 'string' },
+            summary: { type: 'string' },
+            keyConcept: { type: 'string' },
+          },
+        },
+      },
+      keyTerms: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['term', 'definition'],
+          properties: {
+            term: { type: 'string' },
+            definition: { type: 'string' },
+            pageNumber: { type: 'number' },
+          },
+        },
+      },
+      formulas: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['name', 'expression'],
+          properties: {
+            name: { type: 'string' },
+            expression: { type: 'string' },
+            note: { type: 'string' },
+            pageNumber: { type: 'number' },
+          },
+        },
+      },
+      workedExamples: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['title', 'steps'],
+          properties: {
+            title: { type: 'string' },
+            steps: { type: 'array', items: { type: 'string' } },
+            answer: { type: 'string' },
+            pageNumber: { type: 'number' },
+          },
+        },
+      },
+      examFocus: { type: 'array', items: { type: 'string' } },
+      practiceQuestions: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['question', 'answer'],
+          properties: {
+            question: { type: 'string' },
+            answer: { type: 'string' },
+            pageNumber: { type: 'number' },
+          },
+        },
+      },
+      beyondNotes: { type: 'array', items: { type: 'string' } },
+    },
+  };
+
+  const client = new OpenAI({ apiKey });
+  const timeoutSignal = AbortSignal.timeout(120000);
+  const effectiveSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
+  const targetModel = openAIModels.includes(model) ? model : 'gpt-6.1-terra';
+
+  const response = await client.responses.create(
+    {
+      ...openAIRequest({
+        model: targetModel,
+        prompt: terraPrompt,
+        schema: docSchema,
+        maxOutput: 12000,
+        effort: 'medium',
+      }),
+    } as Parameters<typeof client.responses.create>[0],
+    { signal: effectiveSignal },
+  );
+
+  const rawText = String((response as { output_text?: string }).output_text ?? '').trim();
+  if (!rawText) {
+    throw new LearningError(502, `Empty response from ${targetModel}. Please retry.`, 'AI_EMPTY_RESPONSE');
+  }
+  const parsed = JSON.parse(rawText) as { overview?: string } & Partial<FullDocSections>;
+  const overview = String(parsed.overview ?? '').trim();
+  if (!overview) {
+    throw new LearningError(502, `Incomplete response from ${targetModel}. Please retry.`, 'AI_EMPTY_RESPONSE');
+  }
+
+  const sections: FullDocSections = {
+    walkthrough: Array.isArray(parsed.walkthrough) ? parsed.walkthrough : [],
+    keyTerms: Array.isArray(parsed.keyTerms) ? parsed.keyTerms : [],
+    formulas: Array.isArray(parsed.formulas) ? parsed.formulas : [],
+    workedExamples: Array.isArray(parsed.workedExamples) ? parsed.workedExamples : [],
+    examFocus: Array.isArray(parsed.examFocus) ? parsed.examFocus : [],
+    practiceQuestions: Array.isArray(parsed.practiceQuestions) ? parsed.practiceQuestions : [],
+    beyondNotes: Array.isArray(parsed.beyondNotes) ? parsed.beyondNotes : [],
+  };
+
+  const citations: SourceRef[] = sections.walkthrough.slice(0, 12).map((w) => ({
+    resource_id: resourceId,
+    title: String(resource.title),
+    page: Number(w.pageNumber) || 1,
+    version_id: versionId,
+    citation: formatSourceCitation({ title: String(resource.title), page: Number(w.pageNumber) || 1 }),
+  }));
+
+  const { data: saved, error: saveErr } = await upsertSharedDocumentExplanation(db, {
+    resource_id: resourceId,
+    resource_version_id: versionId,
+    source_checksum: evidence.sourceChecksum,
+    format_version: 1,
+    overview,
+    sections_json: sections,
+    citations_json: citations,
+    status: 'draft',
+    total_pages: evidence.pageCount,
+    processed_pages: evidence.pageCount,
+    error_message: null,
+    is_shared: true,
+    requested_by: actor,
+    edited_by: actor,
+  });
+
+  if (saveErr || !saved) {
+    throw new LearningError(500, saveErr?.message || 'Could not save centralized document explanation.');
+  }
+
+  await logActivity(db, {
+    userId: actor,
+    feature: 'guide_mode',
+    action: 'guide:admin_generate_document',
+    status: 'completed',
+    summary: `Admin (${targetModel}) generated doc guide: ${String(resource.title)}`.slice(0, 120),
+    correlationId: `guide:admin-doc:${resourceId}:${Date.now()}`,
+    metadata: { resourceId, model: targetModel, pageCount: evidence.pageCount },
+  });
+
+  return {
+    id: saved.id,
+    model: targetModel,
+    resourceId,
+    resourceTitle: String(resource.title),
+    overview,
+    sections,
+    citations,
+    status: 'draft',
+    isShared: true,
+  };
 }

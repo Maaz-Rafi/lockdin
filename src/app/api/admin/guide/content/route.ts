@@ -1,5 +1,6 @@
 import { adminContext, audit, body, failure, json, LearningError } from '@/lib/learning/server';
 import { canAdminApproveContent } from '@/lib/guide/concept-notes.mjs';
+import { generateAdminDocumentExplanation } from '@/lib/guide/explain-server';
 
 export async function GET(request: Request) {
   try {
@@ -35,7 +36,7 @@ export async function GET(request: Request) {
       qQuery = qQuery.eq('status', statusFilter);
     }
 
-    const [expRes, docExpRes, noteRes, qRes, jobsRes, trialRes, costRes] = await Promise.all([
+    const [expRes, docExpRes, noteRes, qRes, jobsRes, trialRes, costRes, resourcesRes] = await Promise.all([
       expQuery,
       docExpQuery,
       noteQuery,
@@ -51,6 +52,12 @@ export async function GET(request: Request) {
         .eq('feature', 'guide_mode')
         .not('cost_inr', 'is', null)
         .limit(500),
+      db
+        .from('resources')
+        .select('id, title, file_kind, active_version_id, status')
+        .not('active_version_id', 'is', null)
+        .order('title', { ascending: true })
+        .limit(200),
     ]);
 
     if (expRes.error || noteRes.error || qRes.error) {
@@ -67,6 +74,27 @@ export async function GET(request: Request) {
       (sum, row) => sum + (Number(row.cost_inr) || 0),
       0,
     );
+    const guideStatusByResource = new Map<string, { status: string; isShared: boolean }>();
+    for (const row of docExplanations) {
+      const rid = String(row.resource_id ?? '');
+      if (!rid) continue;
+      const prev = guideStatusByResource.get(rid);
+      if (row.status === 'approved' && row.is_shared) {
+        guideStatusByResource.set(rid, { status: 'approved', isShared: true });
+      } else if (!prev) {
+        guideStatusByResource.set(rid, { status: String(row.status ?? 'draft'), isShared: Boolean(row.is_shared) });
+      }
+    }
+    const resources = (resourcesRes.data ?? []).map((r) => {
+      const g = guideStatusByResource.get(String(r.id));
+      return {
+        id: String(r.id),
+        title: String(r.title),
+        file_kind: String(r.file_kind ?? ''),
+        guideStatus: g?.status ?? 'none',
+        guideIsShared: g?.isShared ?? false,
+      };
+    });
 
     return json({
       explanations,
@@ -74,6 +102,7 @@ export async function GET(request: Request) {
       conceptNotes,
       examQuestions,
       jobs,
+      resources,
       summary: {
         draftsWaiting: allItems.filter((i) => i.status === 'draft').length,
         approvedCount: allItems.filter((i) => i.status === 'approved').length,
@@ -88,10 +117,42 @@ export async function GET(request: Request) {
   }
 }
 
-export async function PATCH(request: Request) {
+export async function POST(request: Request) {
   try {
     const { db, actor } = await adminContext(request);
     const input = (await body(request, 16384)) as Record<string, unknown>;
+    const kind = input.kind;
+    const action = input.action;
+    if (kind === 'document_explanation' && action === 'generate') {
+      const resourceId = typeof input.resourceId === 'string' ? input.resourceId.trim() : '';
+      if (!resourceId) throw new LearningError(400, 'resourceId is required.');
+      const model = input.model === 'gpt-6-luna' ? 'gpt-6-luna' : 'gpt-6.1-terra';
+      const generated = await generateAdminDocumentExplanation({
+        db,
+        actor,
+        resourceId,
+        model,
+        signal: request.signal,
+      });
+      await audit(
+        db,
+        actor,
+        'guide.doc_explanation.generate',
+        `guide_document_explanations:${generated.id}`,
+        `Generated centralized guide with ${model} for ${generated.resourceTitle}`,
+      );
+      return json({ item: generated });
+    }
+    throw new LearningError(400, 'Unsupported generation request.');
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const { db, actor } = await adminContext(request);
+    const input = (await body(request, 262144)) as Record<string, unknown>;
     const kind = input.kind;
     const action = input.action;
     const id = typeof input.id === 'string' ? input.id : '';
@@ -119,6 +180,16 @@ export async function PATCH(request: Request) {
       if (readErr || !existing) throw new LearningError(404, 'Document explanation not found.');
 
       if (action === 'approve') {
+        // Demote any prior approved shared row for the same resource/checksum/version so promoting a student draft never conflicts.
+        await db
+          .from('guide_document_explanations')
+          .update({ status: 'rejected', is_shared: false, updated_at: new Date().toISOString() })
+          .eq('resource_id', existing.resource_id)
+          .eq('source_checksum', existing.source_checksum)
+          .eq('format_version', existing.format_version ?? 1)
+          .eq('is_shared', true)
+          .neq('id', id);
+
         const { data, error } = await db
           .from('guide_document_explanations')
           .update({
@@ -161,19 +232,71 @@ export async function PATCH(request: Request) {
       }
 
       if (action === 'edit') {
-        const overview = typeof input.content === 'string' ? input.content.trim() : existing.overview;
+        const overview =
+          typeof input.overview === 'string'
+            ? input.overview.trim()
+            : typeof input.content === 'string'
+              ? input.content.trim()
+              : existing.overview;
+        const incomingSections =
+          input.sections && typeof input.sections === 'object' && !Array.isArray(input.sections)
+            ? (input.sections as Record<string, unknown>)
+            : null;
+        const prevSections =
+          existing.sections_json && typeof existing.sections_json === 'object'
+            ? (existing.sections_json as Record<string, unknown>)
+            : {};
+        const nextSections = incomingSections
+          ? {
+              walkthrough: Array.isArray(incomingSections.walkthrough) ? incomingSections.walkthrough : (prevSections.walkthrough ?? []),
+              keyTerms: Array.isArray(incomingSections.keyTerms) ? incomingSections.keyTerms : (prevSections.keyTerms ?? []),
+              formulas: Array.isArray(incomingSections.formulas) ? incomingSections.formulas : (prevSections.formulas ?? []),
+              workedExamples: Array.isArray(incomingSections.workedExamples) ? incomingSections.workedExamples : (prevSections.workedExamples ?? []),
+              examFocus: Array.isArray(incomingSections.examFocus) ? incomingSections.examFocus : (prevSections.examFocus ?? []),
+              practiceQuestions: Array.isArray(incomingSections.practiceQuestions) ? incomingSections.practiceQuestions : (prevSections.practiceQuestions ?? []),
+              beyondNotes: Array.isArray(incomingSections.beyondNotes) ? incomingSections.beyondNotes : (prevSections.beyondNotes ?? []),
+            }
+          : prevSections;
+
+        const approveAfterSave = Boolean(input.approveAfterSave);
+        if (approveAfterSave) {
+          await db
+            .from('guide_document_explanations')
+            .update({ status: 'rejected', is_shared: false, updated_at: new Date().toISOString() })
+            .eq('resource_id', existing.resource_id)
+            .eq('source_checksum', existing.source_checksum)
+            .eq('format_version', existing.format_version ?? 1)
+            .eq('is_shared', true)
+            .neq('id', id);
+        }
+
+        const updatePayload: Record<string, unknown> = {
+          overview,
+          sections_json: nextSections,
+          edited_by: actor,
+          updated_at: new Date().toISOString(),
+        };
+        if (approveAfterSave) {
+          updatePayload.status = 'approved';
+          updatePayload.is_shared = true;
+          updatePayload.approved_by = actor;
+          updatePayload.approved_at = new Date().toISOString();
+        }
+
         const { data, error } = await db
           .from('guide_document_explanations')
-          .update({
-            overview,
-            edited_by: actor,
-            updated_at: new Date().toISOString(),
-          })
+          .update(updatePayload)
           .eq('id', id)
           .select('*')
           .single();
         if (error) throw error;
-        await audit(db, actor, 'guide.doc_explanation.edit', `guide_document_explanations:${id}`, 'Edited full-doc overview');
+        await audit(
+          db,
+          actor,
+          approveAfterSave ? 'guide.doc_explanation.approve' : 'guide.doc_explanation.edit',
+          `guide_document_explanations:${id}`,
+          approveAfterSave ? 'Edited and approved full-doc guide for all students' : 'Edited full-doc guide sections',
+        );
         return json({ item: data });
       }
     }

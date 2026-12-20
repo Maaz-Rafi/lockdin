@@ -26,7 +26,7 @@ export function GuideTeaser() {
         <div className="shrink-0">
           <Link
             href="/login"
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--accent)] px-5 text-xs font-semibold text-[var(--on-accent)] hover:opacity-95"
+            className="motion-press inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--accent)] px-5 text-xs font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-hover)] transition-colors"
           >
             <span>Sign in to try Guide Mode</span>
             <ArrowRight size={15} />

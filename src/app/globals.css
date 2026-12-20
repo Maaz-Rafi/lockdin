@@ -323,9 +323,91 @@ a {
   .motion-stagger > *:nth-child(4) { animation: lockdinEnter var(--dur-enter) var(--ease-out-crisp) 120ms both; }
   .motion-stagger > *:nth-child(5) { animation: lockdinEnter var(--dur-enter) var(--ease-out-crisp) 160ms both; }
   .motion-stagger > *:nth-child(6) { animation: lockdinEnter var(--dur-enter) var(--ease-out-crisp) 200ms both; }
+
+  /* Landing page (tapmi-lockd.in) choreography */
+  @keyframes lpNavDrop {
+    from {
+      opacity: 0;
+      transform: translateY(-10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  @keyframes lpHeroRise {
+    from {
+      opacity: 0;
+      transform: translateY(16px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  @keyframes lpGlowDrift {
+    0%, 100% {
+      transform: translate(-50%, -50%) scale(1);
+      opacity: 0.72;
+    }
+    50% {
+      transform: translate(-48%, -54%) scale(1.06);
+      opacity: 0.95;
+    }
+  }
+  @keyframes lpFloat {
+    0%, 100% {
+      transform: rotate(var(--sticker-rot, 0deg)) translateY(0);
+    }
+    50% {
+      transform: rotate(var(--sticker-rot, 0deg)) translateY(-5px);
+    }
+  }
+  .lp-nav-drop {
+    animation: lpNavDrop 420ms var(--ease-out-crisp) both;
+  }
+  .lp-hero-rise {
+    animation: lpHeroRise 540ms var(--ease-out-crisp) both;
+  }
+  .lp-glow-drift {
+    animation: lpGlowDrift 14s ease-in-out infinite;
+    will-change: transform, opacity;
+  }
+  .lp-sticker {
+    animation: lpFloat 5.6s ease-in-out infinite;
+    transition: transform 240ms var(--ease-out-crisp), box-shadow 240ms ease;
+    will-change: transform;
+  }
+  .lp-sticker-active {
+    animation-play-state: paused;
+  }
+  @media (max-width: 639px) {
+    .lp-sticker {
+      animation: none;
+    }
+  }
+  .lp-reveal {
+    opacity: 0;
+    transform: translateY(20px);
+    transition: opacity 520ms var(--ease-out-crisp), transform 520ms var(--ease-out-crisp);
+  }
+  .lp-reveal[data-reveal-dir='left'] {
+    transform: translate3d(-14px, 14px, 0);
+  }
+  .lp-reveal[data-reveal-dir='right'] {
+    transform: translate3d(14px, 14px, 0);
+  }
+  .lp-reveal[data-revealed='true'] {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .lp-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+  }
   *,
   *::before,
   *::after {

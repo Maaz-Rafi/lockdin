@@ -1128,6 +1128,14 @@ export function MaterialManager() {
                               Preview
                             </button>
                           )}
+                          {ready && (
+                            <a
+                              className={`${button} border-[var(--blue)]/40 bg-[var(--blue-soft)] text-[var(--blue)]`}
+                              href={`/admin/guide?tab=content&resource=${encodeURIComponent(resource.id)}`}
+                            >
+                              Doc Guide
+                            </a>
+                          )}
                           {(active || pending) && (
                             <a
                               className={button}

@@ -16,6 +16,7 @@ import { Announcements } from '@/components/updates/Announcements';
 import { ExamCountdown } from '@/components/learning/ExamCountdown';
 import { BrandMark } from '@/components/layout/BrandMark';
 import { GuideTeaser } from '@/components/guide/GuideTeaser';
+import { ScrollReveal, TiltStickerCard } from '@/components/landing/LandingMotion';
 import { ThemeToggle } from '@/components/theme/ThemeProvider';
 import { readPublicAvatarConfig } from '@/lib/guide/avatar-server';
 import { APP_NAME, APP_TAGLINE } from '@/lib/constants';
@@ -109,7 +110,7 @@ export default async function LandingPage() {
       ))}
 
       {/* Floating pill navbar */}
-      <header className="sticky top-3 z-50 px-3 sm:px-6 lg:px-8">
+      <header className="sticky top-3 z-50 px-3 sm:px-6 lg:px-8 lp-nav-drop">
         <div className="glass-bar mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 sm:gap-3 rounded-full border border-[var(--line)] px-3 sm:px-6 shadow-sm">
           <div className="flex items-center gap-2 shrink-0">
             <BrandMark size={30} />
@@ -131,7 +132,7 @@ export default async function LandingPage() {
             </Link>
             <Link
               href="/dashboard"
-              className="inline-flex min-h-10 sm:min-h-11 items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap"
+              className="motion-press inline-flex min-h-10 sm:min-h-11 items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap"
             >
               <span className="sm:hidden">Enter</span>
               <span className="hidden sm:inline">Enter Study Zone</span>
@@ -147,95 +148,111 @@ export default async function LandingPage() {
         </div>
 
         {/* Hero Section */}
-        <section className="relative mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 pt-10 pb-20 md:pt-16 md:pb-24 text-center">
+        <section className="relative mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 pt-10 pb-20 md:pt-16 md:pb-24 text-center overflow-x-clip">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute left-1/2 top-2/3 -translate-x-1/2 -translate-y-1/2 h-80 w-[min(90vw,42rem)] rounded-full bg-[var(--blue-soft)] blur-3xl"
+            className="lp-glow-drift pointer-events-none absolute left-1/2 top-2/3 -translate-x-1/2 -translate-y-1/2 h-80 w-[min(90vw,42rem)] rounded-full bg-[var(--blue-soft)] blur-3xl"
           />
 
           <div className="relative z-10 mx-auto max-w-5xl space-y-6">
-            <p className="text-sm font-medium text-[var(--text-2)]">
+            <p className="lp-hero-rise text-sm font-medium text-[var(--text-2)]" style={{ animationDelay: '0ms' }}>
               No more digging through 400 WhatsApp messages.
             </p>
 
-            <h1 className="type-hero text-[var(--text)]">
+            <h1 className="lp-hero-rise type-hero text-[var(--text)]" style={{ animationDelay: '70ms' }}>
               Your semester. <span className="text-[var(--blue-deco)]">Your study zone.</span>{' '}
               <span className="text-[var(--blue)]">Lock in.</span>
             </h1>
 
             {/* Small pill under heading showing actual next exam if permitted data exists */}
-            <div className="flex justify-center">
+            <div className="lp-hero-rise flex justify-center" style={{ animationDelay: '140ms' }}>
               <ExamCountdown variant="compact" />
             </div>
 
-            <p className="mx-auto max-w-2xl text-base sm:text-lg text-[var(--text-2)] leading-relaxed">
+            <p
+              className="lp-hero-rise mx-auto max-w-2xl text-base sm:text-lg text-[var(--text-2)] leading-relaxed"
+              style={{ animationDelay: '190ms' }}
+            >
               A focused academic workspace for first-year BBA students at TAPMI Bengaluru.
               Find published course materials, keep your study notes together, and plan around your exam schedule.
             </p>
 
-            <div className="flex justify-center">
+            <div className="lp-hero-rise flex justify-center" style={{ animationDelay: '240ms' }}>
               <Link
                 href="/dashboard"
-                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-5 py-2.5 text-sm font-semibold text-[var(--blue)] hover:border-[var(--blue)] hover:bg-[var(--blue-soft)] transition-colors"
+                className="motion-press inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-5 py-2.5 text-sm font-semibold text-[var(--blue)] hover:border-[var(--blue)] hover:bg-[var(--blue-soft)] transition-colors"
               >
                 <span>Launch Dashboard</span>
                 <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
               </Link>
             </div>
 
-            {/* Sticker-style product collage: 3 slightly rotated cards (up to 3deg) */}
+            {/* Sticker-style product collage: 3 floating & tilting cards */}
             <div className="pt-8 grid grid-cols-1 gap-4 sm:grid-cols-3 max-w-4xl mx-auto text-left">
-              <Link
-                href="/arena"
-                className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-md transition-transform hover:-translate-y-0.5 sm:-rotate-2 motion-reduce:transform-none"
-              >
-                <div className="flex items-center justify-between text-xs font-semibold text-[var(--accent-text)]">
-                  <span>Battle Arena XP</span>
-                  <Swords size={16} strokeWidth={1.5} aria-hidden="true" />
-                </div>
-                <p className="mt-2 font-display text-lg font-bold text-[var(--text)]">
-                  1v1 Subject Duels
-                </p>
-                <p className="mt-1 text-sm text-[var(--text-2)]">
-                  Head-to-head rounds built from reviewed semester question banks.
-                </p>
-              </Link>
+              <div className="lp-hero-rise" style={{ animationDelay: '300ms' }}>
+                <TiltStickerCard restRotateDeg={-2} floatDelayMs={0} className="h-full">
+                  <Link
+                    href="/arena"
+                    className="block h-full rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-md hover:border-[var(--accent)]/60 hover:shadow-lg transition-colors"
+                  >
+                    <div className="flex items-center justify-between text-xs font-semibold text-[var(--accent-text)]">
+                      <span>Battle Arena XP</span>
+                      <Swords size={16} strokeWidth={1.5} aria-hidden="true" />
+                    </div>
+                    <p className="mt-2 font-display text-lg font-bold text-[var(--text)]">
+                      1v1 Subject Duels
+                    </p>
+                    <p className="mt-1 text-sm text-[var(--text-2)]">
+                      Head-to-head rounds built from reviewed semester question banks.
+                    </p>
+                  </Link>
+                </TiltStickerCard>
+              </div>
 
-              <Link
-                href="/rescue-kit"
-                className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-md transition-transform hover:-translate-y-0.5 sm:rotate-1 motion-reduce:transform-none"
-              >
-                <div className="flex items-center justify-between text-xs font-semibold text-[var(--blue)]">
-                  <span>Rescue Kit checklist</span>
-                  <ListChecks size={16} strokeWidth={1.5} aria-hidden="true" />
-                </div>
-                <p className="mt-2 font-display text-lg font-bold text-[var(--text)]">
-                  Last-Night Revision
-                </p>
-                <p className="mt-1 text-sm text-[var(--text-2)]">
-                  Short cards, high-yield traps, and trackable exam checklists.
-                </p>
-              </Link>
+              <div className="lp-hero-rise" style={{ animationDelay: '380ms' }}>
+                <TiltStickerCard restRotateDeg={1} floatDelayMs={650} className="h-full">
+                  <Link
+                    href="/rescue-kit"
+                    className="block h-full rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-md hover:border-[var(--blue)]/60 hover:shadow-lg transition-colors"
+                  >
+                    <div className="flex items-center justify-between text-xs font-semibold text-[var(--blue)]">
+                      <span>Rescue Kit checklist</span>
+                      <ListChecks size={16} strokeWidth={1.5} aria-hidden="true" />
+                    </div>
+                    <p className="mt-2 font-display text-lg font-bold text-[var(--text)]">
+                      Last-Night Revision
+                    </p>
+                    <p className="mt-1 text-sm text-[var(--text-2)]">
+                      Short cards, high-yield traps, and trackable exam checklists.
+                    </p>
+                  </Link>
+                </TiltStickerCard>
+              </div>
 
-              <Link
-                href="/leaderboard"
-                className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-md transition-transform hover:-translate-y-0.5 sm:rotate-2 motion-reduce:transform-none"
-              >
-                <div className="flex items-center justify-between text-xs font-semibold text-[var(--blue)]">
-                  <span>Leaderboard preview</span>
-                  <Medal size={16} strokeWidth={1.5} aria-hidden="true" />
-                </div>
-                <p className="mt-2 font-display text-lg font-bold text-[var(--text)]">
-                  Cohort XP Standings
-                </p>
-                <p className="mt-1 text-sm text-[var(--text-2)]">
-                  Opt-in rankings across quizzes, battles, and chapter progress.
-                </p>
-              </Link>
+              <div className="lp-hero-rise" style={{ animationDelay: '460ms' }}>
+                <TiltStickerCard restRotateDeg={2} floatDelayMs={1300} className="h-full">
+                  <Link
+                    href="/leaderboard"
+                    className="block h-full rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-md hover:border-[var(--blue)]/60 hover:shadow-lg transition-colors"
+                  >
+                    <div className="flex items-center justify-between text-xs font-semibold text-[var(--blue)]">
+                      <span>Leaderboard preview</span>
+                      <Medal size={16} strokeWidth={1.5} aria-hidden="true" />
+                    </div>
+                    <p className="mt-2 font-display text-lg font-bold text-[var(--text)]">
+                      Cohort XP Standings
+                    </p>
+                    <p className="mt-1 text-sm text-[var(--text-2)]">
+                      Opt-in rankings across quizzes, battles, and chapter progress.
+                    </p>
+                  </Link>
+                </TiltStickerCard>
+              </div>
             </div>
 
             {/* Trust Badges */}
-            <div className="mt-12 pt-8 border-t border-[var(--line)] flex flex-wrap items-center justify-center gap-6 sm:gap-10 text-xs text-[var(--text-2)]">
+            <ScrollReveal delayMs={60}>
+              <div className="mt-12 pt-8 border-t border-[var(--line)] flex flex-wrap items-center justify-center gap-6 sm:gap-10 text-xs text-[var(--text-2)]">
               <div className="flex items-center gap-2">
                 <CheckCircle2 size={16} strokeWidth={1.75} className="text-[var(--success)]" aria-hidden="true" />
                 <span>Course materials organized by subject</span>
@@ -252,68 +269,78 @@ export default async function LandingPage() {
                 <CheckCircle2 size={16} strokeWidth={1.75} className="text-[var(--success)]" aria-hidden="true" />
                 <span>Free Launch access active for approved students</span>
               </div>
-            </div>
+              </div>
+            </ScrollReveal>
           </div>
         </section>
 
         {/* Five features as alternating wide rows */}
-        <section className="py-12 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto w-full space-y-10">
-          <div className="text-center space-y-2">
-            <h2 className="type-page-title text-[var(--text)]">Focus. Revise. Dominate.</h2>
-            <p className="text-base text-[var(--text-2)]">
-              Published course materials, collaborative study rooms, quizzes, and exam prep in one place.
-            </p>
-          </div>
+        <section className="py-12 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto w-full space-y-10 overflow-x-clip">
+          <ScrollReveal>
+            <div className="text-center space-y-2">
+              <h2 className="type-page-title text-[var(--text)]">Focus. Revise. Dominate.</h2>
+              <p className="text-base text-[var(--text-2)]">
+                Published course materials, collaborative study rooms, quizzes, and exam prep in one place.
+              </p>
+            </div>
+          </ScrollReveal>
 
           <div className="space-y-6">
             {FEATURES.map((feature, index) => {
               const Icon = feature.Icon;
               const reversed = index % 2 === 1;
               return (
-                <article
+                <ScrollReveal
                   key={feature.href}
-                  className={`grid grid-cols-1 gap-6 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-8 md:grid-cols-12 md:items-center`}
+                  direction={reversed ? 'right' : 'left'}
+                  delayMs={Math.min(index * 55, 220)}
                 >
-                  <div className={`space-y-3 md:col-span-7 ${reversed ? 'md:order-2' : ''}`}>
-                    <div className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--blue)]">
-                      <Icon size={18} strokeWidth={1.5} aria-hidden="true" />
-                      <span>{feature.title}</span>
+                  <article className="motion-lift grid grid-cols-1 gap-6 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-8 md:grid-cols-12 md:items-center hover:border-[var(--blue)]/50">
+                    <div className={`space-y-3 md:col-span-7 ${reversed ? 'md:order-2' : ''}`}>
+                      <div className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--blue)]">
+                        <Icon size={18} strokeWidth={1.5} aria-hidden="true" />
+                        <span>{feature.title}</span>
+                      </div>
+                      <h3 className="type-section-title text-[var(--text)]">{feature.title}</h3>
+                      <p className="text-base text-[var(--text-2)] leading-relaxed">
+                        {feature.description}
+                      </p>
+                      <div className="pt-1">
+                        <Link
+                          href={feature.href}
+                          className="motion-press inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-[var(--blue)] hover:underline"
+                        >
+                          <span>{feature.cta}</span>
+                          <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
+                        </Link>
+                      </div>
                     </div>
-                    <h3 className="type-section-title text-[var(--text)]">{feature.title}</h3>
-                    <p className="text-base text-[var(--text-2)] leading-relaxed">
-                      {feature.description}
-                    </p>
-                    <div className="pt-1">
-                      <Link
-                        href={feature.href}
-                        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-[var(--blue)] hover:underline"
-                      >
-                        <span>{feature.cta}</span>
-                        <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
-                      </Link>
-                    </div>
-                  </div>
 
-                  <div
-                    className={`rounded-xl border border-[var(--line)] bg-[var(--surface-3)] p-5 md:col-span-5 ${
-                      reversed ? 'md:order-1' : ''
-                    }`}
-                  >
-                    <div className="flex items-center justify-between text-xs font-medium text-[var(--text-3)]">
-                      <span>{APP_NAME}</span>
-                      <Icon size={16} strokeWidth={1.5} className="text-[var(--blue-deco)]" aria-hidden="true" />
+                    <div
+                      className={`rounded-xl border border-[var(--line)] bg-[var(--surface-3)] p-5 md:col-span-5 ${
+                        reversed ? 'md:order-1' : ''
+                      }`}
+                    >
+                      <div className="flex items-center justify-between text-xs font-medium text-[var(--text-3)]">
+                        <span>{APP_NAME}</span>
+                        <Icon size={16} strokeWidth={1.5} className="text-[var(--blue-deco)]" aria-hidden="true" />
+                      </div>
+                      <p className="mt-3 font-display text-lg font-bold text-[var(--text)]">
+                        {feature.previewTitle}
+                      </p>
+                      <p className="mt-1 text-sm text-[var(--text-2)]">{feature.previewMeta}</p>
                     </div>
-                    <p className="mt-3 font-display text-lg font-bold text-[var(--text)]">
-                      {feature.previewTitle}
-                    </p>
-                    <p className="mt-1 text-sm text-[var(--text-2)]">{feature.previewMeta}</p>
-                  </div>
-                </article>
+                  </article>
+                </ScrollReveal>
               );
             })}
           </div>
         </section>
-        {avatarConfig.teaser_enabled && <GuideTeaser />}
+        {avatarConfig.teaser_enabled && (
+          <ScrollReveal delayMs={80}>
+            <GuideTeaser />
+          </ScrollReveal>
+        )}
       </main>
 
       {/* Footer */}

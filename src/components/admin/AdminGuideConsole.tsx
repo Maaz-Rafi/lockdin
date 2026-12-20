@@ -26,7 +26,16 @@ type AdminTab = 'settings' | 'sessions' | 'persona' | 'gates' | 'graph' | 'conte
 
 export function AdminGuideConsole() {
   const { matchesSubject } = useAdminSemester();
-  const [tab, setTab] = useState<AdminTab>('settings');
+  const [tab, setTab] = useState<AdminTab>(() => {
+    if (typeof window !== 'undefined') {
+      const requested = new URLSearchParams(window.location.search).get('tab');
+      const allowed: AdminTab[] = ['settings', 'sessions', 'persona', 'gates', 'graph', 'content', 'knowledge', 'memory_video', 'analytics', 'feedback'];
+      if (requested && allowed.includes(requested as AdminTab)) {
+        return requested as AdminTab;
+      }
+    }
+    return 'settings';
+  });
   const [statusMsg, setStatusMsg] = useState('');
   const [errMsg, setErrMsg] = useState('');
 
