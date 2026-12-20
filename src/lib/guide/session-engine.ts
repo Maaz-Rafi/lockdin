@@ -1627,10 +1627,14 @@ export async function transitionLockieSession(
     };
 
     const q0 = deliverableQuestions[0];
+    const shortfallNote =
+      deliverableQuestions.length < countNeeded
+        ? ` *(Note: only ${deliverableQuestions.length} of ${countNeeded} verified question${countNeeded === 1 ? '' : 's'} matched this exact chapter scope right now.)*`
+        : '';
     lockieText =
       targetStage === 'chapter_test'
-        ? `Challenge accepted. Let's run a **${questions.length}-question chapter test** on **${topicTitle}**. Question 1 of ${questions.length}:`
-        : `Quick mastery check on **${topicTitle}** (${questions.length} question${questions.length === 1 ? '' : 's'}). Question 1:`;
+        ? `Challenge accepted. Let's run a **${deliverableQuestions.length}-question chapter test** on **${topicTitle}**.${shortfallNote} Question 1 of ${deliverableQuestions.length}:`
+        : `Mastery check on **${topicTitle}** (**${deliverableQuestions.length}** question${deliverableQuestions.length === 1 ? '' : 's'}).${shortfallNote} Question 1:`;
     lockieState = 'focused';
     cards.push({
       type: 'question',
