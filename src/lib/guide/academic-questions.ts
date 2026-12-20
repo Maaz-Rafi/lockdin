@@ -11,6 +11,7 @@ import {
   selectBalancedQuestionRows,
   validateQuestionRelevance,
 } from './session-machine.mjs';
+import { validateQuestionScopeAndHints } from './question-quality';
 
 export type AcademicDifficulty = 'easy' | 'medium' | 'hard' | 'exam_killer';
 
@@ -324,11 +325,21 @@ export async function fetchStrictChapterQuestions(params: {
     }
   }
 
-  const finalResults = results.slice(0, limit).map((q, idx, arr) => ({
-    ...q,
-    index: idx + 1,
-    total: arr.length,
-  }));
+  const finalResults = results
+    .filter((q) => {
+      const check = validateQuestionScopeAndHints({
+        expectedChapterId: isUuid(unitId) ? unitId : null,
+        questionChapterId: q.chapterId ?? null,
+        hintLadder: q.hintLadder ?? [],
+      });
+      return check.ok;
+    })
+    .slice(0, limit)
+    .map((q, idx, arr) => ({
+      ...q,
+      index: idx + 1,
+      total: arr.length,
+    }));
 
   // Record delivered questions in ledger so subsequent checks/tests serve fresh problems
   if (finalResults.length > 0) {

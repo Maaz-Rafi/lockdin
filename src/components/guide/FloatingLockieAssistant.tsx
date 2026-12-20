@@ -146,7 +146,7 @@ export function FloatingLockieAssistant() {
   return (
     <>
       {!open && (
-        <div className="fixed bottom-20 right-4 z-40 flex flex-col items-end gap-2 md:bottom-5 md:right-5">
+        <div className="fixed bottom-24 right-4 z-40 flex flex-col items-end gap-2 md:bottom-6 md:right-6">
           {showTooltip && (
             <div className="flex max-w-[230px] items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--text)] shadow-lg">
               <span>Ask Lockie anything or press Ctrl+/</span>
