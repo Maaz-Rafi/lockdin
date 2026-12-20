@@ -2145,6 +2145,79 @@ export async function actionLockieSession(
     return { session: { ...session, current_chapter_id: chapterId, state: nextState }, turn };
   }
 
+  if (action === 'select_topics') {
+    const chapterId = typeof payload.chapterId === 'string' ? payload.chapterId : null;
+    const rawIds = Array.isArray(payload.topicIds)
+      ? payload.topicIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+      : [];
+    const studyMode = payload.studyMode === 'revise' ? 'revise' : 'teach';
+    const { session } = await getLockieSession(db, profile.id, sessionId);
+    const subjectId = session.subject_id || '';
+    const liveCompleted = Array.isArray(session.state?.liveCompletedIds)
+      ? (session.state.liveCompletedIds as string[])
+      : [];
+    const catalog = await loadSubjectLearningCatalog(db, subjectId, profile.id, liveCompleted, session.exam_type);
+    const activeChapterId = chapterId ?? session.current_chapter_id ?? null;
+    const chapter = activeChapterId ? catalog.units.find((u) => u.id === activeChapterId) : null;
+    const orderedSelected = catalog.items.filter(
+      (item) => rawIds.includes(item.id) && (!activeChapterId || item.unitId === activeChapterId),
+    );
+    const chosen = orderedSelected.length > 0 ? orderedSelected : catalog.items.filter((i) => i.unitId === activeChapterId);
+    if (chosen.length === 0) {
+      throw new LearningError(400, 'No valid topics found for the selected plan.');
+    }
+
+    const nextState: Record<string, unknown> = {
+      ...session.state,
+      activeChapterId,
+      studyMode,
+      plannedTopicIds: chosen.map((t) => t.id),
+      plannedTopicTitles: chosen.map((t) => t.title),
+      plannedTopicIndex: 0,
+      activeTopicKey: chosen[0].id,
+      activeTopicTitle: chosen[0].title,
+    };
+
+    await db
+      .from('guide_sessions')
+      .update({
+        current_chapter_id: activeChapterId,
+        current_topic_id: !chosen[0].isLiveMaterial ? chosen[0].id : null,
+        state: nextState,
+        last_activity_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', sessionId)
+      .eq('user_id', profile.id);
+
+    const planLines = chosen.map((t, i) => `${i + 1}. **${t.title}**`).join('\n');
+    const modeLabel = studyMode === 'revise' ? 'Revision plan' : 'Teaching plan';
+    const turn = await appendTurn(db, sessionId, profile.id, {
+      speaker: 'lockie',
+      stage: 'scope_select',
+      content: `Here's your **${modeLabel}**${chapter ? ` for **Chapter ${chapter.unit_number}: ${chapter.name}**` : ''} (${chosen.length} topic${chosen.length === 1 ? '' : 's'} in syllabus order):\n\n${planLines}\n\nReady to kick off **${chosen[0].title}**?`,
+      chips: [
+        {
+          id: 'start-plan-go',
+          label: 'Start this plan →',
+          action: 'next_topic',
+          payload: { topicId: chosen[0].id, chapterId: activeChapterId },
+          variant: 'primary',
+        },
+        {
+          id: 'change-topics',
+          label: 'Change topics',
+          action: 'start_chapter',
+          payload: { chapterId: activeChapterId },
+          variant: 'ghost',
+        },
+      ],
+      lockieState: 'pointing',
+      requestId: input.requestId ? `plan:${input.requestId}` : null,
+    });
+    return { session: { ...session, current_chapter_id: activeChapterId, state: nextState }, turn };
+  }
+
   if (action === 'add_chapter') {
     return transitionLockieSession(db, profile, sessionId, {
       toStage: 'scope_select',
