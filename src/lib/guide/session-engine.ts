@@ -1345,6 +1345,26 @@ export async function transitionLockieSession(
     activeTopicTitle: pickedTopic?.title ?? subjectName,
   };
 
+  if (input.confidencePath && pickedTopic) {
+    const prevConf =
+      nextState.topicConfidenceById && typeof nextState.topicConfidenceById === 'object'
+        ? (nextState.topicConfidenceById as Record<string, string>)
+        : {};
+    nextState.topicConfidenceById = { ...prevConf, [pickedTopic.id]: input.confidencePath };
+    nextState.difficultyLevel =
+      input.confidencePath === 'got_this'
+        ? 'hard'
+        : input.confidencePath === 'know_a_bit'
+          ? 'medium'
+          : 'medium';
+    nextState.activeDiagnosticMode =
+      input.confidencePath === 'know_a_bit'
+        ? 'gap_check'
+        : input.confidencePath === 'got_this'
+          ? 'hard_check'
+          : 'full_teach';
+  }
+
   if (targetStage === 'scope_select') {
     const chapterCards = await buildActionableChapterCards(catalog);
     const examLabel =
@@ -1477,8 +1497,14 @@ export async function transitionLockieSession(
       topicTitle,
     );
     citations = foundCitations;
-    const countNeeded = targetStage === 'chapter_test' ? DEFAULT_CONCEPT_QUIZ_COUNT : DEFAULT_CONCEPT_QUIZ_COUNT;
-    const difficultyLevel = (String(typedSession.state?.difficultyLevel || 'hard') as AcademicDifficulty);
+    const diagnosticMode = String(nextState.activeDiagnosticMode || 'full_teach');
+    const countNeeded =
+      targetStage === 'chapter_test'
+        ? DEFAULT_CONCEPT_QUIZ_COUNT
+        : diagnosticMode === 'gap_check'
+          ? 4
+          : DEFAULT_CONCEPT_QUIZ_COUNT;
+    const difficultyLevel = (String(typedSession.state?.difficultyLevel || 'medium') as AcademicDifficulty);
     const questions = await fetchStrictChapterQuestions({
       db,
       studentId: profile.id,
