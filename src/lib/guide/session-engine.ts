@@ -1629,7 +1629,7 @@ export async function transitionLockieSession(
     const q0 = deliverableQuestions[0];
     const shortfallNote =
       deliverableQuestions.length < countNeeded
-        ? ` *(Note: only ${deliverableQuestions.length} of ${countNeeded} verified question${countNeeded === 1 ? '' : 's'} matched this exact chapter scope right now.)*`
+        ? ` *(Note: only ${deliverableQuestions.length} of ${countNeeded} verified questions matched this exact chapter scope right now.)*`
         : '';
     lockieText =
       targetStage === 'chapter_test'
@@ -2888,13 +2888,14 @@ export async function completeLockieSession(
   const inScopeTopics = (catalog?.items ?? []).filter(
     (t) => !scopeIds.length || !t.unitId || scopeIds.includes(t.unitId),
   );
-  const passedTopics = inScopeTopics.filter((t) => t.completed && t.assessed);
-  const gapTopics = inScopeTopics.filter((t) => !(t.completed && t.assessed));
+  const isAssessedTopic = (t: MaterialUnitTopic) => Boolean((t as MaterialUnitTopic & { assessed?: boolean }).assessed);
+  const passedTopics = inScopeTopics.filter((t) => t.completed && isAssessedTopic(t));
+  const gapTopics = inScopeTopics.filter((t) => !(t.completed && isAssessedTopic(t)));
   const allVerified = inScopeTopics.length > 0 && gapTopics.length === 0;
   const checklistLines = inScopeTopics.slice(0, 30).map((t) =>
-    t.completed && t.assessed
+    t.completed && isAssessedTopic(t)
       ? `✅ **${t.title}** — taught & passed`
-      : `⚠️ **${t.title}** — ${t.assessed ? 'needs higher score' : 'not assessed yet'}`,
+      : `⚠️ **${t.title}** — ${isAssessedTopic(t) ? 'needs higher score' : 'not assessed yet'}`,
   );
 
   const testedReady =
