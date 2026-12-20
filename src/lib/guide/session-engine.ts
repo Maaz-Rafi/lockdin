@@ -1927,18 +1927,25 @@ export async function respondLockieSession(
       ? [
           ...(isChapterTestDone
             ? [
-                { id: 'next-chapter', label: 'Start next chapter', action: 'add_chapter', variant: 'primary' as const },
-                { id: 'next-topic', label: 'Next topic', action: 'next_topic', variant: 'secondary' as const },
+                { id: 'next-chapter', label: 'Start next chapter →', action: 'next_chapter_in_syllabus', variant: 'primary' as const },
+                { id: 'drill-more', label: 'Nah, drill this more', action: 'start_mastery_check', variant: 'secondary' as const },
               ]
             : [
-                { id: 'next-topic', label: 'Next topic', action: 'next_topic', variant: 'primary' as const },
-                { id: 'chap-test', label: 'Try chapter test', action: 'start_chapter_test', variant: 'secondary' as const },
+                { id: 'next-topic', label: 'Yes, next topic →', action: 'next_topic', variant: 'primary' as const },
+                { id: 'drill-more', label: 'Nah, drill this more', action: 'start_mastery_check', variant: 'secondary' as const },
+                { id: 'chap-test', label: 'Take chapter test', action: 'start_chapter_test', variant: 'secondary' as const },
               ]),
           { id: 'done-day', label: 'Done for today', action: 'done_for_today', variant: 'ghost' },
         ]
       : [
-          { id: 'rev-notes', label: 'Review this concept', action: 'go_learn', variant: 'primary' },
-          { id: 'retry-chk', label: 'Retry mastery check', action: 'start_mastery_check', variant: 'secondary' },
+          {
+            id: 'reteach-wrong',
+            label: 'Re-teach what I missed & re-quiz',
+            action: 'tutor_follow_up',
+            payload: { mode: 'lost' },
+            variant: 'primary',
+          },
+          { id: 'retry-chk', label: 'Re-quiz with new questions', action: 'start_mastery_check', variant: 'secondary' },
           { id: 'done-day', label: 'Done for today', action: 'done_for_today', variant: 'ghost' },
         ];
 
@@ -1946,8 +1953,8 @@ export async function respondLockieSession(
       speaker: 'lockie',
       stage: nextStage,
       content: outcome.locked
-        ? `Locked in! ${xpEarned > 0 ? `+${xpEarned} XP added cleanly.` : 'Topic mastery updated.'} Ready for the next one?`
-        : `Almost there (${updatedCorrect}/${updatedAnswered}). Want me to break down the tricky piece again before we retry?`,
+        ? `You're solid 💪 what's next? ${xpEarned > 0 ? `(+${xpEarned} XP earned!)` : ''}`
+        : `You scored **${outcome.scorePct}%** (${updatedCorrect}/${updatedAnswered}) — below the **${settings.mastery_threshold}%** mark. Let's re-teach exactly what tripped you up, then hit a fresh set of **different questions**.`,
       cards,
       chips,
       lockieState: outcome.lockieState,
