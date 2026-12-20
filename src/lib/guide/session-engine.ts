@@ -2676,8 +2676,14 @@ export async function actionLockieSession(
       | { currentIndex?: number; questions?: unknown[] }
       | undefined;
     const resumeMetadata = {
+      examType: session.exam_type,
+      chapterId: session.current_chapter_id,
+      topicId: session.current_topic_id,
       activeTopicTitle: activeTitle,
       currentStage: session.current_stage,
+      confidencePath: session.confidence_path,
+      plannedTopicIds: session.state?.plannedTopicIds ?? null,
+      plannedTopicIndex: session.state?.plannedTopicIndex ?? 0,
       questionIndex: activeCheck ? (activeCheck.currentIndex ?? 0) + 1 : null,
       totalQuestions: activeCheck?.questions?.length ?? null,
     };
@@ -2912,9 +2918,13 @@ export async function resumeLockieSession(db: SupabaseClient, studentId: string,
       ]
     : [];
 
+  const resumeChapterLabel =
+    session.current_chapter_id && session.state?.subjectCode
+      ? `${String(session.state.subjectCode)} · `
+      : '';
   const resumePrompt = activeQuestion
-    ? `Welcome back! Ready to continue **${activeTitle}**, question ${activeQuestion.index} of ${activeQuestion.total}?`
-    : `Welcome back! Picking up right where we paused on **${activeTitle}**:`;
+    ? `Welcome back! Ready to continue **${resumeChapterLabel}${activeTitle}**, question ${activeQuestion.index} of ${activeQuestion.total}?`
+    : `Welcome back! Picking up right where we paused on **${resumeChapterLabel}${activeTitle}** (step: **${session.current_stage}**):`;
 
   const resumeChips: LockieSessionChip[] = activeQuestion
     ? [
