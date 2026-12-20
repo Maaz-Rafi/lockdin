@@ -2752,6 +2752,27 @@ export async function completeLockieSession(
     : null;
 
   const subjectName = String(session.state?.subjectName || 'this subject');
+  const liveCompletedIds = Array.isArray(session.state?.liveCompletedIds)
+    ? (session.state.liveCompletedIds as string[])
+    : [];
+  const catalog = session.subject_id
+    ? await loadSubjectLearningCatalog(db, session.subject_id, studentId, liveCompletedIds, session.exam_type)
+    : null;
+  const scopeIds = Array.isArray(session.state?.examScopeChapterIds)
+    ? (session.state.examScopeChapterIds as string[])
+    : [];
+  const inScopeTopics = (catalog?.items ?? []).filter(
+    (t) => !scopeIds.length || !t.unitId || scopeIds.includes(t.unitId),
+  );
+  const passedTopics = inScopeTopics.filter((t) => t.completed && t.assessed);
+  const gapTopics = inScopeTopics.filter((t) => !(t.completed && t.assessed));
+  const allVerified = inScopeTopics.length > 0 && gapTopics.length === 0;
+  const checklistLines = inScopeTopics.slice(0, 30).map((t) =>
+    t.completed && t.assessed
+      ? `✅ **${t.title}** — taught & passed`
+      : `⚠️ **${t.title}** — ${t.assessed ? 'needs higher score' : 'not assessed yet'}`,
+  );
+
   const testedReady =
     canonical?.readinessPercent !== null && canonical?.readinessPercent !== undefined
       ? `${canonical.readinessPercent}% weightage assessed`
@@ -2763,6 +2784,16 @@ export async function completeLockieSession(
       status: 'completed',
       current_stage: 'completed',
       completed_at: new Date().toISOString(),
+      state: {
+        ...session.state,
+        syllabusVerification: {
+          verifiedAt: new Date().toISOString(),
+          total: inScopeTopics.length,
+          passed: passedTopics.length,
+          gaps: gapTopics.length,
+          allVerified,
+        },
+      },
       last_activity_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     })
@@ -2774,19 +2805,35 @@ export async function completeLockieSession(
   const turn = await appendTurn(db, sessionId, studentId, {
     speaker: 'lockie',
     stage: 'completed',
-    content: `Session wrapped for **${subjectName}**! Honest readiness check: **${testedReady}** (${canonical?.completionPercent ?? 0}% syllabus completed).`,
+    content: allVerified
+      ? `Huge win! Every single syllabus topic in **${subjectName}** is taught and passed (${passedTopics.length}/${inScopeTopics.length}).`
+      : `Syllabus cross-verification for **${subjectName}**: **${passedTopics.length}/${inScopeTopics.length}** topics have verified teaching & passing records (${gapTopics.length} gap${gapTopics.length === 1 ? '' : 's'} left to close).`,
     cards: [
       {
         type: 'summary',
-        title: `${subjectName} session summary`,
-        body: `Completion: **${canonical?.completionPercent ?? 0}%** · Weightage tested: **${testedReady}**.`,
+        title: allVerified ? `${subjectName} — Full Syllabus Verified ✅` : `${subjectName} — Syllabus Gap Checklist ⚠️`,
+        body:
+          checklistLines.length > 0
+            ? checklistLines.join('\n')
+            : `Completion: **${canonical?.completionPercent ?? 0}%** · Weightage tested: **${testedReady}**.`,
       },
     ],
-    chips: [
-      { id: 'go-sample', label: 'Try timed sample paper', action: 'open_sample_paper', variant: 'primary' },
-      { id: 'go-start-new', label: 'Start another session', action: 'new_session', variant: 'secondary' },
-    ],
-    lockieState: 'celebrating',
+    chips: allVerified
+      ? [
+          { id: 'go-sample', label: 'Try timed sample paper', action: 'open_sample_paper', variant: 'primary' },
+          { id: 'go-start-new', label: 'Start another session', action: 'new_session', variant: 'secondary' },
+        ]
+      : [
+          {
+            id: 'close-gaps',
+            label: `Close remaining gaps (${gapTopics.length})`,
+            action: 'next_topic',
+            payload: gapTopics[0] ? { topicId: gapTopics[0].id } : undefined,
+            variant: 'primary',
+          },
+          { id: 'go-sample', label: 'Try timed sample paper', action: 'open_sample_paper', variant: 'secondary' },
+        ],
+    lockieState: allVerified ? 'celebrating' : 'pointing',
   });
 
   return { session: (updated || session) as LockieSessionRecord, turn };
