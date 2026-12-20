@@ -1767,14 +1767,24 @@ export async function respondLockieSession(
       }
     }
 
+    let perAnswerXp = 0;
+    if (graded.correct) {
+      const diffScale: Record<string, number> = { easy: 5, medium: 10, hard: 15, exam_killer: 20 };
+      const xpAmt = diffScale[String(currentQ.difficulty || nextState.difficultyLevel || 'medium')] ?? 10;
+      const awardKey = `${sessionId}:${currentQ.questionId}`;
+      const xpRes = await awardTopicXpOnce(db, profile.id, awardKey, xpAmt);
+      perAnswerXp = xpRes.points;
+    }
+
     const cards: LockieSessionCard[] = [
       {
         type: 'feedback',
-        title: graded.correct ? 'Spot on!' : 'Not quite — worked solution below',
-        badge: graded.correct ? 'Correct' : 'Saved to Mistake Notebook',
+        title: graded.correct ? `Spot on!${perAnswerXp > 0 ? ` +${perAnswerXp} XP` : ''}` : 'Not quite — worked solution below',
+        badge: graded.correct ? (perAnswerXp > 0 ? `Correct · +${perAnswerXp} XP` : 'Correct') : 'Saved to Mistake Notebook',
         body: graded.feedback || currentQ.explanation,
         data: {
           correct: graded.correct,
+          xpEarned: perAnswerXp,
           topicTitle: activeCheck.topicTitle,
           workedSolution: currentQ.workedSolution,
           sourceLabel: currentQ.sourceLabel,
@@ -1890,7 +1900,7 @@ export async function respondLockieSession(
       title: outcome.locked ? `${activeCheck.topicTitle} locked!` : `${activeCheck.topicTitle} needs one more round`,
       badge: outcome.locked ? `${outcome.scorePct}% · Locked${xpEarned ? ` · +${xpEarned} XP` : ''}` : `${outcome.scorePct}% score`,
       body: outcome.locked
-        ? `You scored ${updatedCorrect}/${updatedAnswered} (threshold ${settings.mastery_threshold}%). Your subject progress is now ${canonical?.completionPercent ?? outcome.scorePct}%.`
+        ? `You scored ${updatedCorrect}/${updatedAnswered} (threshold ${settings.mastery_threshold}%). Progress: **${canonical?.completedItems ?? 0}/${canonical?.totalItems ?? 0} topics · ${canonical?.completionPercent ?? 0}%**.`
         : `You got ${updatedCorrect}/${updatedAnswered}. Let's quickly revisit the key idea or try one more check.`,
       data: {
         locked: outcome.locked,
