@@ -375,7 +375,7 @@ async function gatherSubjectCitationsAndPassages(
     resQuery = resQuery.eq('unit_id', unitId);
   }
 
-  const { data: resources } = await resQuery.limit(6);
+  const { data: resources } = await resQuery.limit(25);
   const valid = (resources ?? []).filter((r) => Boolean(r.active_version_id));
   if (valid.length === 0 && !isUuid(unitId)) {
     // Only search broader subject materials when no specific chapter is locked
@@ -385,7 +385,7 @@ async function gatherSubjectCitationsAndPassages(
       .eq('subject_id', subjectId)
       .eq('status', 'published')
       .eq('is_ai_enabled', true)
-      .limit(6);
+      .limit(20);
     valid.push(...(subjectResources ?? []).filter((r) => Boolean(r.active_version_id)));
   }
 
@@ -396,6 +396,7 @@ async function gatherSubjectCitationsAndPassages(
   const resById = new Map(uniqueResources.map((r) => [String(r.id), r]));
   const approvedGuidePassages: string[] = [];
   const approvedGuideCitations: LockieCitation[] = [];
+  const approvedResourceIds = new Set<string>();
 
   // Approved Guide-first: reuse admin-approved centralized document explanations inside the locked chapter!
   const { data: approvedGuides } = await db
@@ -416,7 +417,8 @@ async function gatherSubjectCitationsAndPassages(
       guide.sections_json as Partial<FullDocSections> | null,
     );
     if (knowledge.trim()) {
-      approvedGuidePassages.push(`[Approved Official Guide — ${res.title}]\n${knowledge.slice(0, 14000)}`);
+      approvedResourceIds.add(String(res.id));
+      approvedGuidePassages.push(`[Approved Official Guide — ${res.title}]\n${knowledge.slice(0, 18000)}`);
       approvedGuideCitations.push({
         label: `${res.title} · Official Guide`,
         resourceId: String(res.id),
@@ -426,18 +428,24 @@ async function gatherSubjectCitationsAndPassages(
     }
   }
 
+  // Only skip raw chunk loading if EVERY single resource in this chapter has an approved official guide!
+  const uncoveredVersionIds = uniqueResources
+    .filter((r) => !approvedResourceIds.has(String(r.id)))
+    .map((r) => String(r.active_version_id));
+
   let rawChunks: Array<{ resource_id: string; page_number: number; content: string; score?: number }> = [];
-  if (approvedGuidePassages.length > 0 && !/\b(slide|page|pg)\s*\d+/i.test(queryHint)) {
+  if (uncoveredVersionIds.length === 0 && approvedGuidePassages.length > 0 && !/\b(slide|page|pg)\s*\d+/i.test(queryHint)) {
     return {
-      passages: approvedGuidePassages.slice(0, 4),
-      citations: approvedGuideCitations.slice(0, 6),
+      passages: approvedGuidePassages,
+      citations: approvedGuideCitations,
     };
   }
+  const targetVersionIds = uncoveredVersionIds.length > 0 ? uncoveredVersionIds : versionIds;
   try {
     const { data: rpcChunks, error: rpcErr } = await db.rpc('study_passages', {
-      p_versions: versionIds,
+      p_versions: targetVersionIds,
       p_question: queryHint || 'key concepts definitions formula examples',
-      p_overview: false,
+      p_overview: true,
     });
     if (!rpcErr && Array.isArray(rpcChunks) && rpcChunks.length > 0) {
       rawChunks = rpcChunks.map((row) => ({
@@ -455,9 +463,9 @@ async function gatherSubjectCitationsAndPassages(
     const { data: fallbackChunks } = await db
       .from('document_chunks')
       .select('resource_id, page_number, content')
-      .in('version_id', versionIds)
+      .in('version_id', targetVersionIds)
       .order('page_number', { ascending: true })
-      .limit(48);
+      .limit(250);
     rawChunks = (fallbackChunks ?? []).map((c) => ({
       resource_id: String(c.resource_id),
       page_number: Number(c.page_number) || 1,
@@ -491,17 +499,18 @@ async function gatherSubjectCitationsAndPassages(
   const candidatePool = nonPreface.length >= 2 ? nonPreface : scoredAll;
   const scored = candidatePool
     .sort((a, b) => b.effectiveScore - a.effectiveScore)
-    .slice(0, 8);
+    .slice(0, 24)
+    .sort((a, b) => Number(a.chunk.page_number || 0) - Number(b.chunk.page_number || 0));
 
-  const passages: string[] = [];
-  const citations: LockieCitation[] = [];
-  const seen = new Set<string>();
+  const passages: string[] = [...approvedGuidePassages];
+  const citations: LockieCitation[] = [...approvedGuideCitations];
+  const seen = new Set<string>(approvedGuideCitations.map((c) => `${c.resourceId}:${c.pageNumber ?? 1}`));
 
   for (const item of scored) {
     const res = resById.get(String(item.chunk.resource_id));
     if (!res) continue;
     const pageNum = Number(item.chunk.page_number) || 1;
-    passages.push(`Source (${res.title}, slide/page ${pageNum}):\n${item.text.slice(0, 950)}`);
+    passages.push(`Source (${res.title}, slide/page ${pageNum}):\n${item.text.slice(0, 1400)}`);
     const key = `${res.id}:${pageNum}`;
     if (!seen.has(key)) {
       seen.add(key);
@@ -570,25 +579,26 @@ async function generateGroundedTutorText(params: {
   }
 
   const persona = normalizePersona(params.personaRow);
+  const notesAreThin = params.passages.join('\n').trim().length < 600;
   const contextBlock = params.passages.length
-    ? `APPROVED COURSE SOURCES:\n${params.passages.join('\n\n')}`
-    : 'No uploaded passage chunks matched directly. Teach accurately at TAPMI first-year BBA level and explicitly label outside-notes portions as "Beyond your notes".';
+    ? `APPROVED COURSE SOURCES:\n${params.passages.join('\n\n')}${notesAreThin ? '\n\n(Note: Uploaded chapter notes are brief — supplement carefully using BBA-level internet/academic knowledge clearly marked under "**Beyond your notes**".)' : ''}`
+    : 'No uploaded passage chunks matched directly. Use accurate BBA-level academic knowledge (and web search when available) and label outside-notes portions clearly under "**Beyond your notes**".';
 
   const instructions = [
-    `You are ${persona.lockie_name}, an exceptional personal BBA tutor for first-year TAPMI students.`,
+    `You are ${persona.lockie_name}, an exceptional personal BBA tutor for first-year TAPMI students — explain with the crisp, warm, readable clarity of ChatGPT.`,
     `Tone dial: ${persona.tone_dial}. Hinglish allowed: ${persona.hinglish_enabled ? 'yes (light)' : 'no, crisp English'}.`,
     `TEACHING RULES:`,
-    `- Actually teach in your own clear, student-friendly voice. NEVER copy-paste raw PDF headers, prefaces, tables of contents, or bracketed chunk tags like "[File - page 1]".`,
-    `- Return CLEAN MARKDOWN ONLY. NEVER return JSON, braces, or keys like "heading"/"body"/"content".`,
-    `- Structure thorough explanations cleanly using Markdown headings: Intuition, Core Rule / Formula, Worked TAPMI Business Example, and Exam Traps.`,
-    `- Format ALL math cleanly using KaTeX delimiters: inline $...$ or display $$...$$. Never leak bare LaTeX environments like \\begin{bmatrix} outside math delimiters.`,
+    `- Write a COMPLETE, richly structured lesson (**minimum 1,000 words** for full concept teaching) covering ALL ideas and slides present in the provided chapter sources. Never leave out a topic, definition, model, or example from the chapter.`,
+    `- Actually teach in your own clear, student-friendly voice. NEVER copy-paste raw PDF headers, prefaces, tables of contents, filenames (like "TLM_S11_Section A"), or bracketed chunk tags like "[File - page 1]" inside prose.`,
+    `- Return CLEAN MARKDOWN ONLY. NEVER return JSON, braces, or keys like {"content": "..."} / "heading" / "body".`,
+    `- Structure thorough explanations cleanly using Markdown headings: ## Overview, ## Intuition, ## Core Concepts (covering every slide/topic), ## Core Rule / Formula, ## Worked BBA Business Example, ## Key Comparisons & Tables, ## Exam Traps to Avoid, and ## Quick Summary.`,
+    `- Format ALL math cleanly using proper KaTeX delimiters: inline $...$ or display $$...$$. ALWAYS keep backslashes intact (e.g. $\\hat{y}$, $\\text{Loss}$, $\\times$, $\\int_a^b$). Never output bare mangled commands like haty, textLoss, or times3.`,
     `- SHOW EVERY CALCULATION STEP: For ANY numerical or mathematical problem, write ONE LINE per algebraic/arithmetic step followed by a brief reason in parentheses. NEVER jump straight from equation to final answer.`,
     `- EXPLAIN FORMULAS, DON'T ANNOUNCE THEM: For every formula you introduce, (a) define EVERY symbol/variable/unit, (b) explain WHY the formula works in plain English, and (c) state WHEN it applies (and when it does not).`,
     `- INLINE SVG DIAGRAMS: Whenever a visual helps (graphs, curves, shaded area under/between curves, matrix layout, process flows), include ONE clean inline diagram inside a \`\`\`svg fenced code block using viewBox="0 0 360 180", theme-aware stroke="currentColor", crisp labels, aria-label="...", and NO scripts/foreignObject/external URLs.`,
     `- BUSINESS EXAMPLES: Every taught topic MUST include at least one realistic BBA business application (pricing, demand/supply, budgeting, marketing, operations, customer behaviour, or tech adoption). Never invent facts about TAPMI events or claim fictional company results are real.`,
     `- PERSONA (FIRST PRINCIPLES): Teach as if the student knows nothing about the topic while pitching examples at BBA level. Spoon-feed unfamiliar terms before relying on them, check understanding at natural breaks, keep a warm, encouraging, natural Gen-Z tone (no cringe slang, no condescension).`,
-    `- Cite slides cleanly in prose like "(Title, p. N)" ONLY from provided sources. Never invent slide numbers, past papers, or exam guarantees.`,
-    `- Never expose internal draft labels or cost metrics.`,
+    `- Never expose raw filenames, internal draft labels, or cost metrics inside student-facing text.`,
   ].join('\n');
 
   try {
@@ -600,8 +610,9 @@ async function generateGroundedTutorText(params: {
       preferredTier: params.preferredTier ?? 'frontier',
       instructions,
       input: `Subject: ${params.subjectName}\n${params.chapterTitle ? `Chapter: ${params.chapterTitle}\n` : ''}Topic: ${params.topicTitle}\n\n${contextBlock}\n\nTask: ${params.promptInstruction}`,
-      maxOutputTokens: 6000,
-      timeoutMs: 65000,
+      maxOutputTokens: 8000,
+      timeoutMs: 90000,
+      enableWebSearch: notesAreThin,
     });
     const rawOutputText = sanitizeSourcePassage(result?.text || '');
     // Strip any unsafe SVG fenced blocks strictly through safe-diagram.ts before storing or displaying

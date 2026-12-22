@@ -111,7 +111,7 @@ test('R17-R22: step-by-step math, formula symbols, SVG diagrams, BBA examples, D
   assert.match(engine, /isSafeInlineSvg/);
   assert.match(md, /language-svg/);
   assert.match(engine, /BUSINESS EXAMPLES:/);
-  assert.match(engine, /knowledge\.slice\(0, 14000\)/);
+  assert.match(engine, /knowledge\.slice\(0, (?:14000|18000)\)/);
   assert.match(engine, /PERSONA \(FIRST PRINCIPLES\)/);
 });
 

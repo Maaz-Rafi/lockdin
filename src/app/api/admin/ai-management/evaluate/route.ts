@@ -261,7 +261,7 @@ export async function POST(request:Request) {
       try {
         const result=await streamStudyContent({
           apiKey:key,model,prompt:suite?academicSuite.prompt:fixture.prompt,maxOutputTokens:suite?3200:2000,thinkingLevel:'LOW',
-          fallback:false,beforeAttempt:aiReservation(db,null),
+          studio:true,fallback:false,beforeAttempt:aiReservation(db,null),
         },{
           signal:request.signal,limits:generationLimits,transport:'unary',
           observe:observation=>{diagnostics=safeDiagnostics(observation);},

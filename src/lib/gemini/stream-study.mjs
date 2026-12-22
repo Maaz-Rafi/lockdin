@@ -21,7 +21,7 @@ async function* responseEvents(response, signal, transport) {
 
 async function attempt(options, model, signal, firstLimit, finishLimit, fetcher, progress, kind, observe, transport) {
   signal.throwIfAborted();
-  const request = buildStudyRequest({ ...options, model, studio: true }, transport === 'stream');
+  const request = buildStudyRequest({ ...options, model, studio: Boolean(options.studio) }, transport === 'stream');
   await options.beforeAttempt?.(options.prompt, options.maxOutputTokens ?? 2048);
   const ledger = await options.startAttempt?.({ model, kind, body: request.init.body, signal });
   const abort = new AbortController();

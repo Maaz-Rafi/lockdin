@@ -17,8 +17,8 @@ test('session-engine locks retrieval to chapter_id and reuses approved Doc Guide
   assert.match(engine, /validatedCtx\.chapterId/);
   assert.match(engine, /guide_document_explanations/);
   assert.match(engine, /if \(valid\.length === 0 && !isUuid\(unitId\)\)/);
-  assert.match(engine, /maxOutputTokens: 6000/);
-  assert.match(engine, /timeoutMs: 65000/);
+  assert.match(engine, /maxOutputTokens:\s*(?:6000|8000)/);
+  assert.match(engine, /timeoutMs:\s*(?:65000|90000)/);
   assert.match(engine, /costInr: estimatedCostInr/);
   assert.match(engine, /formatTeachingActivitySummary/);
   assert.match(engine, /RETURN CLEAN MARKDOWN ONLY/i);

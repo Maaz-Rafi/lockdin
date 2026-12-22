@@ -80,7 +80,7 @@ export async function upsertSharedDocumentExplanation(
     processed_pages: number;
     error_message: string | null;
     is_shared: boolean;
-    requested_by: string;
+    requested_by: string | null;
     edited_by?: string | null;
     approved_by?: string | null;
     approved_at?: string | null;
@@ -1976,6 +1976,18 @@ export async function generateAdminDocumentExplanation({
     citation: formatSourceCitation({ title: String(resource.title), page: Number(w.pageNumber) || 1 }),
   }));
 
+  // Resolve admin email actor -> profiles.id UUID so Postgres never throws 22P02 on uuid columns (requested_by, activity_log.user_id)
+  const isUuidLike = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(actor.trim());
+  let adminProfileId: string | null = isUuidLike ? actor.trim() : null;
+  if (!adminProfileId && actor.includes('@')) {
+    const { data: adminProfile } = await db
+      .from('profiles')
+      .select('id')
+      .ilike('email', actor.trim())
+      .maybeSingle();
+    if (adminProfile?.id) adminProfileId = String(adminProfile.id);
+  }
+
   const { data: saved, error: saveErr } = await upsertSharedDocumentExplanation(db, {
     resource_id: resourceId,
     resource_version_id: versionId,
@@ -1989,7 +2001,7 @@ export async function generateAdminDocumentExplanation({
     processed_pages: evidence.pageCount,
     error_message: null,
     is_shared: true,
-    requested_by: actor,
+    requested_by: adminProfileId,
     edited_by: actor,
   });
 
@@ -1997,15 +2009,17 @@ export async function generateAdminDocumentExplanation({
     throw new LearningError(500, saveErr?.message || 'Could not save centralized document explanation.');
   }
 
-  await logActivity(db, {
-    userId: actor,
-    feature: 'guide_mode',
-    action: 'guide:admin_generate_document',
-    status: 'completed',
-    summary: `Admin (${targetModel}) generated doc guide: ${String(resource.title)}`.slice(0, 120),
-    correlationId: `guide:admin-doc:${resourceId}:${Date.now()}`,
-    metadata: { resourceId, model: targetModel, pageCount: evidence.pageCount },
-  });
+  if (adminProfileId) {
+    await logActivity(db, {
+      userId: adminProfileId,
+      feature: 'guide_mode',
+      action: 'guide:admin_generate_document',
+      status: 'completed',
+      summary: `Admin (${targetModel}) generated doc guide: ${String(resource.title)}`.slice(0, 120),
+      correlationId: `guide:admin-doc:${resourceId}:${Date.now()}`,
+      metadata: { resourceId, model: targetModel, pageCount: evidence.pageCount, adminEmail: actor },
+    });
+  }
 
   return {
     id: saved.id,

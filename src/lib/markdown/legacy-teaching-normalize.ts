@@ -1,5 +1,5 @@
 /**
- * Safely converts legacy structured teaching JSON ({ title, content: [{ heading, body }] })
+ * Safely converts legacy structured teaching JSON ({ content: "..." } or { title, content: [{ heading, body }] })
  * into ordinary Markdown while preserving valid LaTeX commands and math braces.
  */
 export function normalizeLegacyTeachingOutput(raw: string): string {
@@ -27,6 +27,12 @@ export function normalizeLegacyTeachingOutput(raw: string): string {
       content?: unknown;
       sections?: unknown;
     };
+
+    // Unwrap single-key string wrapper: { "content": "# Markdown..." }
+    if (typeof parsed.content === 'string' && parsed.content.trim()) {
+      return parsed.content.replace(/\\n(?![a-zA-Z])/g, '\n').trim();
+    }
+
     const items = Array.isArray(parsed.content)
       ? parsed.content
       : Array.isArray(parsed.sections)

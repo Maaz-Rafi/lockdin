@@ -1,5 +1,5 @@
-import { AdminGuideConsole } from '@/components/admin/AdminGuideConsole';
+import { redirect } from 'next/navigation';
 
-export default function AdminTopicGraphPage() {
-  return <AdminGuideConsole initialTab="graph" />;
+export default function AdminTopicGraphRedirectPage() {
+  redirect('/admin/guide?tab=graph');
 }

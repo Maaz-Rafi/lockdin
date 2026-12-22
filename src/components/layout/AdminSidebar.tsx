@@ -29,7 +29,6 @@ export const ADMIN_GROUPS = [
       { title: 'Overview', href: '/admin', icon: LayoutDashboard },
       { title: 'Academic Semesters', href: '/admin/semesters', icon: Calendar },
       { title: 'Subjects & Chapters', href: '/admin/subjects', icon: BookOpen },
-      { title: 'Topic Graph', href: '/admin/topic-graph', icon: Compass },
       { title: 'Exam Syllabus', href: '/admin/syllabus', icon: BookOpen },
       { title: 'Exam Calendar', href: '/admin/exams', icon: ScrollText },
       { title: 'Rescue Kit', href: '/admin/rescue-kit', icon: FileText },

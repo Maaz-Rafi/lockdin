@@ -92,7 +92,7 @@ async function tryGeminiCascade(params: {
           model: modelId,
           fallback: false,
           maxOutputTokens: maxOut,
-          studio: true,
+          studio: Boolean(params.expectJson),
           startAttempt: async (draft: { model: string; kind: string; body: string; signal: AbortSignal }) => {
             const estimateInput = Buffer.byteLength(draft.body, 'utf8') + 128;
             const { data, error } = await params.db.rpc('ai_gateway_reserve', {
@@ -177,6 +177,20 @@ async function tryGeminiCascade(params: {
   return null;
 }
 
+function unwrapAccidentalJsonContent(raw: string): string {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) return trimmed;
+  try {
+    const parsed = JSON.parse(trimmed) as { content?: unknown };
+    if (typeof parsed.content === 'string' && parsed.content.trim()) {
+      return parsed.content.trim();
+    }
+  } catch {
+    // not JSON, leave untouched
+  }
+  return trimmed;
+}
+
 export async function runHybridGuideText(params: {
   db: SupabaseClient;
   studentId: string;
@@ -189,30 +203,54 @@ export async function runHybridGuideText(params: {
   timeoutMs?: number;
   signal?: AbortSignal;
   openAIModelOverride?: string;
+  enableWebSearch?: boolean;
 }): Promise<{ text: string; provider: 'gemini' | 'openai'; model: string; totalTokens: number } | null> {
   const maxOutputTokens = params.maxOutputTokens ?? 1800;
   const timeoutMs = params.timeoutMs ?? 28000;
   const combinedPrompt = `${params.instructions}\n\n${params.input}`;
 
-  const geminiHit = await tryGeminiCascade({
-    db: params.db,
-    studentId: params.studentId,
-    feature: params.feature ?? 'guide_mode',
-    task: params.task ?? 'source-guide',
-    preferredTier: params.preferredTier ?? 'flash',
-    prompt: combinedPrompt,
-    maxOutputTokens,
-    timeoutMs,
-    signal: params.signal,
-    expectJson: false,
-  });
+  // When chapter notes are empty/thin and web search is requested, prefer OpenAI Responses API web_search tool directly
+  if (!params.enableWebSearch) {
+    const geminiHit = await tryGeminiCascade({
+      db: params.db,
+      studentId: params.studentId,
+      feature: params.feature ?? 'guide_mode',
+      task: params.task ?? 'source-guide',
+      preferredTier: params.preferredTier ?? 'flash',
+      prompt: combinedPrompt,
+      maxOutputTokens,
+      timeoutMs,
+      signal: params.signal,
+      expectJson: false,
+    });
 
-  if (geminiHit) {
-    return { ...geminiHit, provider: 'gemini' };
+    if (geminiHit) {
+      return { ...geminiHit, text: unwrapAccidentalJsonContent(geminiHit.text), provider: 'gemini' };
+    }
   }
 
   const openAIKey = process.env.OPENAI_API_KEY?.trim();
-  if (!openAIKey) return null;
+  if (!openAIKey) {
+    // Fall back to Gemini knowledge if OpenAI key is unavailable even when web search was requested
+    if (params.enableWebSearch) {
+      const fallbackGem = await tryGeminiCascade({
+        db: params.db,
+        studentId: params.studentId,
+        feature: params.feature ?? 'guide_mode',
+        task: params.task ?? 'source-guide',
+        preferredTier: params.preferredTier ?? 'frontier',
+        prompt: combinedPrompt,
+        maxOutputTokens,
+        timeoutMs,
+        signal: params.signal,
+        expectJson: false,
+      });
+      if (fallbackGem) {
+        return { ...fallbackGem, text: unwrapAccidentalJsonContent(fallbackGem.text), provider: 'gemini' };
+      }
+    }
+    return null;
+  }
 
   const model = params.openAIModelOverride || process.env.OPENAI_GUIDE_MODEL?.trim() || openAIModels[0];
   const client = new OpenAI({ apiKey: openAIKey });
@@ -225,13 +263,14 @@ export async function runHybridGuideText(params: {
       instructions: params.instructions,
       input: params.input,
       max_output_tokens: maxOutputTokens,
-    },
+      ...(params.enableWebSearch ? { tools: [{ type: 'web_search' as const }] } : {}),
+    } as Parameters<typeof client.responses.create>[0],
     { signal: sig },
   );
 
-  const outputText = String(response.output_text || '').trim();
+  const outputText = unwrapAccidentalJsonContent(String((response as { output_text?: string }).output_text || ''));
   if (!outputText) return null;
-  const usage = openAIUsage(response.usage);
+  const usage = openAIUsage((response as { usage?: unknown }).usage);
   return {
     text: outputText,
     provider: 'openai',
