@@ -29,9 +29,6 @@ export async function PUT(request: Request) {
     if (typeof input.mastery_threshold === 'number') {
       patch.mastery_threshold = Math.max(50, Math.min(100, Math.round(input.mastery_threshold)));
     }
-    if (typeof input.daily_free_limit === 'number') {
-      patch.daily_free_limit = Math.max(0, Math.min(20, Math.round(input.daily_free_limit)));
-    }
     if (typeof input.break_interval_minutes === 'number') {
       patch.break_interval_minutes = Math.max(10, Math.min(90, Math.round(input.break_interval_minutes)));
     }

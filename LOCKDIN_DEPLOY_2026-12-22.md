@@ -20,14 +20,16 @@ Do not use `supabase db push` or `migration repair`. The site that is live now k
 2. Expected before the updates:
    - `student_study_cards` and `guide_lesson_cache` missing
    - `consume_feature_entitlement` and `consume_feature_entitlement_v2` different
+   - `ai_openai_reserve` and `ai_openai_student_usage` different
 3. **Anything else in the list:** stop and report it to the owner before going on. It means an earlier migration was skipped or a function was edited by hand.
-   - `ai_openai_reserve` different means `20261222000001_ai_15_inr_and_dynamic_targets.sql` is not in effect.
-   - **Never run `20261212000000_study_companion_output_limits.sql` at this point.** `20261222000001` replaces the same function, and running the older file later undoes the INR 15 limit.
+   - **Never run `20261212000000_study_companion_output_limits.sql` at this point.** `20261227000001` replaces the same function, and running the older file later brings the old caps back.
 4. Run the whole of `supabase/migrations/20261226000001_study_cards_and_lesson_cache.sql`.
 5. Run the whole of `supabase/migrations/20261226000002_fix_feature_entitlement.sql`.
-6. Run the check again. **It must return no rows.**
+6. Run the whole of `supabase/migrations/20261227000001_one_ai_limit_per_student.sql`.
+7. Run the check again. **It must return no rows.**
+8. `select settings->'paidControls' from ai_gateway_config;` must show only `premiumInr`. The owner wants 15; report any other number.
 
-Both files are safe to run twice.
+The two `20261226` files are safe to run twice. Run `20261227000001` once: a second run clears any daily limits Admin has set since. Merge and deploy straight after it, because the old admin page for AI budgets does not understand the new setting.
 
 ## 3. Merge and deploy
 1. Merge pull request 2 into `master`. The red Vercel check says "Account is blocked"; it is not about this code, and Vercel does not host this site.
@@ -37,8 +39,9 @@ Both files are safe to run twice.
 
 ## 4. Settings in the live admin panel
 1. Guide is switched on.
-2. AI management: the site-wide cap defaults to INR 45 a month and INR 45 a day for **all** students together. Guide now counts towards it. Ask the owner for the number; do not choose it.
-3. Daily Lockie Sessions defaults to 2 new sessions a day for everyone, including paying students, and the limit now really applies. Ask the owner.
+2. AI management > Budget policies shows one amount: the AI limit per student per month, INR 15. This is the only AI limit. There is no cap for the whole site and no limit on Lockie sessions.
+3. AI management > Student usage: a limit for one student can be saved and cleared.
+4. Guide console > feature gates: every daily limit is empty, which means unlimited.
 
 ## 5. Check the live site
 Use a student account and an admin account, on a computer and on a phone.

@@ -319,18 +319,18 @@ export function AdminActivitySection({
 
           <div className="rounded-xl border border-[var(--line)] bg-[var(--bg)] p-4 space-y-1">
             <div className="flex items-center justify-between text-xs text-[var(--text-2)]">
-              <span>AI budget left this month</span>
+              <span>{cards?.budgetConfigured ? 'AI budget left this month' : 'AI limit'}</span>
               <Activity className="h-4 w-4 text-[var(--accent-text)]" aria-hidden="true" />
             </div>
             <div className="font-mono text-2xl font-bold tabular-nums text-[var(--text)]">
               {cards?.budgetConfigured && cards.budgetLeftInr != null
                 ? `₹${cards.budgetLeftInr.toFixed(2)}`
-                : 'Budget not configured'}
+                : 'Per student'}
             </div>
             <div className="text-xs text-[var(--text-2)]">
               {cards?.budgetConfigured && cards.budgetLeftPct != null
                 ? `${cards.budgetLeftPct}% remaining of ₹${cards.monthlyBudgetInr?.toFixed(2)}`
-                : 'Set a monthly cap in Budget policies'}
+                : 'No cap for the whole site. Change the amount in Budget policies.'}
             </div>
           </div>
         </div>

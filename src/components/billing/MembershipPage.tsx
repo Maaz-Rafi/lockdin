@@ -488,7 +488,7 @@ export function MembershipPage({ account = false }: { account?: boolean }) {
                   How does the AI study allowance work?
                 </summary>
                 <p className="mt-2 text-sm text-[var(--text-2)]">
-                  LOCKD+ routes explanations across our fast 4-model Hybrid Gemini cascade first and automatically falls back to OpenAI when needed for harder problems or JSON grading. You can track your remaining monthly request allowance anytime inside My Subscription and Settings.
+                  LOCKD+ routes explanations across our fast 4-model Hybrid Gemini cascade first and automatically falls back to OpenAI when needed for harder problems or JSON grading. Lockie sessions are unlimited until your monthly AI allowance is used up, and you can see how much is left inside My Subscription and Settings.
                 </p>
               </details>
               <details className="border-t border-[var(--line)] pt-3">

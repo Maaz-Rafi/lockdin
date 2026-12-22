@@ -14,7 +14,7 @@ import { publicSessionPayload } from '../../src/lib/guide/session-public.mjs';
 import { cleanCards, reviewCard } from '../../src/lib/guide/study-cards.mjs';
 import { coverEveryTopic, gradeSessionQuestion } from '../../src/lib/guide/session-machine.mjs';
 import { applyEmojiLevel, pickLine, soundsInCrisis, soundsStressed } from '../../src/lib/guide/lockie-voice.mjs';
-import { estimateReserveInput, isTransientBudgetBlock, nextOutputReservation } from '../../src/lib/ai/openai-budget.mjs';
+import { estimateReserveInput, nextOutputReservation } from '../../src/lib/ai/openai-budget.mjs';
 
 const LESSON = `=== BITE: What it means
 Everything a shop owns came from somewhere, either borrowed or its own.
@@ -150,9 +150,6 @@ test('reservations are never below real usage and shrink only to a useful size',
   assert.ok(estimateReserveInput('x', true) > 16000);
   assert.equal(nextOutputReservation(4000), 3000);
   assert.equal(nextOutputReservation(1000), null);
-  assert.equal(isTransientBudgetBlock({ spentInr: 1, spendCapInr: 15 }), true);
-  assert.equal(isTransientBudgetBlock({ spentInr: 15, spendCapInr: 15 }), false);
-  assert.equal(isTransientBudgetBlock(null), false);
 });
 
 test('students can only ever reach their own cards', () => {

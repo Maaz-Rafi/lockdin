@@ -1,4 +1,4 @@
--- READ ONLY. Compares a database with what the files in supabase/migrations create (up to 20261226000002).
+-- READ ONLY. Compares a database with what the files in supabase/migrations create (up to 20261227000001).
 -- Run in the Supabase SQL Editor. No rows means everything matches.
 -- "missing" = the migration that creates it was not applied. "different" = an older or hand-edited version.
 WITH want_fn(name, body) AS (VALUES
@@ -55,10 +55,10 @@ WITH want_fn(name, body) AS (VALUES
     ('public.ai_openai_dispatch(p_attempt uuid)','e9e47f900c9795eeb5c70881eb69a514'),
     ('public.ai_openai_finance()','f52fa75cdc8e80a676ce7cab9cfd0c04'),
     ('public.ai_openai_finish(p_attempt uuid, p_status text, p_http integer, p_latency integer, p_usage jsonb)','ef0719823318e6794ca8df81c3894c3b'),
-    ('public.ai_openai_reserve(p_student uuid, p_owner text, p_request uuid, p_feature text, p_task text, p_model text, p_kind text, p_input integer, p_output integer)','e8f48ff49ade13a1de3d53215f53b81a'),
+    ('public.ai_openai_reserve(p_student uuid, p_owner text, p_request uuid, p_feature text, p_task text, p_model text, p_kind text, p_input integer, p_output integer)','3d3b9626b3615cb97bfb60868a4f054d'),
     ('public.ai_openai_save_allowance(p_actor text, p_student uuid, p_update jsonb)','80061d7418ab49a8467c6f14dfa6fbae'),
     ('public.ai_openai_student_allowance(p_student uuid)','df09def3af6abd82d0b743aa802bb4c8'),
-    ('public.ai_openai_student_usage(p_student uuid)','18f3b5243f034ab7c20c12873f409bcb'),
+    ('public.ai_openai_student_usage(p_student uuid)','2dad8c4a12439dbc7292e077ff4fa8e2'),
     ('public.announcement_stats()','f296db8033b76797c247ae7acc372680'),
     ('public.app_inbox(p_student uuid, p_before_at timestamp with time zone, p_before_key text)','18f2081a7e503debab98ea77eb162456'),
     ('public.app_inbox_mark(p_student uuid, p_action text, p_key text, p_cutoff timestamp with time zone)','983e31aeae3c71fa51345b95b31e6cf3'),

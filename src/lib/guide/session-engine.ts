@@ -155,7 +155,6 @@ export interface LockieSessionTurnRecord {
 
 interface GuideSessionSettingsRow {
   mastery_threshold: number;
-  daily_free_limit: number;
   break_interval_minutes: number;
   kill_switch_sessions: boolean;
 }
@@ -214,13 +213,12 @@ async function readSessionSettings(db: SupabaseClient): Promise<GuideSessionSett
   try {
     const { data, error } = await db
       .from('guide_session_settings')
-      .select('mastery_threshold, daily_free_limit, break_interval_minutes, kill_switch_sessions')
+      .select('mastery_threshold, break_interval_minutes, kill_switch_sessions')
       .eq('singleton', true)
       .maybeSingle();
     if (!error && data) {
       return {
         mastery_threshold: Number(data.mastery_threshold) || 50,
-        daily_free_limit: Number(data.daily_free_limit) || 2,
         break_interval_minutes: Number(data.break_interval_minutes) || 25,
         kill_switch_sessions: Boolean(data.kill_switch_sessions),
       };
@@ -230,7 +228,6 @@ async function readSessionSettings(db: SupabaseClient): Promise<GuideSessionSett
   }
   return {
     mastery_threshold: 50,
-    daily_free_limit: 2,
     break_interval_minutes: 25,
     kill_switch_sessions: false,
   };

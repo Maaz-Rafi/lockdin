@@ -9,6 +9,7 @@ import { checkMinorPromptSafety, MINOR_SAFE_PROMPT_PREFIX } from './safety.mjs';
 import { LearningError } from '@/lib/learning/server';
 import { streamStudyContent } from '@/lib/gemini/stream-study.mjs';
 import { members, geminiModels as models, openAIModels, type Feature, type GatewayConfig, type Model, type Task } from './config';
+import { AI_BUSY_WAIT_MS, aiBusyError, sleep } from './budgeted-openai';
 import { normalizeUsage } from './usage.mjs';
 import { generateOpenAI, openAIRequest, openAITaskLimits } from './openai-responses.mjs';
 import { openAIStagingProject, provider, providerStatus } from './provider';
@@ -302,13 +303,21 @@ export function aiOperation(db: SupabaseClient, student: string | null, feature:
       const openAIRequestId = triedGeminiCascade ? stableAIId(`${id}:openai-fallback`) : id;
       activeRequestId = openAIRequestId;
       const client=new OpenAI({apiKey:process.env.OPENAI_API_KEY,baseURL:'https://api.openai.com/v1',maxRetries:0,logLevel:'off'});
-      const {data,error}=await db.rpc('ai_openai_reserve',{
+      const reserve=()=>db.rpc('ai_openai_reserve',{
         p_student:student,p_owner:owner,p_request:openAIRequestId,p_feature:feature,p_task:task,p_model:model,
         p_kind:options.repair?'repair':'primary',p_input:input,p_output:output,
       });
+      let {data,error}=await reserve();
+      for(const wait of AI_BUSY_WAIT_MS){
+        if(data?.error!=='busy')break;
+        await sleep(wait);
+        controls.signal.throwIfAborted();
+        ({data,error}=await reserve());
+      }
       if(error||!data) throw new LearningError(503,'AI usage could not be verified.','AI_DISABLED');
+      if(data.error==='busy') throw aiBusyError();
       if(data.error==='budget')
-        throw new LearningError(429,'The AI allowance or shared capacity is exhausted. Check your usage for the reset date.','AI_QUOTA_EXCEEDED');
+        throw new LearningError(429,'You have used up your AI allowance for this month. Check your usage for the reset date.','AI_QUOTA_EXCEEDED');
       if(data.error==='duplicate'||data.error==='completed')
         throw new LearningError(409,'This request is already in progress or saved. Check your recent results.','AI_ALREADY_REQUESTED');
       if(data.error==='size')

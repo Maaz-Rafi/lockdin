@@ -16,15 +16,3 @@ export function nextOutputReservation(output) {
   const next = Math.floor(Number(output) * 0.75);
   return next >= 900 ? next : null;
 }
-
-/**
- * The ledger returns one code for "allowance used up" and "too many calls this second".
- * With real allowance left it's the second, which is worth a short wait.
- * @param {{ spentInr?: number; spendCapInr?: number } | null | undefined} usage
- */
-export function isTransientBudgetBlock(usage) {
-  const cap = Number(usage?.spendCapInr);
-  const spent = Number(usage?.spentInr);
-  if (!Number.isFinite(cap) || !Number.isFinite(spent)) return false;
-  return cap - spent > 0.5;
-}

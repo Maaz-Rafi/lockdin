@@ -44,7 +44,6 @@ export function AdminGuideSessionsPanel({
 
   const [sessionSettings, setSessionSettings] = useState({
     mastery_threshold: 80,
-    daily_free_limit: 2,
     break_interval_minutes: 25,
     hint_ladder_enabled: true,
     hinglish_default: false,
@@ -76,7 +75,6 @@ export function AdminGuideSessionsPanel({
       if (settingsRes?.settings) {
         setSessionSettings({
           mastery_threshold: Number(settingsRes.settings.mastery_threshold ?? 80),
-          daily_free_limit: Number(settingsRes.settings.daily_free_limit ?? 2),
           break_interval_minutes: Number(settingsRes.settings.break_interval_minutes ?? 25),
           hint_ladder_enabled: Boolean(settingsRes.settings.hint_ladder_enabled ?? true),
           hinglish_default: Boolean(settingsRes.settings.hinglish_default),
@@ -293,7 +291,7 @@ export function AdminGuideSessionsPanel({
       <div className="grid gap-4 md:grid-cols-2">
         <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-3">
           <h3 className="text-sm font-bold text-[var(--text)]">Session Rules & Kill Switches</h3>
-          <div className="grid grid-cols-3 gap-2 text-xs">
+          <div className="grid grid-cols-2 gap-2 text-xs">
             <label className="space-y-1">
               <span className="text-[var(--text-2)]">Mastery %</span>
               <input
@@ -303,19 +301,6 @@ export function AdminGuideSessionsPanel({
                 value={sessionSettings.mastery_threshold}
                 onChange={(e) =>
                   setSessionSettings((s) => ({ ...s, mastery_threshold: Number(e.target.value) || 80 }))
-                }
-                className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5"
-              />
-            </label>
-            <label className="space-y-1">
-              <span className="text-[var(--text-2)]">Free / day</span>
-              <input
-                type="number"
-                min={0}
-                max={20}
-                value={sessionSettings.daily_free_limit}
-                onChange={(e) =>
-                  setSessionSettings((s) => ({ ...s, daily_free_limit: Number(e.target.value) || 0 }))
                 }
                 className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5"
               />

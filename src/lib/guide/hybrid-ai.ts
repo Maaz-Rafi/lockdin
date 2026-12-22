@@ -293,7 +293,7 @@ async function openAIOrBudgetStop(
       { signal },
     )) as OpenAIReply;
   } catch (error) {
-    if (error instanceof LearningError && error.code === 'AI_QUOTA_EXCEEDED') return null;
+    if (error instanceof LearningError && ['AI_QUOTA_EXCEEDED', 'AI_BUSY'].includes(error.code ?? '')) return null;
     throw error;
   }
 }

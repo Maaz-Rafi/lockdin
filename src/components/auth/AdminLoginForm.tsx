@@ -1,12 +1,16 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { BrandMark } from '@/components/layout/BrandMark';
+
+const noSubscription = () => () => {};
 
 export function AdminLoginForm({ passwordEnabled, googleEnabled, error }: { passwordEnabled: boolean; googleEnabled: boolean; error?: string }) {
   const [message, setMessage] = useState(error === 'forbidden' ? 'This Google account does not have admin access.' : error ? 'Google sign-in did not complete. Try again or use your admin password.' : '');
   const [loading, setLoading] = useState(false);
+  // Until the page is interactive the browser would submit this form itself and put the password in the address.
+  const ready = useSyncExternalStore(noSubscription, () => true, () => false);
   async function login(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const password = new FormData(event.currentTarget).get('password');
@@ -37,10 +41,10 @@ export function AdminLoginForm({ passwordEnabled, googleEnabled, error }: { pass
       {message && <p role="alert" className="text-sm text-[var(--danger)]">{message}</p>}
       <button type="button" onClick={google} disabled={loading || !googleEnabled} className="w-full rounded-lg bg-white text-[var(--on-accent)] p-3 font-semibold disabled:opacity-50">Continue with Google</button>
       {!googleEnabled && <p className="text-xs text-[var(--text-2)]">Google sign-in is not configured yet.</p>}
-      <form onSubmit={login} className="space-y-3">
+      <form method="post" onSubmit={login} className="space-y-3">
         <label htmlFor="admin-password" className="block text-sm">Admin password</label>
         <input id="admin-password" name="password" type="password" autoComplete="current-password" required maxLength={256} disabled={!passwordEnabled || loading} className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] p-3" />
-        <button disabled={loading || !passwordEnabled} className="w-full rounded-lg bg-[var(--accent)] text-[var(--on-accent)] p-3 font-bold disabled:opacity-50">{loading ? 'Signing in…' : 'Unlock admin panel'}</button>
+        <button disabled={!ready || loading || !passwordEnabled} className="w-full rounded-lg bg-[var(--accent)] text-[var(--on-accent)] p-3 font-bold disabled:opacity-50">{loading ? 'Signing in…' : 'Unlock admin panel'}</button>
       </form>
       {!passwordEnabled && <p className="text-sm text-[var(--text-2)]">The admin password has not been set. The website owner must run <code>npm run admin:password</code> in the local project terminal.</p>}
       <Link href="/login" className="block text-sm text-[var(--accent-text)]">Student sign-in</Link>

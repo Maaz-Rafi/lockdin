@@ -119,10 +119,8 @@ export async function GET(request: Request) {
     });
 
     const monthlyBudgetInr = (() => {
-      const paidMonthly = gatewayConfig?.paidControls?.monthlyInr;
-      if (typeof paidMonthly === 'number' && Number.isFinite(paidMonthly) && paidMonthly > 0) {
-        return paidMonthly;
-      }
+      // With a limit per student there is no monthly budget for the whole site.
+      if (gatewayConfig?.paidControls) return null;
       const globalUsdRule = gatewayConfig?.rules?.find(
         (r) => !r.scope && !r.feature && !r.model && r.window === 'month' && typeof r.usd === 'number' && r.usd > 0,
       );

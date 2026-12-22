@@ -2,7 +2,7 @@ DO $$
 DECLARE student uuid:=gen_random_uuid(); trial_student uuid:=gen_random_uuid(); free_student uuid:=gen_random_uuid();
  req uuid:=gen_random_uuid(); attempt uuid; pending uuid; result jsonb; period record; old_begin timestamptz;
  paid uuid; anchor timestamp;
- fixture_time timestamptz:=now(); settings jsonb; expected numeric;
+ fixture_time timestamptz:=now(); settings jsonb; expected numeric; n integer;
 BEGIN
  IF has_function_privilege('authenticated','public.ai_openai_reserve(uuid,text,uuid,text,text,text,text,integer,integer)','execute')
    OR has_function_privilege('anon','public.ai_openai_finance()','execute') THEN
@@ -25,13 +25,16 @@ BEGIN
    THEN RAISE EXCEPTION 'Campaign anchor differs by participant'; END IF;
  SELECT c.settings INTO settings FROM public.ai_gateway_config c WHERE singleton;
  settings:=settings||jsonb_build_object('fx',90,'fxAt','2026-11-15','paidControls',
-    settings->'paidControls'||jsonb_build_object('premiumOrdinary',1,'lunaRpm',10,'trialInr',0.05,'terraRpm',10));
+    jsonb_build_object('premiumInr',0.03));
  PERFORM public.ai_gateway_save('fixture',settings);
  result:=public.ai_openai_reserve(student,student::text,req,'study','study-basic','gpt-6-luna','primary',1000,200);
  attempt:=(result->>'attempt')::uuid;
  IF attempt IS NULL THEN RAISE EXCEPTION 'Expected reservation: %',result; END IF;
  IF public.ai_openai_reserve(student,student::text,gen_random_uuid(),'quiz','quiz','gpt-6-luna','primary',1000,200)->>'error'
      IS DISTINCT FROM 'budget' THEN RAISE EXCEPTION 'Provisional operation failed to reserve aggregate allowance'; END IF;
+ -- Admin raises the limit: it applies to the next request.
+ settings:=jsonb_set(settings,'{paidControls,premiumInr}','15');
+ PERFORM public.ai_gateway_save('fixture',settings);
  IF public.ai_openai_reserve(student,student::text,req,'study','study-basic','gpt-6-luna','primary',1000,200)->>'error'
      IS DISTINCT FROM 'duplicate' THEN RAISE EXCEPTION 'Duplicate reservation accepted'; END IF;
  IF NOT public.ai_openai_dispatch(attempt) OR public.ai_openai_dispatch(attempt) THEN RAISE EXCEPTION 'Dispatch was not idempotent'; END IF;
@@ -49,51 +52,59 @@ BEGIN
     has_function_privilege('anon','public.ai_openai_student_allowance(uuid)','execute') THEN
    RAISE EXCEPTION 'Individual allowance controls exposed';
  END IF;
- IF NOT public.ai_openai_save_allowance('fixture',student,'{"ordinary":1,"grades":0,"spendInr":1,"bonusCredits":1,"bonusTokens":1200}') THEN
-   RAISE EXCEPTION 'Expected active-period override';
- END IF;
- IF (public.ai_openai_student_usage(student)->'targets'->>'rescue')::integer IS DISTINCT FROM 0 OR
-    public.ai_openai_student_allowance(trial_student)->'override' IS DISTINCT FROM 'null'::jsonb THEN
-   RAISE EXCEPTION 'Override failed or crossed accounts';
- END IF;
+ -- Nothing but the rupee limit stops a student.
+ FOR n IN 1..60 LOOP
+   req:=gen_random_uuid();
+   result:=public.ai_openai_reserve(student,student::text,req,'study','study-basic','gpt-6-luna','primary',1000,200);
+   attempt:=(result->>'attempt')::uuid;
+   IF attempt IS NULL OR NOT public.ai_openai_dispatch(attempt) THEN RAISE EXCEPTION 'Request % was limited: %',n,result; END IF;
+   PERFORM public.ai_openai_finish(attempt,'success',200,5,'{"input":500,"cached":0,"visible":100,"thinking":0,"total":600,"exact":true}');
+   PERFORM public.ai_gateway_complete(student::text,'study',req);
+ END LOOP;
+ -- One student at their limit does not touch anyone else, and there is no cap for the whole site.
  req:=gen_random_uuid();
- result:=public.ai_openai_reserve(student,student::text,req,'study','study-basic','gpt-6-luna','primary',1000,200);
+ result:=public.ai_openai_reserve(trial_student,trial_student::text,req,'study','study-basic','gpt-6-luna','primary',1000,200);
  attempt:=(result->>'attempt')::uuid;
- IF attempt IS NULL OR NOT EXISTS(SELECT FROM public.ai_gateway_operations WHERE request_id=req AND allowance_source='credit')
-   THEN RAISE EXCEPTION 'Bonus credit should be used first: %',result; END IF;
- IF NOT public.ai_openai_dispatch(attempt) THEN RAISE EXCEPTION 'Credit dispatch failed'; END IF;
+ IF attempt IS NULL OR NOT public.ai_openai_dispatch(attempt) THEN RAISE EXCEPTION 'Launch pass student was limited: %',result; END IF;
  PERFORM public.ai_openai_finish(attempt,'success',200,5,'{"input":500,"cached":0,"visible":100,"thinking":0,"total":600,"exact":true}');
- PERFORM public.ai_gateway_complete(student::text,'study',req);
- req:=gen_random_uuid();
- result:=public.ai_openai_reserve(student,student::text,req,'study','study-basic','gpt-6-luna','primary',1000,200);
- attempt:=(result->>'attempt')::uuid;
- IF attempt IS NULL OR (public.ai_openai_student_allowance(student)->>'usedBonusTokens')::int<>1200 OR
-    public.ai_openai_reserve(student,student::text,gen_random_uuid(),'study','study-basic','gpt-6-luna','primary',100,100)->>'error' IS DISTINCT FROM 'budget' THEN
-   RAISE EXCEPTION 'Pending bonus tokens were double-booked: %',result;
+ UPDATE public.ai_gateway_attempts SET standard_inr=5000 WHERE id=attempt;
+ IF public.ai_openai_reserve(trial_student,trial_student::text,gen_random_uuid(),'study','study-basic','gpt-6-luna','primary',1000,200)->>'error'
+     IS DISTINCT FROM 'budget' THEN RAISE EXCEPTION 'Student limit not enforced'; END IF;
+ result:=public.ai_openai_reserve(student,student::text,gen_random_uuid(),'study','study-basic','gpt-6-luna','primary',1000,200);
+ pending:=(result->>'attempt')::uuid;
+ IF pending IS NULL THEN RAISE EXCEPTION 'Another student''s spending limited this one: %',result; END IF;
+ -- Too many calls at the same moment is reported as busy, never as a used-up allowance.
+ PERFORM public.ai_gateway_save('fixture',settings||'{"maxConcurrent":1}'::jsonb);
+ IF public.ai_openai_reserve(student,student::text,gen_random_uuid(),'quiz','quiz','gpt-6-luna','primary',1000,200)->>'error'
+     IS DISTINCT FROM 'busy' THEN RAISE EXCEPTION 'Concurrency was not reported as busy'; END IF;
+ PERFORM public.ai_gateway_save('fixture',settings);
+ PERFORM public.ai_openai_finish(pending,'cancelled_before_dispatch',NULL,0,'{}');
+ -- No membership and no launch pass: no paid AI.
+ UPDATE public.membership_campaign SET enabled=false;
+ IF public.ai_openai_reserve(free_student,free_student::text,gen_random_uuid(),'study','study-basic','gpt-6-luna','primary',1000,200)->>'error'
+     IS DISTINCT FROM 'access' THEN RAISE EXCEPTION 'Free student reached paid AI'; END IF;
+ UPDATE public.membership_campaign SET enabled=true;
+ -- A limit for one student.
+ IF NOT public.ai_openai_save_allowance('fixture',student,'{"spendInr":0.01,"bonusCredits":0,"bonusTokens":0}') THEN
+   RAISE EXCEPTION 'Could not save a limit for one student'; END IF;
+ IF public.ai_openai_reserve(student,student::text,gen_random_uuid(),'study','study-basic','gpt-6-luna','primary',1000,200)->>'error' IS DISTINCT FROM 'budget' OR
+    (public.ai_openai_student_usage(student)->>'spendCapInr')::numeric<>0.01 OR
+    (public.ai_openai_student_usage(trial_student)->>'spendCapInr')::numeric<>15 THEN
+   RAISE EXCEPTION 'Limit for one student failed or crossed accounts';
  END IF;
- IF NOT public.ai_openai_dispatch(attempt) THEN RAISE EXCEPTION 'Token dispatch failed'; END IF;
- PERFORM public.ai_openai_finish(attempt,'success',200,6,'{"input":500,"cached":0,"visible":100,"thinking":0,"total":600,"exact":true}');
- PERFORM public.ai_gateway_complete(student::text,'study',req);
- IF (public.ai_openai_student_allowance(student)->>'usedBonusTokens')::int<>600 THEN RAISE EXCEPTION 'Actual tokens did not settle'; END IF;
- result:=public.ai_openai_reserve(student,student::text,gen_random_uuid(),'study','study-basic','gpt-6-luna','primary',400,200);
- attempt:=(result->>'attempt')::uuid;
  SELECT * INTO period FROM lockdin_private.ai_openai_period(student,now());
  IF (lockdin_private.ai_openai_override(student,period.ends)).revision IS NOT NULL THEN RAISE EXCEPTION 'Override survived expiry'; END IF;
- IF attempt IS NULL OR NOT public.ai_openai_save_allowance('fixture',student,NULL) OR public.ai_openai_dispatch(attempt)
-   THEN RAISE EXCEPTION 'Revocation did not invalidate the pending attempt'; END IF;
- PERFORM public.ai_openai_finish(attempt,'cancelled_before_dispatch',NULL,0,'{}');
- IF (public.ai_openai_student_allowance(student)->>'usedBonusTokens')::int<>600 THEN RAISE EXCEPTION 'Cancelled token hold was not released'; END IF;
- IF public.ai_openai_reserve(trial_student,trial_student::text,gen_random_uuid(),'rescue','rescue-grading','gpt-6.1-terra','primary',1000,200)->>'error'
-     IS DISTINCT FROM 'budget' THEN RAISE EXCEPTION 'Trial spending cap not enforced'; END IF;
+ IF NOT public.ai_openai_save_allowance('fixture',student,NULL) THEN RAISE EXCEPTION 'Could not clear the override'; END IF;
+ IF EXISTS(SELECT FROM public.feature_gates WHERE daily_limit IS NOT NULL) THEN RAISE EXCEPTION 'A daily limit is still set'; END IF;
  result:=public.ai_openai_reserve(student,student::text,gen_random_uuid(),'rescue','rescue-grading','gpt-6.1-terra','primary',1000,200);
  pending:=(result->>'attempt')::uuid;
- IF pending IS NULL THEN RAISE EXCEPTION 'Separate grading operation cap unavailable: %',result; END IF;
+ IF pending IS NULL THEN RAISE EXCEPTION 'Exam grading was limited: %',result; END IF;
  PERFORM public.ai_gateway_save('fixture',settings||'{"pause":true}'::jsonb);
  IF public.ai_openai_dispatch(pending) THEN RAISE EXCEPTION 'Emergency pause failed at dispatch'; END IF;
  PERFORM public.ai_gateway_finish(pending,'cancelled_before_dispatch',NULL,0,'{}');
  IF NOT EXISTS(SELECT FROM public.ai_gateway_attempts WHERE id=pending AND standard_inr=0)
    THEN RAISE EXCEPTION 'Pre-dispatch cancellation retained estimated spend'; END IF;
- SELECT allowance_start INTO old_begin FROM public.ai_gateway_operations WHERE request_id=req;
+ SELECT allowance_start INTO old_begin FROM public.ai_gateway_operations WHERE id=(SELECT operation_id FROM public.ai_gateway_attempts WHERE id=pending);
  IF old_begin IS NULL THEN RAISE EXCEPTION 'Missing service window'; END IF;
  anchor:=date_trunc('month',fixture_time AT TIME ZONE 'Asia/Kolkata')-interval '1 day';
  INSERT INTO public.membership_purchases(student_id,request_id,snapshot,listed,amount,state,reserved_until,captured_at,starts_at,expires_at,fee)

@@ -4,14 +4,17 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import OpenAI from 'openai';
 import { LearningError } from '@/lib/learning/server';
 import { openAIModels, openAIUsage } from './openai-responses.mjs';
-import { estimateReserveInput, isTransientBudgetBlock, nextOutputReservation } from './openai-budget.mjs';
+import { estimateReserveInput, nextOutputReservation } from './openai-budget.mjs';
 import { normalizeUsage } from './usage.mjs';
 
 type CreateParams = Parameters<OpenAI['responses']['create']>[0];
 type CreateOptions = Parameters<OpenAI['responses']['create']>[1];
 
-const WAIT_MS = [900, 1800];
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Too many calls at this exact moment, across all students. It clears in seconds. */
+export const AI_BUSY_WAIT_MS = [900, 1800, 3000];
+export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+export const aiBusyError = () =>
+  new LearningError(503, 'Lots of people are studying right now. Try again in a few seconds.', 'AI_BUSY');
 
 async function finish(
   db: SupabaseClient,
@@ -72,16 +75,13 @@ export function budgetedOpenAI(params: {
         output = smaller;
         continue;
       }
+      if (data.error === 'busy') {
+        if (waited >= AI_BUSY_WAIT_MS.length) throw aiBusyError();
+        await sleep(AI_BUSY_WAIT_MS[waited]);
+        waited += 1;
+        continue;
+      }
       if (data.error === 'budget') {
-        // The same code covers "allowance used up" and "too many calls this second".
-        if (waited < WAIT_MS.length) {
-          const { data: usage } = await params.db.rpc('ai_openai_student_usage', { p_student: params.studentId });
-          if (isTransientBudgetBlock(usage)) {
-            await sleep(WAIT_MS[waited]);
-            waited += 1;
-            continue;
-          }
-        }
         throw new LearningError(
           429,
           'Your AI allowance is used up for now. Check your usage for the reset date.',
