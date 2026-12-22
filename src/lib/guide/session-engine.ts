@@ -2662,7 +2662,7 @@ export async function respondLockieSession(
       title: outcome.locked
         ? weakTopics.length
           ? 'Passed, with a little homework 📝'
-          : `${activeCheck.topicTitle} locked in 🔒`
+          : `${activeCheck.topicTitle.charAt(0).toUpperCase()}${activeCheck.topicTitle.slice(1)} locked in 🔒`
         : 'One more round and this is yours 💪',
       badge: outcome.locked ? `${outcome.scorePct}%${xpEarned ? ` · +${xpEarned} XP` : ''}` : `${outcome.scorePct}%`,
       body: outcome.locked
@@ -2849,7 +2849,7 @@ function describeRightAnswer(q: LockieQuestionCardData): string | null {
 const rescueCard = (topicTitle: string): LockieSessionCard => ({
   type: 'rescue',
   title: 'Pick your rescue 🛟',
-  body: `**${cleanTitle(topicTitle)}** is being rude today. What would help?`,
+  body: `Stuck on **${cleanTitle(topicTitle)}**? Rude of it, honestly. What would help?`,
   data: {
     options: [
       { label: "Explain like I'm 10 🧸", action: 'tutor_follow_up', payload: { mode: 'slower' } },

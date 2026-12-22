@@ -385,6 +385,8 @@ export async function fetchStrictChapterQuestions(params: {
     .slice(0, limit)
     .map((q, idx, arr) => ({
       ...q,
+      // In a quiz over several topics, show which one each question is about.
+      topicTitle: (topics.length > 1 && titleById.get(String(q.topicId))) || q.topicTitle,
       index: idx + 1,
       total: arr.length,
     }));
