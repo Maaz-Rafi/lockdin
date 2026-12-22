@@ -6,6 +6,7 @@ import { logActivity } from '@/lib/learning/activity-log';
 import {
   buildQuestionFingerprint,
   buildQuestionSpecificHints,
+  coverEveryTopic,
   selectBalancedQuestionRows,
   validateQuestionRelevance,
 } from './session-machine.mjs';
@@ -348,7 +349,9 @@ export async function fetchStrictChapterQuestions(params: {
   }
 
   // 7. Still short: more approved questions on these topics, then chapter questions that carry no topic tag.
-  for (const rows of [verifiedRows, untaggedRows]) {
+  // A quiz over chosen topics leaves the untagged ones out: they may test something that was never taught.
+  const spareRows = topics.length > 1 ? [verifiedRows] : [verifiedRows, untaggedRows];
+  for (const rows of spareRows) {
     if (results.length >= limit) break;
     const spare = selectBalancedQuestionRows({
       rows,
@@ -362,18 +365,34 @@ export async function fetchStrictChapterQuestions(params: {
       results.push(q);
     }
   }
-  // 8. Everything was already seen: a repeat beats an empty quiz.
-  if (results.length === 0) {
-    const repeats = selectBalancedQuestionRows({
-      rows: verifiedRows.length ? verifiedRows : untaggedRows,
-      limit,
+  // 8. Nearly everything was already seen: a repeat beats an empty quiz, or passing on a single question.
+  const repeatsFor = (rows: Record<string, unknown>[], count: number) =>
+    selectBalancedQuestionRows({
+      rows,
+      limit: count,
       targetDifficulty: 'easy',
-    });
-    results.push(...repeats.map((r, idx) => normalizeBankRow(r, topicTitle, idx + 1, limit)));
+      seenFingerprints: new Set(results.map((q) => buildQuestionFingerprint(q.prompt))),
+    }).map((r) => normalizeBankRow(r, titleById.get(String(r.topic_id)) ?? topicTitle, 1, limit));
+  const fewest = Math.min(3, limit);
+  if (results.length < fewest) {
+    results.push(...repeatsFor(spareRows.find((rows) => rows.length) ?? [], fewest - results.length));
   }
-  if (results.length === 0) results.push(writtenPracticeQuestion(params));
+  if (results.length === 0 && topics.length < 2) results.push(writtenPracticeQuestion(params));
 
-  const finalResults = results
+  // 9. Every topic that was taught gets tested, with a repeat or a written question if that is all there is.
+  const covered =
+    topics.length > 1
+      ? coverEveryTopic({
+          questions: results,
+          topics,
+          limit,
+          makeQuestion: (t) =>
+            repeatsFor(verifiedRows.filter((r) => String(r.topic_id) === t.id), 1)[0] ??
+            writtenPracticeQuestion({ ...params, topicId: t.id, topicTitle: t.title }),
+        })
+      : results;
+
+  const finalResults = covered
     .filter((q) => {
       const check = validateQuestionScopeAndHints({
         expectedChapterId: isUuid(unitId) ? unitId : null,
@@ -435,6 +454,9 @@ async function generateChapterExamQuestions(params: {
   /** What the real exam looks like for this subject. */
   profile?: 'mcq' | 'written' | 'mixed';
 }): Promise<AcademicQuestionMetadata[]> {
+  const asked = params.topics ?? [];
+  // Name the real topics: the quiz title ("your 3 topics") tells the model nothing.
+  const scopeTitle = asked.length ? asked.map((t) => t.title).join(', ') : params.topicTitle;
   const aiStatus = await getStudentAIAvailability(params.db, params.studentId);
   const hasAnyKey = Boolean(process.env.OPENAI_API_KEY?.trim() || process.env.GEMINI_API_KEY?.trim());
 
@@ -443,19 +465,19 @@ async function generateChapterExamQuestions(params: {
       const hasPassages = params.passages.length > 0;
       const contextText = hasPassages
         ? `CHAPTER-SCOPED MATERIALS:\n${params.passages.join('\n\n').slice(0, 14000)}`
-        : `No extracted chunks matched directly for "${params.topicTitle}". Set beyondNotes=true and create rigorous ${params.difficulty}-level TAPMI BBA exam problems strictly inside this exact topic.`;
+        : `No extracted chunks matched directly for "${scopeTitle}". Set beyondNotes=true and create rigorous ${params.difficulty}-level TAPMI BBA exam problems strictly inside this exact topic.`;
 
       const avoidClause =
         params.excludePrompts && params.excludePrompts.length > 0
           ? `\nDO NOT repeat or closely paraphrase any of these already-used stems: ${params.excludePrompts.join(' | ')}`
           : '';
 
-      const mixed = (params.topics ?? []).length > 1 ? params.topics! : [];
+      const mixed = asked.length > 1 ? asked : [];
       const topicClause = mixed.length
         ? `\nSpread the questions evenly over these topics and set "topicNumber" on each one: ${mixed.map((t, n) => `${n + 1}. ${t.title}`).join('; ')}.`
         : '';
 
-      const schemaInstruction = `Generate ${params.count} rigorous examination-grade question(s) (mix ~60% medium, ~40% hard — NO trivial warm-ups) STRICTLY for subject "${params.subjectName}" and chapter/topic "${params.topicTitle}". NEVER borrow questions from any other chapter or topic!${topicClause}${avoidClause}
+      const schemaInstruction = `Generate ${params.count} rigorous examination-grade question(s) (mix ~60% medium, ~40% hard — NO trivial warm-ups) STRICTLY for subject "${params.subjectName}" and chapter/topic "${scopeTitle}". NEVER borrow questions from any other chapter or topic!${topicClause}${avoidClause}
 ${params.profile === 'written' ? 'About half "short_answer", the rest "mcq".' : params.profile === 'mixed' ? 'Mostly "mcq", plus one or two "short_answer".' : 'Mostly "mcq" and "numeric". At most one "short_answer".'} Every mcq has exactly one correct option. Keep each question under 60 words and each worked solution to 2-4 short lines.
 Return ONLY valid JSON:
 {
@@ -500,19 +522,23 @@ Return ONLY valid JSON:
             feature: 'guide_mode',
             action: 'question:chapter_generate',
             status: 'completed',
-            summary: `Generated ${items.length} ${params.difficulty} question(s) for ${params.topicTitle}`.slice(0, 120),
+            summary: `Generated ${items.length} ${params.difficulty} question(s) for ${scopeTitle}`.slice(0, 120),
             metadata: { tokens: generated.totalTokens, provider: generated.provider, model: generated.model },
           });
 
-          return items.slice(0, params.count).map((q, idx) => {
-            const topic = mixed[Number(q.topicNumber) - 1];
+          const topicOf = (q: Record<string, unknown>) =>
+            asked.length > 1 ? asked[Number(q.topicNumber) - 1] : asked[0];
+          // With several topics, a question that does not say which one it tests cannot be scored fairly.
+          const usable = asked.length > 1 ? items.filter((q) => topicOf(q)) : items;
+          return usable.slice(0, params.count).map((q, idx) => {
+            const topic = topicOf(q);
             const aType = String(q.answerType || 'short_answer') as AcademicAnswerType;
             const worked = Array.isArray(q.workedSolution) ? q.workedSolution.map(String) : [String(q.explanation || '')];
             const hints = buildQuestionSpecificHints({
               prompt: String(q.prompt),
               workedSolution: worked,
               explanation: String(q.explanation || ''),
-              topicTitle: params.topicTitle,
+              topicTitle: topic?.title ?? scopeTitle,
               existingHints: Array.isArray(q.hintLadder) ? q.hintLadder.map(String) : [],
             });
             return {
@@ -520,7 +546,7 @@ Return ONLY valid JSON:
               subjectId: params.subjectId,
               chapterId: params.chapterId,
               topicId: topic?.id ?? params.topicId,
-              topicTitle: topic?.title ?? params.topicTitle,
+              topicTitle: topic?.title ?? scopeTitle,
               difficulty: params.difficulty,
               questionType: aType,
               answerType: aType,

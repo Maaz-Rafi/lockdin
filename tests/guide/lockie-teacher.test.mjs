@@ -12,7 +12,7 @@ import {
 import { parseModelJson, salvageJsonArray } from '../../src/lib/guide/model-json.mjs';
 import { publicSessionPayload } from '../../src/lib/guide/session-public.mjs';
 import { cleanCards, reviewCard } from '../../src/lib/guide/study-cards.mjs';
-import { gradeSessionQuestion } from '../../src/lib/guide/session-machine.mjs';
+import { coverEveryTopic, gradeSessionQuestion } from '../../src/lib/guide/session-machine.mjs';
 import { applyEmojiLevel, pickLine, soundsInCrisis, soundsStressed } from '../../src/lib/guide/lockie-voice.mjs';
 import { estimateReserveInput, isTransientBudgetBlock, nextOutputReservation } from '../../src/lib/ai/openai-budget.mjs';
 
@@ -161,4 +161,17 @@ test('students can only ever reach their own cards', () => {
   assert.match(sql, /USING \(\(SELECT auth\.uid\(\)\) = user_id\)\s*WITH CHECK \(\(SELECT auth\.uid\(\)\) = user_id\)/);
   const server = readFileSync(new URL('../../src/lib/guide/study-cards-server.ts', import.meta.url), 'utf8');
   assert.equal(server.match(/\.eq\('user_id', studentId\)/g).length, 5, 'every query must be limited to the signed-in student');
+});
+
+test('a quiz always asks about every topic that was taught', () => {
+  const topics = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+  const makeQuestion = (t) => ({ topicId: t.id, repeat: true });
+  const ids = (questions, limit) => coverEveryTopic({ questions, topics, limit, makeQuestion }).map((q) => q.topicId);
+
+  assert.deepEqual(ids([{ topicId: 'b' }, { topicId: 'c' }], 5), ['b', 'c', 'a']);
+  assert.deepEqual(ids([], 5), ['a', 'b', 'c']);
+  // A full quiz swaps out a second question on the same topic, never a topic's only one.
+  assert.deepEqual(ids([{ topicId: 'b' }, { topicId: 'b' }, { topicId: 'c' }], 3), ['b', 'c', 'a']);
+  assert.deepEqual(ids([{ topicId: 'b' }, { topicId: null }, { topicId: 'c' }], 3), ['b', 'c', 'a']);
+  assert.deepEqual(ids([{ topicId: 'a' }, { topicId: 'b' }, { topicId: 'c' }], 3), ['a', 'b', 'c']);
 });

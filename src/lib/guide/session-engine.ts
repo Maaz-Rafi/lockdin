@@ -2182,7 +2182,7 @@ export async function transitionLockieSession(
     );
     citations = foundCitations.slice(0, 6);
     const countNeeded = multi
-      ? Math.min(10, Math.max(DEFAULT_CONCEPT_QUIZ_COUNT, quiz.topics.length))
+      ? Math.min(12, Math.max(DEFAULT_CONCEPT_QUIZ_COUNT, quiz.topics.length))
       : DEFAULT_CONCEPT_QUIZ_COUNT;
     const difficultyLevel = String(nextState.difficultyLevel || 'medium') as AcademicDifficulty;
     const subjectLower = subjectName.toLowerCase();
