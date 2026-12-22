@@ -38,7 +38,7 @@ export function MaterialGroups({
         if (!files.length) return null;
         return (
           <section key={group}>
-            <h3 className="mb-1.5 text-xs font-semibold text-[var(--accent)]">
+            <h3 className="mb-1.5 text-xs font-semibold text-[var(--accent-text)]">
               {group === 'legacy'
                 ? 'Existing materials'
                 : materialLabels[group]}
@@ -156,8 +156,8 @@ export function SubjectLibrary({
             onClick={() => setFilter(option)}
             className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
               filter === option
-                ? 'border-[var(--blue)] bg-[var(--blue-soft)] text-[var(--blue)]'
-                : 'border-[var(--line-strong)] bg-[var(--surface)] text-[var(--text-2)] hover:border-[var(--blue)] hover:text-[var(--text)]'
+                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                : 'border-[var(--line-strong)] bg-[var(--surface)] text-[var(--text-2)] hover:border-[var(--accent)] hover:text-[var(--text)]'
             }`}
           >
             {option === 'all' ? 'All Notes' : materialLabels[option]}

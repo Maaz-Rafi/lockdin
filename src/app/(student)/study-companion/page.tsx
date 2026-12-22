@@ -597,7 +597,7 @@ function StudyCompanionContent() {
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => selectAllSources(true)}
-                    className="text-[var(--accent)] hover:underline font-semibold"
+                    className="text-[var(--accent-text)] hover:underline font-semibold"
                   >
                     Select All
                   </button>
@@ -631,7 +631,7 @@ function StudyCompanionContent() {
                 >
                   {rename?.id===doc.id&&<form className="mb-2 grid gap-1" onSubmit={event=>{event.preventDefault();void renameSource(doc,rename.title);}}>
                     <input aria-label="New source name" required maxLength={200} value={rename.title} className="min-w-0 rounded border border-[var(--line-strong)] bg-[var(--bg)] p-1 text-xs" onChange={event=>setRename({id:doc.id,title:event.target.value})}/>
-                    <div className="flex gap-2 text-xs"><button className="text-[var(--accent)]">Save name</button><button type="button" onClick={()=>setRename(null)}>Cancel</button></div>
+                    <div className="flex gap-2 text-xs"><button className="text-[var(--accent-text)]">Save name</button><button type="button" onClick={()=>setRename(null)}>Cancel</button></div>
                   </form>}
                   <div className="flex items-start gap-2.5">
                     <button
@@ -646,7 +646,7 @@ function StudyCompanionContent() {
                     </button>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5 mb-1">
-                        <span className="text-xs font-mono font-bold px-1.5 py-0.2 rounded bg-[var(--surface-3)] text-[var(--accent)]">
+                        <span className="text-xs font-mono font-bold px-1.5 py-0.2 rounded bg-[var(--surface-3)] text-[var(--accent-text)]">
                           {doc.subjectCode}
                         </span>
                         <span className="text-xs text-[var(--text-2)] truncate">{doc.unit}</span>
@@ -657,11 +657,11 @@ function StudyCompanionContent() {
                       <div className={styles.sourceMeta}>
                         <span>{excerptSources.find(source => source.id === doc.id)?.status ?? (doc.documentStatus ? doc.description : doc.personal ? 'Private note · searchable text' : 'Published source · index status checked during search')}</span>
                         <div className="flex flex-wrap gap-x-2 gap-y-1">
-                          {(!doc.documentStatus || doc.documentStatus === 'ready') && <><button onClick={() => setPreviewDoc({ source: doc })} className="hover:text-[var(--accent)] flex items-center gap-1 font-semibold">
+                          {(!doc.documentStatus || doc.documentStatus === 'ready') && <><button onClick={() => setPreviewDoc({ source: doc })} className="hover:text-[var(--accent-text)] flex items-center gap-1 font-semibold">
                             <Eye size={12} /> Preview
                           </button>
-                          <button onClick={() => void openGuide(doc)} className="hover:text-[var(--accent)] font-semibold">Source Guide</button></>}
-                          {doc.personal && <><button type="button" onClick={()=>setRename({id:doc.id,title:doc.title})} className="font-semibold hover:text-[var(--accent)]">Rename</button><button onClick={() => void deleteSource(doc)} className="hover:text-[var(--danger)] font-semibold">Delete source</button></>}
+                          <button onClick={() => void openGuide(doc)} className="hover:text-[var(--accent-text)] font-semibold">Source Guide</button></>}
+                          {doc.personal && <><button type="button" onClick={()=>setRename({id:doc.id,title:doc.title})} className="font-semibold hover:text-[var(--accent-text)]">Rename</button><button onClick={() => void deleteSource(doc)} className="hover:text-[var(--danger)] font-semibold">Delete source</button></>}
                         </div>
                       </div>
                     </div>
@@ -697,11 +697,11 @@ function StudyCompanionContent() {
                       const topics = learning?.topics.filter(item => item.unit_id === chapter?.id) ?? [];
                       return <li key={`${citation.resourceId}-${citation.pageNumber}-${citation.paragraph}-${citation.id}`} className="rounded-lg border border-[var(--line)] p-3">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <span className="font-semibold text-[var(--blue)]">{citation.documentTitle} · {citation.paragraph ? `paragraph ${citation.paragraph}` : `page ${citation.pageNumber}`}</span>
-                          {citation.resourceId && <button type="button" onClick={() => source && setPreviewDoc({ source, citation })} className="font-semibold text-[var(--blue)] hover:underline">Open source</button>}
+                          <span className="font-semibold text-[var(--accent-text)]">{citation.documentTitle} · {citation.paragraph ? `paragraph ${citation.paragraph}` : `page ${citation.pageNumber}`}</span>
+                          {citation.resourceId && <button type="button" onClick={() => source && setPreviewDoc({ source, citation })} className="font-semibold text-[var(--accent-text)] hover:underline">Open source</button>}
                         </div>
                         <p className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-[var(--text)]">{excerpt}</p>
-                        {chapter && subject && <p className="mt-2 text-xs text-[var(--text-2)]">Related: <Link className="text-[var(--blue)] hover:underline" href={`/subjects/${subject.slug}/chapters/${chapter.id}`}>Chapter {chapter.display_label?.trim() || chapter.unit_number} · {chapter.name}</Link>{topics.length > 0 && <> · Topics: {topics.slice(0, 4).map(topic => topic.name).join(', ')}</>}</p>}
+                        {chapter && subject && <p className="mt-2 text-xs text-[var(--text-2)]">Related: <Link className="text-[var(--accent-text)] hover:underline" href={`/subjects/${subject.slug}/chapters/${chapter.id}`}>Chapter {chapter.display_label?.trim() || chapter.unit_number} · {chapter.name}</Link>{topics.length > 0 && <> · Topics: {topics.slice(0, 4).map(topic => topic.name).join(', ')}</>}</p>}
                       </li>;
                     })}
                   </ol>}
@@ -802,7 +802,7 @@ function StudyCompanionContent() {
                 <div className="space-y-4 animate-in fade-in duration-300">
                   <div className="flex items-start justify-between gap-2 pb-2 border-b border-[var(--line)]">
                     <div>
-                      <span className="text-xs font-bold text-[var(--accent)] uppercase tracking-wider">
+                      <span className="text-xs font-bold text-[var(--accent-text)] uppercase tracking-wider">
                         {activeArtifact.tool_type.replace('_', ' ')}
                       </span>
                       <h3 className="font-extrabold text-sm text-[var(--text)]">
@@ -814,7 +814,7 @@ function StudyCompanionContent() {
                         type="button"
                         onClick={() => void handleSaveArtifactAsNote(activeArtifact)}
                         disabled={savingNote || Boolean(savedNoteId)}
-                        className="shrink-0 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1 text-xs font-semibold text-[var(--accent)] hover:border-[var(--accent)] disabled:opacity-60 transition-colors"
+                        className="shrink-0 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1 text-xs font-semibold text-[var(--accent-text)] hover:border-[var(--accent)] disabled:opacity-60 transition-colors"
                       >
                         {savedNoteId ? 'Saved to My Notes' : savingNote ? 'Saving…' : 'Save to My Notes'}
                       </button>
@@ -839,7 +839,7 @@ function StudyCompanionContent() {
                               className="cursor-pointer min-h-[220px] rounded-2xl p-6 bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--accent)] transition-all flex flex-col justify-between shadow-lg relative group"
                             >
                               <div className="flex items-center justify-between text-xs">
-                                <span className="font-bold text-[var(--accent)] uppercase">
+                                <span className="font-bold text-[var(--accent-text)] uppercase">
                                   {isCardFlipped ? 'Answer & Core Principle' : 'Question Prompt'}
                                 </span>
                                 <span className="text-[var(--text-2)]">Click card to flip</span>
@@ -851,7 +851,7 @@ function StudyCompanionContent() {
                                     <div className="text-xs font-semibold text-[var(--text)] leading-relaxed">
                                       {currentCard.answer}
                                     </div>
-                                    <div className="inline-block px-2.5 py-1 rounded bg-[var(--accent-soft)] border border-[var(--accent)] text-xs font-bold text-[var(--accent)]">
+                                    <div className="inline-block px-2.5 py-1 rounded bg-[var(--accent-soft)] border border-[var(--accent)] text-xs font-bold text-[var(--accent-text)]">
                                       Principle: {currentCard.key_principle}
                                     </div>
                                   </div>
@@ -917,7 +917,7 @@ function StudyCompanionContent() {
                       </div>
 
                       <div className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--line)] space-y-2">
-                        <div className="text-xs font-bold text-[var(--blue)] uppercase">Essential Definitions</div>
+                        <div className="text-xs font-bold text-[var(--accent-text)] uppercase">Essential Definitions</div>
                         {activeArtifact.content.revision_summary.definitions.map((d: {term: string; definition: string}, i: number) => (
                           <div key={i} className="text-xs">
                             <span className="font-bold text-[var(--text)]">{d.term}:</span>{' '}
@@ -945,13 +945,13 @@ function StudyCompanionContent() {
                           <div className="font-bold text-[var(--text)]">Q{idx + 1}: {q.question}</div>
                           {q.scenario && <div className="text-xs text-[var(--text-2)] italic">{q.scenario}</div>}
                           <div className="p-2.5 rounded-lg bg-[var(--surface)] border border-[var(--line)] text-xs space-y-1">
-                            <div className="text-xs font-bold text-[var(--accent)] uppercase">Marking Scheme:</div>
+                            <div className="text-xs font-bold text-[var(--accent-text)] uppercase">Marking Scheme:</div>
                             {q.marking_scheme.map((m, mIdx) => (
                               <div key={mIdx} className="text-[var(--text-2)]">• {m}</div>
                             ))}
                           </div>
                           <div className="p-2.5 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent)] text-xs text-[var(--text)]">
-                            <div className="text-xs font-bold text-[var(--accent)] uppercase mb-1">Worked Solution:</div>
+                            <div className="text-xs font-bold text-[var(--accent-text)] uppercase mb-1">Worked Solution:</div>
                             <div className="whitespace-pre-line font-mono text-xs">{q.solution}</div>
                           </div>
                         </div>
@@ -962,14 +962,14 @@ function StudyCompanionContent() {
                   {activeArtifact.tool_type === 'explain_simply' && activeArtifact.content.plain_explanation && (
                     <div className="space-y-3 text-xs">
                       <div className="p-4 rounded-xl bg-[var(--bg)] border border-[var(--line)] space-y-2">
-                        <h4 className="font-bold text-[var(--accent)] text-sm">
+                        <h4 className="font-bold text-[var(--accent-text)] text-sm">
                           {activeArtifact.content.plain_explanation.headline}
                         </h4>
                         <div className="p-3 rounded-lg bg-[var(--surface)] border border-[var(--line)] text-xs text-[var(--text)] leading-relaxed">
                           {activeArtifact.content.plain_explanation.simple_analogy}
                         </div>
                         <div className="space-y-1 pt-2">
-                          <div className="text-xs font-bold text-[var(--accent)] uppercase">Key Takeaways:</div>
+                          <div className="text-xs font-bold text-[var(--accent-text)] uppercase">Key Takeaways:</div>
                           {activeArtifact.content.plain_explanation.key_takeaways.map((k: string, i: number) => (
                             <div key={i} className="text-xs text-[var(--text-2)] flex items-start gap-1.5">
                               <span className="text-[var(--accent)]">✓</span>
@@ -994,7 +994,7 @@ function StudyCompanionContent() {
                             <div className="space-y-2 pt-1">
                               {prob.steps.map((st) => (
                                 <div key={st.step_number} className="p-2.5 rounded-lg bg-[var(--bg)] border border-[var(--line)] space-y-1">
-                                  <div className="font-bold text-[var(--accent)] text-xs">
+                                  <div className="font-bold text-[var(--accent-text)] text-xs">
                                     Step {st.step_number}: {st.instruction}
                                   </div>
                                   <div className="text-xs text-[var(--text-2)]">{st.rationale}</div>

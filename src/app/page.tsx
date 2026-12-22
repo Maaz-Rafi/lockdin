@@ -151,7 +151,7 @@ export default async function LandingPage() {
         <section className="relative mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 pt-10 pb-20 md:pt-16 md:pb-24 text-center overflow-x-clip">
           <div
             aria-hidden="true"
-            className="lp-glow-drift pointer-events-none absolute left-1/2 top-2/3 -translate-x-1/2 -translate-y-1/2 h-80 w-[min(90vw,42rem)] rounded-full bg-[var(--blue-soft)] blur-3xl"
+            className="lp-glow-drift pointer-events-none absolute left-1/2 top-2/3 -translate-x-1/2 -translate-y-1/2 h-80 w-[min(90vw,42rem)] rounded-full bg-[var(--accent-soft)] blur-3xl"
           />
 
           <div className="relative z-10 mx-auto max-w-5xl space-y-6">
@@ -161,7 +161,7 @@ export default async function LandingPage() {
 
             <h1 className="lp-hero-rise type-hero text-[var(--text)]" style={{ animationDelay: '70ms' }}>
               Your semester. <span className="text-[var(--blue-deco)]">Your study zone.</span>{' '}
-              <span className="text-[var(--blue)]">Lock in.</span>
+              <span className="mt-2 inline-block -rotate-1 rounded-2xl bg-[var(--accent)] px-3 text-[var(--on-accent)]">Lock in.</span>
             </h1>
 
             {/* Small pill under heading showing actual next exam if permitted data exists */}
@@ -180,7 +180,7 @@ export default async function LandingPage() {
             <div className="lp-hero-rise flex justify-center" style={{ animationDelay: '240ms' }}>
               <Link
                 href="/dashboard"
-                className="motion-press inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-5 py-2.5 text-sm font-semibold text-[var(--blue)] hover:border-[var(--blue)] hover:bg-[var(--blue-soft)] transition-colors"
+                className="motion-press inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--accent)] px-6 py-3 text-base font-bold text-[var(--on-accent)] shadow-sm hover:bg-[var(--accent-hover)] transition-colors"
               >
                 <span>Launch Dashboard</span>
                 <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
@@ -213,9 +213,9 @@ export default async function LandingPage() {
                 <TiltStickerCard restRotateDeg={1} floatDelayMs={650} className="h-full">
                   <Link
                     href="/rescue-kit"
-                    className="block h-full rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-md hover:border-[var(--blue)]/60 hover:shadow-lg transition-colors"
+                    className="block h-full rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-md hover:border-[var(--accent)]/60 hover:shadow-lg transition-colors"
                   >
-                    <div className="flex items-center justify-between text-xs font-semibold text-[var(--blue)]">
+                    <div className="flex items-center justify-between text-xs font-semibold text-[var(--accent-text)]">
                       <span>Rescue Kit checklist</span>
                       <ListChecks size={16} strokeWidth={1.5} aria-hidden="true" />
                     </div>
@@ -233,9 +233,9 @@ export default async function LandingPage() {
                 <TiltStickerCard restRotateDeg={2} floatDelayMs={1300} className="h-full">
                   <Link
                     href="/leaderboard"
-                    className="block h-full rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-md hover:border-[var(--blue)]/60 hover:shadow-lg transition-colors"
+                    className="block h-full rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-md hover:border-[var(--accent)]/60 hover:shadow-lg transition-colors"
                   >
-                    <div className="flex items-center justify-between text-xs font-semibold text-[var(--blue)]">
+                    <div className="flex items-center justify-between text-xs font-semibold text-[var(--accent-text)]">
                       <span>Leaderboard preview</span>
                       <Medal size={16} strokeWidth={1.5} aria-hidden="true" />
                     </div>
@@ -295,9 +295,9 @@ export default async function LandingPage() {
                   direction={reversed ? 'right' : 'left'}
                   delayMs={Math.min(index * 55, 220)}
                 >
-                  <article className="motion-lift grid grid-cols-1 gap-6 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-8 md:grid-cols-12 md:items-center hover:border-[var(--blue)]/50">
+                  <article className="motion-lift grid grid-cols-1 gap-6 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-8 md:grid-cols-12 md:items-center hover:border-[var(--accent)]/50">
                     <div className={`space-y-3 md:col-span-7 ${reversed ? 'md:order-2' : ''}`}>
-                      <div className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--blue)]">
+                      <div className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--accent-text)]">
                         <Icon size={18} strokeWidth={1.5} aria-hidden="true" />
                         <span>{feature.title}</span>
                       </div>
@@ -308,7 +308,7 @@ export default async function LandingPage() {
                       <div className="pt-1">
                         <Link
                           href={feature.href}
-                          className="motion-press inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-[var(--blue)] hover:underline"
+                          className="motion-press inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-[var(--accent-text)] hover:underline"
                         >
                           <span>{feature.cta}</span>
                           <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
@@ -353,7 +353,7 @@ export default async function LandingPage() {
             <span>{APP_TAGLINE}</span>
           </div>
           <div className="flex items-center gap-4 text-xs">
-            <Link href="/privacy" className="font-medium text-[var(--blue)] hover:underline">
+            <Link href="/privacy" className="font-medium text-[var(--accent-text)] hover:underline">
               Privacy Policy
             </Link>
             <span>·</span>

@@ -4,7 +4,7 @@ import { useState } from 'react';
 export function AdminLogout() {
   const [error, setError] = useState(false);
   return <div>
-    <button className="ml-3 text-[var(--accent)] hover:underline" onClick={async () => {
+    <button className="ml-3 text-[var(--accent-text)] hover:underline" onClick={async () => {
       try {
         const response = await fetch('/api/auth/admin/logout', { method: 'POST' });
         if (!response.ok) throw new Error();

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Check, LockOpen, X } from 'lucide-react';
 import { useReducedMotion } from 'framer-motion';
 import { useStudent } from '@/components/auth/StudentProvider';
@@ -22,18 +22,31 @@ const MembershipIdentityContext = createContext<MembershipIdentityValue>({
 
 const STATE_CACHE_KEY = 'lockdin-membership-tier-cache';
 
+const noSubscription = () => () => {};
+const readCache = () => {
+  try {
+    return sessionStorage.getItem(STATE_CACHE_KEY);
+  } catch {
+    return null;
+  }
+};
+
+function fromCache(raw: string | null): MembershipIdentityValue {
+  try {
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (!parsed) return { tier: 'free', trial: null, loaded: false };
+    const tier: MembershipTier = parsed.trial ? 'launch' : parsed.premium ? 'premium' : 'free';
+    return { tier, trial: parsed.trial ?? null, loaded: true };
+  } catch {
+    return { tier: 'free', trial: null, loaded: false };
+  }
+}
+
 export function MembershipIdentityProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<MembershipIdentityValue>(() => {
-    try {
-      const raw = sessionStorage.getItem(STATE_CACHE_KEY);
-      if (!raw) return { tier: 'free', trial: null, loaded: false };
-      const parsed = JSON.parse(raw);
-      const tier: MembershipTier = parsed.trial ? 'launch' : parsed.premium ? 'premium' : 'free';
-      return { tier, trial: parsed.trial ?? null, loaded: true };
-    } catch {
-      return { tier: 'free', trial: null, loaded: false };
-    }
-  });
+  const [fetched, setState] = useState<MembershipIdentityValue | null>(null);
+  // The server cannot see the browser's cache, so it is only used once the page has hydrated.
+  const cached = useSyncExternalStore(noSubscription, readCache, () => null);
+  const state = useMemo(() => fetched ?? fromCache(cached), [fetched, cached]);
 
   useEffect(() => {
     let active = true;

@@ -120,12 +120,13 @@ export function gradeSessionQuestion({ question, studentAnswer }) {
   const qType = String(question.answerType || question.answer_type || question.question_type || question.questionType || 'mcq').toLowerCase();
 
   if (qType === 'mcq') {
-    const choice = Number(studentAnswer);
+    const choice = typeof studentAnswer === 'number' || /^\s*\d+\s*$/.test(String(studentAnswer)) ? Number(studentAnswer) : NaN;
+    const optionCount = Array.isArray(question.options) ? question.options.length : Infinity;
     const correctIdx = Number(question.correctIndex ?? question.correct ?? 0);
     const isCorrect = Number.isInteger(choice) && choice === correctIdx;
     return {
       correct: isCorrect,
-      valid: Number.isInteger(choice),
+      valid: Number.isInteger(choice) && choice >= 0 && choice < optionCount,
       feedback: question.explanation || '',
     };
   }

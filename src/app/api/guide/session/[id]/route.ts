@@ -4,6 +4,7 @@ import {
   getLockieSession,
   requireGuideSessionContext,
 } from '@/lib/guide/session-engine';
+import { publicSessionPayload } from '@/lib/guide/session-public.mjs';
 
 export async function GET(
   _request: Request,
@@ -13,7 +14,7 @@ export async function GET(
     const { ctx, disabledResponse } = await requireGuideSessionContext();
     if (!ctx) return disabledResponse!;
     const { id } = await context.params;
-    return json(await getLockieSession(ctx.db, ctx.profile.id, id));
+    return json(publicSessionPayload(await getLockieSession(ctx.db, ctx.profile.id, id)));
   } catch (error) {
     return failure(error);
   }

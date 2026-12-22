@@ -104,7 +104,7 @@ function statusPillClass(status: string) {
   if (status === 'failed') {
     return 'bg-[var(--danger-soft)] text-[var(--danger-text)] border-[var(--danger)]';
   }
-  return 'bg-[var(--blue-soft)] text-[var(--blue)] border-[var(--blue)]';
+  return 'bg-[var(--accent-soft)] text-[var(--accent-text)] border-[var(--accent)]';
 }
 
 export function AdminActivitySection({
@@ -217,7 +217,7 @@ export function AdminActivitySection({
                 onClick={() => setRange(value)}
                 className={`min-h-8 rounded-lg px-2.5 py-1 font-medium transition-colors ${
                   range === value
-                    ? 'bg-[var(--blue-soft)] text-[var(--blue)] font-semibold'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent-text)] font-semibold'
                     : 'text-[var(--text-2)] hover:text-[var(--text)]'
                 }`}
               >
@@ -227,7 +227,7 @@ export function AdminActivitySection({
           </div>
           <a
             href={csvHref}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--blue)]"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Export to CSV</span>
@@ -236,7 +236,7 @@ export function AdminActivitySection({
             type="button"
             onClick={() => void load()}
             disabled={loading}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--blue)] disabled:opacity-50"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
             <span>Refresh</span>
@@ -281,7 +281,7 @@ export function AdminActivitySection({
           <div className="rounded-xl border border-[var(--line)] bg-[var(--bg)] p-4 space-y-1">
             <div className="flex items-center justify-between text-xs text-[var(--text-2)]">
               <span>Students active today</span>
-              <Users className="h-4 w-4 text-[var(--blue)]" aria-hidden="true" />
+              <Users className="h-4 w-4 text-[var(--accent-text)]" aria-hidden="true" />
             </div>
             <div className="font-mono text-2xl font-bold tabular-nums text-[var(--text)]">
               {cards?.studentsActiveToday ?? 0}
@@ -292,7 +292,7 @@ export function AdminActivitySection({
           <div className="rounded-xl border border-[var(--line)] bg-[var(--bg)] p-4 space-y-1">
             <div className="flex items-center justify-between text-xs text-[var(--text-2)]">
               <span>AI questions asked today</span>
-              <Sparkles className="h-4 w-4 text-[var(--blue)]" aria-hidden="true" />
+              <Sparkles className="h-4 w-4 text-[var(--accent-text)]" aria-hidden="true" />
             </div>
             <div className="font-mono text-2xl font-bold tabular-nums text-[var(--text)]">
               {cards?.aiQuestionsToday ?? 0}
@@ -320,7 +320,7 @@ export function AdminActivitySection({
           <div className="rounded-xl border border-[var(--line)] bg-[var(--bg)] p-4 space-y-1">
             <div className="flex items-center justify-between text-xs text-[var(--text-2)]">
               <span>AI budget left this month</span>
-              <Activity className="h-4 w-4 text-[var(--blue)]" aria-hidden="true" />
+              <Activity className="h-4 w-4 text-[var(--accent-text)]" aria-hidden="true" />
             </div>
             <div className="font-mono text-2xl font-bold tabular-nums text-[var(--text)]">
               {cards?.budgetConfigured && cards.budgetLeftInr != null
@@ -339,7 +339,7 @@ export function AdminActivitySection({
       {/* Insights Panel */}
       {data && (
         <div className="rounded-xl border border-[var(--line)] bg-[var(--bg)] p-4 space-y-2">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[var(--blue)]">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[var(--accent-text)]">
             <BarChart3 className="h-4 w-4" aria-hidden="true" />
             <span>Plain-English Insights (calculated from recorded events)</span>
           </div>
@@ -372,7 +372,7 @@ export function AdminActivitySection({
                         </div>
                         <div className="h-2 w-full rounded-full bg-[var(--surface-2)] overflow-hidden">
                           <div
-                            className="h-full rounded-full bg-[var(--blue)]"
+                            className="h-full rounded-full bg-[var(--accent)]"
                             style={{ width: `${Math.max(4, Math.round((item.count / maxCount) * 100))}%` }}
                           />
                         </div>
@@ -399,7 +399,7 @@ export function AdminActivitySection({
                         <div
                           key={day.day}
                           title={`${day.day}: ${day.count} actions (₹${day.estimatedInr.toFixed(2)})`}
-                          className="flex-1 rounded-t bg-[var(--blue)]"
+                          className="flex-1 rounded-t bg-[var(--accent)]"
                           style={{ height: `${Math.max(6, Math.round((day.count / maxDay) * 100))}%` }}
                         />
                       ))}
@@ -427,7 +427,7 @@ export function AdminActivitySection({
                       <div className="truncate font-medium text-[var(--text)]">{s.studentName}</div>
                       <div className="truncate text-[var(--text-2)]">{s.studentEmail}</div>
                     </div>
-                    <span className="shrink-0 font-mono tabular-nums font-semibold text-[var(--blue)]">
+                    <span className="shrink-0 font-mono tabular-nums font-semibold text-[var(--accent-text)]">
                       {s.requests} actions
                     </span>
                   </li>
@@ -491,7 +491,7 @@ export function AdminActivitySection({
               </div>
               <button
                 type="submit"
-                className="min-h-9 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 py-1.5 font-semibold text-[var(--text)] hover:border-[var(--blue)]"
+                className="min-h-9 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 py-1.5 font-semibold text-[var(--text)] hover:border-[var(--accent)]"
               >
                 Search
               </button>
@@ -534,7 +534,7 @@ export function AdminActivitySection({
                         <div className="text-[var(--text-2)]">{row.studentEmail}</div>
                       )}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2 font-medium text-[var(--blue)]">
+                    <td className="whitespace-nowrap px-3 py-2 font-medium text-[var(--accent-text)]">
                       {row.featureLabel}
                     </td>
                     <td className="max-w-xs truncate px-3 py-2 text-[var(--text)]">
@@ -593,7 +593,7 @@ export function AdminActivitySection({
               </div>
               <div>
                 <dt className="text-[var(--text-2)]">Feature &amp; Action</dt>
-                <dd className="font-medium text-[var(--blue)]">{selectedRow.featureLabel} · {selectedRow.action}</dd>
+                <dd className="font-medium text-[var(--accent-text)]">{selectedRow.featureLabel} · {selectedRow.action}</dd>
               </div>
               <div>
                 <dt className="text-[var(--text-2)]">Result</dt>

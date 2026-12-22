@@ -11,7 +11,7 @@ export function ArtifactView({ active, children }: { active: boolean; children: 
     if (expanded) dialog.current?.showModal();
   }, [expanded]);
   return <>
-    {active && <button className="mb-4 flex items-center gap-2 text-xs text-[var(--blue)] hover:text-[var(--text)]" onClick={() => setExpanded(true)}><Maximize2 size={14} />Expand artifact</button>}
+    {active && <button className="mb-4 flex items-center gap-2 text-xs text-[var(--accent-text)] hover:text-[var(--text)]" onClick={() => setExpanded(true)}><Maximize2 size={14} />Expand artifact</button>}
     {!expanded && <div className={styles.artifact}>{children}</div>}
     {expanded && <dialog ref={dialog} aria-label="Study artifact" onCancel={() => setExpanded(false)} onClose={() => setExpanded(false)}
       className="m-auto w-[calc(100%-32px)] max-w-4xl max-h-[85dvh] rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] p-0 text-[var(--text)] backdrop:bg-black/75">

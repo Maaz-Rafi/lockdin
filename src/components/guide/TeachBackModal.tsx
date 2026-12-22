@@ -161,7 +161,7 @@ export function TeachBackModal({
               <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-sm font-bold">
-                    <CheckCircle2 size={16} className="text-[var(--blue)]" />
+                    <CheckCircle2 size={16} className="text-[var(--accent-text)]" />
                     Feedback Summary
                   </span>
                   <span className="font-mono text-sm font-bold text-[var(--accent-text)]">
@@ -183,7 +183,7 @@ export function TeachBackModal({
               </div>
 
               {showModel && assessment.modelAnswer && (
-                <div className="rounded-xl border border-[var(--blue)]/30 bg-[var(--blue-soft)] p-4 text-sm space-y-1">
+                <div className="rounded-xl border border-[var(--accent)]/30 bg-[var(--accent-soft)] p-4 text-sm space-y-1">
                   <p className="font-semibold">Short model answer</p>
                   <p className="type-notes">{assessment.modelAnswer}</p>
                 </div>
@@ -223,7 +223,7 @@ export function TeachBackModal({
                   className={`rounded-xl p-3.5 text-sm ${
                     turn.speaker === 'lockie'
                       ? 'border border-[var(--border)] bg-[var(--bg)]'
-                      : 'ml-6 bg-[var(--blue-soft)] text-[var(--text)]'
+                      : 'ml-6 bg-[var(--accent-soft)] text-[var(--text)]'
                   }`}
                 >
                   <p className="text-xs font-semibold text-[var(--text-2)] mb-1">

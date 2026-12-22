@@ -32,7 +32,7 @@ export function ChatMessage({space,message,reply,onReply,onParent,change,highlig
   return <li id={`hub-msg-${message.id}`} tabIndex={-1} onTouchStart={startPress} onTouchEnd={cancelPress} onTouchCancel={cancelPress} className={`group rounded-xl px-3 py-2.5 transition-colors hover:bg-[var(--surface-3)] ${highlight?'bg-[var(--accent-soft)]':''}`}>
     <div className="flex gap-2.5">
       {message.official ? (
-        <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-[var(--accent-soft)] text-xs font-semibold text-[var(--accent)]">
+        <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-[var(--accent-soft)] text-xs font-semibold text-[var(--accent-text)]">
           L
         </span>
       ) : (
@@ -51,7 +51,7 @@ export function ChatMessage({space,message,reply,onReply,onParent,change,highlig
           {message.author?.handle&&<span className="text-[var(--accent)]">@{message.author.handle}</span>}
           <time className="text-[var(--text-3)]" dateTime={message.created_at}>{new Date(message.created_at).toLocaleString('en-IN',{dateStyle:'short',timeStyle:'short'})}</time>
           {message.edited_at&&<span className="text-[var(--text-3)]">Edited</span>}
-          {message.pinned&&<span className="text-[var(--accent)] font-medium">Pinned</span>}
+          {message.pinned&&<span className="text-[var(--accent-text)] font-medium">Pinned</span>}
         </div>
         {message.parent_id&&<button className="my-1 block max-w-full truncate border-l-2 border-[var(--accent)] pl-2 text-left text-xs text-[var(--text-2)]" onClick={onParent}>
           {reply?.deleted_at?'Original message removed':reply?.body||'Jump to original message'}

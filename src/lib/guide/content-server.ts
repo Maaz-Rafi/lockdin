@@ -1,8 +1,8 @@
 import 'server-only';
-import OpenAI from 'openai';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { sha256 } from '@/lib/hub/server';
 import { aiOperation, getStudentAIAvailability } from '@/lib/ai/gateway';
+import { budgetedOpenAI } from '@/lib/ai/budgeted-openai';
 import { openAIModels, openAIRequest, openAITaskLimits } from '@/lib/ai/openai-responses.mjs';
 import { logActivity } from '@/lib/learning/activity-log';
 import { LearningError, rateLimit, type StudentContext } from '@/lib/learning/server';
@@ -175,7 +175,7 @@ export async function generateTopicConceptNotesDraft(
 
   const operation = aiOperation(context.db, context.profile.id, 'study', requestId);
   try {
-    const client = new OpenAI({ apiKey });
+    const client = budgetedOpenAI({ db: context.db, studentId: context.profile.id, task: 'study-pack' });
     const [maxOutput] = openAITaskLimits('study-pack', openAIModels[0]);
     const prompt = [
       `Create concise, structured BBA revision Concept Notes for "${topic.name}" (${subject?.name ?? 'TAPMI BBA'}).`,
@@ -353,7 +353,7 @@ export async function generateTopicExamQuestionsDraft(
 
   const operation = aiOperation(context.db, context.profile.id, 'admin', requestId);
   try {
-    const client = new OpenAI({ apiKey });
+    const client = budgetedOpenAI({ db: context.db, studentId: context.profile.id, task: 'admin-questions' });
     const [maxOutput] = openAITaskLimits('admin-questions', openAIModels[0]);
     const schema = {
       type: 'object',

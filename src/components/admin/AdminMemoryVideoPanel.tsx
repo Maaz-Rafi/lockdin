@@ -315,7 +315,7 @@ export function AdminMemoryVideoPanel({ subjects }: { subjects: SubjectOption[] 
                 className="flex flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="min-w-0">
-                  <div className="text-xs font-medium text-[var(--blue-on-surface)]">
+                  <div className="text-xs font-medium text-[var(--accent-text)]">
                     {item.subjects?.code} · {item.aid_type} · <strong>{item.status}</strong>
                   </div>
                   <div className="font-semibold text-[var(--text)]">{item.title}</div>
@@ -451,7 +451,7 @@ export function AdminMemoryVideoPanel({ subjects }: { subjects: SubjectOption[] 
                 className="flex flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="min-w-0">
-                  <div className="text-xs font-medium text-[var(--blue-on-surface)]">
+                  <div className="text-xs font-medium text-[var(--accent-text)]">
                     {vid.subjects?.code} · {vid.source_kind} · <strong>{vid.status}</strong>
                   </div>
                   <div className="font-semibold text-[var(--text)]">{vid.title}</div>

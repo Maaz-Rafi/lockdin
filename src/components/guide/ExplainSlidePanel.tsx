@@ -198,7 +198,7 @@ export function ExplainSlidePanel({
       <button
         type="button"
         onClick={() => onJumpToPage(targetPage)}
-        className="inline-flex min-h-7 items-center rounded-md border border-[var(--line-strong)] bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-semibold text-[var(--blue-on-surface)] hover:border-[var(--accent)]"
+        className="inline-flex min-h-7 items-center rounded-md border border-[var(--line-strong)] bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-text)] hover:border-[var(--accent)]"
       >
         Jump to p.{targetPage}
       </button>
@@ -249,7 +249,7 @@ export function ExplainSlidePanel({
               onClick={() => setActiveTab(id)}
               className={`min-h-8 rounded-lg px-2.5 text-xs font-semibold transition ${
                 activeTab === id
-                  ? 'bg-[var(--blue-strong)] text-white'
+                  ? 'bg-[var(--accent)] text-[var(--on-accent)]'
                   : 'text-[var(--text-2)] hover:bg-[var(--surface)] hover:text-[var(--text)]'
               }`}
             >
@@ -291,7 +291,7 @@ export function ExplainSlidePanel({
         {data && (data.status === 'processing' || data.status === 'queued') && (
           <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 space-y-2">
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-semibold text-[var(--blue-on-surface)]">
+              <span className="font-semibold text-[var(--accent-text)]">
                 Processing document guide…
               </span>
               <span className="font-mono tabular-nums text-[var(--text-2)]">
@@ -349,7 +349,7 @@ export function ExplainSlidePanel({
               >
                 {sections.examFocus.length > 0 && (
                   <div className="mt-3 border-t border-[var(--line)] pt-2.5">
-                    <p className="text-xs font-bold uppercase tracking-wide text-[var(--blue-on-surface)]">
+                    <p className="text-xs font-bold uppercase tracking-wide text-[var(--accent-text)]">
                       Exam Focus &amp; Takeaways
                     </p>
                     <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-[var(--text)]">
@@ -361,7 +361,7 @@ export function ExplainSlidePanel({
                 )}
                 {sections.beyondNotes.length > 0 && (
                   <div className="mt-3 rounded-xl border border-[var(--line-strong)] bg-[var(--surface-2)] p-2.5 text-xs text-[var(--text)]">
-                    <p className="font-bold text-[var(--blue-on-surface)]">Beyond your notes</p>
+                    <p className="font-bold text-[var(--accent-text)]">Beyond your notes</p>
                     <ul className="mt-1 list-disc space-y-1 pl-4">
                       {sections.beyondNotes.map((note, i) => (
                         <li key={i}>{note}</li>
@@ -380,7 +380,7 @@ export function ExplainSlidePanel({
                     className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 text-[var(--text)] space-y-1.5"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[var(--blue-on-surface)]">
+                      <span className="text-xs font-bold text-[var(--accent-text)]">
                         Slide/Page {step.pageNumber} · {step.title}
                       </span>
                       {jumpButton(step.pageNumber)}
@@ -471,7 +471,7 @@ export function ExplainSlidePanel({
 
             {followUps.map((item, idx) => (
               <div key={idx} className="space-y-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 text-xs">
-                <p className="font-bold text-[var(--blue-on-surface)]">You asked: {item.q}</p>
+                <p className="font-bold text-[var(--accent-text)]">You asked: {item.q}</p>
                 <AcademicPaperCard variant={hasMathContent(item.a) ? 'paper' : 'bubble'} content={item.a} />
               </div>
             ))}
@@ -535,7 +535,7 @@ export function ExplainSlidePanel({
             onChange={(e) => setFollowUpInput(e.target.value)}
             disabled={generating}
             placeholder={`Ask Lockie about this ${noun}...`}
-            className="min-h-10 flex-1 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 text-xs text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--blue)]"
+            className="min-h-10 flex-1 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 text-xs text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
           />
           <button
             type="submit"

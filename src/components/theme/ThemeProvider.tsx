@@ -188,7 +188,7 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
             title={`${label} theme`}
             className={`inline-flex min-h-9 min-w-9 items-center justify-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors ${
               active
-                ? 'bg-[var(--blue-soft)] text-[var(--blue)] font-semibold'
+                ? 'bg-[var(--accent-soft)] text-[var(--accent-text)] font-semibold'
                 : 'text-[var(--text-2)] hover:text-[var(--text)]'
             }`}
           >

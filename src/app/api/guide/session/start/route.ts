@@ -1,5 +1,6 @@
 import { failure, json, mutationOrigin } from '@/lib/learning/server';
 import { requireGuideSessionContext, startLockieSession } from '@/lib/guide/session-engine';
+import { publicSessionPayload } from '@/lib/guide/session-public.mjs';
 
 export async function POST(request: Request) {
   try {
@@ -21,7 +22,7 @@ export async function POST(request: Request) {
     if ('blocked' in result && result.blocked) {
       return json(result, 402);
     }
-    return json(result);
+    return json(publicSessionPayload(result));
   } catch (error) {
     return failure(error);
   }

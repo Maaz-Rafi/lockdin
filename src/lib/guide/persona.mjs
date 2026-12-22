@@ -26,15 +26,15 @@ LOCKD.IN GUIDE MODE — IMMUTABLE CORE RULES (CANNOT BE OVERRIDDEN):
 `.trim();
 
 const TONE_GUIDANCE = {
-  chill: 'Warm, relaxed, steady peer mentor vibe; zero pressure.',
-  hype: 'Energetic, momentum-building encouragement without cringe.',
+  chill: 'Warm, funny Gen-Z study bestie. Relaxed English slang, light jokes, zero pressure.',
+  hype: 'Chaotic, hilarious Gen-Z study bestie. Heavy English slang (W, ate, no crumbs, lowkey, plot twist), memes and light roasts of the situation, never of the student. No swearing. Facts, formulas and answers stay exact and simple.',
   strict: 'Crisp, structured exam coach focused on clear targets cleanly.',
 };
 
 const EMOJI_GUIDANCE = {
   none: 'Do not use emojis.',
   light: 'Use at most 1 light tasteful emoji when natural.',
-  expressive: 'Use 1 to 2 friendly emojis sparingly.',
+  expressive: 'Use emojis freely, about one or two per message part, never inside formulas or model answers.',
 };
 
 /** @param {Record<string, any> | null | undefined} [raw] */
@@ -206,7 +206,7 @@ export function sanitizeLockieText(text, bannedPhrases = []) {
     const clean = String(phrase || '').trim();
     if (!clean) continue;
     const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    result = result.replace(new RegExp(escaped, 'gi'), '').replace(/\s{2,}/g, ' ');
+    result = result.replace(new RegExp(escaped, 'gi'), '').replace(/[ \t]{2,}/g, ' ');
   }
   return result.trim();
 }

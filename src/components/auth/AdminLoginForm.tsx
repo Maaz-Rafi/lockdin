@@ -31,7 +31,7 @@ export function AdminLoginForm({ passwordEnabled, googleEnabled, error }: { pass
   }
   return <main className="min-h-screen flex items-center justify-center px-4 py-12">
     <section className="w-full max-w-md rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-8 space-y-5">
-      <Link href="/" className="inline-flex items-center gap-2 text-[var(--accent)] font-extrabold"><BrandMark />LOCKD.IN</Link>
+      <Link href="/" className="inline-flex items-center gap-2 text-[var(--accent-text)] font-extrabold"><BrandMark />LOCKD.IN</Link>
       <h1 className="text-2xl font-bold">Admin sign-in</h1>
       <p className="text-sm text-[var(--text-2)]">Use your authorized Google account or your separate admin password.</p>
       {message && <p role="alert" className="text-sm text-[var(--danger)]">{message}</p>}
@@ -43,7 +43,7 @@ export function AdminLoginForm({ passwordEnabled, googleEnabled, error }: { pass
         <button disabled={loading || !passwordEnabled} className="w-full rounded-lg bg-[var(--accent)] text-[var(--on-accent)] p-3 font-bold disabled:opacity-50">{loading ? 'Signing in…' : 'Unlock admin panel'}</button>
       </form>
       {!passwordEnabled && <p className="text-sm text-[var(--text-2)]">The admin password has not been set. The website owner must run <code>npm run admin:password</code> in the local project terminal.</p>}
-      <Link href="/login" className="block text-sm text-[var(--accent)]">Student sign-in</Link>
+      <Link href="/login" className="block text-sm text-[var(--accent-text)]">Student sign-in</Link>
     </section>
   </main>;
 }

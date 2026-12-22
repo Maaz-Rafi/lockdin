@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import {
   CheckCircle2,
   GitBranch,
@@ -22,20 +22,20 @@ import { AdminMemoryVideoPanel } from './AdminMemoryVideoPanel';
 import { useAdminSemester } from './AdminSemesterContext';
 import { sanitizeLockieText } from '@/lib/guide/persona.mjs';
 
-type AdminTab = 'settings' | 'sessions' | 'persona' | 'gates' | 'graph' | 'content' | 'knowledge' | 'memory_video' | 'analytics' | 'feedback';
+const ADMIN_TABS = ['settings', 'sessions', 'persona', 'gates', 'graph', 'content', 'knowledge', 'memory_video', 'analytics', 'feedback'] as const;
+type AdminTab = (typeof ADMIN_TABS)[number];
+const noSubscription = () => () => {};
 
 export function AdminGuideConsole({ initialTab }: { initialTab?: AdminTab } = {}) {
   const { matchesSubject } = useAdminSemester();
-  const [tab, setTab] = useState<AdminTab>(() => {
-    if (typeof window !== 'undefined') {
-      const requested = new URLSearchParams(window.location.search).get('tab');
-      const allowed: AdminTab[] = ['settings', 'sessions', 'persona', 'gates', 'graph', 'content', 'knowledge', 'memory_video', 'analytics', 'feedback'];
-      if (requested && allowed.includes(requested as AdminTab)) {
-        return requested as AdminTab;
-      }
-    }
-    return initialTab ?? 'settings';
-  });
+  const [picked, setTab] = useState<AdminTab | null>(null);
+  // Read after hydration, so the server and the browser first draw the same tab.
+  const linked = useSyncExternalStore(
+    noSubscription,
+    () => new URLSearchParams(window.location.search).get('tab'),
+    () => null,
+  );
+  const tab = picked ?? ADMIN_TABS.find((t) => t === linked) ?? initialTab ?? 'settings';
   const [statusMsg, setStatusMsg] = useState('');
   const [errMsg, setErrMsg] = useState('');
 
@@ -248,7 +248,7 @@ export function AdminGuideConsole({ initialTab }: { initialTab?: AdminTab } = {}
       </div>
 
       {statusMsg && (
-        <div role="status" className="rounded-xl border border-[var(--blue)] bg-[var(--blue-soft)] p-3 text-xs text-[var(--text)]">
+        <div role="status" className="rounded-xl border border-[var(--accent)] bg-[var(--accent-soft)] p-3 text-xs text-[var(--text)]">
           {statusMsg}
         </div>
       )}
@@ -279,7 +279,7 @@ export function AdminGuideConsole({ initialTab }: { initialTab?: AdminTab } = {}
             aria-selected={tab === key}
             onClick={() => setTab(key as AdminTab)}
             className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold ${
-              tab === key ? 'bg-[var(--blue-soft)] text-[var(--blue)]' : 'text-[var(--text-2)] hover:text-[var(--text)]'
+              tab === key ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]' : 'text-[var(--text-2)] hover:text-[var(--text)]'
             }`}
           >
             <Icon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -303,7 +303,7 @@ export function AdminGuideConsole({ initialTab }: { initialTab?: AdminTab } = {}
               type="checkbox"
               checked={settings.enabled}
               onChange={(e) => setSettings((s) => ({ ...s, enabled: e.target.checked }))}
-              className="h-4 w-4 accent-[var(--blue)]"
+              className="h-4 w-4 accent-[var(--accent)]"
             />
             <span>Enable Guide Mode globally (kept OFF by default until verified on staging)</span>
           </label>
@@ -386,7 +386,7 @@ export function AdminGuideConsole({ initialTab }: { initialTab?: AdminTab } = {}
                       void loadSettings();
                     }
                   }}
-                  className="rounded-lg bg-[var(--blue-soft)] px-3 text-xs font-semibold text-[var(--blue)]"
+                  className="rounded-lg bg-[var(--accent-soft)] px-3 text-xs font-semibold text-[var(--accent-text)]"
                 >
                   Add
                 </button>
@@ -561,7 +561,7 @@ export function AdminGuideConsole({ initialTab }: { initialTab?: AdminTab } = {}
                       <button
                         type="button"
                         onClick={() => void publishPersona(String(v.id))}
-                        className="rounded-lg border border-[var(--border)] px-2.5 py-1 font-semibold text-[var(--text)] hover:border-[var(--blue)]"
+                        className="rounded-lg border border-[var(--border)] px-2.5 py-1 font-semibold text-[var(--text)] hover:border-[var(--accent)]"
                       >
                         Restore as new
                       </button>
@@ -667,7 +667,7 @@ export function AdminGuideConsole({ initialTab }: { initialTab?: AdminTab } = {}
                     <button
                       type="button"
                       onClick={() => void saveGate(g)}
-                      className="min-h-9 rounded-lg bg-[var(--blue-soft)] px-3 font-semibold text-[var(--blue-on-surface)] hover:bg-[var(--blue-strong)] hover:text-white"
+                      className="min-h-9 rounded-lg bg-[var(--accent-soft)] px-3 font-semibold text-[var(--accent-text)] hover:bg-[var(--accent-hover)] hover:text-white"
                     >
                       Save
                     </button>
@@ -746,7 +746,7 @@ export function AdminGuideConsole({ initialTab }: { initialTab?: AdminTab } = {}
                 );
                 setNewTopicName('');
               }}
-              className="inline-flex min-h-10 items-center gap-1 rounded-xl bg-[var(--blue-soft)] px-3.5 text-xs font-semibold text-[var(--blue)]"
+              className="inline-flex min-h-10 items-center gap-1 rounded-xl bg-[var(--accent-soft)] px-3.5 text-xs font-semibold text-[var(--accent-text)]"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Add Topic (Draft)</span>
@@ -762,7 +762,7 @@ export function AdminGuideConsole({ initialTab }: { initialTab?: AdminTab } = {}
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex items-center gap-2">
                       <span className="font-semibold text-[var(--text)]">{String(t.name)}</span>
-                      <span className={`rounded-full px-2 py-0.5 font-semibold ${isPublished ? 'bg-[var(--blue-soft)] text-[var(--blue)]' : 'bg-[var(--accent-soft)] text-[var(--amber-soft-text)]'}`}>
+                      <span className={`rounded-full px-2 py-0.5 font-semibold ${isPublished ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]' : 'bg-[var(--accent-soft)] text-[var(--amber-soft-text)]'}`}>
                         {isPublished ? 'Approved' : 'Draft (Hidden)'}
                       </span>
                       {Boolean(t.admin_pin) && (
@@ -787,7 +787,7 @@ export function AdminGuideConsole({ initialTab }: { initialTab?: AdminTab } = {}
                     <button
                       type="button"
                       onClick={() => void runGraphAction({ action: 'set-topic-status', topicId: t.id, status: isPublished ? 'draft' : 'published' }, isPublished ? 'Moved back to draft' : 'Approved topic')}
-                      className="rounded-lg bg-[var(--blue-soft)] px-2.5 py-1 font-semibold text-[var(--blue)]"
+                      className="rounded-lg bg-[var(--accent-soft)] px-2.5 py-1 font-semibold text-[var(--accent-text)]"
                     >
                       {isPublished ? 'Unapprove' : 'Approve'}
                     </button>
@@ -813,7 +813,7 @@ export function AdminGuideConsole({ initialTab }: { initialTab?: AdminTab } = {}
                       <button
                         type="button"
                         onClick={() => void runGraphAction({ action: 'review-link', kind: 'resource', linkId: r.id, status: 'approved' }, 'Approved resource link')}
-                        className="rounded-lg bg-[var(--blue-soft)] px-2.5 py-1 font-semibold text-[var(--blue)]"
+                        className="rounded-lg bg-[var(--accent-soft)] px-2.5 py-1 font-semibold text-[var(--accent-text)]"
                       >
                         Approve
                       </button>
@@ -945,7 +945,7 @@ export function AdminGuideConsole({ initialTab }: { initialTab?: AdminTab } = {}
                         });
                         void loadFeedback();
                       }}
-                      className="rounded-lg bg-[var(--blue-soft)] px-2.5 py-1 font-semibold text-[var(--blue)]"
+                      className="rounded-lg bg-[var(--accent-soft)] px-2.5 py-1 font-semibold text-[var(--accent-text)]"
                     >
                       {item.status === 'resolved' ? 'Reopen' : 'Mark resolved'}
                     </button>

@@ -14,7 +14,7 @@ type Post = { id: string; title: string; content: string; subject_id: string | n
 type Reply = { id: string; parent_id: string | null; display_name: string; content: string | null; own: boolean;
   avatarKey?: string | null; avatarUrl?: string | null; avatarStatus?: 'preset' | 'approved' | 'rejected' | null };
 const field = 'w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] p-2.5 text-sm';
-const action = 'rounded-lg border border-[var(--line-strong)] px-3 py-2 text-xs hover:border-[var(--blue)] disabled:opacity-50';
+const action = 'rounded-lg border border-[var(--line-strong)] px-3 py-2 text-xs hover:border-[var(--accent)] disabled:opacity-50';
 const primary = 'rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-bold text-[var(--on-accent)] disabled:opacity-50';
 
 export function CommunityFeed({ kind }: { kind: 'topper' | 'doubt' }) {
@@ -153,7 +153,7 @@ function CommunityFeedView({ kind, linkedId }: { kind: 'topper' | 'doubt'; linke
         <button className={primary} onClick={() => { setEditing(null); setWriting(current => editing ? true : !current); }}><Plus className="mr-1 inline" size={15} />{topper ? 'Submit advice' : 'Ask a doubt'}</button>
       </header>
       {(error || (writing && catalogError)) && <p role="alert" className="text-sm text-[var(--danger-text)]">{error || catalogError}</p>}
-      {notice && <p role="status" className="text-sm text-[var(--blue)]">{notice}</p>}
+      {notice && <p role="status" className="text-sm text-[var(--accent-text)]">{notice}</p>}
       {writing && <form ref={editor} key={editing?.id ?? 'new'} onSubmit={savePost} className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
         <label className="block space-y-1"><span className="text-sm">Subject</span>
           <select className={field} name="subjectId" required defaultValue={editing?.subject_id ?? ''}>
@@ -181,7 +181,7 @@ function CommunityFeedView({ kind, linkedId }: { kind: 'topper' | 'doubt'; linke
       {loading && !posts.length && <p role="status">Loading {topper ? 'advice' : 'doubts'}…</p>}
       {!loading && !posts.length && !error && <p className="text-sm text-[var(--text-2)]">{topper ? 'No advice has been published.' : 'No doubts match this view.'}</p>}
       {posts.map(post => <article key={post.id} className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5">
-        <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--blue)]">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--accent-text)]">
           <StudentAvatar
             name={post.display_name}
             seed={post.display_name}

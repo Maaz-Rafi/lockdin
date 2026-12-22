@@ -245,7 +245,7 @@ export function ExamCountdown({
                   <p className="text-base sm:text-lg font-bold tracking-tight text-[var(--text)]">
                     {event.name}
                   </p>
-                  <span className="rounded-md border border-[var(--accent)] bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--accent)]">
+                  <span className="rounded-md border border-[var(--accent)] bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--accent-text)]">
                     Semester {event.semester}
                   </span>
                 </div>

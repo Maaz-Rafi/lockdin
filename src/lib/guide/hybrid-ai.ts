@@ -1,13 +1,14 @@
 import 'server-only';
 import { createHash, randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import OpenAI from 'openai';
+import { budgetedOpenAI } from '@/lib/ai/budgeted-openai';
 import { openAIModels, openAIUsage } from '@/lib/ai/openai-responses.mjs';
 import { provider } from '@/lib/ai/provider';
 import { isHybridGeminiEnabled, resolveStudentHybridChain } from '@/lib/ai/student-runtime-policy.mjs';
 import { streamStudyContent } from '@/lib/gemini/stream-study.mjs';
 import { normalizeUsage } from '@/lib/ai/usage.mjs';
 import { LearningError } from '@/lib/learning/server';
+import { parseModelJson, salvageJsonArray } from './model-json.mjs';
 
 export type HybridTier = 'lite' | 'flash' | 'frontier' | 'openai';
 
@@ -152,9 +153,7 @@ async function tryGeminiCascade(params: {
       const text = String(result.text || '').trim();
       if (!text) continue;
       if (params.expectJson) {
-        const jsonMatch = text.match(/\{[\s\S]*\}/);
-        if (!jsonMatch) continue;
-        JSON.parse(jsonMatch[0]);
+        if (!parseModelJson(text)) continue;
       }
 
       const usage = normalizeUsage(capturedUsage);
@@ -253,30 +252,50 @@ export async function runHybridGuideText(params: {
   }
 
   const model = params.openAIModelOverride || process.env.OPENAI_GUIDE_MODEL?.trim() || openAIModels[0];
-  const client = new OpenAI({ apiKey: openAIKey });
   const timeoutSignal = AbortSignal.timeout(timeoutMs);
   const sig = params.signal ? AbortSignal.any([params.signal, timeoutSignal]) : timeoutSignal;
+  const response = await openAIOrBudgetStop(params.db, params.studentId, params.task ?? 'source-guide', {
+    model,
+    instructions: params.instructions,
+    input: params.input,
+    max_output_tokens: maxOutputTokens,
+    reasoning: { effort: 'low' },
+    store: false,
+    ...(params.enableWebSearch ? { tools: [{ type: 'web_search' as const }] } : {}),
+  }, sig);
+  if (!response) return null;
 
-  const response = await client.responses.create(
-    {
-      model,
-      instructions: params.instructions,
-      input: params.input,
-      max_output_tokens: maxOutputTokens,
-      ...(params.enableWebSearch ? { tools: [{ type: 'web_search' as const }] } : {}),
-    } as Parameters<typeof client.responses.create>[0],
-    { signal: sig },
-  );
-
-  const outputText = unwrapAccidentalJsonContent(String((response as { output_text?: string }).output_text || ''));
+  const outputText = unwrapAccidentalJsonContent(String(response.output_text || ''));
   if (!outputText) return null;
-  const usage = openAIUsage((response as { usage?: unknown }).usage);
+  const usage = openAIUsage(response.usage);
   return {
     text: outputText,
     provider: 'openai',
     model,
     totalTokens: Number(usage.totalTokenCount ?? 0),
   };
+}
+
+type OpenAIReply = { output_text?: string; usage?: unknown };
+
+/** Runs one budgeted OpenAI call. Returns null when the student's allowance is used up. */
+async function openAIOrBudgetStop(
+  db: SupabaseClient,
+  studentId: string,
+  task: string,
+  payload: Record<string, unknown>,
+  signal: AbortSignal,
+): Promise<OpenAIReply | null> {
+  const client = budgetedOpenAI({ db, studentId, task });
+  try {
+    return (await client.responses.create(
+      payload as unknown as Parameters<typeof client.responses.create>[0],
+      { signal },
+    )) as OpenAIReply;
+  } catch (error) {
+    if (error instanceof LearningError && error.code === 'AI_QUOTA_EXCEEDED') return null;
+    throw error;
+  }
 }
 
 export async function runHybridGuideJson<T = Record<string, unknown>>(params: {
@@ -290,6 +309,8 @@ export async function runHybridGuideJson<T = Record<string, unknown>>(params: {
   maxOutputTokens?: number;
   timeoutMs?: number;
   signal?: AbortSignal;
+  /** Name of the array that matters: complete items are kept even when the reply was cut off. */
+  salvageKey?: string;
 }): Promise<{ data: T; rawText: string; provider: 'gemini' | 'openai'; model: string; totalTokens: number } | null> {
   const maxOutputTokens = params.maxOutputTokens ?? 1800;
   const timeoutMs = params.timeoutMs ?? 28000;
@@ -309,10 +330,10 @@ export async function runHybridGuideJson<T = Record<string, unknown>>(params: {
   });
 
   if (geminiHit) {
-    const match = geminiHit.text.match(/\{[\s\S]*\}/);
-    if (match) {
+    const data = parseModelJson(geminiHit.text);
+    if (data) {
       return {
-        data: JSON.parse(match[0]) as T,
+        data: data as T,
         rawText: geminiHit.text,
         provider: 'gemini',
         model: geminiHit.model,
@@ -325,27 +346,29 @@ export async function runHybridGuideJson<T = Record<string, unknown>>(params: {
   if (!openAIKey) return null;
 
   const model = process.env.OPENAI_GUIDE_MODEL?.trim() || openAIModels[0];
-  const client = new OpenAI({ apiKey: openAIKey });
   const timeoutSignal = AbortSignal.timeout(timeoutMs);
   const sig = params.signal ? AbortSignal.any([params.signal, timeoutSignal]) : timeoutSignal;
-
-  const response = await client.responses.create(
-    {
-      model,
-      instructions: `${params.instructions}\nReturn ONLY valid JSON.`,
-      input: params.input,
-      max_output_tokens: maxOutputTokens,
-      text: { format: { type: 'json_object' } },
-    },
-    { signal: sig },
-  );
+  const response = await openAIOrBudgetStop(params.db, params.studentId, params.task ?? 'source-guide', {
+    model,
+    instructions: `${params.instructions}\nReturn ONLY valid JSON.`,
+    input: params.input,
+    max_output_tokens: maxOutputTokens,
+    reasoning: { effort: 'low' },
+    store: false,
+    text: { format: { type: 'json_object' } },
+  }, sig);
+  if (!response) return null;
 
   const rawText = String(response.output_text || '').trim();
-  const match = rawText.match(/\{[\s\S]*\}/);
-  if (!match) return null;
+  let data = parseModelJson(rawText);
+  if (!data && params.salvageKey) {
+    const items = salvageJsonArray(rawText, params.salvageKey);
+    if (items.length) data = { [params.salvageKey]: items };
+  }
+  if (!data) return null;
   const usage = openAIUsage(response.usage);
   return {
-    data: JSON.parse(match[0]) as T,
+    data: data as T,
     rawText,
     provider: 'openai',
     model,

@@ -122,7 +122,7 @@ export function Workspace() {
             {[...new Set(channels.map(item=>item.category))].map(category=><details key={category} open>
               <summary className="mb-1 cursor-pointer text-xs font-semibold uppercase tracking-wide text-[var(--text-2)]">{category}</summary>
               {channels.filter(item=>item.category===category).map(item=><button key={item.id}
-                className={'flex w-full items-center gap-1.5 rounded-md px-2 py-2 text-left text-sm hover:bg-[var(--surface-3)] '+(space?.id===item.id?'bg-[var(--blue-soft)] text-[var(--blue)] font-semibold':'')}
+                className={'flex w-full items-center gap-1.5 rounded-md px-2 py-2 text-left text-sm hover:bg-[var(--surface-3)] '+(space?.id===item.id?'bg-[var(--accent-soft)] text-[var(--accent-text)] font-semibold':'')}
                 aria-current={space?.id===item.id?'true':undefined} onClick={()=>open(item.id)}><Hash size={14} className="shrink-0"/>
                 <span className="min-w-0 flex-1 truncate">{item.name}</span>
                 {item.muted&&<span className="text-xs text-[var(--text-2)]">Muted</span>}

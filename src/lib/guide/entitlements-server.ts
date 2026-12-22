@@ -119,7 +119,8 @@ export async function checkEntitlement(
       .select('usage_date_ist, usage_kind')
       .eq('user_id', userId)
       .eq('feature_key', featureKey),
-    ['guide_chat', 'explain_this', 'concept_notes', 'likely_questions', 'quiz_generation', 'guide_session'].includes(featureKey)
+    // 'guide_session' is not listed: with AI off, Lockie still teaches from notes and the question bank.
+    ['guide_chat', 'explain_this', 'concept_notes', 'likely_questions', 'quiz_generation'].includes(featureKey)
       ? getStudentAIAvailability(db, userId)
       : Promise.resolve(null),
     db.from('profiles').select('status').eq('id', userId).maybeSingle(),

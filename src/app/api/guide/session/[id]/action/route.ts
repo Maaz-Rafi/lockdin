@@ -3,10 +3,13 @@ import {
   actionLockieSession,
   requireGuideSessionContext,
 } from '@/lib/guide/session-engine';
+import { publicSessionPayload } from '@/lib/guide/session-public.mjs';
 
 function sseEvent(event: string, data: unknown): string {
   return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 }
+
+export const maxDuration = 120;
 
 export async function POST(
   request: Request,
@@ -26,7 +29,7 @@ export async function POST(
 
     const wantsStream = (request.headers.get('accept') || '').includes('text/event-stream');
     if (!wantsStream) {
-      return json(await actionLockieSession(ctx.db, ctx.profile, id, body));
+      return json(publicSessionPayload(await actionLockieSession(ctx.db, ctx.profile, id, body)));
     }
 
     const encoder = new TextEncoder();
@@ -42,16 +45,16 @@ export async function POST(
         };
 
         try {
-          send('status', { phase: 'resolving_context', message: 'Locking chapter & topic context…' });
+          send('status', { phase: 'resolving_context', message: 'Finding your spot 📍' });
           const heartbeat = setInterval(() => {
-            send('status', { phase: 'drafting_lesson', message: 'Lockie is writing your explanation…' });
+            send('status', { phase: 'drafting_lesson', message: 'Lockie is cooking up your explanation 🧑‍🍳' });
           }, 4000);
 
           try {
-            send('status', { phase: 'retrieving_notes', message: 'Checking chapter notes & official guides…' });
+            send('status', { phase: 'retrieving_notes', message: 'Raiding your chapter notes 📚' });
             const result = await actionLockieSession(ctx.db, ctx.profile, id, body);
             if (!request.signal.aborted) {
-              send('final', result);
+              send('final', publicSessionPayload(result));
             }
           } finally {
             clearInterval(heartbeat);

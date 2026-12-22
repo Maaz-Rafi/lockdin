@@ -1,6 +1,7 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
-import OpenAI from 'openai';
+import type OpenAI from 'openai';
+import { budgetedOpenAI } from '@/lib/ai/budgeted-openai';
 import { getStudentAIAvailability } from '@/lib/ai/gateway';
 import { openAIModels, openAIUsage } from '@/lib/ai/openai-responses.mjs';
 import { checkMinorPromptSafety } from '@/lib/ai/safety.mjs';
@@ -228,7 +229,7 @@ export async function handleGuideChatRequest(request: Request) {
 
       try {
         send('lockie_state', { state: 'thinking' });
-        const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+        const client = budgetedOpenAI({ db: context.db, studentId: context.profile.id, task: 'source-guide' });
 
         let conversationItems: OpenAI.Responses.ResponseInputItem[] = priorTurns.map((t) => ({
           role: t.role,

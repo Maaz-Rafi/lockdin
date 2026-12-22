@@ -143,7 +143,7 @@ export function AdminGuideAvatarPanel({
             type="checkbox"
             checked={config.enabled}
             onChange={(e) => setConfig({ ...config, enabled: e.target.checked })}
-            className="h-4 w-4 accent-[var(--blue)]"
+            className="h-4 w-4 accent-[var(--accent)]"
           />
           <span>Enable Lockie Avatar globally</span>
         </label>
@@ -172,7 +172,7 @@ export function AdminGuideAvatarPanel({
             type="checkbox"
             checked={config.teaser_enabled}
             onChange={(e) => setConfig({ ...config, teaser_enabled: e.target.checked })}
-            className="h-4 w-4 accent-[var(--blue)]"
+            className="h-4 w-4 accent-[var(--accent)]"
           />
           <span>Show logged-out Guide teaser on landing page</span>
         </label>
@@ -217,7 +217,7 @@ export function AdminGuideAvatarPanel({
                 <option key={s} value={s}>{s}</option>
               ))}
             </select>
-            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-xs font-semibold text-[var(--text)] hover:border-[var(--blue)]">
+            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]">
               <Upload size={14} />
               <span>Choose .webp</span>
               <input

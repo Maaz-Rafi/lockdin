@@ -79,7 +79,7 @@ export function NudgeAndInsightsPanel() {
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Bell size={16} className="text-[var(--blue)]" />
+            <Bell size={16} className="text-[var(--accent-text)]" />
             <h2 className="text-sm font-bold text-[var(--text)]">Personal Study Nudges</h2>
           </div>
           <label className="inline-flex min-h-11 items-center gap-2 text-xs font-medium text-[var(--text)] cursor-pointer">
@@ -88,7 +88,7 @@ export function NudgeAndInsightsPanel() {
               checked={optedIn}
               disabled={savingPref}
               onChange={(e) => void toggleOptIn(e.target.checked)}
-              className="h-4 w-4 accent-[var(--blue)]"
+              className="h-4 w-4 accent-[var(--accent)]"
             />
             <span>{optedIn ? 'Enabled' : 'Opt in'}</span>
           </label>
@@ -114,7 +114,7 @@ export function NudgeAndInsightsPanel() {
               </button>
             </div>
             <div className="flex items-center gap-2">
-              <Link href={n.action_href} className="text-xs font-semibold text-[var(--blue-on-surface)] underline">
+              <Link href={n.action_href} className="text-xs font-semibold text-[var(--accent-text)] underline">
                 Open now
               </Link>
               <button
@@ -132,7 +132,7 @@ export function NudgeAndInsightsPanel() {
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Users size={16} className="text-[var(--blue)]" />
+            <Users size={16} className="text-[var(--accent-text)]" />
             <h2 className="text-sm font-bold text-[var(--text)]">Batch Insights</h2>
           </div>
           <span className="inline-flex items-center gap-1 text-xs text-[var(--text-2)]">

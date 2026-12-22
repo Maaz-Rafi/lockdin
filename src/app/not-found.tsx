@@ -14,7 +14,7 @@ export default function NotFoundPage() {
           </span>
         </div>
 
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--blue-soft)] text-[var(--blue)]">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--accent-soft)] text-[var(--accent-text)]">
           <Compass size={24} strokeWidth={1.6} aria-hidden="true" />
         </div>
 
@@ -35,7 +35,7 @@ export default function NotFoundPage() {
           </Link>
           <Link
             href="/vault"
-            className="motion-press inline-flex min-h-11 items-center rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--text)] hover:border-[var(--blue)] transition-colors"
+            className="motion-press inline-flex min-h-11 items-center rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--text)] hover:border-[var(--accent)] transition-colors"
           >
             Open Vault
           </Link>

@@ -1,7 +1,8 @@
 import 'server-only';
-import OpenAI from 'openai';
+import { SHORT_VOICE } from './lockie-voice.mjs';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { aiOperation, getStudentAIAvailability } from '@/lib/ai/gateway';
+import { budgetedOpenAI } from '@/lib/ai/budgeted-openai';
 import { openAIModels, openAIRequest, openAITaskLimits } from '@/lib/ai/openai-responses.mjs';
 import { logActivity } from '@/lib/learning/activity-log';
 import { LearningError, rateLimit, type StudentContext } from '@/lib/learning/server';
@@ -206,7 +207,7 @@ export async function respondTeachBackTurn(
   if (!apiKey) throw new LearningError(503, 'AI provider is not configured.', 'AI_NOT_CONFIGURED');
 
   const operation = aiOperation(context.db, context.profile.id, 'study', requestId);
-  const client = new OpenAI({ apiKey });
+  const client = budgetedOpenAI({ db: context.db, studentId: context.profile.id, task: 'study-basic' });
   const [maxOutput] = openAITaskLimits('study-basic', openAIModels[0]);
 
   const schema = {
@@ -224,6 +225,7 @@ export async function respondTeachBackTurn(
 
   const prompt = [
     `You are Lockie acting as a friendly, slightly confused BBA student learning "${topic.name}" from the user.`,
+    SHORT_VOICE,
     `Rules:`,
     `- Acknowledge what the student explained accurately according to the approved notes.`,
     `- Never shame or grade their intelligence or English style; simple English is great.`,
@@ -308,7 +310,7 @@ export async function completeTeachBackSession(
   if (!apiKey) throw new LearningError(503, 'AI provider is not configured.', 'AI_NOT_CONFIGURED');
 
   const operation = aiOperation(context.db, context.profile.id, 'evaluation', requestId);
-  const client = new OpenAI({ apiKey });
+  const client = budgetedOpenAI({ db: context.db, studentId: context.profile.id, task: 'study-basic' });
   const [maxOutput] = openAITaskLimits('study-basic', openAIModels[0]);
 
   const schema = {

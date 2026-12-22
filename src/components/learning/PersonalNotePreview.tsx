@@ -49,7 +49,7 @@ export function PersonalNotePreview({
           const cited = index + 1 === paragraph;
           return <p key={index} ref={cited ? citedParagraph : undefined}
             className={cited ? 'rounded border border-[var(--accent)] bg-[var(--accent-soft)] p-2' : undefined}>
-            {cited && <span className="mb-1 block text-xs text-[var(--accent)]">Cited paragraph {paragraph}</span>}
+            {cited && <span className="mb-1 block text-xs text-[var(--accent-text)]">Cited paragraph {paragraph}</span>}
             {part}
           </p>;
         })}

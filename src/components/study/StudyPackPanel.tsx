@@ -144,7 +144,7 @@ export function StudyPackPanel({ state, renderNotes }: {
   const chapters = pack?.chapters ?? draft?.chapters ?? [];
   const readable = chapters.filter(chapter => chapter.parts.length);
   const ready = readable.filter(chapter => chapter.parts.every((_, index) => pack?.results[`${chapter.id}:${index + 1}`])).length;
-  const button = 'rounded-md border border-[var(--line-strong)] px-3 py-2 text-sm disabled:opacity-50 hover:border-[var(--blue)]';
+  const button = 'rounded-md border border-[var(--line-strong)] px-3 py-2 text-sm disabled:opacity-50 hover:border-[var(--accent)]';
   return (
     <section className="my-3 min-w-0 space-y-3 rounded-xl border border-[var(--line)] p-3" aria-label="Study pack">
       <div className="flex flex-wrap items-center justify-between gap-2">

@@ -63,7 +63,7 @@ export function Composer({space,reply,clearReply,onSend,onTyping}:{space:Space;r
     await deliver();
   }
   return <form className="grid gap-2 border-t border-[var(--line)] p-3" onSubmit={event=>{event.preventDefault();void send();}}>
-    {reply&&<div className="flex items-center gap-2 text-xs text-[var(--blue)]">
+    {reply&&<div className="flex items-center gap-2 text-xs text-[var(--accent-text)]">
       <span className="min-w-0 truncate">Replying to {reply.author?.name||'a message'} · {reply.body}</span>
       <button type="button" className={button} onClick={clearReply}>Cancel reply</button>
     </div>}

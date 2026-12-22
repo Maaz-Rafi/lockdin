@@ -258,7 +258,7 @@ export function AdminSemesterSelector() {
         </label>
       )}
       <label className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1 text-xs">
-        <Calendar className="h-3.5 w-3.5 text-[var(--blue)]" aria-hidden="true" />
+        <Calendar className="h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />
         <span className="sr-only">Filter admin console by semester</span>
         <select
           aria-label="Global Admin Semester Filter"

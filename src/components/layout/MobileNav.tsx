@@ -140,7 +140,7 @@ export function MobileNav({
                         className={cn(
                           'flex items-center gap-3 px-3 min-h-11 rounded-xl text-sm font-medium transition-colors',
                           isActive
-                            ? 'bg-[var(--blue-soft)] text-[var(--text)]'
+                            ? 'bg-[var(--accent-soft)] font-semibold text-[var(--amber-soft-text)]'
                             : 'text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--surface-3)]',
                         )}
                       >
@@ -150,7 +150,7 @@ export function MobileNav({
                           aria-hidden="true"
                           className={cn(
                             'shrink-0',
-                            isActive ? 'text-[var(--blue)]' : 'text-[var(--text-2)]',
+                            isActive ? 'text-[var(--accent-text)]' : 'text-[var(--text-2)]',
                           )}
                         />
                         <span>{item.title}</span>
@@ -171,7 +171,7 @@ export function MobileNav({
                   className={cn(
                     'flex items-center gap-3 px-3 min-h-11 rounded-xl text-sm font-semibold transition-colors',
                     lockdActive
-                      ? 'bg-[var(--blue-soft)] text-[var(--text)]'
+                      ? 'bg-[var(--accent-soft)] font-semibold text-[var(--amber-soft-text)]'
                       : 'text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--surface-3)]',
                   )}
                 >
@@ -202,7 +202,7 @@ export function MobileNav({
               aria-current={isActive ? 'page' : undefined}
               className={cn(
                 'flex flex-col items-center justify-center min-h-11 min-w-11 py-1 px-2.5 rounded-xl text-xs font-medium transition-colors',
-                isActive ? 'text-[var(--blue)]' : 'text-[var(--text-2)] hover:text-[var(--text)]',
+                isActive ? 'text-[var(--accent-text)]' : 'text-[var(--text-2)] hover:text-[var(--text)]',
               )}
             >
               <Icon size={20} strokeWidth={1.5} className="mb-0.5" aria-hidden="true" />
@@ -218,7 +218,7 @@ export function MobileNav({
           aria-label="More navigation"
           className={cn(
             'flex flex-col items-center justify-center min-h-11 min-w-11 py-1 px-2.5 rounded-xl text-xs font-medium transition-colors',
-            drawerOpen ? 'text-[var(--blue)]' : 'text-[var(--text-2)] hover:text-[var(--text)]',
+            drawerOpen ? 'text-[var(--accent-text)]' : 'text-[var(--text-2)] hover:text-[var(--text)]',
           )}
         >
           <Menu size={20} strokeWidth={1.5} className="mb-0.5" aria-hidden="true" />

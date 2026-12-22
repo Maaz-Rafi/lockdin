@@ -174,7 +174,7 @@ export function MembershipPage({ account = false }: { account?: boolean }) {
             : 'One prepaid membership. Renew only when you choose.'}
         </p>
         <Link
-          className="inline-flex min-h-11 items-center text-sm font-semibold text-[var(--accent)] hover:underline"
+          className="inline-flex min-h-11 items-center text-sm font-semibold text-[var(--accent-text)] hover:underline"
           href={account ? '/premium' : '/my-subscription'}
         >
           {account ? 'Explore Premium plans' : 'My Subscription'}
@@ -275,7 +275,7 @@ export function MembershipPage({ account = false }: { account?: boolean }) {
                     <div className="flex items-center justify-between gap-2">
                       <h2 className="type-card-title text-[var(--text)]">{item.name}</h2>
                       {item.featured && (
-                        <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent)]">
+                        <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent-text)]">
                           Popular
                         </span>
                       )}
@@ -451,7 +451,7 @@ export function MembershipPage({ account = false }: { account?: boolean }) {
                     key={group.title}
                     className="motion-lift rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-4 space-y-2"
                   >
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--accent-text)]">
                       {group.title}
                     </h3>
                     <ul className="space-y-1.5 text-sm text-[var(--text-2)]">

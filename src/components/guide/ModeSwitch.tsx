@@ -50,7 +50,7 @@ export function ModeSwitch({ compact = false }: { compact?: boolean }) {
         aria-pressed={effectiveMode === 'classic'}
         className={`inline-flex min-h-9 items-center rounded-full px-2.5 text-xs font-semibold transition-colors whitespace-nowrap ${
           effectiveMode === 'classic'
-            ? 'bg-[var(--blue-soft)] text-[var(--blue)]'
+            ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
             : 'text-[var(--text-2)] hover:text-[var(--text)]'
         }`}
       >

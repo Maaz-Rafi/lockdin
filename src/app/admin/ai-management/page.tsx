@@ -116,7 +116,7 @@ export default function AIManagement() {
           subtitle="Clear daily activity, cost in INR, monthly budget status, and plain-English insights."
         />
         <details className={box}>
-          <summary className="cursor-pointer font-semibold text-sm text-[var(--blue)]">Show technical details</summary>
+          <summary className="cursor-pointer font-semibold text-sm text-[var(--accent-text)]">Show technical details</summary>
           <div className="mt-4 space-y-3">
             <h2 className="font-semibold">{data.config.enforce&&data.enforcementApproved?'Quota enforcement':'AI spending'}</h2>
             <div className="grid gap-3 sm:grid-cols-3">{Object.entries({

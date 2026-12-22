@@ -147,7 +147,7 @@ export function BattleLobby(){
     {data?.paid&&<section className="grid gap-2"><h2 className="font-semibold">Live Battle Lobby</h2>
       {!data.lobby.length&&<p className={card}>No public rooms yet. Create a room and challenge the community.</p>}
       {data.lobby.map(item=><article key={item.id} className={card+' flex flex-wrap items-center justify-between gap-2'}>
-        <RoomInfo item={item}/><div className="flex items-center gap-2"><span className="text-xs text-[var(--accent)]">{names[item.status]??item.status}</span>
+        <RoomInfo item={item}/><div className="flex items-center gap-2"><span className="text-xs text-[var(--accent-text)]">{names[item.status]??item.status}</span>
           {item.status==='waiting'&&<button type="button" className={joining===item.id?'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[var(--accent)] bg-[var(--surface-3)] px-4 py-2 text-sm font-semibold text-[var(--accent)] cursor-wait':primary} disabled={joining!==null} onClick={()=>void join(item.id)}>{joining===item.id&&<Loader2 className="h-4 w-4 animate-spin"/>}{joining===item.id?'Joining…':'Join battle'}</button>}</div>
       </article>)}</section>}
     {data&&<section className="grid gap-2"><h2 className="font-semibold">Your battles</h2>
@@ -213,7 +213,7 @@ export function CreateBattle({initialSubject='',initialChapter='',initialDifficu
         <Label text="Room visibility"><select className={field} name="visibility" defaultValue="public">
           <option value="public">Public lobby</option><option value="private">Invitation only</option></select></Label>
       </div>
-      <button className={busy?'justify-self-start inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[var(--accent)] bg-[var(--surface-3)] px-4 py-2 text-sm font-semibold text-[var(--accent)] cursor-wait':'justify-self-start '+primary} disabled={busy||!subject}>
+      <button className={busy?'justify-self-start inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[var(--accent)] bg-[var(--surface-3)] px-4 py-2 text-sm font-semibold text-[var(--accent-text)] cursor-wait':'justify-self-start '+primary} disabled={busy||!subject}>
         {busy&&<Loader2 className="h-4 w-4 animate-spin"/>}
         <span role="status">{busy?'Creating room…':'Create room'}</span>
       </button>
@@ -396,22 +396,22 @@ export function BattleRoom({id,showResults=false}:{id:string;showResults?:boolea
       <header className={card+' flex flex-wrap items-start justify-between gap-3'}>
         <div><h1 className="break-words text-2xl font-bold">{terminated&&showResults?'Battle results':state.subject}</h1>
           <p className="text-sm capitalize text-[var(--text-2)]">{state.difficulty} · {state.question_count} questions · {state.timer}s</p></div>
-        <span className="rounded-md bg-[var(--blue-soft)] px-2 py-1 text-xs font-medium text-[var(--blue)]">{names[state.status]??state.status}</span>
+        <span className="rounded-md bg-[var(--accent-soft)] px-2 py-1 text-xs font-medium text-[var(--accent-text)]">{names[state.status]??state.status}</span>
       </header>
       {state.chapter&&<p className="text-sm text-[var(--text-2)]">{state.chapter}</p>}
       {state.status==='active'&&state.round!==null&&<progress aria-label="Match progress" max={state.question_count} value={state.round+(state.question?.correct===undefined?0:1)}
-        className="h-1.5 w-full overflow-hidden rounded-full accent-[var(--blue)]"/>}
+        className="h-1.5 w-full overflow-hidden rounded-full accent-[var(--accent)]"/>}
       {state.status!=='expired'&&<section className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-4" aria-label="Battle scoreboard">
         <PlayerCard name={hostName} seed={state.host} avatar={state.hostAvatar} you={state.mine} points={state.host_score} info={playerInfo(state,true)}/>
-        <span aria-hidden="true" className="text-xs font-bold text-[var(--blue)]">VS</span>
+        <span aria-hidden="true" className="text-xs font-bold text-[var(--accent-text)]">VS</span>
         <PlayerCard name={guestName} seed={state.guest ?? guestName} avatar={state.guestAvatar ?? undefined} you={!state.mine} points={state.guest_score} info={playerInfo(state,false)}/>
       </section>}
       {state.status==='waiting'&&<section className={card+' grid gap-3'}>
         <h2 className="font-semibold">Waiting room</h2>
         {!state.guest&&<p className="text-sm">Waiting for an opponent.</p>}
-        {state.preparing&&<div role="status" className="grid gap-2 rounded-xl border border-[var(--blue)] bg-[var(--blue-soft)] px-3.5 py-2.5 text-sm font-medium text-[var(--blue)]">
-          <div className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin text-[var(--blue)]"/><span>Preparing questions…</span></div>
-          <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--bg)]" aria-hidden="true"><div className="h-full w-2/5 mx-auto rounded-full bg-[var(--blue)] animate-pulse"/></div>
+        {state.preparing&&<div role="status" className="grid gap-2 rounded-xl border border-[var(--accent)] bg-[var(--accent-soft)] px-3.5 py-2.5 text-sm font-medium text-[var(--accent-text)]">
+          <div className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin text-[var(--accent-text)]"/><span>Preparing questions…</span></div>
+          <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--bg)]" aria-hidden="true"><div className="h-full w-2/5 mx-auto rounded-full bg-[var(--accent)] animate-pulse"/></div>
         </div>}
         <ErrorLine text={state.preparation_error??''}/>
         {eligibleToPrepare&&state.mine&&(state.preparation_error||prepareFailed)&&!state.preparing&&<button className={primary+' justify-self-start'}
@@ -447,7 +447,7 @@ export function BattleRoom({id,showResults=false}:{id:string;showResults?:boolea
       </p>}
       {state.status==='active'&&state.question&&state.round!==null&&<section className={card+' grid gap-3'}>
         <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm">Question {state.round+1} / {state.question_count}</span>
-          <span className={'flex items-center gap-1 rounded-full border px-3 py-1 text-sm tabular-nums '+(seconds<=5?'border-[var(--danger)] text-[var(--danger-text)]':'border-[var(--blue)] text-[var(--blue)]')} aria-label={seconds+' seconds remaining'}><Clock size={15}/>{seconds}s</span></div>
+          <span className={'flex items-center gap-1 rounded-full border px-3 py-1 text-sm tabular-nums '+(seconds<=5?'border-[var(--danger)] text-[var(--danger-text)]':'border-[var(--accent)] text-[var(--accent-text)]')} aria-label={seconds+' seconds remaining'}><Clock size={15}/>{seconds}s</span></div>
         <h2 className="whitespace-pre-wrap break-words font-semibold">{state.question.question}</h2>
         <KahootChoices
           options={state.question.options}
@@ -480,10 +480,10 @@ export function BattleRoom({id,showResults=false}:{id:string;showResults?:boolea
           <>{!state.results?.length&&<p className="text-sm text-[var(--text-2)]">No rounds were revealed.</p>}
           {state.results?.map(item=><article className="grid gap-2 rounded-lg border border-[var(--line)] p-3" key={item.round}>
             <h3 className="break-words font-semibold">{item.round+1}. {item.question}</h3>
-            <p className="text-sm text-[var(--accent)]">Correct answer · {item.options[item.correct]}</p>
+            <p className="text-sm text-[var(--accent-text)]">Correct answer · {item.options[item.correct]}</p>
             <p className="text-xs text-[var(--text-2)]">Your answer · {item.choice===null?'Missed':item.options[item.choice]}</p>
             <p className="whitespace-pre-wrap break-words text-sm">{item.explanation}</p>
-            {item.source&&<p className="break-words text-xs text-[var(--accent)]">{item.source.title}{item.source.page?' · page '+item.source.page:''}</p>}
+            {item.source&&<p className="break-words text-xs text-[var(--accent-text)]">{item.source.title}{item.source.page?' · page '+item.source.page:''}</p>}
             {report===item.round?<form className="grid gap-2" onSubmit={async event=>{
               event.preventDefault();
               const reason=asText(new FormData(event.currentTarget),'reason');
@@ -518,7 +518,7 @@ function PlayerCard({name,seed,avatar,you,points,info}:{name:string;seed?:string
       avatarStatus={avatar?.avatarStatus}
       size="md"
     />
-    <div className="min-w-0"><p className="break-words text-sm font-semibold">{name}{you&&<span className="ml-1 text-xs text-[var(--accent)]">You</span>}</p>
+    <div className="min-w-0"><p className="break-words text-sm font-semibold">{name}{you&&<span className="ml-1 text-xs text-[var(--accent-text)]">You</span>}</p>
       <p className="text-xs text-[var(--text-2)]">{info}</p></div>
     <strong key={points} className="col-span-2 text-xl tabular-nums motion-safe:animate-in motion-safe:fade-in">{points} <span className="text-xs font-normal text-[var(--text-2)]">pts</span></strong>
   </article>;

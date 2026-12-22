@@ -377,8 +377,8 @@ export function MindmapView({
   return (
     <div className="space-y-4">
       {isLiveFallback && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--blue)]/40 bg-[var(--blue-soft)] px-3.5 py-2 text-xs">
-          <span className="font-bold uppercase tracking-wide text-[var(--blue-on-surface)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-3.5 py-2 text-xs">
+          <span className="font-bold uppercase tracking-wide text-[var(--accent-text)]">
             LIVE FROM MATERIALS
           </span>
           <span className="text-[var(--text-2)]">
@@ -395,7 +395,7 @@ export function MindmapView({
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Search chapter, topic, formula..."
-          className="min-w-[180px] flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--blue)]"
+          className="min-w-[180px] flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
         />
 
         {chapters.length > 0 && (
@@ -425,7 +425,7 @@ export function MindmapView({
               type="button"
               onClick={() => setExpandLevel(opt.lvl)}
               className={`rounded-lg px-2.5 py-1 font-semibold ${
-                expandLevel === opt.lvl ? 'bg-[var(--blue-strong)] text-white' : 'text-[var(--text-2)]'
+                expandLevel === opt.lvl ? 'bg-[var(--accent)] text-[var(--on-accent)]' : 'text-[var(--text-2)]'
               }`}
             >
               {opt.label}
@@ -458,7 +458,7 @@ export function MindmapView({
               onClick={() => setViewMode('canvas')}
               aria-pressed={viewMode === 'canvas'}
               className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold ${
-                viewMode === 'canvas' ? 'bg-[var(--blue-soft)] text-[var(--blue)]' : 'text-[var(--text-2)]'
+                viewMode === 'canvas' ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]' : 'text-[var(--text-2)]'
               }`}
             >
               <Network className="h-4 w-4" aria-hidden="true" />
@@ -469,7 +469,7 @@ export function MindmapView({
               onClick={() => setViewMode('list')}
               aria-pressed={viewMode === 'list'}
               className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold ${
-                viewMode === 'list' ? 'bg-[var(--blue-soft)] text-[var(--blue)]' : 'text-[var(--text-2)]'
+                viewMode === 'list' ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]' : 'text-[var(--text-2)]'
               }`}
             >
               <ListTree className="h-4 w-4" aria-hidden="true" />
@@ -481,7 +481,7 @@ export function MindmapView({
             type="button"
             disabled={exporting}
             onClick={() => void handleExportPng()}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-2 text-xs font-semibold text-[var(--text)] hover:border-[var(--blue)] disabled:opacity-50"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-2 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-50"
           >
             <Download className="h-4 w-4" aria-hidden="true" />
             <span>{exporting ? 'Exporting PNG…' : 'Export watermarked PNG'}</span>
@@ -531,7 +531,7 @@ export function MindmapView({
                   onClick={() => setSelectedId(n.id)}
                   aria-current={isSelected ? 'true' : undefined}
                   className={`w-full min-h-11 rounded-xl border p-3 text-left flex items-center justify-between gap-3 transition-colors ${
-                    isSelected ? 'border-[var(--blue)] bg-[var(--blue-soft)]' : 'border-[var(--border)] bg-[var(--bg)] hover:border-[var(--line-strong)]'
+                    isSelected ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : 'border-[var(--border)] bg-[var(--bg)] hover:border-[var(--line-strong)]'
                   }`}
                 >
                   <div className="min-w-0">
@@ -627,7 +627,7 @@ export function MindmapView({
                         key={kIdx}
                         className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-2.5 text-xs"
                       >
-                        <span className="font-bold text-[var(--blue-on-surface)]">{kp.label}: </span>
+                        <span className="font-bold text-[var(--accent-text)]">{kp.label}: </span>
                         <span className="text-[var(--text-2)]">{kp.detail}</span>
                       </div>
                     ))}
@@ -637,7 +637,7 @@ export function MindmapView({
 
               <div className="space-y-1.5">
                 <div className="text-xs font-semibold text-[var(--text)] flex items-center gap-1.5">
-                  <BookOpen className="h-3.5 w-3.5 text-[var(--blue)]" aria-hidden="true" />
+                  <BookOpen className="h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />
                   <span>Linked course materials</span>
                 </div>
                 {selectedNode.resources.length === 0 ? (
@@ -648,11 +648,11 @@ export function MindmapView({
                       <li key={r.resourceId}>
                         <Link
                           href={subjectSlug && selectedNode.unitId ? `/subjects/${subjectSlug}/chapters/${selectedNode.unitId}` : '/vault'}
-                          className="flex min-h-10 items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs font-medium text-[var(--text)] hover:border-[var(--blue)]"
+                          className="flex min-h-10 items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs font-medium text-[var(--text)] hover:border-[var(--accent)]"
                         >
                           <span className="truncate">{r.title}</span>
                           {r.pageStart && (
-                            <span className="shrink-0 font-mono text-[var(--blue)]">
+                            <span className="shrink-0 font-mono text-[var(--accent-text)]">
                               p. {r.pageStart}{r.pageEnd && r.pageEnd !== r.pageStart ? `–${r.pageEnd}` : ''}
                             </span>
                           )}

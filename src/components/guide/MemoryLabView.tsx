@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import { BrainCircuit, Search, Sparkles } from 'lucide-react';
 import { GuideMarkdown } from './GuideMarkdown';
+import { SaveCardsButton } from './LockieCards';
+import { MyCards } from './MyCards';
 
 interface MemoryAid {
   id: string;
@@ -42,6 +44,8 @@ export function MemoryLabView() {
     explanation: string;
     formulaCue: string;
   } | null>(null);
+  const [trickTopic, setTrickTopic] = useState('');
+  const [cardsKey, setCardsKey] = useState(0);
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
@@ -94,6 +98,7 @@ export function MemoryLabView() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Could not craft memory hook.');
       setPersonalTrick(json.aid);
+      setTrickTopic(topicTitle.trim());
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Something went wrong.');
     } finally {
@@ -110,18 +115,20 @@ export function MemoryLabView() {
               Memory Lab {semesterLabel ? `· ${semesterLabel}` : ''}
             </div>
             <h1 className="mt-2 font-display text-2xl font-bold text-[var(--text)] sm:text-3xl">
-              Mnemonics & Fast Recall Hooks
+              Make it stick, forever 🧠
             </h1>
             <p className="mt-1 text-sm text-[var(--text-muted)]">
-              Curated memory tricks verified against your active semester syllabus, plus on-demand Lockie hooks.
+              Silly tricks, serious marks. Flip your own cards, build a trick for anything, or steal one from the approved list.
             </p>
           </div>
         </header>
 
+        <MyCards refreshKey={cardsKey} />
+
         <section className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5">
           <h2 className="flex items-center gap-2 text-base font-semibold text-[var(--text)]">
             <Sparkles className="h-4 w-4 text-[var(--amber)]" />
-            Make a personal memory trick for any concept
+            Something refusing to stay in your head? Trick it 😈
           </h2>
           <form onSubmit={handleGenerate} className="mt-3 flex flex-col gap-3 sm:flex-row">
             <input
@@ -130,7 +137,7 @@ export function MemoryLabView() {
               onChange={(e) => setTopicTitle(e.target.value)}
               placeholder="e.g., Cramer's Rule, Law of Diminishing Marginal Utility, Elasticity..."
               aria-label="Concept name for memory trick"
-              className="min-h-[44px] flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--blue)]"
+              className="min-h-[44px] flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
             />
             <input
               type="text"
@@ -138,22 +145,22 @@ export function MemoryLabView() {
               onChange={(e) => setSubjectName(e.target.value)}
               placeholder="Subject (optional)"
               aria-label="Subject name (optional)"
-              className="min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--blue)] sm:w-48"
+              className="min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)] sm:w-48"
             />
             <button
               type="submit"
               disabled={generating || topicTitle.trim().length < 2}
               className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[var(--amber)] px-5 text-sm font-semibold text-[var(--text-on-amber)] transition hover:bg-[var(--amber-hover)] disabled:opacity-50"
             >
-              {generating ? 'Crafting...' : 'Build Trick'}
+              {generating ? 'Cooking… 🍳' : 'Build my trick'}
             </button>
           </form>
           {errorMsg && <p className="mt-2 text-xs text-[var(--danger-text)]">{errorMsg}</p>}
 
           {personalTrick && (
             <div className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-              <div className="text-xs font-semibold uppercase tracking-wide text-[var(--blue-on-surface)]">
-                Your Lockie Hook
+              <div className="text-xs font-semibold uppercase tracking-wide text-[var(--accent-text)]">
+                Lockie cooked this for you 👨‍🍳
               </div>
               <p className="mt-1 text-base font-bold text-[var(--text)]">{personalTrick.mnemonic}</p>
               <div className="mt-2 text-sm text-[var(--text)]">
@@ -162,6 +169,20 @@ export function MemoryLabView() {
               {personalTrick.formulaCue && (
                 <p className="mt-2 text-xs text-[var(--text-muted)]">Formula cue: {personalTrick.formulaCue}</p>
               )}
+              <div className="mt-3">
+                <SaveCardsButton
+                  key={`${trickTopic}:${personalTrick.mnemonic}`}
+                  kind="trick"
+                  topicTitle={trickTopic}
+                  cards={[
+                    {
+                      front: `What is the trick for ${trickTopic}?`,
+                      back: [personalTrick.mnemonic, personalTrick.explanation, personalTrick.formulaCue].filter(Boolean).join('\n\n'),
+                    },
+                  ]}
+                  onSaved={() => setCardsKey((n) => n + 1)}
+                />
+              </div>
             </div>
           )}
         </section>
@@ -174,7 +195,7 @@ export function MemoryLabView() {
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Filter approved mnemonics..."
+                placeholder="Search approved tricks…"
                 aria-label="Filter approved mnemonics"
                 className="min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--card)] pl-9 pr-3 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)]"
               />
@@ -196,7 +217,7 @@ export function MemoryLabView() {
 
           {loading ? (
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-8 text-center text-sm text-[var(--text-muted)]">
-              Loading approved memory hooks...
+              Loading the good stuff…
             </div>
           ) : loadError ? (
             <div role="alert" className="rounded-2xl border border-[var(--danger)]/40 bg-[var(--danger-soft)] p-6 text-center space-y-3">
@@ -204,14 +225,14 @@ export function MemoryLabView() {
               <button
                 type="button"
                 onClick={() => setRetryCount((n) => n + 1)}
-                className="inline-flex min-h-10 items-center rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-4 text-xs font-semibold text-[var(--text)] hover:border-[var(--blue)]"
+                className="inline-flex min-h-10 items-center rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-4 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]"
               >
                 Retry
               </button>
             </div>
           ) : items.length === 0 ? (
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-8 text-center text-sm text-[var(--text-muted)]">
-              No curated memory hooks published for this filter yet. Generate one above anytime!
+              Nothing here yet 🦗 Build your own trick above, it takes one tap.
             </div>
           ) : (
             <div className="motion-stagger grid gap-4 md:grid-cols-2">
@@ -222,7 +243,7 @@ export function MemoryLabView() {
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="rounded-full bg-[var(--surface)] px-2.5 py-0.5 text-xs font-medium text-[var(--blue-on-surface)]">
+                      <span className="rounded-full bg-[var(--surface)] px-2.5 py-0.5 text-xs font-medium text-[var(--accent-text)]">
                         {item.subject_code || 'Subject'} · {item.aid_type.replace('_', ' ')}
                       </span>
                       {item.is_featured && (
@@ -240,6 +261,20 @@ export function MemoryLabView() {
                         <GuideMarkdown content={item.explanation} />
                       </div>
                     )}
+                  </div>
+                  <div className="mt-3">
+                    <SaveCardsButton
+                      kind="trick"
+                      topicTitle={item.title}
+                      subjectId={item.subject_id}
+                      cards={[
+                        {
+                          front: `What is the trick for ${item.title}?`,
+                          back: [item.mnemonic, item.explanation, item.formula_cue].filter(Boolean).join('\n\n'),
+                        },
+                      ]}
+                      onSaved={() => setCardsKey((n) => n + 1)}
+                    />
                   </div>
                   {(item.formula_cue || item.source_label) && (
                     <div className="mt-3 border-t border-[var(--border)] pt-2.5 text-xs text-[var(--text-muted)]">

@@ -1,7 +1,9 @@
 import 'server-only';
+import { SHORT_VOICE } from './lockie-voice.mjs';
 import OpenAI from 'openai';
 import { sha256 } from '@/lib/hub/server';
 import { aiOperation, getStudentAIAvailability } from '@/lib/ai/gateway';
+import { budgetedOpenAI } from '@/lib/ai/budgeted-openai';
 import { openAIModels, openAIRequest, openAITaskLimits } from '@/lib/ai/openai-responses.mjs';
 import { logActivity } from '@/lib/learning/activity-log';
 import { canPreview } from '@/lib/learning/policy.mjs';
@@ -136,7 +138,7 @@ export function formatGuideSectionsAsKnowledge(
   if (sections.walkthrough.length > 0) {
     parts.push(
       `WALKTHROUGH:\n${sections.walkthrough
-        .map((w) => `- Slide ${w.pageNumber || 1} â€” ${w.title}: ${w.summary}${w.keyConcept ? ` [Key: ${w.keyConcept}]` : ''}`)
+        .map((w) => `- Slide ${w.pageNumber || 1} — ${w.title}: ${w.summary}${w.keyConcept ? ` [Key: ${w.keyConcept}]` : ''}`)
         .join('\n')}`,
     );
   }
@@ -150,7 +152,7 @@ export function formatGuideSectionsAsKnowledge(
   if (sections.formulas.length > 0) {
     parts.push(
       `FORMULAS:\n${sections.formulas
-        .map((f) => `- ${f.name}: ${f.expression}${f.note ? ` â€” ${f.note}` : ''}${f.pageNumber ? ` (Slide ${f.pageNumber})` : ''}`)
+        .map((f) => `- ${f.name}: ${f.expression}${f.note ? ` — ${f.note}` : ''}${f.pageNumber ? ` (Slide ${f.pageNumber})` : ''}`)
         .join('\n')}`,
     );
   }
@@ -478,10 +480,10 @@ export async function generateSlideExplanation(
   const modeMeta = EXPLAIN_MODE_META[mode];
 
   try {
-    const client = new OpenAI({ apiKey });
     const [maxOutput] = openAITaskLimits('source-guide', openAIModels[0]);
     const prompt = [
       `You are Lockie, a grounded academic tutor for TAPMI BBA students.`,
+      SHORT_VOICE,
       `Task: Explain ONLY the visible slide/page below in "${modeMeta.label}" mode (${modeMeta.description}).`,
       `Rules:`,
       `- Ground every claim strictly in the provided slide text and nearby course context.`,
@@ -995,7 +997,9 @@ export async function advanceDocumentExplainJob(
   };
 
   try {
-    const client = new OpenAI({ apiKey });
+    const client = job.user_id
+      ? budgetedOpenAI({ db, studentId: job.user_id, task: 'source-guide' })
+      : new OpenAI({ apiKey });
     if (nextIdx < batches.length) {
       const batch = batches[nextIdx];
       const batchText = batch.map((b) => `[Page/Slide ${b.page}]\n${b.text}`).join('\n\n');
@@ -1003,14 +1007,14 @@ export async function advanceDocumentExplainJob(
       const endPage = batch[batch.length - 1]?.page ?? startPage;
 
       const batchPrompt = [
-        `You are Lockie, a senior BBA tutor explaining pages ${startPage}â€“${endPage} of "${resourceTitle}" (${totalPages} total pages).`,
+        `You are Lockie, a senior BBA tutor explaining pages ${startPage}–${endPage} of "${resourceTitle}" (${totalPages} total pages).`,
         `Create clear, concise teaching entries strictly for these pages:`,
-        `- batchSummary: 2 sentences summarizing pages ${startPage}â€“${endPage}.`,
+        `- batchSummary: 2 sentences summarizing pages ${startPage}–${endPage}.`,
         `- walkthrough: entry per slide/page with pageNumber, title, complete teaching summary, keyConcept.`,
-        `- keyTerms, formulas (KaTeX $...$/$$...$$), workedExamples, practiceQuestions grounded ONLY in pages ${startPage}â€“${endPage}.`,
+        `- keyTerms, formulas (KaTeX $...$/$$...$$), workedExamples, practiceQuestions grounded ONLY in pages ${startPage}–${endPage}.`,
         `- beyondNotes: leave empty unless external clarification is genuinely needed.`,
         `Return ONLY valid JSON matching keys: batchSummary, walkthrough, keyTerms, formulas, workedExamples, examFocus, practiceQuestions, beyondNotes.`,
-        `\nPages ${startPage}â€“${endPage}:\n${batchText}`,
+        `\nPages ${startPage}–${endPage}:\n${batchText}`,
       ].join('\n');
 
       let parsed: ({ batchSummary?: string } & Partial<FullDocSections>) | null = null;
@@ -1087,7 +1091,7 @@ export async function advanceDocumentExplainJob(
 
       const nextSummaries = [
         ...(Array.isArray(payload.batchSummaries) ? payload.batchSummaries : []),
-        String(parsed.batchSummary || `Pages ${startPage}â€“${endPage} covered.`).trim(),
+        String(parsed.batchSummary || `Pages ${startPage}–${endPage} covered.`).trim(),
       ];
       const pagesDone = Math.min(
         totalPages,
@@ -1416,6 +1420,7 @@ export async function generateFullDocumentExplanation(
         instructions: `Give a detailed, well-structured teaching answer with clear Markdown headings, step-by-step reasoning, and clean KaTeX math ($...$/$$...$$). Cite exact page/slide numbers (e.g., "Slide 6"). If answering beyond the slides, label clearly under "**Beyond your notes**".`,
         input: [
           `You are Lockie teaching from "${resource.title}" (${evidence.pageCount} pages).`,
+          SHORT_VOICE,
           `Student follow-up question: ${followUpQuestion.trim().slice(0, 600)}`,
           approvedGuideContext
             ? `Admin-approved official document guide (primary source):\n${approvedGuideContext}\n\nCompact raw slide reference (for exact wording verification):\n${evidence.combinedText.slice(0, 14000)}`
@@ -1537,7 +1542,7 @@ export async function generateFullDocumentExplanation(
       resource_version_id: versionId,
       source_checksum: evidence.sourceChecksum,
       format_version: 1,
-      overview: `Processing "${resource.title}" (${evidence.pageCount} pages)â€¦ Overview and walkthrough appear as each section finishes.`,
+      overview: `Processing "${resource.title}" (${evidence.pageCount} pages)… Overview and walkthrough appear as each section finishes.`,
       sections_json: EMPTY_DOC_SECTIONS,
       citations_json: [],
       status: 'processing',
@@ -1696,7 +1701,7 @@ export async function generateFullDocumentExplanation(
     if (hybridDoc?.data) {
       parsed = hybridDoc.data;
     } else {
-      const client = new OpenAI({ apiKey });
+      const client = budgetedOpenAI({ db: context.db, studentId: context.profile.id, task: 'source-guide' });
       const response = await client.responses.create(
         {
           ...openAIRequest({

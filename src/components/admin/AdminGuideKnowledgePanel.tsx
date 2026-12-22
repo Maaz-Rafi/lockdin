@@ -259,7 +259,7 @@ export function AdminGuideKnowledgePanel({
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-bold text-[var(--text)]">{item.title}</span>
-                  <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 font-mono text-[11px] text-[var(--blue-on-surface)]">
+                  <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 font-mono text-[11px] text-[var(--accent-text)]">
                     {item.route}
                   </span>
                   <span className="text-[11px] text-[var(--text-2)]">v{item.version}</span>
@@ -278,7 +278,7 @@ export function AdminGuideKnowledgePanel({
                 <button
                   type="button"
                   onClick={() => setEditing(item)}
-                  className="inline-flex min-h-8 items-center rounded-lg bg-[var(--blue-soft)] px-2.5 text-xs font-semibold text-[var(--blue)]"
+                  className="inline-flex min-h-8 items-center rounded-lg bg-[var(--accent-soft)] px-2.5 text-xs font-semibold text-[var(--accent-text)]"
                 >
                   Edit
                 </button>

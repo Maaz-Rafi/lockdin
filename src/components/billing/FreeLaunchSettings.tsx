@@ -110,7 +110,7 @@ export default function FreeLaunchSettings() {
       <p className="mt-1 text-sm text-[var(--text-2)]">A sitewide, time-limited entitlement for approved students. It never creates paid records or charges students.</p>
     </div>
     {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
-    {notice && <p role="status" className="text-sm text-[var(--accent)]">{notice}</p>}
+    {notice && <p role="status" className="text-sm text-[var(--accent-text)]">{notice}</p>}
     {!data && !error && <p role="status" className="text-sm">Loading Free Launch settings…</p>}
     {data && <>
       <div className={panel + ' grid gap-2 sm:grid-cols-3'}>

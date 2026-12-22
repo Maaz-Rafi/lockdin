@@ -8,7 +8,7 @@ import {
   CheckCircle2,
   Compass,
   FileText,
-  Flame,
+  ChevronDown,
   History,
   LayoutList,
   Map as MapIcon,
@@ -31,6 +31,17 @@ import { Lockie, type LockieState } from './Lockie';
 import { TypewriterText } from './TypewriterText';
 import { GuideMarkdown } from './GuideMarkdown';
 import { AcademicPaperCard } from './AcademicPaperCard';
+import {
+  BiteCard,
+  FeedbackCard,
+  FlashcardsCard,
+  QuickCheckCard,
+  RescueCard,
+  ResultCard,
+  TopicRatingCard,
+  TrickCard,
+  VideosCard,
+} from './LockieCards';
 import { QuestionInputEngine, type StructuredQuestionSpec } from './QuestionInputEngine';
 import { MindmapView, type MindmapEdgeData, type MindmapTopicNode } from './MindmapView';
 import { MistakeNotebookPanel } from './MistakeNotebookPanel';
@@ -60,6 +71,12 @@ interface SessionCard {
     | 'scope_chapters'
     | 'concept'
     | 'question'
+    | 'quick_check'
+    | 'topic_rating'
+    | 'rescue'
+    | 'videos'
+    | 'flashcards'
+    | 'trick'
     | 'feedback'
     | 'progress'
     | 'break_reminder'
@@ -190,6 +207,78 @@ function makeRequestId(prefix: string) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+/** The next step stands out; the other kinds of help stay one tap away instead of crowding the chat. */
+function TurnChips({
+  chips,
+  busy,
+  onRun,
+}: {
+  chips: SessionChip[];
+  busy: boolean;
+  onRun: (action: string, payload?: Record<string, unknown>) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const main = chips.filter((c) => c.variant !== 'ghost');
+  const extra = chips.filter((c) => c.variant === 'ghost');
+  const tuck = main.length > 0 && extra.length > 2;
+  const renderChip = (chip: SessionChip) => (
+    <button
+      key={chip.id}
+      type="button"
+      disabled={busy}
+      onClick={() => onRun(chip.action, chip.payload)}
+      className={`motion-press inline-flex min-h-11 items-center rounded-full px-4 text-sm font-semibold disabled:opacity-50 ${
+        chip.variant === 'primary'
+          ? 'bg-[var(--accent)] text-[var(--on-accent)] hover:bg-[var(--accent-hover)]'
+          : 'border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--accent)]'
+      }`}
+    >
+      {chip.label}
+    </button>
+  );
+  return (
+    <div className="mt-3 space-y-2">
+      <div className="flex flex-wrap gap-2">
+        {main.map(renderChip)}
+        {!tuck && extra.map(renderChip)}
+        {tuck && (
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen((o) => !o)}
+            className="inline-flex min-h-11 items-center gap-1 rounded-full px-3 text-sm font-semibold text-[var(--accent-text)] hover:underline"
+          >
+            {open ? 'Less' : 'More help'}
+            <ChevronDown className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      {tuck && open && <div className="motion-enter flex flex-wrap gap-2">{extra.map(renderChip)}</div>}
+    </div>
+  );
+}
+
+const WAITING_LINES = [
+  'Lockie is cooking 👨‍🍳',
+  'Turning textbook language into human language 📖➡️🗣️',
+  'Finding an example that is not about widgets 🏭',
+  'Still cooking, this one is going to be good 🔥',
+];
+
+function WaitingLine() {
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setI((n) => Math.min(n + 1, WAITING_LINES.length - 1)), 5000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <div role="status" className="flex items-center gap-2 text-sm text-[var(--text-2)]">
+      <RefreshCw className="h-4 w-4 animate-spin text-[var(--accent)] motion-reduce:animate-none" aria-hidden="true" />
+      {WAITING_LINES[i]}
+    </div>
+  );
+}
+
 export function LockieSessionChat({
   initialSubjectId,
   initialChapterId,
@@ -247,6 +336,8 @@ export function LockieSessionChat({
 
   const [viewerDoc, setViewerDoc] = useState<{ resourceId: string; pageNumber: number } | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const latestTurnRef = useRef<HTMLDivElement>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const applyBootstrapPayload = useCallback((data: BootstrapState) => {
     setBoot(data);
@@ -335,7 +426,9 @@ export function LockieSessionChat({
   }, [applyBootstrapPayload, initialSubjectId, initialChapterId, initialSessionId]);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    // Show where the new reply begins, so a long lesson is read from its first line.
+    if (busy) endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    else latestTurnRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [turns.length, busy]);
 
   const activeSubject = useMemo(
@@ -459,7 +552,8 @@ export function LockieSessionChat({
               id: makeRequestId('upgrade'),
               speaker: 'lockie',
               stage: 'upgrade',
-              content: json.card.body || 'Daily session limit reached.',
+              content: 'Hold up, small plot twist 😬',
+              chips: [{ id: 'blocked-back', label: '← Back to subjects', action: 'new_session', variant: 'secondary' as const }],
               cards: [json.card],
               turn_index: prev.length,
             },
@@ -553,7 +647,7 @@ export function LockieSessionChat({
       if (!res.ok) throw new Error(json.error || 'Action could not complete. Try again.');
       if (json.session) setSession(json.session);
       if (json.turn) {
-        setTurns((prev) => [...prev, json.turn]);
+        setTurns((prev) => [...prev, ...(json.studentTurn ? [json.studentTurn] : []), json.turn]);
         setLockieState((json.turn.lockie_state as LockieState) || 'talking');
       } else if (json.lockieTurn) {
         setTurns((prev) => [...prev, ...(json.studentTurn ? [json.studentTurn] : []), json.lockieTurn]);
@@ -671,9 +765,7 @@ export function LockieSessionChat({
 
   const handleDeleteSession = async () => {
     if (!session?.id || busy) return;
-    if (!window.confirm('Delete this Lockie session history permanently? Your course XP and chapter ticks stay safe.')) {
-      return;
-    }
+    setConfirmDeleteId(null);
     setBusy(true);
     try {
       const res = await fetch(`/api/guide/session/${encodeURIComponent(session.id)}`, {
@@ -711,6 +803,10 @@ export function LockieSessionChat({
   const mindmapEdges = useMemo<MindmapEdgeData[]>(() => {
     return mindmapData?.edges ?? [];
   }, [mindmapData]);
+
+  // Only the question the server is waiting on can be answered; older ones stay readable.
+  const activeCheck = session?.state?.activeCheck as { questionId?: string } | undefined;
+  const openQuestionId = activeCheck?.questionId ?? null;
 
   const latestLockieTurnId = useMemo(() => {
     const rev = [...turns].reverse().find((t) => t.speaker === 'lockie');
@@ -766,7 +862,8 @@ export function LockieSessionChat({
     [boot?.chaptersBySubject, storySubject],
   );
 
-  const isStoryView = Boolean(!loading && (!session || turns.length === 0 || storyStep !== null));
+  // A refused start has no session, only Lockie's card saying why, and that card must be shown.
+  const isStoryView = Boolean(!loading && (turns.length === 0 || storyStep !== null));
 
   const storyActions = useMemo<Array<{ key: string; label: string; primary?: boolean; run: () => void }>>(() => {
     if (!isStoryView || busy || !boot) return [];
@@ -837,7 +934,7 @@ export function LockieSessionChat({
         },
         {
           key: '3',
-          label: 'Skip / you decide',
+          label: 'You decide 🫡',
           run: () =>
             void startSession({
               subjectId: storySubject.id,
@@ -879,7 +976,7 @@ export function LockieSessionChat({
         },
         {
           key: '4',
-          label: 'Skip / you decide',
+          label: 'You decide 🫡',
           run: () =>
             void startSession({
               subjectId: storySubject.id,
@@ -910,7 +1007,7 @@ export function LockieSessionChat({
       }
       list.push({
         key: nextChapter ? '2' : '1',
-        label: 'Skip / you decide (full plan)',
+        label: 'You decide 🫡',
         primary: !nextChapter,
         run: () =>
           void startSession({
@@ -992,7 +1089,7 @@ export function LockieSessionChat({
                       : `${boot.nearestExam.daysRemaining}d left`}
                   </span>
                 )}
-                {!boot?.ai?.enabled && (
+                {boot && !boot.ai.enabled && (
                   <span className="inline-flex items-center rounded-full border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-2)]">
                     Study notes mode
                   </span>
@@ -1023,7 +1120,7 @@ export function LockieSessionChat({
                     void loadBootstrap(nextId);
                   }
                 }}
-                className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs font-medium text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--blue)]"
+                className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs font-medium text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
               >
                 {boot.subjects.map((sub) => (
                   <option key={sub.id} value={sub.id}>
@@ -1043,7 +1140,7 @@ export function LockieSessionChat({
                 setStoryStep('pick_subject');
                 setLockieState('greeting');
               }}
-              className="motion-press inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-[#202B36] hover:opacity-90"
+              className="motion-press inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90"
               title="Start a brand new Lockie chat (previous chat stays saved in History)"
             >
               <Plus className="h-4 w-4" />
@@ -1057,10 +1154,10 @@ export function LockieSessionChat({
                 setDrawerOpen(true);
                 void loadSessionHistory();
               }}
-              className="motion-press inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs font-semibold text-[var(--text)] hover:border-[var(--blue)]"
+              className="motion-press inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]"
               title="Resume or delete past Lockie sessions"
             >
-              <History className="h-4 w-4 text-[var(--blue)]" />
+              <History className="h-4 w-4 text-[var(--accent-text)]" />
               <span className="hidden sm:inline">History</span>
             </button>
 
@@ -1071,12 +1168,12 @@ export function LockieSessionChat({
                 void loadDrawerExtras('roadmap');
                 void loadDrawerExtras('mindmap');
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs font-semibold text-[var(--text)] hover:border-[var(--blue)]"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]"
             >
-              <LayoutList className="h-4 w-4 text-[var(--blue)]" />
+              <LayoutList className="h-4 w-4 text-[var(--accent-text)]" />
               Your progress
               {(boot?.dueMistakesCount ?? 0) > 0 && (
-                <span className="rounded-full bg-[var(--accent)] px-1.5 py-0.5 text-[10px] font-bold text-[#202B36]">
+                <span className="rounded-full bg-[var(--accent)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--on-accent)]">
                   {boot?.dueMistakesCount}
                 </span>
               )}
@@ -1120,7 +1217,7 @@ export function LockieSessionChat({
               <div className="flex flex-col items-center justify-center py-16 text-center">
                 <Lockie state="working" size="md" />
                 <p className="mt-3 text-sm font-medium text-[var(--text-2)]">
-                  Checking your exam schedule and study spot...
+                  Waking Lockie up, one sec ☕
                 </p>
               </div>
             ) : isStoryView ? (
@@ -1132,7 +1229,7 @@ export function LockieSessionChat({
 
                 {/* Lockie Narrator Bubble */}
                 <div className="mt-4 w-full rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-5 text-left shadow-sm">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--blue-on-surface)]">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent-text)]">
                     {boot?.persona?.lockie_name || 'Lockie'}
                     {boot?.student?.semesterName ? ` · ${boot.student.semesterName}` : ''}
                   </p>
@@ -1152,10 +1249,10 @@ export function LockieSessionChat({
                                 month: 'short',
                               })}?`
                             : storyStep === 'pick_goal' && storySubject
-                              ? `Got it — what is your focus in ${storySubject.code} right now?`
+                              ? `Bet. So what is the vibe for ${storySubject.code} today? 🤔`
                               : storyStep === 'pick_chapter' && storySubject
-                                ? `Which chapter in ${storySubject.name} do you want to tackle first?`
-                                : `Hey ${boot?.student?.firstName || 'there'}, what do you want to study today?`
+                                ? `Which chapter in ${storySubject.name} are we attacking first? 😤`
+                                : `Heyyy ${boot?.student?.firstName || 'there'} 👋 what do you want to study today?`
                       }
                     />
                   </p>
@@ -1185,11 +1282,11 @@ export function LockieSessionChat({
                             className={`flex min-h-14 flex-col justify-between rounded-2xl border p-4 text-left transition ${
                               idx === 0
                                 ? 'border-[var(--accent)] bg-[var(--accent-soft)]/45 hover:bg-[var(--accent-soft)]'
-                                : 'border-[var(--border)] bg-[var(--surface-2)] hover:border-[var(--blue)]'
+                                : 'border-[var(--border)] bg-[var(--surface-2)] hover:border-[var(--accent)]'
                             }`}
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[var(--blue-on-surface)]">
+                              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[var(--accent-text)]">
                                 {idx < 4 && (
                                   <kbd className="rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-2)]">
                                     {idx + 1}
@@ -1227,9 +1324,9 @@ export function LockieSessionChat({
                             forceNew: Boolean(session),
                           })
                         }
-                        className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-4 text-xs font-medium text-[var(--text-2)] hover:border-[var(--blue)] hover:text-[var(--text)]"
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-4 text-xs font-medium text-[var(--text-2)] hover:border-[var(--accent)] hover:text-[var(--text)]"
                       >
-                        Skip / you decide
+                        You decide 🫡
                       </button>
                     </div>
                   </div>
@@ -1248,7 +1345,7 @@ export function LockieSessionChat({
                           >
                             <div>
                               <div className="flex items-center justify-between gap-2">
-                                <span className="text-[11px] font-bold uppercase text-[var(--blue-on-surface)]">
+                                <span className="text-[11px] font-bold uppercase text-[var(--accent-text)]">
                                   Chapter {ch.unitNumber}
                                 </span>
                                 <span className="rounded-full bg-[var(--surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-2)]">
@@ -1271,7 +1368,7 @@ export function LockieSessionChat({
                                   forceNew: Boolean(session),
                                 })
                               }
-                              className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] px-3 text-xs font-bold text-[#202B36] hover:bg-[var(--accent-hover)] disabled:opacity-50"
+                              className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] px-3 text-xs font-bold text-[var(--on-accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50"
                             >
                               <Play className="h-3.5 w-3.5" />
                               Start Chapter {ch.unitNumber}
@@ -1292,9 +1389,9 @@ export function LockieSessionChat({
                             forceNew: Boolean(session),
                           })
                         }
-                        className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-4 text-xs font-semibold text-[var(--text)] hover:border-[var(--blue)]"
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-4 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]"
                       >
-                        Skip / you decide (full plan)
+                        You decide 🫡
                       </button>
                       <button
                         type="button"
@@ -1315,8 +1412,8 @@ export function LockieSessionChat({
                         onClick={choice.run}
                         className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold transition disabled:opacity-50 ${
                           choice.primary
-                            ? 'bg-[var(--accent)] text-[#202B36] shadow-sm hover:bg-[var(--accent-hover)]'
-                            : 'border border-[var(--border)] bg-[var(--surface-2)] font-semibold text-[var(--text)] hover:border-[var(--blue)]'
+                            ? 'bg-[var(--accent)] text-[var(--on-accent)] shadow-sm hover:bg-[var(--accent-hover)]'
+                            : 'border border-[var(--border)] bg-[var(--surface-2)] font-semibold text-[var(--text)] hover:border-[var(--accent)]'
                         }`}
                       >
                         <kbd className="rounded border border-black/15 bg-black/5 px-1.5 py-0.5 font-mono text-[11px]">
@@ -1346,17 +1443,18 @@ export function LockieSessionChat({
                   return (
                     <div
                       key={turn.id}
-                      className={`flex flex-col ${isLockie ? 'items-start' : 'items-end'}`}
+                      ref={isLatest ? latestTurnRef : undefined}
+                      className={`flex scroll-mt-24 flex-col ${isLockie ? 'items-start' : 'items-end'}`}
                     >
                       <div
-                        className={`max-w-[92%] rounded-2xl px-4 py-3 sm:max-w-[84%] ${
+                        className={`motion-enter rounded-2xl px-4 py-3 ${
                           isLockie
-                            ? 'border border-[var(--border)] bg-[var(--surface-2)] text-[var(--text)]'
-                            : 'bg-[var(--blue-strong)] text-white'
+                            ? 'w-full rounded-tl-md border border-[var(--border)] bg-[var(--surface-3)] text-[var(--text)] sm:max-w-[92%]'
+                            : 'max-w-[85%] rounded-br-md bg-[var(--accent)] text-[var(--on-accent)]'
                         }`}
                       >
                         <div className="mb-1 flex items-center justify-between gap-4">
-                          <span className="text-[11px] font-semibold uppercase tracking-wide opacity-75">
+                          <span className="text-xs font-semibold opacity-80">
                             {isLockie ? boot?.persona?.lockie_name || 'Lockie' : 'You'}
                           </span>
                           {isLockie && defaultTTSProvider.isSupported() && (
@@ -1382,11 +1480,11 @@ export function LockieSessionChat({
                         </div>
 
                         {isLockie ? (
-                          <div className="prose-sm text-sm leading-relaxed text-[var(--text)]">
+                          <div className="text-[15px] leading-relaxed text-[var(--text)]">
                             <GuideMarkdown content={turn.content} />
                           </div>
                         ) : (
-                          <p className="text-sm leading-relaxed">{turn.content}</p>
+                          <p className="whitespace-pre-line text-[15px] font-medium leading-relaxed">{turn.content}</p>
                         )}
 
                         {/* Structured Cards inside Turn */}
@@ -1414,7 +1512,7 @@ export function LockieSessionChat({
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                       <h3 className="text-sm font-bold text-[var(--text)]">{card.title}</h3>
                                       {card.subtitle && (
-                                        <span className="text-[11px] font-medium text-[var(--blue-on-surface)]">
+                                        <span className="text-[11px] font-medium text-[var(--accent-text)]">
                                           {card.subtitle}
                                         </span>
                                       )}
@@ -1432,12 +1530,12 @@ export function LockieSessionChat({
                                           >
                                             <div className="space-y-1">
                                               <div className="flex flex-wrap items-center justify-between gap-1.5">
-                                                <span className="text-[11px] font-bold uppercase text-[var(--blue-on-surface)]">
+                                                <span className="text-[11px] font-bold uppercase text-[var(--accent-text)]">
                                                   Chapter {ch.unitNumber}
                                                 </span>
                                                 <div className="flex items-center gap-1">
                                                   {ch.recommended && (
-                                                    <span className="rounded-full bg-[var(--accent)] px-2 py-0.5 text-[10px] font-bold text-[#202B36]">
+                                                    <span className="rounded-full bg-[var(--accent)] px-2 py-0.5 text-[10px] font-bold text-[var(--on-accent)]">
                                                       Recommended
                                                     </span>
                                                   )}
@@ -1460,7 +1558,7 @@ export function LockieSessionChat({
                                               type="button"
                                               disabled={!isLatest || busy}
                                               onClick={() => void runAction('start_chapter', { chapterId: ch.id })}
-                                              className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] px-3 py-1.5 text-xs font-bold text-[#202B36] hover:bg-[var(--accent-hover)] disabled:opacity-50"
+                                              className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] px-3 py-1.5 text-xs font-bold text-[var(--on-accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50"
                                             >
                                               <Play className="h-3.5 w-3.5" />
                                               Start Chapter {ch.unitNumber}
@@ -1478,7 +1576,8 @@ export function LockieSessionChat({
                                   difficulty?: string;
                                   beyondNotes?: boolean;
                                   workedSolution?: string[];
-                                  hintLadder?: string[];
+                                  hintCount?: number;
+                                  hintsUsed?: number;
                                   answerType?: string;
                                   answerSchema?: StructuredQuestionSpec['answerSchema'];
                                 };
@@ -1491,7 +1590,6 @@ export function LockieSessionChat({
                                     beyondNotes={Boolean(q.beyondNotes)}
                                     sourceLabel={q.sourceLabel || card.subtitle}
                                     content={q.prompt}
-                                    hintLadder={q.hintLadder}
                                   >
                                     <QuestionInputEngine
                                       key={q.questionId}
@@ -1502,33 +1600,39 @@ export function LockieSessionChat({
                                         options: q.options,
                                         answerSchema: q.answerSchema,
                                       }}
-                                      disabled={!isLatest || busy}
+                                      disabled={!isLatest || busy || q.questionId !== openQuestionId}
                                       onSubmit={(ans) => void submitAnswer(q, ans)}
                                     />
                                   </AcademicPaperCard>
                                 );
                               }
 
-                              if (card.type === 'feedback') {
-                                const worked = Array.isArray(card.data?.workedSolution)
-                                  ? (card.data.workedSolution as string[])
-                                  : undefined;
+                              const data = card.data ?? {};
+                              const active = isLatest && !busy;
+                              const run = (action: string, payload?: Record<string, unknown>) => void runAction(action, payload);
+                              if (card.type === 'feedback')
+                                return <FeedbackCard key={idx} title={card.title} badge={card.badge} body={card.body} data={data} />;
+                              if (card.type === 'progress')
+                                return <ResultCard key={idx} title={card.title} badge={card.badge} body={card.body} data={data} />;
+                              if (card.type === 'concept')
                                 return (
-                                  <AcademicPaperCard
-                                    key={idx}
-                                    title={card.title}
-                                    subtitle={card.badge}
-                                    beyondNotes={Boolean(card.data?.beyondNotes)}
-                                    sourceLabel={typeof card.data?.sourceLabel === 'string' ? card.data.sourceLabel : undefined}
-                                    content={card.body || ''}
-                                    workedSolution={worked}
-                                  />
+                                  <BiteCard key={idx} title={card.title} subtitle={card.subtitle} body={card.body ?? ''} badge={card.badge} data={data} />
                                 );
-                              }
+                              if (card.type === 'quick_check')
+                                return (
+                                  <QuickCheckCard key={idx} title={card.title} question={card.body ?? ''} data={data} active={active} onRun={run} />
+                                );
+                              if (card.type === 'topic_rating')
+                                return <TopicRatingCard key={idx} title={card.title} body={card.body} data={data} active={active} onRun={run} />;
+                              if (card.type === 'rescue')
+                                return <RescueCard key={idx} title={card.title} body={card.body} data={data} active={active} onRun={run} />;
+                              if (card.type === 'videos') return <VideosCard key={idx} title={card.title} body={card.body} data={data} />;
+                              if (card.type === 'flashcards') return <FlashcardsCard key={idx} title={card.title} data={data} />;
+                              if (card.type === 'trick') return <TrickCard key={idx} title={card.title} body={card.body} data={data} />;
 
                               if (card.type === 'upgrade') {
                                 const ctaHref =
-                                  typeof card.data?.ctaHref === 'string' ? card.data.ctaHref : '/memberships';
+                                  typeof card.data?.ctaHref === 'string' ? card.data.ctaHref : '/premium';
                                 return (
                                   <div
                                     key={idx}
@@ -1538,9 +1642,9 @@ export function LockieSessionChat({
                                     {card.body && <GuideMarkdown content={card.body} className="mt-1 text-xs text-[var(--text-2)]" />}
                                     <Link
                                       href={ctaHref}
-                                      className="mt-2.5 inline-flex items-center gap-1 rounded-xl bg-[var(--accent)] px-3.5 py-1.5 text-xs font-bold text-[#202B36]"
+                                      className="mt-2.5 inline-flex items-center gap-1 rounded-xl bg-[var(--accent)] px-3.5 py-1.5 text-xs font-bold text-[var(--on-accent)]"
                                     >
-                                      {String(card.data?.ctaLabel || 'Explore Launch Pass')}
+                                      {String(card.data?.ctaLabel || 'See the plans')}
                                     </Link>
                                   </div>
                                 );
@@ -1554,8 +1658,7 @@ export function LockieSessionChat({
                                   <div className="flex flex-wrap items-center justify-between gap-2">
                                     <h3 className="text-sm font-bold text-[var(--text)]">{card.title}</h3>
                                     {card.badge && (
-                                      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--blue-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--blue-on-surface)]">
-                                        {card.type === 'progress' && <Flame className="h-3 w-3 text-[var(--accent-strong)]" />}
+                                      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--amber-soft-text)]">
                                         {card.badge}
                                       </span>
                                     )}
@@ -1597,25 +1700,7 @@ export function LockieSessionChat({
 
                         {/* Tap-Chips below the latest Lockie turn */}
                         {isLockie && isLatest && Array.isArray(turn.chips) && turn.chips.length > 0 && (
-                          <div className="mt-3 flex flex-wrap gap-2">
-                            {turn.chips.map((chip) => (
-                              <button
-                                key={chip.id}
-                                type="button"
-                                disabled={busy}
-                                onClick={() => void runAction(chip.action, chip.payload)}
-                                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
-                                  chip.variant === 'primary'
-                                    ? 'bg-[var(--accent)] text-[#202B36] hover:bg-[var(--accent-hover)]'
-                                    : chip.variant === 'ghost'
-                                      ? 'border border-dashed border-[var(--border)] bg-transparent text-[var(--text-2)] hover:text-[var(--text)]'
-                                      : 'border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--blue)]'
-                                }`}
-                              >
-                                {chip.label}
-                              </button>
-                            ))}
-                          </div>
+                          <TurnChips key={turn.id} chips={turn.chips} busy={busy} onRun={(action, payload) => void runAction(action, payload)} />
                         )}
                       </div>
                     </div>
@@ -1623,10 +1708,7 @@ export function LockieSessionChat({
                 })}
 
                 {busy && (
-                  <div className="flex items-center gap-2 text-xs text-[var(--text-2)]">
-                    <RefreshCw className="h-3.5 w-3.5 animate-spin text-[var(--blue)]" />
-                    Lockie is working on it...
-                  </div>
+                  <WaitingLine />
                 )}
               </div>
             )}
@@ -1636,7 +1718,7 @@ export function LockieSessionChat({
           {/* Persistent Bottom Composer */}
           <form
             onSubmit={sendFreeMessage}
-            className="flex items-center gap-2 border-t border-[var(--border)] bg-[var(--surface-2)] px-4 py-3 rounded-b-2xl"
+            className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 flex items-center gap-2 rounded-b-2xl border-t border-[var(--border)] bg-[var(--surface-2)] px-4 py-3 md:bottom-0"
           >
             <input
               type="text"
@@ -1645,16 +1727,16 @@ export function LockieSessionChat({
               disabled={busy || loading}
               placeholder={
                 session
-                  ? 'Ask Lockie anything about this topic (optional — or just tap a chip)...'
-                  : 'Or type what you want to revise today...'
+                  ? 'Ask me anything, no question is too silly 🫶'
+                  : 'Or just type a topic or subject…'
               }
-              className="flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--text-2)] focus:outline-none focus:ring-2 focus:ring-[var(--blue)]"
+              className="flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--text-2)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
             />
             <button
               type="submit"
               disabled={busy || loading || !composer.trim()}
               aria-label="Send message to Lockie"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent)] text-[#202B36] transition hover:bg-[var(--accent-hover)] disabled:opacity-50"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent)] text-[var(--on-accent)] transition hover:bg-[var(--accent-hover)] disabled:opacity-50"
             >
               <Send className="h-4 w-4" />
             </button>
@@ -1675,7 +1757,7 @@ export function LockieSessionChat({
               <div>
                 <h2 className="font-display text-lg font-bold text-[var(--text)]">Your progress</h2>
                 <p className="text-xs text-[var(--text-2)]">
-                  Roadmap, mindmap, mistakes, batch insights, and optional practice arenas.
+                  Your plan, mind map, mistakes and past chats.
                 </p>
               </div>
               <button
@@ -1713,7 +1795,7 @@ export function LockieSessionChat({
                   }}
                   className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ${
                     drawerTab === id
-                      ? 'bg-[var(--blue-strong)] text-white'
+                      ? 'bg-[var(--accent)] text-[var(--on-accent)]'
                       : 'text-[var(--text-2)] hover:bg-[var(--surface)] hover:text-[var(--text)]'
                   }`}
                 >
@@ -1727,8 +1809,8 @@ export function LockieSessionChat({
               {drawerTab === 'overview' && (
                 <div className="space-y-4">
                   <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-4">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-[var(--blue-on-surface)]">
-                      Canonical Progress · {activeSubject?.code || 'Subject'}
+                    <p className="text-xs font-semibold uppercase tracking-wide text-[var(--accent-text)]">
+                      Your progress in {activeSubject?.code || 'this subject'}
                     </p>
                     <p className="mt-1 font-display text-2xl font-bold text-[var(--text)]">
                       {boot?.subjectProgress?.completionPercent ?? 0}% complete
@@ -1736,45 +1818,45 @@ export function LockieSessionChat({
                     <p className="text-xs text-[var(--text-2)]">
                       {boot?.subjectProgress?.readinessPercent !== null &&
                       boot?.subjectProgress?.readinessPercent !== undefined
-                        ? `Tested weightage readiness: ${boot.subjectProgress.readinessPercent}%`
-                        : 'Readiness: Not assessed yet — finish a mastery check inside Lockie Session.'}
+                        ? `Exam readiness from your quizzes: ${boot.subjectProgress.readinessPercent}%`
+                        : 'Finish a quiz with Lockie and I will show how exam-ready you are.'}
                     </p>
                   </div>
 
                   <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-4">
                     <h3 className="text-sm font-bold text-[var(--text)]">Optional practice & extras</h3>
                     <p className="mt-0.5 text-xs text-[var(--text-2)]">
-                      Everything needed for exam prep runs right inside Lockie Session. These tools are always optional:
+                      Bored of me already? Rude 😤 but fine, try these:
                     </p>
                     <div className="mt-3 flex flex-wrap gap-2">
                       <Link
-                        href="/learning"
-                        className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--blue)]"
+                        href="/subjects"
+                        className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]"
                       >
                         Subjects & Notes Vault
                       </Link>
                       <Link
                         href="/quiz"
-                        className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--blue)]"
+                        className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]"
                       >
                         Solo Quiz Arena
                       </Link>
                       <Link
                         href="/arena"
-                        className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--blue)]"
+                        className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]"
                       >
                         Battle Arena
                       </Link>
                       <Link
-                        href="/rescue"
-                        className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--blue)]"
+                        href="/rescue-kit"
+                        className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]"
                       >
                         Rescue Kit
                       </Link>
                       {activeSubject?.id && (
                         <a
                           href={`/api/guide/share-card?subjectId=${encodeURIComponent(activeSubject.id)}`}
-                          className="rounded-xl border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] hover:bg-[var(--accent)] hover:text-[#202B36]"
+                          className="rounded-xl border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] hover:bg-[var(--accent)] hover:text-[var(--on-accent)]"
                         >
                           Download milestone card
                         </a>
@@ -1788,14 +1870,34 @@ export function LockieSessionChat({
                       <p className="mt-1 text-xs text-[var(--text-2)]">
                         Session chats auto-expire after 90 days. You can permanently delete this session anytime.
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => void handleDeleteSession()}
-                        className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-[var(--danger)]/50 px-3 py-1.5 text-xs font-semibold text-[var(--danger)] hover:bg-[var(--danger-soft)]"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        Delete session permanently
-                      </button>
+                      {confirmDeleteId === 'current' ? (
+                        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+                          <span className="text-[var(--text)]">Delete this chat for good? Your XP and progress stay.</span>
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteSession()}
+                            className="min-h-10 rounded-xl bg-[var(--danger-text)] px-3 text-xs font-semibold text-[var(--surface)]"
+                          >
+                            Delete it
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="min-h-10 rounded-xl border border-[var(--border)] px-3 text-xs font-semibold text-[var(--text)]"
+                          >
+                            Keep it
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId('current')}
+                          className="mt-3 inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--danger-border)] px-3 text-xs font-semibold text-[var(--danger-text)] hover:bg-[var(--danger-soft)]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Delete this chat
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1804,8 +1906,8 @@ export function LockieSessionChat({
               {drawerTab === 'roadmap' && (
                 <div className="space-y-4">
                   {whyThisPlan && (
-                    <div className="rounded-xl border border-[var(--blue)]/40 bg-[var(--blue-soft)] p-3 text-xs text-[var(--text)]">
-                      <span className="font-bold text-[var(--blue-on-surface)]">Why this plan? </span>
+                    <div className="rounded-xl border border-[var(--accent)] bg-[var(--accent-soft)] p-3 text-xs text-[var(--text)]">
+                      <span className="font-bold text-[var(--accent-text)]">Why this plan? </span>
                       {whyThisPlan}
                     </div>
                   )}
@@ -1820,7 +1922,7 @@ export function LockieSessionChat({
                           <span className="font-display text-sm font-bold text-[var(--text)]">
                             {day.dayLabel} · {day.date}
                           </span>
-                          <span className="rounded-full bg-[var(--surface)] px-2 py-0.5 text-[11px] font-semibold text-[var(--blue-on-surface)]">
+                          <span className="rounded-full bg-[var(--surface)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]">
                             {day.daysRemaining !== null ? `${day.daysRemaining}d before exam` : `${day.totalMinutes} min`}
                           </span>
                         </div>
@@ -1832,7 +1934,7 @@ export function LockieSessionChat({
                               className="flex items-start justify-between gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2.5"
                             >
                               <div className="min-w-0">
-                                <span className="text-[10px] font-bold uppercase tracking-wide text-[var(--blue-on-surface)]">
+                                <span className="text-[10px] font-bold uppercase tracking-wide text-[var(--accent-text)]">
                                   {blk.blockType} · {blk.estimatedMinutes}m
                                 </span>
                                 <p className="text-xs font-semibold text-[var(--text)]">{blk.title}</p>
@@ -1848,7 +1950,7 @@ export function LockieSessionChat({
                                     setDrawerOpen(false);
                                     void runAction('next_topic', { topicId: blk.topic_id });
                                   }}
-                                  className="shrink-0 rounded-lg bg-[var(--accent)] px-2.5 py-1 text-[11px] font-bold text-[#202B36]"
+                                  className="shrink-0 rounded-lg bg-[var(--accent)] px-2.5 py-1 text-[11px] font-bold text-[var(--on-accent)]"
                                 >
                                   Study
                                 </button>
@@ -1869,7 +1971,7 @@ export function LockieSessionChat({
                         className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3"
                       >
                         <div>
-                          <p className="text-xs font-semibold text-[var(--blue-on-surface)]">
+                          <p className="text-xs font-semibold text-[var(--accent-text)]">
                             {item.scheduled_date} · {item.mission_type} · {item.estimated_minutes} min
                           </p>
                           <p className="text-sm font-semibold text-[var(--text)]">{item.title}</p>
@@ -1880,7 +1982,7 @@ export function LockieSessionChat({
                             setDrawerOpen(false);
                             void runAction('next_topic', { topicId: item.topic_id });
                           }}
-                          className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-bold text-[#202B36]"
+                          className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-bold text-[var(--on-accent)]"
                         >
                           Study
                         </button>
@@ -1949,7 +2051,7 @@ export function LockieSessionChat({
                         setStoryStep('pick_subject');
                         setLockieState('greeting');
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--amber)] px-3 py-2 text-xs font-semibold text-[#202B36]"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--amber)] px-3 py-2 text-xs font-semibold text-[var(--on-accent)]"
                     >
                       <Plus className="h-3.5 w-3.5" /> New chat
                     </button>
@@ -1973,7 +2075,7 @@ export function LockieSessionChat({
                           }`}
                         >
                           <div className="min-w-0 flex-1">
-                            <div className="text-xs font-semibold text-[var(--blue-on-surface)]">
+                            <div className="text-xs font-semibold text-[var(--accent-text)]">
                               {item.subject_code} · {item.status.replace('_', ' ')}
                             </div>
                             <div className="truncate text-sm font-semibold text-[var(--text)]">
@@ -1987,18 +2089,40 @@ export function LockieSessionChat({
                             <button
                               type="button"
                               onClick={() => void resumeSavedSession(item.id, item.status)}
-                              className="rounded-lg bg-[var(--blue-strong)] px-2.5 py-1.5 text-xs font-semibold text-white"
+                              className="rounded-lg bg-[var(--accent)] px-2.5 py-1.5 text-xs font-semibold text-[var(--on-accent)]"
                             >
                               Resume
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => void deleteHistoryItem(item.id)}
-                              aria-label={`Delete session ${item.chapter_title || item.subject_name}`}
-                              className="rounded-lg p-1.5 text-[var(--danger-text)] hover:bg-[var(--danger-soft)]"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                            {confirmDeleteId === item.id ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setConfirmDeleteId(null);
+                                    void deleteHistoryItem(item.id);
+                                  }}
+                                  className="rounded-lg bg-[var(--danger-text)] px-2.5 py-1.5 text-xs font-semibold text-[var(--surface)]"
+                                >
+                                  Delete
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteId(null)}
+                                  className="rounded-lg px-2 py-1.5 text-xs font-semibold text-[var(--text)]"
+                                >
+                                  Keep
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(item.id)}
+                                aria-label={`Delete session ${item.chapter_title || item.subject_name}`}
+                                className="rounded-lg p-2 text-[var(--danger-text)] hover:bg-[var(--danger-soft)]"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            )}
                           </div>
                         </div>
                       ))}

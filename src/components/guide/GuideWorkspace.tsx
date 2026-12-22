@@ -450,9 +450,9 @@ export function GuideWorkspace() {
                   <button
                     type="button"
                     onClick={() => setTab('chat')}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--line-strong)] bg-[var(--bg)] px-4 py-2 text-sm font-semibold text-[var(--text)] hover:border-[var(--blue)]"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--line-strong)] bg-[var(--bg)] px-4 py-2 text-sm font-semibold text-[var(--text)] hover:border-[var(--accent)]"
                   >
-                    <MessageSquare className="h-4 w-4 text-[var(--blue)]" aria-hidden="true" />
+                    <MessageSquare className="h-4 w-4 text-[var(--accent-text)]" aria-hidden="true" />
                     <span>Ask {data?.persona.lockie_name || 'Lockie'}</span>
                   </button>
                 </div>
@@ -462,7 +462,7 @@ export function GuideWorkspace() {
             {data?.readiness && (
               <div className="shrink-0 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-center sm:text-right">
                 <div className="text-xs text-[var(--text-2)]">Subject readiness</div>
-                <div className="font-mono text-2xl font-bold tabular-nums text-[var(--blue)]">
+                <div className="font-mono text-2xl font-bold tabular-nums text-[var(--accent-text)]">
                   {data.readiness.readinessPercent}%
                 </div>
                 <div className="text-xs text-[var(--text-2)]">
@@ -475,8 +475,8 @@ export function GuideWorkspace() {
 
         {/* Deterministic Notice if AI Paused */}
         {data && !data.ai.enabled && (
-          <div role="status" className="flex items-start gap-2.5 rounded-xl border border-[var(--blue)] bg-[var(--blue-soft)] p-3.5 text-xs text-[var(--text)]">
-            <Info className="h-4 w-4 shrink-0 text-[var(--blue)] mt-0.5" aria-hidden="true" />
+          <div role="status" className="flex items-start gap-2.5 rounded-xl border border-[var(--accent)] bg-[var(--accent-soft)] p-3.5 text-xs text-[var(--text)]">
+            <Info className="h-4 w-4 shrink-0 text-[var(--accent-text)] mt-0.5" aria-hidden="true" />
             <div>
               <strong className="font-semibold">AI replies are paused right now.</strong>{' '}
               <span>{data.ai.message} Your study plan, daily missions, mindmap, and course materials stay active.</span>
@@ -508,7 +508,7 @@ export function GuideWorkspace() {
                   aria-selected={active}
                   onClick={() => setTab(key as typeof tab)}
                   className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition-colors ${
-                    active ? 'bg-[var(--blue-soft)] text-[var(--blue)]' : 'text-[var(--text-2)] hover:text-[var(--text)]'
+                    active ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]' : 'text-[var(--text-2)] hover:text-[var(--text)]'
                   }`}
                 >
                   <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -577,7 +577,7 @@ export function GuideWorkspace() {
                           {done ? (
                             <CheckCircle2 className="h-4 w-4 text-[var(--success)] shrink-0" aria-hidden="true" />
                           ) : (
-                            <Circle className="h-4 w-4 text-[var(--blue)] shrink-0" aria-hidden="true" />
+                            <Circle className="h-4 w-4 text-[var(--accent-text)] shrink-0" aria-hidden="true" />
                           )}
                           <span className={`text-sm font-semibold ${done ? 'line-through text-[var(--text-2)]' : 'text-[var(--text)]'}`}>
                             {m.title}
@@ -595,9 +595,9 @@ export function GuideWorkspace() {
                         {m.resource_id && (
                           <Link
                             href="/vault"
-                            className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-[var(--border)] px-3 text-xs font-medium text-[var(--text)] hover:border-[var(--blue)]"
+                            className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-[var(--border)] px-3 text-xs font-medium text-[var(--text)] hover:border-[var(--accent)]"
                           >
-                            <FileText className="h-3.5 w-3.5 text-[var(--blue)]" aria-hidden="true" />
+                            <FileText className="h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />
                             <span>Source</span>
                           </Link>
                         )}
@@ -608,7 +608,7 @@ export function GuideWorkspace() {
                           className={`inline-flex min-h-10 items-center rounded-xl px-3.5 text-xs font-semibold transition-colors ${
                             done
                               ? 'border border-[var(--border)] text-[var(--text-2)] opacity-70'
-                              : 'bg-[var(--blue-soft)] text-[var(--blue-on-surface)] hover:bg-[var(--blue-strong)] hover:text-white'
+                              : 'bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent-hover)] hover:text-white'
                           }`}
                         >
                           {done ? 'Done' : completingId === m.id ? 'Saving…' : 'Mark complete'}
@@ -633,7 +633,7 @@ export function GuideWorkspace() {
                 type="button"
                 disabled={replanning || !selectedSubjectId}
                 onClick={() => void handleReplan()}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--line-strong)] bg-[var(--bg)] px-3.5 py-2 text-xs font-semibold text-[var(--text)] hover:border-[var(--blue)] disabled:opacity-50"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--line-strong)] bg-[var(--bg)] px-3.5 py-2 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-50"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${replanning ? 'animate-spin' : ''}`} aria-hidden="true" />
                 <span>Adapt schedule</span>
@@ -646,7 +646,7 @@ export function GuideWorkspace() {
               <div className="space-y-4">
                 {groupedRoadmap.map(([dateKey, items]) => (
                   <div key={dateKey} className="space-y-1.5">
-                    <div className="text-xs font-semibold font-mono text-[var(--blue)]">{dateKey}</div>
+                    <div className="text-xs font-semibold font-mono text-[var(--accent-text)]">{dateKey}</div>
                     <ul className="space-y-1.5">
                       {items.map((item) => (
                         <li key={item.id} className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-xs">
@@ -703,7 +703,7 @@ export function GuideWorkspace() {
                     type="button"
                     disabled={chatBusy}
                     onClick={() => void sendChatMessage(prompt)}
-                    className="inline-flex min-h-10 items-center rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 text-xs font-medium text-[var(--text)] hover:border-[var(--blue)]"
+                    className="inline-flex min-h-10 items-center rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 text-xs font-medium text-[var(--text)] hover:border-[var(--accent)]"
                   >
                     {prompt}
                   </button>
@@ -717,7 +717,7 @@ export function GuideWorkspace() {
                   key={t.id}
                   className={`rounded-2xl p-4 space-y-3 ${
                     t.role === 'user'
-                      ? 'ml-auto max-w-xl bg-[var(--blue-soft)] text-[var(--text)]'
+                      ? 'ml-auto max-w-xl bg-[var(--accent-soft)] text-[var(--text)]'
                       : 'border border-[var(--border)] bg-[var(--bg)] text-[var(--text)]'
                   }`}
                 >
@@ -730,7 +730,7 @@ export function GuideWorkspace() {
                   {t.citations && t.citations.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
                       {t.citations.map((c, idx) => (
-                        <span key={idx} className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-0.5 text-xs text-[var(--blue)]">
+                        <span key={idx} className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-0.5 text-xs text-[var(--accent-text)]">
                           <FileText className="h-3 w-3" aria-hidden="true" />
                           <span>{c.label}</span>
                         </span>
@@ -743,13 +743,13 @@ export function GuideWorkspace() {
                       {t.cards.map((card, i) => (
                         <div key={i} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 space-y-1.5">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-[var(--blue)] uppercase">{card.type}</span>
+                            <span className="text-xs font-semibold text-[var(--accent-text)] uppercase">{card.type}</span>
                             {card.type === 'upgrade' && <Lock className="h-3.5 w-3.5 text-[var(--amber-soft-text)]" aria-hidden="true" />}
                           </div>
                           <div className="text-sm font-semibold text-[var(--text)]">{card.title}</div>
                           {card.subtitle && <p className="text-xs text-[var(--text-2)]">{card.subtitle}</p>}
                           {card.href && (
-                            <Link href={card.href} className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--blue)] hover:underline">
+                            <Link href={card.href} className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-text)] hover:underline">
                               <span>{card.actionLabel || 'Open'}</span>
                               <ArrowRight className="h-3 w-3" aria-hidden="true" />
                             </Link>
@@ -766,7 +766,7 @@ export function GuideWorkspace() {
                         aria-label="Helpful reply"
                         onClick={() => void handleFeedback(t, 'up')}
                         className={`inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs ${
-                          t.feedbackSent === 'up' ? 'bg-[var(--blue-soft)] text-[var(--blue)]' : 'text-[var(--text-2)] hover:text-[var(--text)]'
+                          t.feedbackSent === 'up' ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]' : 'text-[var(--text-2)] hover:text-[var(--text)]'
                         }`}
                       >
                         <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
@@ -848,21 +848,21 @@ export function GuideWorkspace() {
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-2.5">
             <h2 className="text-sm font-bold text-[var(--text)]">Practice &amp; course tools</h2>
             <div className="grid grid-cols-2 gap-2 text-xs font-semibold">
-              <Link href="/vault" className="flex min-h-10 items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[var(--text)] hover:border-[var(--blue)]">
+              <Link href="/vault" className="flex min-h-10 items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[var(--text)] hover:border-[var(--accent)]">
                 <span>The Vault</span>
-                <ArrowRight className="h-3.5 w-3.5 text-[var(--blue)]" aria-hidden="true" />
+                <ArrowRight className="h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />
               </Link>
-              <Link href="/rescue-kit" className="flex min-h-10 items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[var(--text)] hover:border-[var(--blue)]">
+              <Link href="/rescue-kit" className="flex min-h-10 items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[var(--text)] hover:border-[var(--accent)]">
                 <span>Rescue Kit</span>
-                <ArrowRight className="h-3.5 w-3.5 text-[var(--blue)]" aria-hidden="true" />
+                <ArrowRight className="h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />
               </Link>
-              <Link href="/quiz" className="flex min-h-10 items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[var(--text)] hover:border-[var(--blue)]">
+              <Link href="/quiz" className="flex min-h-10 items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[var(--text)] hover:border-[var(--accent)]">
                 <span>Quiz Arena</span>
-                <ArrowRight className="h-3.5 w-3.5 text-[var(--blue)]" aria-hidden="true" />
+                <ArrowRight className="h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />
               </Link>
-              <Link href="/arena" className="flex min-h-10 items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[var(--text)] hover:border-[var(--blue)]">
+              <Link href="/arena" className="flex min-h-10 items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[var(--text)] hover:border-[var(--accent)]">
                 <span>Battle Arena</span>
-                <ArrowRight className="h-3.5 w-3.5 text-[var(--blue)]" aria-hidden="true" />
+                <ArrowRight className="h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />
               </Link>
             </div>
           </div>

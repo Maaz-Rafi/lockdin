@@ -92,13 +92,13 @@ test('R15: Dashboard resume card records Chapter N + topic position', () => {
 
 test('R16: all 8 always-available functional chips exist on learn step', () => {
   for (const label of [
-    'Explain again simply',
+    'Still foggy',
     'Short notes',
     'Revision mode',
-    'Give an example',
+    'Another example',
     'Memory trick',
     'Watch a video',
-    'Test me',
+    'Quiz me',
     "What's left?",
   ]) {
     assert.ok(engine.includes(label), `missing chip: ${label}`);

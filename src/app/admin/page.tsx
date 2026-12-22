@@ -138,7 +138,7 @@ export default function AdminOverviewPage() {
       {/* Overview Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="text-xs font-bold text-[var(--blue)] uppercase tracking-wider mb-1">
+          <div className="text-xs font-bold text-[var(--accent-text)] uppercase tracking-wider mb-1">
             System Overview
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-[var(--text)] tracking-tight">
@@ -156,7 +156,7 @@ export default function AdminOverviewPage() {
             type="button"
             onClick={() => void refresh()}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--line-strong)] hover:border-[var(--blue)] text-xs font-semibold text-[var(--text)] transition-colors disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--line-strong)] hover:border-[var(--accent)] text-xs font-semibold text-[var(--text)] transition-colors disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>{loading ? 'Refreshing…' : 'Refresh'}</span>
@@ -189,7 +189,7 @@ export default function AdminOverviewPage() {
         <div className="p-5 rounded-2xl bg-[var(--surface)] border border-[var(--line)] space-y-2">
           <div className="flex items-center justify-between text-xs text-[var(--text-2)]">
             <span>Approved Students</span>
-            <Users className="w-4 h-4 text-[var(--blue)]" />
+            <Users className="w-4 h-4 text-[var(--accent-text)]" />
           </div>
           <div className="text-3xl font-black text-[var(--text)] tabular-nums">
             {loading ? '…' : data ? data.students.approvedTotal : '—'}
@@ -211,12 +211,12 @@ export default function AdminOverviewPage() {
         <div className="p-5 rounded-2xl bg-[var(--surface)] border border-[var(--line)] space-y-2">
           <div className="flex items-center justify-between text-xs text-[var(--text-2)]">
             <span>Completed Battles</span>
-            <Swords className="w-4 h-4 text-[var(--blue)]" />
+            <Swords className="w-4 h-4 text-[var(--accent-text)]" />
           </div>
           <div className="text-3xl font-black text-[var(--text)] tabular-nums">
             {loading ? '…' : data ? data.battles.completed ?? 'Not installed' : '—'}
           </div>
-          <div className="text-xs text-[var(--blue)] font-semibold">
+          <div className="text-xs text-[var(--accent-text)] font-semibold">
             {loading
               ? 'Loading…'
               : data
@@ -253,7 +253,7 @@ export default function AdminOverviewPage() {
         <div className="p-5 rounded-2xl bg-[var(--surface)] border border-[var(--line)] space-y-2">
           <div className="flex items-center justify-between text-xs text-[var(--text-2)]">
             <span>Published Materials</span>
-            <FileText className="w-4 h-4 text-[var(--blue)]" />
+            <FileText className="w-4 h-4 text-[var(--accent-text)]" />
           </div>
           <div className="text-3xl font-black text-[var(--text)] tabular-nums">
             {loading ? '…' : data ? data.operations.publishedResources : '—'}
@@ -265,7 +265,7 @@ export default function AdminOverviewPage() {
                 ? `Across ${data.operations.publishedSubjects} published subjects`
                 : 'Unavailable'}
           </div>
-          <Link href="/admin/resources" className="inline-block text-xs font-bold text-[var(--blue)] hover:underline">
+          <Link href="/admin/resources" className="inline-block text-xs font-bold text-[var(--accent-text)] hover:underline">
             Manage materials →
           </Link>
         </div>
@@ -357,14 +357,14 @@ export default function AdminOverviewPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-base font-bold text-[var(--text)] flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-[var(--blue)]" />
+                  <ShieldCheck className="w-4 h-4 text-[var(--accent-text)]" />
                   <span>Operational Queues &amp; Student Access</span>
                 </h2>
                 <p className="text-xs text-[var(--text-2)]">
                   Verified Google sign-in activates free access. Review pending queues and student accounts below.
                 </p>
               </div>
-              <Link href="/admin/users" className="text-xs text-[var(--blue)] font-bold hover:underline">
+              <Link href="/admin/users" className="text-xs text-[var(--accent-text)] font-bold hover:underline">
                 View All Users →
               </Link>
             </div>
@@ -381,7 +381,7 @@ export default function AdminOverviewPage() {
                 </div>
               ) : <Link
                 href="/admin/student-feedback"
-                className="p-4 rounded-xl bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--blue)] transition-colors space-y-1"
+                className="p-4 rounded-xl bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--accent)] transition-colors space-y-1"
               >
                 <div className="flex items-center justify-between text-xs text-[var(--text-2)]">
                   <span>Open Feedback</span>
@@ -397,18 +397,18 @@ export default function AdminOverviewPage() {
                 <div aria-disabled="true" className="p-4 rounded-xl bg-[var(--bg)] border border-[var(--line)] opacity-70 space-y-1">
                   <div className="flex items-center justify-between text-xs text-[var(--text-2)]">
                     <span>Community Reports</span>
-                    <ShieldCheck className="w-3.5 h-3.5 text-[var(--blue)]" />
+                    <ShieldCheck className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                   </div>
                   <div className="text-sm font-semibold text-[var(--text)]">Not installed</div>
                   <div className="text-xs text-[var(--text-2)]">Community reports schema is unavailable</div>
                 </div>
               ) : <Link
                 href="/admin/community"
-                className="p-4 rounded-xl bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--blue)] transition-colors space-y-1"
+                className="p-4 rounded-xl bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--accent)] transition-colors space-y-1"
               >
                 <div className="flex items-center justify-between text-xs text-[var(--text-2)]">
                   <span>Community Reports</span>
-                  <ShieldCheck className="w-3.5 h-3.5 text-[var(--blue)]" />
+                  <ShieldCheck className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                 </div>
                 <div className="text-2xl font-extrabold text-[var(--text)] tabular-nums">
                   {loading ? '…' : data ? data.operations.openCommunityReports : '—'}
@@ -454,7 +454,7 @@ export default function AdminOverviewPage() {
                 </p>
               </div>
               {data?.questionBank.available ? (
-                <Link href="/admin/questions" className="text-xs text-[var(--blue)] font-bold hover:underline">
+                <Link href="/admin/questions" className="text-xs text-[var(--accent-text)] font-bold hover:underline">
                   Review Bank →
                 </Link>
               ) : data?.availability.questionBank === 'missing_table' ? (
@@ -485,7 +485,7 @@ export default function AdminOverviewPage() {
                       <div className="text-xs font-semibold text-[var(--text)] truncate">{subject.name}</div>
                       {subject.code && <div className="text-xs text-[var(--text-2)]">{subject.code}</div>}
                     </div>
-                    <span className="shrink-0 px-2.5 py-1 rounded-lg bg-[var(--surface)] border border-[var(--line)] text-xs font-extrabold text-[var(--blue)] tabular-nums">
+                    <span className="shrink-0 px-2.5 py-1 rounded-lg bg-[var(--surface)] border border-[var(--line)] text-xs font-extrabold text-[var(--accent-text)] tabular-nums">
                       {subject.approvedCount}
                     </span>
                   </div>
@@ -510,10 +510,10 @@ export default function AdminOverviewPage() {
               ) : (
                 <Link
                   href="/admin/questions"
-                  className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--blue)] flex items-center justify-between text-xs text-[var(--text)] transition-all group"
+                  className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--accent)] flex items-center justify-between text-xs text-[var(--text)] transition-all group"
                 >
                   <div className="flex items-center gap-2.5">
-                    <Brain className="w-4 h-4 text-[var(--blue)]" />
+                    <Brain className="w-4 h-4 text-[var(--accent-text)]" />
                     <span>Manage AI Questions Bank</span>
                   </div>
                   <ArrowRight className="w-3.5 h-3.5 text-[var(--text-2)] group-hover:translate-x-1 transition-transform" />
@@ -522,10 +522,10 @@ export default function AdminOverviewPage() {
 
               <Link
                 href="/admin/ai-management"
-                className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--blue)] flex items-center justify-between text-xs text-[var(--text)] transition-all group"
+                className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--accent)] flex items-center justify-between text-xs text-[var(--text)] transition-all group"
               >
                 <div className="flex items-center gap-2.5">
-                  <Sparkles className="w-4 h-4 text-[var(--blue)]" />
+                  <Sparkles className="w-4 h-4 text-[var(--accent-text)]" />
                   <span>AI Management &amp; Budgets</span>
                 </div>
                 <ArrowRight className="w-3.5 h-3.5 text-[var(--text-2)] group-hover:translate-x-1 transition-transform" />
@@ -533,10 +533,10 @@ export default function AdminOverviewPage() {
 
               <Link
                 href="/admin/subjects"
-                className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--blue)] flex items-center justify-between text-xs text-[var(--text)] transition-all group"
+                className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--accent)] flex items-center justify-between text-xs text-[var(--text)] transition-all group"
               >
                 <div className="flex items-center gap-2.5">
-                  <BookOpen className="w-4 h-4 text-[var(--blue)]" />
+                  <BookOpen className="w-4 h-4 text-[var(--accent-text)]" />
                   <span>Curriculum &amp; Syllabus Editor</span>
                 </div>
                 <ArrowRight className="w-3.5 h-3.5 text-[var(--text-2)] group-hover:translate-x-1 transition-transform" />

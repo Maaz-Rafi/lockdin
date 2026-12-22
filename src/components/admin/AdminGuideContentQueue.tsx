@@ -154,7 +154,7 @@ export function AdminGuideContentQueue({
               onClick={() => setQueue(k as typeof queue)}
               className={`min-h-10 rounded-xl px-3 text-xs font-semibold ${
                 queue === k
-                  ? 'bg-[var(--blue)] text-[var(--on-accent)]'
+                  ? 'bg-[var(--accent)] text-[var(--on-accent)]'
                   : 'border border-[var(--border)] bg-[var(--surface)] text-[var(--text-2)]'
               }`}
             >
@@ -326,7 +326,7 @@ export function AdminGuideContentQueue({
                         <button
                           type="button"
                           onClick={openEditor}
-                          className="motion-press inline-flex min-h-9 items-center gap-1 rounded-xl border border-[var(--blue)]/40 bg-[var(--blue-soft)] px-3 text-xs font-semibold text-[var(--blue)]"
+                          className="motion-press inline-flex min-h-9 items-center gap-1 rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-3 text-xs font-semibold text-[var(--accent-text)]"
                         >
                           <Pencil size={13} /> Edit / Review (5 modes)
                         </button>
@@ -386,7 +386,7 @@ export function AdminGuideContentQueue({
                             onClick={() => setDocEditorTab(k)}
                             className={`min-h-8 rounded-lg px-2.5 text-xs font-semibold ${
                               docEditorTab === k
-                                ? 'bg-[var(--blue)] text-[var(--on-blue)]'
+                                ? 'bg-[var(--accent)] text-[var(--on-accent)]'
                                 : 'border border-[var(--border)] bg-[var(--surface)] text-[var(--text-2)]'
                             }`}
                           >

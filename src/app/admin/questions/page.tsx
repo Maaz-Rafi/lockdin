@@ -349,7 +349,7 @@ export default function BattleQuestions() {
         </p>
       )}
       {notice && (
-        <p role="status" className="text-sm text-[var(--accent)]">
+        <p role="status" className="text-sm text-[var(--accent-text)]">
           {notice}
         </p>
       )}
@@ -367,7 +367,7 @@ export default function BattleQuestions() {
                   <th className="px-3 py-2 font-medium">Subject</th>
                   <th className="px-3 py-2 font-medium">Chapter</th>
                   <th className="px-3 py-2 text-right font-medium text-[var(--success-text)]">Easy</th>
-                  <th className="px-3 py-2 text-right font-medium text-[var(--blue)]">Medium</th>
+                  <th className="px-3 py-2 text-right font-medium text-[var(--accent-text)]">Medium</th>
                   <th className="px-3 py-2 text-right font-medium text-[var(--danger-text)]">Hard</th>
                   <th className="px-3 py-2 text-right font-medium">Total</th>
                 </tr>
@@ -393,7 +393,7 @@ export default function BattleQuestions() {
                         setPage(1);
                       }}
                       className={`cursor-pointer transition hover:bg-[var(--surface-3)] ${
-                        active ? 'bg-[var(--blue-soft)]' : ''
+                        active ? 'bg-[var(--accent-soft)]' : ''
                       }`}
                     >
                       <td className="px-3 py-1.5 text-[var(--text-2)]">
@@ -403,7 +403,7 @@ export default function BattleQuestions() {
                       <td className="px-3 py-1.5 text-right tabular-nums text-[var(--success-text)]">
                         {counts.easy}
                       </td>
-                      <td className="px-3 py-1.5 text-right tabular-nums text-[var(--blue)]">
+                      <td className="px-3 py-1.5 text-right tabular-nums text-[var(--accent-text)]">
                         {counts.medium}
                       </td>
                       <td className="px-3 py-1.5 text-right tabular-nums text-[var(--danger-text)]">
@@ -540,7 +540,7 @@ export default function BattleQuestions() {
         <section className={card + ' grid gap-4 border-[var(--accent)]'}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="font-semibold text-[var(--accent)]">
+              <h2 className="font-semibold text-[var(--accent-text)]">
                 Preview: {totalPreviewQuestions} extracted questions across {previews.length} file
                 {previews.length === 1 ? '' : 's'}
               </h2>
@@ -563,7 +563,7 @@ export default function BattleQuestions() {
               className="grid gap-2 rounded-lg border border-[var(--line)] p-3"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold capitalize text-[var(--accent)]">
+                <h3 className="text-sm font-semibold capitalize text-[var(--accent-text)]">
                   {group.difficulty} · {group.fileName} ({group.questions.length} questions
                   {group.skippedCount ? `, ${group.skippedCount} skipped` : ''})
                 </h3>
@@ -606,7 +606,7 @@ export default function BattleQuestions() {
                         <li
                           key={oIdx}
                           className={
-                            oIdx === item.correct ? 'font-semibold text-[var(--accent)]' : 'text-[var(--text-2)]'
+                            oIdx === item.correct ? 'font-semibold text-[var(--accent-text)]' : 'text-[var(--text-2)]'
                           }
                         >
                           {String.fromCharCode(65 + oIdx)}. {opt}
@@ -880,7 +880,7 @@ export default function BattleQuestions() {
                   <span className="rounded bg-[var(--surface-3)] px-1.5 py-0.5 font-mono text-[var(--text-2)]">
                     #{num}
                   </span>
-                  <span className="rounded bg-[var(--accent-soft)] px-2 py-0.5 font-medium text-[var(--accent)]">
+                  <span className="rounded bg-[var(--accent-soft)] px-2 py-0.5 font-medium text-[var(--accent-text)]">
                     {subjName}
                   </span>
                   <span className="rounded bg-[var(--surface-3)] px-2 py-0.5 text-[var(--text-2)]">
@@ -902,7 +902,7 @@ export default function BattleQuestions() {
                     key={index}
                     className={`rounded-md border px-2.5 py-1.5 ${
                       index === question.correct
-                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] font-medium text-[var(--accent)]'
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] font-medium text-[var(--accent-text)]'
                         : 'border-[var(--line)] bg-[var(--bg)] text-[var(--text-2)]'
                     }`}
                   >
