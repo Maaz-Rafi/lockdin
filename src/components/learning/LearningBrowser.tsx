@@ -202,7 +202,7 @@ export function LearningBrowser({
             className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
           >
             <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[var(--accent)]">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[var(--accent-text)]">
                 <FileText size={14} strokeWidth={1.5} aria-hidden="true" />
                 <span>{r.file_kind.toUpperCase()}</span>
                 <span className="text-[var(--text-3)]">·</span>
@@ -325,7 +325,7 @@ export function LearningBrowser({
         )}
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="mb-1 text-xs uppercase tracking-wider text-[var(--accent)]">
+            <p className="mb-1 text-xs uppercase tracking-wider text-[var(--accent-text)]">
               Curriculum hub
             </p>
             <h1 className="text-2xl font-semibold">
@@ -415,7 +415,7 @@ export function LearningBrowser({
             </span>
             <button
               type="button"
-              className="font-semibold text-[var(--accent)] hover:underline"
+              className="font-semibold text-[var(--accent-text)] hover:underline"
               onClick={() => setViewingSemesterId(null)}
             >
               Return to My Semester
@@ -558,7 +558,7 @@ export function LearningBrowser({
                           <circle cx="20" cy="20" r={radius} fill="none" stroke="var(--progress)" strokeWidth="3.5" strokeLinecap="round" strokeDasharray={circ} strokeDashoffset={offset} />
                         </svg>
                         <div className="min-w-0">
-                          <div className="text-xs font-medium text-[var(--accent)]">
+                          <div className="text-xs font-medium text-[var(--accent-text)]">
                             {s.code} · {subjectSemesterLabel(s, managedSemesters, semesterLinks)}
                           </div>
                           <div className="text-base font-semibold text-[var(--text)] truncate">{s.name}</div>

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-const ARTIFACT_DIR = 'C:/Users/MAAZ RAFI/.gemini/antigravity/brain/8a4385dc-37c1-437d-9d46-823cad27fb8e';
+const ARTIFACT_DIR = 'test-results/screenshots';
 
 test('landing page motion, scroll reveals, reduced motion & responsive layout', async ({ page }) => {
   const consoleErrors: string[] = [];

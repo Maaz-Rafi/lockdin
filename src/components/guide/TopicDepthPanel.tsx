@@ -159,7 +159,7 @@ export function TopicDepthPanel({
           <button
             type="button"
             onClick={() => setTeachBackOpen(true)}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--blue)]"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]"
           >
             <MessageSquare size={14} />
             Teach it to Lockie
@@ -177,7 +177,7 @@ export function TopicDepthPanel({
             type="button"
             disabled={handoffBusy !== null}
             onClick={() => void handleHandoff('battle')}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--blue)] disabled:opacity-60"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-60"
           >
             {handoffBusy === 'battle' ? <Loader2 size={14} className="animate-spin" /> : <Swords size={14} />}
             Challenge someone
@@ -215,7 +215,7 @@ export function TopicDepthPanel({
           onClick={() => setSection('notes')}
           className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold ${
             section === 'notes'
-              ? 'bg-[var(--blue-soft)] text-[var(--text)] border border-[var(--blue)]/40'
+              ? 'bg-[var(--accent-soft)] text-[var(--text)] border border-[var(--accent)]/40'
               : 'text-[var(--text-2)] hover:text-[var(--text)]'
           }`}
         >
@@ -229,7 +229,7 @@ export function TopicDepthPanel({
           onClick={() => setSection('questions')}
           className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold ${
             section === 'questions'
-              ? 'bg-[var(--blue-soft)] text-[var(--text)] border border-[var(--blue)]/40'
+              ? 'bg-[var(--accent-soft)] text-[var(--text)] border border-[var(--accent)]/40'
               : 'text-[var(--text-2)] hover:text-[var(--text)]'
           }`}
         >
@@ -272,7 +272,7 @@ export function TopicDepthPanel({
               type="button"
               disabled={busy}
               onClick={() => void draftNotes()}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 text-xs font-semibold text-[var(--text)] hover:border-[var(--blue)] disabled:opacity-60"
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-60"
             >
               {busy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
               Draft concept notes from course files
@@ -310,7 +310,7 @@ export function TopicDepthPanel({
             type="button"
             disabled={busy}
             onClick={() => void draftQuestions()}
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 text-xs font-semibold text-[var(--text)] hover:border-[var(--blue)] disabled:opacity-60"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-60"
           >
             {busy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
             Draft likely exam questions

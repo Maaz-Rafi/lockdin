@@ -97,7 +97,7 @@ export function LaunchBanner() {
   }
   return <div className="relative border-b border-[var(--line)] bg-[var(--surface)] px-4 py-2.5 pr-12 text-sm text-[var(--text)]">
     {trial && minutes > 0 ? <>
-      <span className="font-semibold text-[var(--accent)]">{trial.title}</span>
+      <span className="font-semibold text-[var(--accent-text)]">{trial.title}</span>
       <span> · {trial.description} Ends {formatDate(trial.expiresAt)} ({minutes >= 1440 ? Math.ceil(minutes / 1440) + ' days left'
         : minutes >= 60 ? Math.ceil(minutes / 60) + ' hours left' : minutes + ' min left'}).</span>
     </> : <span>Launch Trial has ended. Explore prepaid Premium access.</span>}

@@ -52,10 +52,7 @@ function validate(input: unknown) {
   const paid=input.paidControls;
   const paidControls=paid===undefined?undefined:(()=>{
     if(!record(paid))throw invalid();
-    const counts=['premiumOrdinary','premiumGrades','trialOrdinary','trialGrades','dailyAttempts','lunaRpm','terraRpm'];
-    const money=['premiumInr','trialInr','dailyInr','monthlyInr','trialGlobalInr','grantMonthlyInr'];
-    return Object.fromEntries([...counts.map(key=>[key,number(paid[key],0,10000)]),
-      ...money.map(key=>[key,number(paid[key],0,1000000,false)])]);
+    return { premiumInr:number(paid.premiumInr,0,1000,false) };
   })();
   return { enforce, pause, fallback, disabledModels, tier,
     fx:fx === null ? null : number(fx, 1, 10000, false), fxAt:fx === null ? null : fxAt,

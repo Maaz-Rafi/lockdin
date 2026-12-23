@@ -58,7 +58,6 @@ export const ADMIN_NAV = [
   { title: 'AI Study Companion', href: '/admin/study-companion', icon: 'Sparkles' },
   { title: 'Rescue Kit', href: '/admin/rescue-kit', icon: 'LifeBuoy' },
   { title: "Topper's Corner", href: '/admin/toppers', icon: 'Trophy' },
-  { title: 'Doubts', href: '/admin/doubts', icon: 'MessageCircleQuestion' },
   { title: 'Questions', href: '/admin/questions', icon: 'Brain' },
   { title: 'Battles', href: '/admin/battles', icon: 'Swords' },
   { title: 'Users', href: '/admin/users', icon: 'Users' },

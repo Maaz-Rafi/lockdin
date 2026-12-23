@@ -1,5 +1,6 @@
 import 'server-only';
-import OpenAI from 'openai';
+import { budgetedOpenAI } from '@/lib/ai/budgeted-openai';
+import { SHORT_VOICE } from './lockie-voice.mjs';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getStudentAIAvailability } from '@/lib/ai/gateway';
 import { logActivity } from '@/lib/learning/activity-log';
@@ -323,7 +324,7 @@ export async function runSiteAssistant(
   }
 
   // Grounded OpenAI Responses API execution (shared answer-engine + optional Admin web_search)
-  const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+  const client = budgetedOpenAI({ db: context.db, studentId: context.profile.id, task: 'source-guide' });
   const schema = {
     type: 'object',
     properties: {
@@ -348,6 +349,7 @@ export async function runSiteAssistant(
 
   const prompt = [
     `You are Lockie, the site-wide personal tutor and campus guide on LOCKD.IN for TAPMI BBA students.`,
+    SHORT_VOICE,
     `Student page: ${input.currentPath || '/dashboard'} · Active semester: ${ctxData.effectiveSem.semesterName || `Semester ${ctxData.effectiveSem.semesterNumber}`}.`,
     `Student Question: ${cleanMessage}`,
     ``,

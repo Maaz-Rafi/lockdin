@@ -46,7 +46,7 @@ export function Rooms({spaces,mayCreate,open,change}:{spaces:Space[];mayCreate:b
     {visible.length===0&&<p className="text-sm text-[var(--text-2)]">No rooms in this view.</p>}
     {visible.map(room=><article key={room.id} className={card}>
       <h3 className="break-words font-semibold">{room.name}</h3>
-      <p className="mt-1 break-words text-xs text-[var(--accent)]">{data?.subjects.find(item=>item.id===room.subject_id)?.name}{room.chapter_id&&data?.chapters.find(item=>item.id===room.chapter_id)?' · '+data.chapters.find(item=>item.id===room.chapter_id)?.name:''}</p>
+      <p className="mt-1 break-words text-xs text-[var(--accent-text)]">{data?.subjects.find(item=>item.id===room.subject_id)?.name}{room.chapter_id&&data?.chapters.find(item=>item.id===room.chapter_id)?' · '+data.chapters.find(item=>item.id===room.chapter_id)?.name:''}</p>
       <p className="mt-1 break-words text-xs text-[var(--text-2)]">{room.description}</p>
       <div className="mt-2 flex flex-wrap items-center gap-2"><span className="text-xs">{room.members}/{room.capacity} members</span>
         <button className={button} disabled={busy||(!room.joined&&room.members>=(room.capacity??0))} onClick={async()=>{

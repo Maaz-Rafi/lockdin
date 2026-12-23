@@ -1,5 +1,6 @@
 import { failure, json } from '@/lib/learning/server';
 import { bootstrapLockieSession, requireGuideSessionContext } from '@/lib/guide/session-engine';
+import { publicSessionPayload } from '@/lib/guide/session-public.mjs';
 
 export async function GET(request: Request) {
   try {
@@ -10,7 +11,7 @@ export async function GET(request: Request) {
     const subjectId = url.searchParams.get('subjectId');
     const sessionId = url.searchParams.get('sessionId');
     const data = await bootstrapLockieSession(ctx.db, ctx.profile, subjectId, sessionId);
-    return json(data);
+    return json(publicSessionPayload(data));
   } catch (error) {
     return failure(error);
   }

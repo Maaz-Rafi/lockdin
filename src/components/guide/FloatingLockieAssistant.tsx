@@ -72,6 +72,7 @@ export function FloatingLockieAssistant() {
     pathname.startsWith('/guide') ||
     pathname.startsWith('/quiz') ||
     pathname.startsWith('/arena/') ||
+    pathname.startsWith('/study-companion') ||
     pathname.startsWith('/admin');
 
   useEffect(() => {
@@ -146,9 +147,14 @@ export function FloatingLockieAssistant() {
   return (
     <>
       {!open && (
-        <div className="fixed bottom-24 right-4 z-40 flex flex-col items-end gap-2 md:bottom-6 md:right-6">
+        <div
+          className={`fixed bottom-24 right-4 z-40 flex-col items-end gap-2 md:bottom-6 md:right-6 ${
+            // On a phone it would sit on top of the community message box.
+            pathname.startsWith('/community') ? 'hidden md:flex' : 'flex'
+          }`}
+        >
           {showTooltip && (
-            <div className="flex max-w-[230px] items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--text)] shadow-lg">
+            <div className="hidden max-w-[230px] items-center gap-2 rounded-xl border md:flex border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--text)] shadow-lg">
               <span>Ask Lockie anything or press Ctrl+/</span>
               <button
                 type="button"
@@ -282,7 +288,7 @@ export function FloatingLockieAssistant() {
 
             {busy && (
               <div className="flex items-center gap-2 text-xs text-[var(--text-2)]">
-                <RefreshCw size={14} className="animate-spin text-[var(--blue)]" />
+                <RefreshCw size={14} className="animate-spin text-[var(--accent-text)]" />
                 <span>Lockie is checking your notes &amp; workspace...</span>
               </div>
             )}
@@ -307,7 +313,7 @@ export function FloatingLockieAssistant() {
               onChange={(e) => setInput(e.target.value)}
               disabled={busy}
               placeholder="Ask about a topic or feature..."
-              className="min-h-10 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--blue)]"
+              className="min-h-10 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
             />
             <button
               type="submit"

@@ -75,7 +75,7 @@ export function AcademicEvaluation() {
         <button disabled={busy||!openAI.configured} className="rounded-lg border border-[var(--line)] px-3 py-2 disabled:opacity-50" onClick={()=>void run('openai-models')}>
           Verify model access
         </button>
-        <button disabled={busy||!openAI.configured||!openAI.verifyApproved} className="rounded-lg border border-[var(--blue)] px-3 py-2 text-[var(--blue)] disabled:opacity-50" onClick={()=>void run('openai-verify')}>
+        <button disabled={busy||!openAI.configured||!openAI.verifyApproved} className="rounded-lg border border-[var(--accent)] px-3 py-2 text-[var(--accent-text)] disabled:opacity-50" onClick={()=>void run('openai-verify')}>
           {busy?'Testing OpenAI models…':'Test both OpenAI models (gpt-6-luna & gpt-6.1-terra)'}
         </button>
       </div>
@@ -97,7 +97,7 @@ export function AcademicEvaluation() {
           <button disabled={busy||!openAI.hybridGeminiConfigured} className="rounded-lg border border-[var(--line)] px-3 py-2 disabled:opacity-50" onClick={()=>void run('model-catalog')}>
             Check Gemini connection and model list
           </button>
-          <button disabled={busy||!openAI.hybridGeminiConfigured} className="rounded-lg border border-[var(--blue)] px-3 py-2 text-[var(--blue)] disabled:opacity-50" onClick={()=>void run('gemini-hybrid-probe')}>
+          <button disabled={busy||!openAI.hybridGeminiConfigured} className="rounded-lg border border-[var(--accent)] px-3 py-2 text-[var(--accent-text)] disabled:opacity-50" onClick={()=>void run('gemini-hybrid-probe')}>
             {busy?'Probing Gemini models…':'Probe 4 Hybrid Gemini models'}
           </button>
         </div>

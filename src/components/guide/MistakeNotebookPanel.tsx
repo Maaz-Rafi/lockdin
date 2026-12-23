@@ -125,7 +125,7 @@ export function MistakeNotebookPanel() {
             onClick={() => setSection(k as typeof section)}
             className={`min-h-11 rounded-xl px-3.5 text-xs font-semibold ${
               section === k
-                ? 'bg-[var(--blue-soft)] border border-[var(--blue)]/40 text-[var(--text)]'
+                ? 'bg-[var(--accent-soft)] border border-[var(--accent)]/40 text-[var(--text)]'
                 : 'border border-[var(--border)] text-[var(--text-2)]'
             }`}
           >
@@ -145,7 +145,7 @@ export function MistakeNotebookPanel() {
 
       {!loading && items.length === 0 ? (
         <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 text-sm text-[var(--text-2)] flex items-center gap-2">
-          <CheckCircle2 size={16} className="text-[var(--blue)] shrink-0" />
+          <CheckCircle2 size={16} className="text-[var(--accent-text)] shrink-0" />
           <span>No mistakes in this section right now. Keep locking in!</span>
         </div>
       ) : (
@@ -154,7 +154,7 @@ export function MistakeNotebookPanel() {
             <li key={item.id} className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 space-y-2">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--blue-on-surface)]">
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-text)]">
                     <BookOpen size={12} />
                     {item.topics?.name || 'Concept review'} · Interval {item.interval_days}d
                   </span>
@@ -179,7 +179,7 @@ export function MistakeNotebookPanel() {
                     type="button"
                     disabled={busyId === item.id}
                     onClick={() => void reviewItem(item.id, outcome)}
-                    className="min-h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold capitalize text-[var(--text)] hover:border-[var(--blue)]"
+                    className="min-h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold capitalize text-[var(--text)] hover:border-[var(--accent)]"
                   >
                     {outcome}
                   </button>

@@ -43,7 +43,7 @@ export default function PrivacyPolicyPage() {
           </Link>
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line-strong)] bg-[var(--bg)] px-3 py-1.5 text-xs font-medium text-[var(--text-2)] hover:border-[var(--blue)] hover:text-[var(--text)] transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line-strong)] bg-[var(--bg)] px-3 py-1.5 text-xs font-medium text-[var(--text-2)] hover:border-[var(--accent)] hover:text-[var(--text)] transition-colors"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back to home</span>
@@ -53,7 +53,7 @@ export default function PrivacyPolicyPage() {
 
       <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6 space-y-8">
         <div className="space-y-2">
-          <div className="inline-flex items-center gap-1.5 rounded-md border border-[var(--blue)]/30 bg-[var(--blue-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--blue)]">
+          <div className="inline-flex items-center gap-1.5 rounded-md border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--accent-text)]">
             <ShieldCheck className="h-3.5 w-3.5" />
             <span>Student Privacy &amp; Data Protection</span>
           </div>
@@ -115,14 +115,14 @@ export default function PrivacyPolicyPage() {
           <ul className="list-disc pl-5 space-y-1.5">
             <li>
               <strong>Leaderboard visibility:</strong> You can hide or show your profile on the public leaderboard at any time in{' '}
-              <Link href="/settings" className="text-[var(--blue)] hover:underline">Account Settings</Link>.
+              <Link href="/settings" className="text-[var(--accent-text)] hover:underline">Account Settings</Link>.
             </li>
             <li>
               <strong>Personal sources, Memory Lab &amp; Lockie sessions:</strong> You can rename or permanently delete your private notes and uploaded documents in AI Study Companion. Lockie study session transcripts automatically retain for at most 90 days before worker-scheduled deletion, or you can permanently delete any session immediately from <em>Your progress → History</em> inside Guide Mode. Curated Watch It Instead YouTube embeds use privacy-enhanced (<code className="text-[var(--text)]">youtube-nocookie.com</code>) URLs with only curated video titles, channels, and links stored in LOCKD.IN.
             </li>
             <li>
               <strong>Account removal:</strong> To request full account deletion, submit a request through{' '}
-              <Link href="/feedback" className="text-[var(--blue)] hover:underline">Student Feedback</Link> while signed in.
+              <Link href="/feedback" className="text-[var(--accent-text)] hover:underline">Student Feedback</Link> while signed in.
             </li>
           </ul>
         </section>

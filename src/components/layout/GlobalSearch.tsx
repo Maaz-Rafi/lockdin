@@ -94,8 +94,8 @@ export function GlobalSearch() {
         className="mx-1 flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-3 text-left text-sm text-[var(--text-2)] transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--surface-3)] sm:mx-3 sm:max-w-md sm:flex-1 sm:justify-start"
       >
         <Search size={18} strokeWidth={1.5} aria-hidden="true" className="shrink-0 text-[var(--accent)]" />
-        <span className="hidden flex-1 truncate sm:inline">Search study content</span>
-        <kbd className="hidden shrink-0 rounded-md border border-[var(--line)] px-1.5 py-0.5 font-mono text-xs text-[var(--text-3)] lg:inline">
+        <span className="hidden min-w-0 flex-1 truncate sm:inline">Search study content</span>
+        <kbd className="hidden shrink-0 rounded-md border border-[var(--line)] px-1.5 py-0.5 font-mono text-xs text-[var(--text-3)] 2xl:inline">
           Ctrl K
         </kbd>
       </button>
@@ -170,7 +170,7 @@ export function GlobalSearch() {
               {visible.map((result, index) => (
                 <div key={result.href}>
                   {visible[index - 1]?.group !== result.group && (
-                    <p className="px-3 pb-1 pt-3 text-xs font-semibold text-[var(--accent)]">{result.group}</p>
+                    <p className="px-3 pb-1 pt-3 text-xs font-semibold text-[var(--accent-text)]">{result.group}</p>
                   )}
                   <Link
                     role="option"

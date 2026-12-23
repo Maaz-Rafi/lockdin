@@ -11,7 +11,7 @@ type Row = Record<string, string|number|boolean|null>;
 type Report = {
   config: GatewayConfig;
   totals: Record<string, unknown> & { groups:Row[]; studentUsage:Row[]; recent:Row[] };
-  pricing:Row[]; audit:Row[]; studentUsage: { tier:string; resetAt:string; usage:Record<string,number>; targets:Record<string,number> }|null;
+  pricing:Row[]; audit:Row[]; studentUsage: { tier:string; resetAt:string; usage:Record<string,number>; targets:Record<string,number>; spentInr?:number; spendCapInr?:number }|null;
   enforcementApproved:boolean;
   studentAIEligibility:{eligible:boolean;canVerify:boolean;verifiedAt:string|null}|null;
   adultEligibilityConfigured:boolean;
@@ -21,13 +21,6 @@ type Report = {
   finance:{plans:Row[];isTestMode:boolean;subsidyInr:number;inrToday:number;inrMonth:number;timeouts:number}|null;
 };
 const sections = ['Overview','Model routing','Budget policies','Student usage','Activity and cost','Contribution','Pricing','Safety'] as const;
-const moneyFields = {
-  premiumOrdinary:'Premium ordinary interactions per service month',premiumGrades:'Premium evaluations per service month',
-  premiumInr:'Premium inference budget per service month (INR)',trialOrdinary:'Trial ordinary interactions',
-  trialGrades:'Trial evaluations',trialInr:'Trial budget per student (INR)',dailyInr:'Global daily cap (INR)',
-  monthlyInr:'Global monthly cap (INR)',trialGlobalInr:'Trial subsidy cap (INR)',grantMonthlyInr:'Monthly grant subsidy cap (INR)',
-  dailyAttempts:'Per-student daily attempts',lunaRpm:'Luna requests per minute',terraRpm:'Terra requests per minute',
-} as const;
 const box = 'min-w-0 space-y-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4';
 const input = 'w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--bg)] p-2 text-sm';
 const button = 'rounded-lg border border-[var(--line)] px-3 py-2 text-sm hover:border-[var(--accent)] disabled:opacity-50';
@@ -105,9 +98,9 @@ export default function AIManagement() {
   return <main className="mx-auto max-w-6xl space-y-4 p-4 md:p-6">
     <h1 className="text-2xl font-bold">AI Management</h1>
     <nav aria-label="AI Management" className="flex flex-wrap gap-2">{sections.map(name=><button key={name}
-      className={button+(tab===name?' text-[var(--accent)]':'')} aria-pressed={tab===name} onClick={()=>setTab(name)}>{name}</button>)}</nav>
+      className={button+(tab===name?' text-[var(--accent-text)]':'')} aria-pressed={tab===name} onClick={()=>setTab(name)}>{name}</button>)}</nav>
     {error&&<p role="alert" className="text-red-300">{error}</p>}
-    {message&&<p role="status" className="text-[var(--accent)]">{message}</p>}
+    {message&&<p role="status" className="text-[var(--accent-text)]">{message}</p>}
     {!data&&!error&&<p role="status">Loading AI controls…</p>}
     {data&&draft&&<>
       {tab==='Overview'&&<div className="space-y-6">
@@ -116,7 +109,7 @@ export default function AIManagement() {
           subtitle="Clear daily activity, cost in INR, monthly budget status, and plain-English insights."
         />
         <details className={box}>
-          <summary className="cursor-pointer font-semibold text-sm text-[var(--blue)]">Show technical details</summary>
+          <summary className="cursor-pointer font-semibold text-sm text-[var(--accent-text)]">Show technical details</summary>
           <div className="mt-4 space-y-3">
             <h2 className="font-semibold">{data.config.enforce&&data.enforcementApproved?'Quota enforcement':'AI spending'}</h2>
             <div className="grid gap-3 sm:grid-cols-3">{Object.entries({
@@ -128,17 +121,12 @@ export default function AIManagement() {
               'Failed calls':data.totals.failed,'Fallback calls':data.totals.fallbacks,'Over target in spending check':data.totals.shadowExceeded,
               ...(data.finance&&draft.paidControls?{'OpenAI estimated INR today':data.finance.inrToday,
                 'OpenAI estimated INR this month':data.finance.inrMonth,'OpenAI timeouts this month':data.finance.timeouts,
-                'Staging daily budget remaining (INR)':Math.max(0,Math.min(5,draft.paidControls.dailyInr)-data.finance.inrToday).toFixed(2),
-                'Monthly budget remaining (INR)':Math.max(0,draft.paidControls.monthlyInr-data.finance.inrMonth).toFixed(2),
               }:{}),
             }).map(([label,value])=><div key={label} className="rounded-lg bg-[var(--bg)] p-3"><p className="text-xs text-[var(--text-2)]">{label}</p><p className="font-mono text-sm">{String(value??'—')}</p></div>)}</div>
             {data.config.rules.filter(item=>!item.scope&&!item.feature&&!item.model&&item.window==='month'&&item.usd).map(item=>{
               const percent=Math.round(100*number(data.totals.standardUsd)/item.usd!);
               return <p key="monthly" role="status">Monthly budget used {percent}%{data.config.thresholds.some(t=>t<=percent)?' · Warning threshold reached':''}.</p>;
             })}
-            {data.finance&&draft.paidControls&&draft.paidControls.monthlyInr>0&&
-              draft.thresholds.some(t=>data.finance!.inrMonth>=draft.paidControls!.monthlyInr*t/100)&&
-              <p role="status">OpenAI has reached a configured monthly spending warning threshold.</p>}
           </div>
         </details>
       </div>}
@@ -165,13 +153,16 @@ export default function AIManagement() {
         </article>;})}
       </section>}
       {tab==='Budget policies'&&<section className={box}>
-        {draft.paidControls&&<div className="grid gap-2 sm:grid-cols-3">
-          <p className="sm:col-span-3 text-sm text-[var(--text-2)]">OpenAI staging also has a ₹10 total and ₹5 daily safety cap. The settings below can reduce those limits.</p>
-          {(Object.keys(moneyFields) as (keyof typeof moneyFields)[]).map(key=><Field key={key} label={moneyFields[key]}>
-            <input className={input} type="number" min={0} step={key.endsWith('Inr')?'0.01':'1'} value={draft.paidControls![key]}
-              onChange={event=>setDraft({...draft,paidControls:{...draft.paidControls!,[key]:Number(event.target.value)}})}/>
-          </Field>)}
+        {draft.paidControls&&<div className="max-w-md space-y-2">
+          <Field label="AI limit per student per month (₹)">
+            <input className={input} type="number" min={0} max={1000} step="0.01" value={draft.paidControls.premiumInr}
+              onChange={event=>setDraft({...draft,paidControls:{premiumInr:Number(event.target.value)}})}/>
+          </Field>
+          <p className="text-sm text-[var(--text-2)]">This is the only AI limit. Lockie sessions and AI tools are unlimited until a student has used this much, and the change applies straight away. To give one student more or less, use the Student usage tab.</p>
         </div>}
+        <details open={data.provider!=='openai'}>
+        <summary className="cursor-pointer text-sm font-semibold">{data.provider==='openai'?'Spending watch rules (reports only, these never stop a student)':'Usage rules'}</summary>
+        <div className="mt-3 space-y-3">
         <p className="text-sm text-[var(--text-2)]">Blank scope means global. Cost targets use estimated standard rates.</p>
         {draft.rules.map((item,index)=><article className="grid gap-2 border-t border-[var(--line)] pt-3 sm:grid-cols-3" key={index}>
           <Field label="Scope"><select className={input} value={item.scope||''} onChange={e=>rule(index,{scope:(e.target.value||undefined) as Rule['scope']})}><option value="">Global</option>{tiers.map(t=><option key={t}>{t}</option>)}</select></Field>
@@ -184,6 +175,7 @@ export default function AIManagement() {
           <button className={button} onClick={()=>setDraft({...draft,rules:draft.rules.filter((_,i)=>i!==index)})}>Remove policy</button>
         </article>)}
         <button className={button} onClick={()=>setDraft({...draft,rules:[...draft.rules,{window:'day'}]})}>Add policy</button>
+        </div></details>
       </section>}
       {tab==='Student usage'&&<section className={box}>
         <form className="flex flex-wrap items-end gap-2" onSubmit={e=>{e.preventDefault();void load(student.trim()).catch(reason=>setError(reason.message));}}>
@@ -212,7 +204,9 @@ export default function AIManagement() {
                 </div>
               </>}
         </section>}
-        {data.studentUsage&&<p className="text-sm">{data.studentUsage.tier} · resets {date(data.studentUsage.resetAt)} IST · {Object.entries(data.studentUsage.targets).map(([feature,target])=>feature+' '+(data.studentUsage!.usage[feature]??0)+'/'+target).join(' · ')}</p>}
+        {data.studentUsage&&<p className="text-sm">{data.studentUsage.tier} · resets {date(data.studentUsage.resetAt)} IST · {typeof data.studentUsage.spendCapInr==='number'
+          ? `₹${number(data.studentUsage.spentInr).toFixed(2)} of ₹${data.studentUsage.spendCapInr.toFixed(2)} used`
+          : Object.entries(data.studentUsage.targets).map(([feature,target])=>feature+' '+(data.studentUsage!.usage[feature]??0)+'/'+target).join(' · ')}</p>}
         {data.provider==='openai'&&data.student&&data.student===student.trim().toLowerCase()&&(data.allowance
           ? <StudentAllowance key={data.student+JSON.stringify(data.allowance.override)} allowance={data.allowance} busy={busy}
               onSave={allowance=>void save({action:'student-allowance',student:data.student,allowance},data.student!)} />

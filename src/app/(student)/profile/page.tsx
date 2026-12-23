@@ -36,7 +36,7 @@ export default function ProfilePage() {
                 </span>
               </div>
               <div className="text-xs text-[var(--text-2)] mt-0.5">
-                Nickname: <span className="text-[var(--blue)] font-semibold">{profile.nickname}</span> • {profile.email}
+                Nickname: <span className="text-[var(--accent-text)] font-semibold">{profile.nickname}</span> • {profile.email}
               </div>
               <div className="text-xs text-[var(--text-2)]">
                 Bachelor of Business Administration (BBA) • Semester {profile.semester}
@@ -46,7 +46,7 @@ export default function ProfilePage() {
 
           <Link
             href="/settings"
-            className="px-4 py-2 rounded-xl bg-[var(--bg)] border border-[var(--line-strong)] hover:border-[var(--blue)] text-xs font-semibold text-[var(--text)] transition-colors flex items-center gap-2 self-start sm:self-auto"
+            className="px-4 py-2 rounded-xl bg-[var(--bg)] border border-[var(--line-strong)] hover:border-[var(--accent)] text-xs font-semibold text-[var(--text)] transition-colors flex items-center gap-2 self-start sm:self-auto"
           >
             <Settings className="w-4 h-4 text-[var(--text-2)]" />
             <span>Profile Settings</span>

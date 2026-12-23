@@ -44,10 +44,10 @@ const CATEGORY_LABELS: Record<string, string> = {
 };
 
 const CATEGORY_COLORS: Record<string, string> = {
-  learning: 'text-[var(--blue)] border-[var(--blue)] bg-[var(--blue-soft)]',
+  learning: 'text-[var(--accent-text)] border-[var(--accent)] bg-[var(--accent-soft)]',
   membership: 'text-[var(--on-accent)] dark:text-[var(--accent)] border-[var(--accent)] bg-[var(--accent-soft)]',
-  ai: 'text-[var(--blue)] border-[var(--blue)] bg-[var(--blue-soft)]',
-  community: 'text-[var(--blue)] border-[var(--blue)] bg-[var(--blue-soft)]',
+  ai: 'text-[var(--accent-text)] border-[var(--accent)] bg-[var(--accent-soft)]',
+  community: 'text-[var(--accent-text)] border-[var(--accent)] bg-[var(--accent-soft)]',
   feedback: 'text-[var(--danger-text)] border-[var(--danger)] bg-[var(--danger-soft)]',
 };
 
@@ -182,7 +182,7 @@ export default function AdminAuditLogsPage() {
           <ShieldCheck className="w-4 h-4 shrink-0 text-[var(--success)]" />
           <span>Authorized admin view only. Personal student content, private notes, and raw credentials are excluded.</span>
         </div>
-        <span className="text-xs text-[var(--blue)] font-bold">Read-Only Audit Trail</span>
+        <span className="text-xs text-[var(--accent-text)] font-bold">Read-Only Audit Trail</span>
       </div>
 
       {/* Filters */}
@@ -377,7 +377,7 @@ export default function AdminAuditLogsPage() {
                       {formatIstTimestamp(log.createdAt)}
                     </span>
                   </div>
-                  <div className="font-mono font-bold text-[var(--accent)] break-all">{log.action}</div>
+                  <div className="font-mono font-bold text-[var(--accent-text)] break-all">{log.action}</div>
                   <div className="text-[var(--text)] font-semibold break-all">Actor: {log.actor}</div>
                   <div className="text-[var(--text-2)] break-words">{log.summary}</div>
                 </article>

@@ -24,7 +24,7 @@
   --accent-soft: #FFEACC;
   --amber-soft-text: #202B36;
   --accent-text: #8F4F00;
-  --progress: #4F7391;
+  --progress: #FF9F1C;
   --success: #2FA67A;
   --success-text: #146647;
   --success-soft: rgba(47, 166, 122, 0.12);
@@ -46,6 +46,14 @@
   --border: var(--line);
   --surface-hover: var(--surface-2);
   --surface-elevated: var(--surface);
+  --amber: var(--accent);
+  --amber-hover: var(--accent-hover);
+  --amber-soft: var(--accent-soft);
+  --text-on-amber: var(--on-accent);
+  --accent-strong: var(--accent-text);
+  --on-accent-soft: var(--amber-soft-text);
+  --text-muted: var(--text-2);
+  --danger-border: var(--danger);
 
   /* 4px base spacing scale */
   --space-1: 4px;
@@ -89,7 +97,7 @@
   --accent-soft: #352C1F;
   --amber-soft-text: #FFE3B3;
   --accent-text: #FF9F1C;
-  --progress: #8FB0CB;
+  --progress: #FF9F1C;
   --success: #2FA67A;
   --success-text: #5FD1A3;
   --success-soft: rgba(47, 166, 122, 0.16);
@@ -110,9 +118,14 @@
   --font-mono: var(--font-mono), "Geist Mono", ui-monospace, monospace;
 }
 
-* {
-  box-sizing: border-box;
-  border-color: var(--line);
+/* In the base layer, so border colour utilities can override it. */
+@layer base {
+  *,
+  ::before,
+  ::after {
+    box-sizing: border-box;
+    border-color: var(--line);
+  }
 }
 
 html,
@@ -267,7 +280,7 @@ pre {
 
 /* Focus visibility */
 :focus-visible {
-  outline: 2px solid var(--blue);
+  outline: 2px solid var(--accent-text);
   outline-offset: 2px;
 }
 

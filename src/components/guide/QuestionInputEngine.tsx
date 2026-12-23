@@ -104,7 +104,7 @@ export function QuestionInputEngine({
   if (mode === 'multi_select' && Array.isArray(question.options)) {
     return (
       <div className="mt-3 space-y-2.5">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--blue-on-surface)]">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--accent-text)]">
           Select all correct statements
         </p>
         <div className="grid gap-2">
@@ -152,7 +152,7 @@ export function QuestionInputEngine({
     return (
       <div className="mt-3 space-y-3">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-[var(--blue-on-surface)]">
+          <span className="text-xs font-semibold text-[var(--accent-text)]">
             {isTable ? `Fill Table (${rows} × ${cols})` : `Enter ${rows} × ${cols} Matrix Values`}
           </span>
           <button
@@ -174,7 +174,7 @@ export function QuestionInputEngine({
           >
             {isTable && Array.isArray(schema.columnHeaders) && (
               <div
-                className="mb-1.5 grid gap-2 text-center text-[11px] font-bold text-[var(--blue-on-surface)]"
+                className="mb-1.5 grid gap-2 text-center text-[11px] font-bold text-[var(--accent-text)]"
                 style={{ gridTemplateColumns: `repeat(${cols}, minmax(64px, 1fr))` }}
               >
                 {schema.columnHeaders.slice(0, cols).map((h, ci) => (
@@ -208,7 +208,7 @@ export function QuestionInputEngine({
                         );
                       }}
                       placeholder="0"
-                      className="min-h-11 w-full rounded-lg border border-[var(--line-strong)] bg-[var(--surface-2)] px-2 text-center font-mono text-sm text-[var(--text)] focus:border-[var(--blue-on-surface)] focus:outline-none"
+                      className="min-h-11 w-full rounded-lg border border-[var(--line-strong)] bg-[var(--surface-2)] px-2 text-center font-mono text-sm text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
                     />
                   ))}
                 </div>
@@ -242,7 +242,7 @@ export function QuestionInputEngine({
     return (
       <div className="mt-3 space-y-2.5">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-[var(--blue-on-surface)]">Enter Ordered Vector / Tuple</span>
+          <span className="text-xs font-semibold text-[var(--accent-text)]">Enter Ordered Vector / Tuple</span>
           <button
             type="button"
             onClick={() => setShowPlainFallback(true)}
@@ -296,7 +296,7 @@ export function QuestionInputEngine({
   if (mode === 'step_math' || mode === 'step_by_step') {
     return (
       <div className="mt-3 space-y-2.5">
-        <p className="text-xs font-semibold text-[var(--blue-on-surface)]">Show working steps &amp; final numeric value</p>
+        <p className="text-xs font-semibold text-[var(--accent-text)]">Show working steps &amp; final numeric value</p>
         {stepLabels.map((lbl, idx) => (
           <label key={idx} className="block space-y-1">
             <span className="text-[11px] font-medium text-[var(--text-2)]">{lbl}</span>
@@ -347,7 +347,7 @@ export function QuestionInputEngine({
   if (mode === 'matching_ordering' && matchLeft.length > 0 && matchRight.length > 0) {
     return (
       <div className="mt-3 space-y-2.5">
-        <p className="text-xs font-semibold text-[var(--blue-on-surface)]">Match each item cleanly</p>
+        <p className="text-xs font-semibold text-[var(--accent-text)]">Match each item cleanly</p>
         <div className="space-y-2">
           {matchLeft.map((leftItem, idx) => (
             <div key={idx} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2.5 text-xs">
@@ -394,7 +394,7 @@ export function QuestionInputEngine({
     return (
       <div className="mt-3 space-y-2.5">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-[var(--blue-on-surface)]">
+          <span className="text-xs font-semibold text-[var(--accent-text)]">
             {isEquationMode
               ? 'Mathematical Expression / Equation Editor'
               : `Numeric Answer ${schema.unitLabel ? `(${schema.unitLabel})` : ''}`}
@@ -416,7 +416,7 @@ export function QuestionInputEngine({
               type="button"
               disabled={disabled}
               onClick={() => setTextDraft((prev) => prev + sym)}
-              className="min-h-9 min-w-9 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 font-mono text-xs font-semibold text-[var(--text)] hover:border-[var(--blue-on-surface)] disabled:opacity-50"
+              className="min-h-9 min-w-9 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 font-mono text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-50"
             >
               {sym.trim() || '='}
             </button>
@@ -446,7 +446,7 @@ export function QuestionInputEngine({
                 ? 'e.g. x^2 - 5x + 6 = 0 or (x - 2)(x - 3)'
                 : 'e.g. 12.5, 3/4, or 15%'
             }
-            className="min-h-11 flex-1 rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 py-2 font-mono text-sm text-[var(--text)] focus:border-[var(--blue-on-surface)] focus:outline-none"
+            className="min-h-11 flex-1 rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 py-2 font-mono text-sm text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
           />
           <button
             type="button"
@@ -468,7 +468,7 @@ export function QuestionInputEngine({
         <button
           type="button"
           onClick={() => setShowPlainFallback(false)}
-          className="text-[11px] font-medium text-[var(--blue-on-surface)] underline"
+          className="text-[11px] font-medium text-[var(--accent-text)] underline"
         >
           Back to structured math editor
         </button>
@@ -479,7 +479,7 @@ export function QuestionInputEngine({
         value={textDraft}
         onChange={(e) => setTextDraft(e.target.value)}
         placeholder="Write your clear exam response, steps, or answer..."
-        className="w-full rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 py-2.5 text-sm text-[var(--text)] focus:border-[var(--blue-on-surface)] focus:outline-none"
+        className="w-full rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 py-2.5 text-sm text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
       />
       <button
         type="button"

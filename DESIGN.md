@@ -1,4 +1,4 @@
-# Design System — LOCKD.IN ("Lagoon & Cream")
+# Design System — LOCKD.IN ("Orange leads, slate supports")
 
 ## 1. Color Tokens
 
@@ -6,24 +6,28 @@ Light mode is defined on `:root`, and dark mode is defined on `[data-theme="dark
 
 | Token | Dark (`[data-theme="dark"]`) | Light (`:root`) | Usage |
 |---|---|---|---|
-| `--bg` | `#0B1514` | `#FBF6EA` | Page canvas |
-| `--surface` | `#112321` | `#FFFDF7` | Primary cards, panels, sidebar |
-| `--surface-2` | `#172C29` | `#FFFFFF` | Elevated surfaces, inputs |
-| `--surface-3` | `#1E3733` | `#F3ECD9` | Hover states, subtle fills |
-| `--line` | `#26403C` | `#E8DFC8` | Hairline borders |
-| `--line-strong` | `#5A7C74` | `#74887F` | Strong borders, control outlines (`>= 3:1`) |
-| `--text` | `#EAF3EF` | `#0B2B27` | Primary text |
-| `--text-2` | `#A3B8B2` | `#4A6560` | Secondary text |
-| `--text-3` | `#7C968F` | `#587069` | Captions, placeholders (`>= 4.5:1` on `--bg`/`--surface`) |
-| `--accent` | `#3FD0A6` | `#046E63` | Primary brand accent & CTA |
-| `--on-accent` | `#04201B` | `#FFFFFF` | Text/icons on `--accent` |
-| `--accent-soft` | `rgba(63,208,166,.14)` | `rgba(4,110,99,.10)` | Active nav, subtle highlight |
-| `--progress` | `#94DD8B` | `#94DD8B` | Progress rings & bars |
-| `--success` | `#94DD8B` | `#1E7A3C` | Positive status |
-| `--warning` | `#F2B35E` | `#8A5A00` | Warning status |
-| `--danger` | `#F07C86` | `#B3261E` | Destructive / error status |
+| `--bg` | `#151D25` | `#F4F6F8` | Page canvas |
+| `--surface` | `#202B36` | `#FFFFFF` | Primary cards, panels, sidebar |
+| `--surface-2` | `#2A3846` | `#DCE6EC` | Tinted surfaces, inputs |
+| `--surface-3` | `#314152` | `#EBF0F4` | Hover states, subtle fills |
+| `--line` | `#3A4A5A` | `#B7C8D3` | Hairline borders |
+| `--line-strong` | `#6A7F94` | `#6D8292` | Strong borders, control outlines |
+| `--text` | `#F4F6F8` | `#202B36` | Primary text |
+| `--text-2` | `#9FB1C0` | `#5B6B7A` | Secondary text |
+| `--text-3` | `#90A4B5` | `#4E5E6C` | Captions, placeholders |
+| `--accent` | `#FF9F1C` | `#FF9F1C` | **Orange leads**: main buttons, progress, icons, focus rings, active borders |
+| `--on-accent` | `#202B36` | `#202B36` | Text/icons on `--accent` |
+| `--accent-soft` | `#352C1F` | `#FFEACC` | Active nav, highlights, quick checks |
+| `--amber-soft-text` | `#FFE3B3` | `#202B36` | Text on `--accent-soft` |
+| `--accent-text` | `#FF9F1C` | `#8F4F00` | Orange text and links (never use `--accent` for small text on white) |
+| `--progress` | `#FF9F1C` | `#FF9F1C` | Progress rings and bars |
+| `--blue` | `#8FB0CB` | `#4F7391` | Supporting colour: info tags and charts only |
+| `--blue-soft` | `rgba(143, 176, 203, 0.16)` | `rgba(79, 115, 145, 0.12)` | Background of info tags |
+| `--success` | `#2FA67A` | `#2FA67A` | Positive status |
+| `--warning` | `#FF9F1C` | `#E88A00` | Warning status |
+| `--danger` | `#E5484D` | `#E5484D` | Destructive / error status |
 | `--gold` | `#FFE3B3` | `#7A5200` | Premium & Launch Pass text |
-| `--gold-bg` | `#2B2616` | `#FFE3B3` | Premium & Launch Pass surface |
+| `--gold-bg` | `#2A251B` | `#FFEACC` | Premium & Launch Pass surface |
 | `--gold-foil` | `linear-gradient(135deg, #FFE3B3, #C9953F)` | `linear-gradient(135deg, #FFE3B3, #C9953F)` | Premium & Launch Pass accent only |
 
 - **Gold rule:** `--gold`, `--gold-bg`, and `--gold-foil` are reserved strictly for **Premium** and **Launch Pass** identity.

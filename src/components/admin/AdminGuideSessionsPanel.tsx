@@ -44,7 +44,6 @@ export function AdminGuideSessionsPanel({
 
   const [sessionSettings, setSessionSettings] = useState({
     mastery_threshold: 80,
-    daily_free_limit: 2,
     break_interval_minutes: 25,
     hint_ladder_enabled: true,
     hinglish_default: false,
@@ -76,7 +75,6 @@ export function AdminGuideSessionsPanel({
       if (settingsRes?.settings) {
         setSessionSettings({
           mastery_threshold: Number(settingsRes.settings.mastery_threshold ?? 80),
-          daily_free_limit: Number(settingsRes.settings.daily_free_limit ?? 2),
           break_interval_minutes: Number(settingsRes.settings.break_interval_minutes ?? 25),
           hint_ladder_enabled: Boolean(settingsRes.settings.hint_ladder_enabled ?? true),
           hinglish_default: Boolean(settingsRes.settings.hinglish_default),
@@ -193,7 +191,7 @@ export function AdminGuideSessionsPanel({
                   <span
                     className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                       row.modeStatus === 'Prepared'
-                        ? 'bg-[var(--blue-soft)] text-[var(--blue-on-surface)]'
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
                         : 'bg-[var(--accent-soft)] text-[var(--amber-soft-text)]'
                     }`}
                   >
@@ -245,7 +243,7 @@ export function AdminGuideSessionsPanel({
                   await reviewItem(d.id, 'approve');
                 }
               }}
-              className="rounded-xl border border-[var(--blue)] px-3 py-1 text-xs font-semibold text-[var(--blue-on-surface)]"
+              className="rounded-xl border border-[var(--accent)] px-3 py-1 text-xs font-semibold text-[var(--accent-text)]"
             >
               Approve batch ({Math.min(10, drafts.length)})
             </button>
@@ -261,7 +259,7 @@ export function AdminGuideSessionsPanel({
                 className="flex items-start justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3"
               >
                 <div className="min-w-0">
-                  <span className="text-[10px] font-bold uppercase text-[var(--blue-on-surface)]">
+                  <span className="text-[10px] font-bold uppercase text-[var(--accent-text)]">
                     {item.item_kind}
                   </span>
                   <p className="text-xs font-semibold text-[var(--text)]">{item.title}</p>
@@ -271,7 +269,7 @@ export function AdminGuideSessionsPanel({
                   <button
                     type="button"
                     onClick={() => void reviewItem(item.id, 'approve')}
-                    className="inline-flex items-center gap-1 rounded-lg bg-[var(--blue-strong)] px-2.5 py-1 text-xs font-semibold text-white"
+                    className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent)] px-2.5 py-1 text-xs font-semibold text-[var(--on-accent)]"
                   >
                     <Check className="h-3.5 w-3.5" /> Approve
                   </button>
@@ -293,7 +291,7 @@ export function AdminGuideSessionsPanel({
       <div className="grid gap-4 md:grid-cols-2">
         <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-3">
           <h3 className="text-sm font-bold text-[var(--text)]">Session Rules & Kill Switches</h3>
-          <div className="grid grid-cols-3 gap-2 text-xs">
+          <div className="grid grid-cols-2 gap-2 text-xs">
             <label className="space-y-1">
               <span className="text-[var(--text-2)]">Mastery %</span>
               <input
@@ -303,19 +301,6 @@ export function AdminGuideSessionsPanel({
                 value={sessionSettings.mastery_threshold}
                 onChange={(e) =>
                   setSessionSettings((s) => ({ ...s, mastery_threshold: Number(e.target.value) || 80 }))
-                }
-                className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5"
-              />
-            </label>
-            <label className="space-y-1">
-              <span className="text-[var(--text-2)]">Free / day</span>
-              <input
-                type="number"
-                min={0}
-                max={20}
-                value={sessionSettings.daily_free_limit}
-                onChange={(e) =>
-                  setSessionSettings((s) => ({ ...s, daily_free_limit: Number(e.target.value) || 0 }))
                 }
                 className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5"
               />
@@ -374,7 +359,7 @@ export function AdminGuideSessionsPanel({
           <button
             type="button"
             onClick={() => void saveSessionSettings()}
-            className="rounded-xl bg-[var(--blue-strong)] px-4 py-2 text-xs font-semibold text-white"
+            className="rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--on-accent)]"
           >
             Save session rules
           </button>

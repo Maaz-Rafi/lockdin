@@ -120,12 +120,13 @@ export function gradeSessionQuestion({ question, studentAnswer }) {
   const qType = String(question.answerType || question.answer_type || question.question_type || question.questionType || 'mcq').toLowerCase();
 
   if (qType === 'mcq') {
-    const choice = Number(studentAnswer);
+    const choice = typeof studentAnswer === 'number' || /^\s*\d+\s*$/.test(String(studentAnswer)) ? Number(studentAnswer) : NaN;
+    const optionCount = Array.isArray(question.options) ? question.options.length : Infinity;
     const correctIdx = Number(question.correctIndex ?? question.correct ?? 0);
     const isCorrect = Number.isInteger(choice) && choice === correctIdx;
     return {
       correct: isCorrect,
-      valid: Number.isInteger(choice),
+      valid: Number.isInteger(choice) && choice >= 0 && choice < optionCount,
       feedback: question.explanation || '',
     };
   }
@@ -463,6 +464,31 @@ export function selectBalancedQuestionRows({
   }
 
   return picked.slice(0, limit);
+}
+
+/**
+ * Makes sure a quiz asks at least one question on every topic it covers.
+ * A missing topic gets the question from makeQuestion. When the quiz is full, it takes the place of
+ * the last question on a topic that has more than one.
+ * @template {{ topicId?: string | null }} Q
+ * @template {{ id: string }} T
+ * @param {{ questions: Q[]; topics: T[]; limit: number; makeQuestion: (topic: T) => Q }} params
+ * @returns {Q[]}
+ */
+export function coverEveryTopic({ questions, topics, limit, makeQuestion }) {
+  const result = [...questions];
+  const countFor = (id) => result.filter((q) => String(q.topicId) === id).length;
+  const ids = new Set(topics.map((t) => t.id));
+  for (const topic of topics) {
+    if (countFor(topic.id) > 0) continue;
+    if (result.length >= limit) {
+      const spare = result.findLastIndex((q) => !ids.has(String(q.topicId)) || countFor(String(q.topicId)) > 1);
+      if (spare < 0) break;
+      result.splice(spare, 1);
+    }
+    result.push(makeQuestion(topic));
+  }
+  return result;
 }
 
 /**

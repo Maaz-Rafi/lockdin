@@ -52,7 +52,7 @@ export function Management({admin}:{admin:boolean}) {
     <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">{admin?'Community Management':'Community Moderation'}</h1>
       <button className={button} disabled={busy} onClick={()=>{setError('');void refresh();}}>Refresh</button></div>
     {error&&<p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
-    {status&&<p role="status" className="text-sm text-[var(--accent)]">{status}</p>}
+    {status&&<p role="status" className="text-sm text-[var(--accent-text)]">{status}</p>}
     {!info&&!error&&<p role="status">Loading Community Management…</p>}
     {info&&<>
       {info.usage&&<dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">

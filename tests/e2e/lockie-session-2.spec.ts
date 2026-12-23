@@ -1,8 +1,7 @@
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
 
-const ARTIFACT_DIR =
-  'C:\\Users\\MAAZ RAFI\\.gemini\\antigravity\\brain\\8a4385dc-37c1-437d-9d46-823cad27fb8e';
+const ARTIFACT_DIR = 'test-results/screenshots';
 
 test.describe('LOCKD.IN — Lockie Session 2.0 Stage 6 Verification', () => {
   test('new Stage 2-5 endpoints fail closed without authentication', async ({ request }) => {

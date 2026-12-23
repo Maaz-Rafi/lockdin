@@ -100,7 +100,7 @@ export function InboxProvider({children,owner}:{children:ReactNode;owner:string}
       <div className="flex justify-between gap-3"><span className="flex items-center gap-2 font-semibold text-[var(--text)]"><Icon kind={toast.kind}/>{toast.title}</span>
         <button type="button" aria-label="Close notification popup" onClick={()=>setToast(null)}><X size={17}/></button></div>
       <p className="mt-2 line-clamp-2 break-words text-sm text-[var(--text-2)]">{toast.description}</p>
-      {toast.href&&<DocumentLink href={toast.href} className="mt-2 inline-block text-xs text-[var(--accent)]" onClick={()=>{setToast(null);void mark('read',toast.key);}}>Open notification</DocumentLink>}
+      {toast.href&&<DocumentLink href={toast.href} className="mt-2 inline-block text-xs text-[var(--accent-text)]" onClick={()=>{setToast(null);void mark('read',toast.key);}}>Open notification</DocumentLink>}
     </div>}
   </InboxContext.Provider>;
 }
@@ -112,7 +112,7 @@ function useInbox(){
 }
 function Icon({kind}:{kind:string}){
   const Item=kind==='academic'?BookOpen:kind==='event'?CalendarDays:(kind==='community'||kind==='feedback')?MessageCircle:kind==='battle'?Swords:Bell;
-  return <Item size={16} aria-hidden="true" className="shrink-0 text-[var(--blue)]"/>;
+  return <Item size={16} aria-hidden="true" className="shrink-0 text-[var(--accent-text)]"/>;
 }
 function relative(time:string){
   const mins=Math.max(0,Math.floor((Date.now()-Date.parse(time))/60000));
@@ -122,9 +122,9 @@ function relative(time:string){
 function Items({items}:{items:InboxItem[]}){
   const {mark}=useInbox();
   return <ul className="space-y-2">{items.map(item=><li key={item.key}
-    className={'rounded-lg border p-2 '+(item.read_at?'border-[var(--line)]':'border-[var(--blue)] bg-[var(--blue-soft)]')}>
+    className={'rounded-lg border p-2 '+(item.read_at?'border-[var(--line)]':'border-[var(--accent)] bg-[var(--accent-soft)]')}>
     <div className="flex items-start gap-2"><Icon kind={item.kind}/><div className="min-w-0 flex-1">
-      {item.href?<DocumentLink href={item.href} className="break-words text-sm font-semibold hover:text-[var(--blue)]" onClick={()=>void mark('read',item.key)}>{item.title}</DocumentLink>:
+      {item.href?<DocumentLink href={item.href} className="break-words text-sm font-semibold hover:text-[var(--accent-text)]" onClick={()=>void mark('read',item.key)}>{item.title}</DocumentLink>:
         <p className="break-words text-sm font-semibold">{item.title}</p>}
       <p className="mt-1 whitespace-pre-wrap break-words text-xs text-[var(--text-2)]">{item.description}</p>
       <time className="text-xs text-[var(--text-3)]" dateTime={item.created_at}>{relative(item.created_at)}</time>
@@ -159,7 +159,7 @@ export function NotificationBell() {
       {error&&<p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
       {!items.length&&!error&&<p className="text-sm text-[var(--text-2)]">You’re all caught up.</p>}
       <Items items={items.slice(0,5)}/>
-      <Link href="/notifications" className="text-sm text-[var(--accent)]" onClick={()=>setOpen(false)}>View all notifications</Link>
+      <Link href="/notifications" className="text-sm text-[var(--accent-text)]" onClick={()=>setOpen(false)}>View all notifications</Link>
     </section>}
   </div>;
 }

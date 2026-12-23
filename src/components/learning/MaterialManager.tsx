@@ -78,7 +78,7 @@ const panel = 'rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4';
 const field =
   'min-w-0 w-full rounded-lg border border-[var(--line-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)]';
 const button =
-  'inline-flex items-center gap-1.5 rounded-lg border border-[var(--line-strong)] px-3 py-1.5 text-xs hover:border-[var(--blue)] disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex items-center gap-1.5 rounded-lg border border-[var(--line-strong)] px-3 py-1.5 text-xs hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50';
 const primary = `${button} border-transparent bg-[var(--accent)] font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-hover)]`;
 const muted = 'text-xs text-[var(--text-2)]';
 const publicationLabels: Record<Publication, string> = {
@@ -334,7 +334,7 @@ function EditMaterial({
           checked={downloadEnabled}
           disabled={busy}
           onChange={(e) => setDownloadEnabled(e.target.checked)}
-          className="h-4 w-4 accent-[var(--blue)]"
+          className="h-4 w-4 accent-[var(--accent)]"
         />
         <span>Downloadable by entitled students (with LOCKD.IN brand stamp)</span>
       </label>
@@ -759,7 +759,7 @@ export function MaterialManager() {
         </p>
       )}
       {message && (
-        <p role="status" className="text-sm text-[var(--accent)]">
+        <p role="status" className="text-sm text-[var(--accent-text)]">
           {message}
         </p>
       )}
@@ -807,7 +807,7 @@ export function MaterialManager() {
                     key={category}
                     className="space-y-2 rounded-lg bg-[var(--surface-2)] p-3"
                   >
-                    <h3 className="text-sm font-medium text-[var(--blue)]">
+                    <h3 className="text-sm font-medium text-[var(--accent-text)]">
                       {materialLabels[category]}
                     </h3>
                     <p className={muted}>
@@ -905,7 +905,7 @@ export function MaterialManager() {
                         {entry.message && (
                           <p
                             role={entry.state === 'error' ? 'alert' : 'status'}
-                            className={`text-xs ${entry.state === 'error' ? 'text-[var(--danger)]' : 'text-[var(--accent)]'}`}
+                            className={`text-xs ${entry.state === 'error' ? 'text-[var(--danger)]' : 'text-[var(--accent-text)]'}`}
                           >
                             {entry.message}
                           </p>
@@ -1130,7 +1130,7 @@ export function MaterialManager() {
                           )}
                           {ready && (
                             <a
-                              className={`${button} border-[var(--blue)]/40 bg-[var(--blue-soft)] text-[var(--blue)]`}
+                              className={`${button} border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--accent-text)]`}
                               href={`/admin/guide?tab=content&resource=${encodeURIComponent(resource.id)}`}
                             >
                               Doc Guide

@@ -27,7 +27,7 @@ export function LaunchFeatureStatus({
             <Link
               key={link.href}
               href={link.href}
-              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[var(--line-strong)] bg-[var(--bg)] px-4 py-2 text-sm font-semibold text-[var(--text)] transition-colors hover:border-[var(--blue)]"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[var(--line-strong)] bg-[var(--bg)] px-4 py-2 text-sm font-semibold text-[var(--text)] transition-colors hover:border-[var(--accent)]"
             >
               {link.label}
               <ArrowRight className="size-4" aria-hidden="true" />

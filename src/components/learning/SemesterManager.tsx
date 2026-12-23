@@ -374,7 +374,7 @@ export function SemesterManager() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
+          <p className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--accent-text)]">
             <Calendar className="h-3.5 w-3.5" />
             Curriculum Organization
           </p>
@@ -415,7 +415,7 @@ export function SemesterManager() {
         </p>
       )}
       {notice && (
-        <p role="status" className="rounded-xl border border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-3 text-sm text-[var(--accent)]">
+        <p role="status" className="rounded-xl border border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-3 text-sm text-[var(--accent-text)]">
           {notice}
         </p>
       )}
@@ -440,11 +440,11 @@ export function SemesterManager() {
             </div>
             <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
               <div className="text-xs font-semibold text-[var(--text-2)]">Published</div>
-              <div className="mt-1 text-2xl font-bold text-[var(--accent)]">{publishedCount}</div>
+              <div className="mt-1 text-2xl font-bold text-[var(--accent-text)]">{publishedCount}</div>
             </div>
             <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
               <div className="text-xs font-semibold text-[var(--text-2)]">Draft</div>
-              <div className="mt-1 text-2xl font-bold text-[var(--accent)]">{draftCount}</div>
+              <div className="mt-1 text-2xl font-bold text-[var(--accent-text)]">{draftCount}</div>
             </div>
             <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
               <div className="text-xs font-semibold text-[var(--text-2)]">Archived</div>
@@ -744,7 +744,7 @@ export function SemesterManager() {
                           {semester.status}
                         </span>
                         {semester.is_current && (
-                          <span className="rounded-full border border-[var(--accent)] bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-bold text-[var(--accent)]">
+                          <span className="rounded-full border border-[var(--accent)] bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-bold text-[var(--accent-text)]">
                             Current
                           </span>
                         )}
@@ -842,7 +842,7 @@ export function SemesterManager() {
                           className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1 text-xs"
                         >
                           <span className="font-mono text-xs text-[var(--text-2)]">{idx + 1}.</span>
-                          <span className="font-semibold text-[var(--accent)]">{subject.code}</span>
+                          <span className="font-semibold text-[var(--accent-text)]">{subject.code}</span>
                           <span>{subject.name}</span>
                           <span className="text-xs text-[var(--text-2)]">
                             ({data.statsBySubject[subject.id]?.resources ?? 0} files)
@@ -856,7 +856,7 @@ export function SemesterManager() {
                     <div className="space-y-4 border-t border-[var(--line)] pt-4">
                       <div className="grid gap-4 lg:grid-cols-2">
                         <div className="space-y-2">
-                          <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
+                          <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--accent-text)]">
                             Assigned Subjects (Display Order)
                           </h3>
                           {draftOrder.length === 0 ? (
@@ -877,7 +877,7 @@ export function SemesterManager() {
                                     <div className="min-w-0">
                                       <div className="font-semibold text-[var(--text)]">
                                         {index + 1}. {subject.name}{' '}
-                                        <span className="font-mono text-xs text-[var(--accent)]">({subject.code})</span>
+                                        <span className="font-mono text-xs text-[var(--accent-text)]">({subject.code})</span>
                                       </div>
                                       <div className="text-xs text-[var(--text-2)]">
                                         {stats.chapters} chapters · {stats.resources} resources · {subject.status}
@@ -921,7 +921,7 @@ export function SemesterManager() {
                         </div>
 
                         <div className="space-y-2">
-                          <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
+                          <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--accent-text)]">
                             Available Subjects to Assign / Reuse
                           </h3>
                           <p className="text-xs text-[var(--text-2)]">
@@ -1005,7 +1005,7 @@ export function SemesterManager() {
                     key={subject.id}
                     className="rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1 text-xs text-[var(--text-2)]"
                   >
-                    <strong className="text-[var(--blue)]">{subject.code}</strong> · {subject.name} (Legacy Sem {subject.semester})
+                    <strong className="text-[var(--accent-text)]">{subject.code}</strong> · {subject.name} (Legacy Sem {subject.semester})
                   </span>
                 ))}
               </div>

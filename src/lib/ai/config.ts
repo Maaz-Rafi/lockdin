@@ -22,12 +22,8 @@ export type GatewayConfig = {
   tasks: Partial<Record<Task, TaskSetting>>;
   tier: 'free'|'unverified'; fx: number|null; fxAt: string|null;
   maxConcurrent: number; maxInput: number; maxOutput: number; thresholds: number[]; rules: Rule[];
-  paidControls?: {
-    premiumOrdinary:number; premiumGrades:number; premiumInr:number;
-    trialOrdinary:number; trialGrades:number; trialInr:number;
-    dailyInr:number; monthlyInr:number; trialGlobalInr:number; grantMonthlyInr:number;
-    dailyAttempts:number; lunaRpm:number; terraRpm:number;
-  };
+  /** The only AI limit: rupees per student per month. */
+  paidControls?: { premiumInr:number };
 };
 
 export const members = <T extends string>(items: readonly T[], value: unknown): value is T =>

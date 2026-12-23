@@ -107,15 +107,15 @@ export function AcademicPaperCard({
             )}
             {beyondNotes && (
               <span
-                className="inline-flex items-center gap-1 rounded-full border border-[var(--blue)] bg-[var(--blue-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text)]"
+                className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)] bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text)]"
                 title="Supplemented from standard discipline knowledge beyond the extracted course slides"
               >
-                <Sparkles className="h-3 w-3 text-[var(--blue-on-surface)]" aria-hidden="true" />
+                <Sparkles className="h-3 w-3 text-[var(--accent-text)]" aria-hidden="true" />
                 Beyond your notes
               </span>
             )}
             {sourceLabel && !beyondNotes && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--blue-on-surface)]">
+              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent-text)]">
                 <BookOpen className="h-3 w-3" aria-hidden="true" />
                 {sourceLabel}
               </span>
@@ -143,7 +143,7 @@ export function AcademicPaperCard({
               <button
                 type="button"
                 onClick={() => setRevealedHints((n) => Math.min(hints.length, n + 1))}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--blue-on-surface)]"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]"
               >
                 <Lightbulb className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
                 <span>
@@ -157,7 +157,7 @@ export function AcademicPaperCard({
                 type="button"
                 onClick={() => setShowSolution((s) => !s)}
                 aria-expanded={showSolution}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--blue-on-surface)] hover:border-[var(--blue-on-surface)]"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-text)] hover:border-[var(--accent)]"
               >
                 {showSolution ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                 <span>{showSolution ? 'Hide worked solution' : 'Worked solution'}</span>
@@ -177,7 +177,7 @@ export function AcademicPaperCard({
 
           {showSolution && steps.length > 0 && (
             <div className="space-y-1.5 rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] p-3.5 text-xs sm:text-sm text-[var(--text)]">
-              <p className="font-sans text-[11px] font-bold uppercase tracking-wide text-[var(--blue-on-surface)]">
+              <p className="font-sans text-[11px] font-bold uppercase tracking-wide text-[var(--accent-text)]">
                 Worked Solution
               </p>
               <ol className="list-decimal pl-5 space-y-1.5 font-serif">

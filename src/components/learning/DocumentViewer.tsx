@@ -431,7 +431,7 @@ export function DocumentViewer({
             type="button"
             onClick={() => applyZoom(100, 'page')}
             className={`hidden sm:inline-flex min-h-9 items-center rounded-lg px-2 text-xs ${
-              fitMode === 'page' && zoom === 100 ? 'bg-[var(--blue-soft)] font-semibold text-[var(--blue-on-surface)]' : 'hover:bg-[var(--surface-3)]'
+              fitMode === 'page' && zoom === 100 ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent-text)]' : 'hover:bg-[var(--surface-3)]'
             }`}
           >
             Fit Page
@@ -440,7 +440,7 @@ export function DocumentViewer({
             type="button"
             onClick={() => applyZoom(125, 'width')}
             className={`hidden sm:inline-flex min-h-9 items-center rounded-lg px-2 text-xs ${
-              fitMode === 'width' ? 'bg-[var(--blue-soft)] font-semibold text-[var(--blue-on-surface)]' : 'hover:bg-[var(--surface-3)]'
+              fitMode === 'width' ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent-text)]' : 'hover:bg-[var(--surface-3)]'
             }`}
           >
             Fit Width
@@ -469,7 +469,7 @@ export function DocumentViewer({
               onClick={() => setExplainOpen((v) => !v)}
               className={`ml-1 inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
                 explainOpen
-                  ? 'border-[var(--blue)] bg-[var(--blue-soft)] text-[var(--text)]'
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text)]'
                   : 'border-[var(--line)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--line-strong)]'
               }`}
             >

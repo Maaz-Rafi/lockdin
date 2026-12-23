@@ -95,7 +95,7 @@ export function SyllabusDocumentEditor({ id, draft, documentId, document, disabl
         <button className={control}>{document ? 'Replace document' : 'Upload document'}</button>
       </fieldset>
     </form>}
-    {status && <p role="status" className="text-xs text-[var(--accent)]">{status}</p>}
+    {status && <p role="status" className="text-xs text-[var(--accent-text)]">{status}</p>}
     {error && <p role="alert" className="text-xs text-[var(--danger)]">{error}</p>}
   </section>;
 }

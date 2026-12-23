@@ -36,8 +36,8 @@ export function LastPointsView({ subjectId }: { subjectId: string }) {
   return (
     <div className="space-y-4">
       {lastNight && (
-        <div className="rounded-xl border border-[var(--blue)]/40 bg-[var(--blue-soft)] p-4 space-y-2">
-          <div className="flex items-center gap-2 text-xs font-bold uppercase text-[var(--blue-on-surface)]">
+        <div className="rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-soft)] p-4 space-y-2">
+          <div className="flex items-center gap-2 text-xs font-bold uppercase text-[var(--accent-text)]">
             <Moon className="h-4 w-4" />
             Calm Last-Night Triage
           </div>

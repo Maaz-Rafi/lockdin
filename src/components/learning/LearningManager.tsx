@@ -598,7 +598,7 @@ export function LearningManager({
     <div className="space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="mb-1 text-xs uppercase tracking-wider text-[var(--accent)]">
+          <p className="mb-1 text-xs uppercase tracking-wider text-[var(--accent-text)]">
             Admin Control Center
           </p>
           <h1 className="text-2xl font-semibold">{spec.title}</h1>
@@ -678,7 +678,7 @@ export function LearningManager({
       {bulkNotice && (
         <p
           role="status"
-          className="rounded-lg border border-[var(--accent)] bg-[var(--accent-soft)] p-3 text-sm text-[var(--accent)]"
+          className="rounded-lg border border-[var(--accent)] bg-[var(--accent-soft)] p-3 text-sm text-[var(--accent-text)]"
         >
           {bulkNotice}
         </p>

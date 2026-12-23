@@ -10,7 +10,7 @@ const reportOnlyCsp = [
   "img-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co",
   "font-src 'self' data:",
   `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://checkout.razorpay.com https://api.razorpay.com https://lumberjack.razorpay.com${localConnect}`,
-  "frame-src https://api.razorpay.com https://checkout.razorpay.com",
+  "frame-src https://api.razorpay.com https://checkout.razorpay.com https://www.youtube-nocookie.com",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self' https://accounts.google.com https://*.supabase.co",

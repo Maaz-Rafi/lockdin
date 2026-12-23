@@ -105,7 +105,7 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
 
       {/* Right controls */}
       <div className="flex items-center gap-1 sm:gap-2 lg:gap-2.5 shrink-0">
-        <div className="hidden lg:flex">
+        <div className="hidden xl:flex">
           <LivePresencePill variant="topbar" />
         </div>
         {/* XP chip (Amber highlight) */}
@@ -120,7 +120,7 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
         {/* Outlined New battle button */}
         <Link
           href="/arena/create"
-          className="hidden xl:inline-flex min-h-11 items-center gap-1.5 px-3.5 rounded-xl border border-[var(--line-strong)] bg-transparent text-[var(--text)] text-xs font-semibold transition-colors hover:border-[var(--blue)] hover:bg-[var(--blue-soft)]"
+          className="hidden 2xl:inline-flex min-h-11 items-center gap-1.5 px-3.5 rounded-xl border border-[var(--line-strong)] bg-transparent text-[var(--text)] text-xs font-semibold transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]"
         >
           <Swords size={16} strokeWidth={1.5} aria-hidden="true" />
           <span>New battle</span>
@@ -194,9 +194,9 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
               <Link
                 href="/premium"
                 onClick={() => setIsDropdownOpen(false)}
-                className="mx-1.5 flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-[var(--blue)] hover:bg-[var(--surface-3)] transition-colors"
+                className="mx-1.5 flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-[var(--accent-text)] hover:bg-[var(--surface-3)] transition-colors"
               >
-                <Crown size={18} strokeWidth={1.5} className="shrink-0 text-[var(--blue)]" aria-hidden="true" />
+                <Crown size={18} strokeWidth={1.5} className="shrink-0 text-[var(--accent)]" aria-hidden="true" />
                 <span>Subscription Plans</span>
               </Link>
               <Link

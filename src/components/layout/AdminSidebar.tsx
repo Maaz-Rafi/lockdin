@@ -77,7 +77,7 @@ export function AdminSidebar() {
       <div className="p-4 border-b border-[var(--line)]">
         <Link
           href="/dashboard"
-          className="inline-flex min-h-10 items-center gap-1.5 text-xs font-medium text-[var(--text-2)] hover:text-[var(--blue)] transition-colors mb-2"
+          className="inline-flex min-h-10 items-center gap-1.5 text-xs font-medium text-[var(--text-2)] hover:text-[var(--accent-text)] transition-colors mb-2"
         >
           <ArrowLeft size={16} strokeWidth={1.5} />
           <span>Back to Student App</span>
@@ -88,7 +88,7 @@ export function AdminSidebar() {
             <div className="font-display font-bold text-sm text-[var(--text)] leading-tight">
               Admin Console
             </div>
-            <div className="text-xs text-[var(--blue)] font-medium">Authoritative Mode</div>
+            <div className="text-xs text-[var(--accent-text)] font-medium">Authoritative Mode</div>
           </div>
         </div>
       </div>
@@ -112,7 +112,7 @@ export function AdminSidebar() {
                   className={cn(
                     'flex min-h-10 items-center gap-2.5 px-3 rounded-xl text-sm font-medium transition-colors',
                     isActive
-                      ? 'bg-[var(--blue-soft)] text-[var(--text)]'
+                      ? 'bg-[var(--accent-soft)] font-semibold text-[var(--amber-soft-text)]'
                       : 'text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--surface-3)]',
                   )}
                 >
@@ -120,7 +120,7 @@ export function AdminSidebar() {
                     size={18}
                     strokeWidth={1.5}
                     aria-hidden="true"
-                    className={cn('shrink-0', isActive ? 'text-[var(--blue)]' : 'text-[var(--text-2)]')}
+                    className={cn('shrink-0', isActive ? 'text-[var(--accent-text)]' : 'text-[var(--text-2)]')}
                   />
                   <span className="truncate">{item.title}</span>
                 </Link>

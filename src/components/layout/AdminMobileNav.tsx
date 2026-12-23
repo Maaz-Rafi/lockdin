@@ -7,7 +7,7 @@ export function AdminMobileNav() {
   const path = usePathname();
   return (
     <nav className="md:hidden border-b border-[var(--line)] bg-[var(--surface)] px-3 py-3">
-      <label className="flex items-center gap-3 text-xs font-medium text-[var(--accent)]">
+      <label className="flex items-center gap-3 text-xs font-medium text-[var(--accent-text)]">
         Admin navigation
         <select
           aria-label="Admin navigation"

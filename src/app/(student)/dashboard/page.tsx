@@ -295,7 +295,7 @@ export default function DashboardPage() {
               </div>
             </div>
 
-            <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-3.5 py-2.5 flex items-center justify-between gap-3">
+            <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 min-w-0">
                 <TrendingUp size={15} className="shrink-0 text-[var(--accent)]" aria-hidden="true" />
                 <div className="min-w-0 text-xs text-[var(--text-2)] truncate">
@@ -311,7 +311,7 @@ export default function DashboardPage() {
                   )}
                 </div>
               </div>
-              <div className="shrink-0">
+              <div className="min-w-0 max-w-full">
                 <ExamCountdown variant="compact" onEventChange={setFeaturedExam} />
               </div>
             </div>
@@ -326,7 +326,7 @@ export default function DashboardPage() {
           className="rounded-2xl border border-[var(--accent)]/45 bg-[var(--surface)] px-4 py-4 sm:px-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
         >
           <div className="flex items-center gap-3.5 min-w-0 flex-1">
-            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[var(--line)] bg-[var(--blue-soft)] text-[var(--blue)]">
+            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[var(--line)] bg-[var(--accent-soft)] text-[var(--accent-text)]">
               <BookOpen size={18} strokeWidth={1.75} aria-hidden="true" />
             </div>
             <div className="min-w-0 flex-1 space-y-1.5">
@@ -392,7 +392,7 @@ export default function DashboardPage() {
                 title: 'Battle Arena',
                 desc: '1v1 & group battles',
                 icon: Swords,
-                iconBg: 'bg-[var(--blue-soft)] text-[var(--blue)]',
+                iconBg: 'bg-[var(--accent-soft)] text-[var(--accent-text)]',
               },
               {
                 href: '/vault',
@@ -414,7 +414,7 @@ export default function DashboardPage() {
                 <Link
                   key={tile.href}
                   href={tile.href}
-                  className="flex min-h-28 flex-col justify-between rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 transition-colors hover:border-[var(--blue)] hover:bg-[var(--surface-2)]"
+                  className="flex min-h-28 flex-col justify-between rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 transition-colors hover:border-[var(--accent)] hover:bg-[var(--surface-2)]"
                 >
                   <div className={`grid h-9 w-9 place-items-center rounded-xl ${tile.iconBg}`}>
                     <Icon size={18} strokeWidth={1.75} aria-hidden="true" />
@@ -546,7 +546,7 @@ export default function DashboardPage() {
           ) : subjects.length === 0 ? (
             <div className="rounded-xl border border-dashed border-[var(--line)] p-5 text-sm text-[var(--text-2)]">
               No subjects published for {effectiveSemName} yet. Switch semesters in{' '}
-              <Link href="/settings" className="font-semibold text-[var(--blue)] hover:underline">
+              <Link href="/settings" className="font-semibold text-[var(--accent-text)] hover:underline">
                 Profile Settings
               </Link>{' '}
               or ask your administrator.

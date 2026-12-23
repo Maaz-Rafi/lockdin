@@ -117,7 +117,7 @@ test.describe('Blue/Amber brand theme & responsive integrity', () => {
     expect(color).toBe('rgb(102, 137, 166)'); // #6689A6 decorative blue
 
     await page.goto('/privacy');
-    await expect(page.getByText(/Personalized document watermarks/i)).toBeVisible();
+    await expect(page.getByText(/brand-only download stamps/i)).toBeVisible();
     await expect(page.getByRole('heading', { name: /Administrator Activity Tracking/i })).toBeVisible();
     await expect(page.getByText(/180-day operational retention period/i)).toBeVisible();
   });

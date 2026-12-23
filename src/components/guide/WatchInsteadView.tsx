@@ -80,10 +80,10 @@ export function WatchInsteadView() {
             Watch It Instead {semesterLabel ? `· ${semesterLabel}` : ''}
           </div>
           <h1 className="mt-2 font-display text-2xl font-bold text-[var(--text)] sm:text-3xl">
-            Curated Video Walkthroughs
+            Reading? In this economy? 🍿
           </h1>
           <p className="mt-1 text-sm text-[var(--text-muted)]">
-            Vetted topic videos matched to your active semester chapters — watch without falling down random search rabbit holes.
+            Videos your admin actually checked, matched to your semester. No 3am rabbit holes.
           </p>
         </header>
 
@@ -127,7 +127,7 @@ export function WatchInsteadView() {
             </div>
             <div className="flex flex-col gap-2 p-5 sm:flex-row sm:items-start sm:justify-between">
               <div>
-                <div className="text-xs font-medium text-[var(--blue-on-surface)]">
+                <div className="text-xs font-medium text-[var(--accent-text)]">
                   {activeVideo.subject_code || 'Course'}
                   {activeVideo.channel_title ? ` · ${activeVideo.channel_title}` : ''}
                   {activeVideo.duration_label ? ` · ${activeVideo.duration_label}` : ''}
@@ -151,7 +151,7 @@ export function WatchInsteadView() {
 
         {loading ? (
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-8 text-center text-sm text-[var(--text-muted)]">
-            Loading curated videos...
+            Popping the popcorn…
           </div>
         ) : loadError ? (
           <div role="alert" className="rounded-2xl border border-[var(--danger)]/40 bg-[var(--danger-soft)] p-6 text-center space-y-3">
@@ -159,14 +159,14 @@ export function WatchInsteadView() {
             <button
               type="button"
               onClick={() => setRetryCount((n) => n + 1)}
-              className="inline-flex min-h-10 items-center rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-4 text-xs font-semibold text-[var(--text)] hover:border-[var(--blue)]"
+              className="inline-flex min-h-10 items-center rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-4 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]"
             >
               Retry
             </button>
           </div>
         ) : items.length === 0 ? (
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-8 text-center text-sm text-[var(--text-muted)]">
-            No curated walkthrough videos are published for this subject filter yet. Check back soon or ask Lockie in Guide Mode!
+            No checked videos here yet 🦗 Ask Lockie in Guide and he will find you something to watch.
           </div>
         ) : (
           <div className="motion-stagger grid gap-3 md:grid-cols-2">
@@ -180,12 +180,12 @@ export function WatchInsteadView() {
                   className={`motion-press motion-lift flex items-start gap-3 rounded-2xl border p-4 text-left transition ${
                     selected
                       ? 'border-[var(--amber)] bg-[var(--amber-soft)]/30'
-                      : 'border-[var(--border)] bg-[var(--card)] hover:border-[var(--blue)]'
+                      : 'border-[var(--border)] bg-[var(--card)] hover:border-[var(--accent)]'
                   }`}
                 >
                   <PlayCircle className="mt-0.5 h-5 w-5 shrink-0 text-[var(--amber)]" />
                   <div className="min-w-0 flex-1">
-                    <div className="text-xs font-medium text-[var(--blue-on-surface)]">
+                    <div className="text-xs font-medium text-[var(--accent-text)]">
                       {vid.subject_code || 'Course'}
                       {vid.duration_label ? ` · ${vid.duration_label}` : ''}
                     </div>

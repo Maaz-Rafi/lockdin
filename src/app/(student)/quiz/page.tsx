@@ -164,7 +164,7 @@ function QuizArena() {
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <div className="text-xs font-bold text-[var(--accent)] uppercase tracking-wider mb-1 flex items-center gap-1.5">
+            <div className="text-xs font-bold text-[var(--accent-text)] uppercase tracking-wider mb-1 flex items-center gap-1.5">
               <Brain className="w-3.5 h-3.5" />
               <span>Self-Paced Mastery</span>
             </div>
@@ -178,7 +178,7 @@ function QuizArena() {
 
           <Link
             href="/arena"
-            className="px-4 py-2.5 rounded-xl bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--accent)] text-xs font-bold text-[var(--text)] hover:text-[var(--accent)] transition-all flex items-center gap-2 self-start sm:self-auto"
+            className="px-4 py-2.5 rounded-xl bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--accent)] text-xs font-bold text-[var(--text)] hover:text-[var(--accent-text)] transition-all flex items-center gap-2 self-start sm:self-auto"
           >
             <Swords className="w-4 h-4 text-[var(--accent)]" />
             <span>Switch to 1v1 Battle Arena</span>
@@ -193,9 +193,9 @@ function QuizArena() {
               <p className="text-xs text-[var(--text-2)]">Select your topic, difficulty, and question count.</p>
             </div>
             {(search.get('topic') || search.get('chapter')) && (
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--blue)]/30 bg-[var(--blue-soft)] px-3 py-2 text-xs text-[var(--text)]">
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-3 py-2 text-xs text-[var(--text)]">
                 <span>Prefilled from Guide Mode</span>
-                <Link href="/quiz" className="font-semibold text-[var(--blue-on-surface)] underline">
+                <Link href="/quiz" className="font-semibold text-[var(--accent-text)] underline">
                   Reset
                 </Link>
               </div>
@@ -212,7 +212,7 @@ function QuizArena() {
                   disabled={generating}
                   value={subjectId}
                   onChange={(e) => { setSelectedSubject(e.target.value); setChapterId('all'); if (questionCount > 15) setQuestionCount(15); }}
-                  className="min-h-11 w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3 py-2 text-xs text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--blue)]"
+                  className="min-h-11 w-full bg-[var(--bg)] border border-[var(--line)] rounded-xl px-3 py-2 text-xs text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
                 >
                   {course?.subjects.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -226,7 +226,7 @@ function QuizArena() {
                 <label htmlFor="quiz-chapter-select" className="text-xs font-semibold text-[var(--text-2)] block mb-1.5">
                   Chapter
                 </label>
-                <select id="quiz-chapter-select" aria-label="Chapter" className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-xs focus-visible:outline-2 focus-visible:outline-[var(--blue)]"
+                <select id="quiz-chapter-select" aria-label="Chapter" className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-xs focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
                   value={selectedChapter} disabled={generating || !chapters.length} onChange={event => {
                     setChapterId(event.target.value);
                     if (event.target.value !== 'all' && questionCount > 15) setQuestionCount(15);
@@ -299,7 +299,7 @@ function QuizArena() {
             {access?.resume && <button disabled={generating} type="button" className="rounded-lg border border-[var(--line-strong)] px-3 py-2 text-sm" onClick={() => void startQuiz(access.resume!)}>Resume saved quiz</button>}
             {access?.saved && access.saved.requestId !== access.resume?.requestId && <button disabled={generating} type="button" className="rounded-lg border border-[var(--line-strong)] px-3 py-2 text-sm" onClick={() => void startQuiz(access.saved!)}>Reopen free quiz</button>}
             {questionCount < minimum && !locked && <p className="text-sm">
-              Choose at least {minimum} questions to cover every chapter. {minimum <= 60 && <button type="button" disabled={generating} className="text-[var(--accent)] underline"
+              Choose at least {minimum} questions to cover every chapter. {minimum <= 60 && <button type="button" disabled={generating} className="text-[var(--accent-text)] underline"
                 onClick={() => setQuestionCount(minimum)}>Use {minimum} questions</button>}
             </p>}
             {!locked && (
@@ -337,7 +337,7 @@ function QuizArena() {
                 Question <span className="text-[var(--text)] font-bold">{currentIndex + 1}</span> of{' '}
                 {activeQuestions.length}
               </span>
-              <span className="text-xs uppercase font-bold text-[var(--accent)] px-2 py-0.5 rounded bg-[var(--accent-soft)] border border-[var(--accent)]">
+              <span className="text-xs uppercase font-bold text-[var(--accent-text)] px-2 py-0.5 rounded bg-[var(--accent-soft)] border border-[var(--accent)]">
                 {currentQ.difficulty}
               </span>
             </div>
@@ -395,7 +395,7 @@ function QuizArena() {
               {/* Rationale / Explanation reveal */}
               {currentFeedback && (
                 <div className="p-4 rounded-xl bg-[var(--bg)] border border-[var(--line)] space-y-1.5 animate-in fade-in duration-300">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--blue)]">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--accent-text)]">
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>Explanation & Pedagogical Rationale</span>
                   </div>
@@ -457,7 +457,7 @@ function QuizArena() {
 
             <div className="p-4 rounded-xl bg-[var(--bg)] border border-[var(--line)] flex items-center justify-around">
               <div>
-                <div className="text-2xl font-black text-[var(--blue)]">
+                <div className="text-2xl font-black text-[var(--accent-text)]">
                   {completion.score} / {completion.total}
                 </div>
                 <div className="text-xs text-[var(--text-2)] uppercase font-bold">Accuracy</div>
@@ -475,7 +475,7 @@ function QuizArena() {
             <div className="flex flex-col sm:flex-row gap-3">
               <button
                 onClick={restartQuiz}
-                className="flex-1 min-h-11 py-3 rounded-xl bg-[var(--bg)] border border-[var(--line-strong)] hover:border-[var(--blue)] text-xs font-bold text-[var(--text)] transition-colors"
+                className="flex-1 min-h-11 py-3 rounded-xl bg-[var(--bg)] border border-[var(--line-strong)] hover:border-[var(--accent)] text-xs font-bold text-[var(--text)] transition-colors"
               >
                 Practice Again
               </button>

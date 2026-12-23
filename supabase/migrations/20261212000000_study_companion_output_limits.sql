@@ -93,7 +93,7 @@ BEGIN
     WHERE o.student_id=p_student AND o.allowance_kind=period.kind AND o.allowance_start=period.begins
       AND o.allowance_purchase IS NOT DISTINCT FROM period.purchase AND o.id IS DISTINCT FROM op.id
       AND o.allowance_source='included' AND (o.feature='rescue')=(p_feature='rescue') AND (o.completed_at IS NOT NULL OR o.reserved_until>now_at);
-   IF delivered>=CASE WHEN p_feature='rescue' THEN grade_limit ELSE ordinary_limit END THEN
+   IF delivered>=(CASE WHEN p_feature='rescue' THEN grade_limit ELSE ordinary_limit END) THEN
      RETURN jsonb_build_object('error','budget');
    END IF;
  END IF;

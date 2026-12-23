@@ -47,7 +47,7 @@ test('Hybrid Guide AI: resolves lite, flash, and frontier chains across all 4 Ge
   assert.deepEqual(allCapped, []);
 });
 
-test('Hybrid Guide AI: Guide teaching, Site Assistant, Explain This & Memory Lab use hybrid cascade while academic-questions stays OpenAI-only', () => {
+test('Hybrid Guide AI: Guide teaching, Site Assistant, Explain This & Memory Lab use the hybrid cascade, and quiz questions stay OpenAI-only', () => {
   const hybridSrc = fs.readFileSync(path.join(ROOT, 'src/lib/guide/hybrid-ai.ts'), 'utf8');
   const sessionSrc = fs.readFileSync(path.join(ROOT, 'src/lib/guide/session-engine.ts'), 'utf8');
   const answerSrc = fs.readFileSync(path.join(ROOT, 'src/lib/guide/answer-engine.ts'), 'utf8');
@@ -62,5 +62,8 @@ test('Hybrid Guide AI: Guide teaching, Site Assistant, Explain This & Memory Lab
   assert.match(explainSrc, /runHybridGuideText/);
   assert.match(explainSrc, /runHybridGuideJson/);
   assert.match(memorySrc, /runHybridGuideJson/);
-  assert.doesNotMatch(academicSrc, /runHybridGuide/);
+  // Questions go through the shared budgeted client, under a task the router never sends to Gemini
+  assert.match(academicSrc, /runHybridGuideJson/);
+  assert.match(academicSrc, /task: 'quiz'/);
+  assert.deepEqual(resolveStudentHybridChain({ task: 'quiz', preferredTier: 'flash', usageByModel: {}, disabledModels: [] }), []);
 });

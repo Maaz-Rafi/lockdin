@@ -35,6 +35,7 @@ export function providerFailure(error:unknown) {
     AI_TIMEOUT:'The AI service timed out. Please try again.',
     AI_MODEL_UNAVAILABLE:'This AI model is temporarily unavailable.',
     AI_QUOTA_EXCEEDED:'AI capacity is currently limited. Try again after the allowance resets.',
+    AI_BUSY:'Lots of people are studying right now. Try again in a few seconds.',
     AI_OUTPUT_LIMIT:'The response exceeded its size limit. Try a smaller request.',
     AI_RESPONSE_BLOCKED:'The AI service could not answer this request. Try rephrasing it.',
   };

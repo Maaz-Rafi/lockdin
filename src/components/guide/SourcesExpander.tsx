@@ -39,7 +39,7 @@ export function SourcesExpander({
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-3 py-1 text-xs font-semibold text-[var(--blue-on-surface)] transition hover:border-[var(--blue)]"
+        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-3 py-1 text-xs font-semibold text-[var(--accent-text)] transition hover:border-[var(--accent)]"
       >
         <BookOpen className="h-3.5 w-3.5 shrink-0" />
         <span>Sources ({unique.length})</span>
@@ -54,14 +54,14 @@ export function SourcesExpander({
                 <button
                   type="button"
                   onClick={() => onOpenSource(src)}
-                  className="flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-[var(--blue-on-surface)] transition hover:bg-[var(--surface-2)] hover:underline"
+                  className="flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-[var(--accent-text)] transition hover:bg-[var(--surface-2)] hover:underline"
                 >
                   <FileText className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">{src.label}</span>
                 </button>
               ) : (
                 <span className="flex min-h-9 items-center gap-2 px-2 py-1 text-xs text-[var(--text-2)]">
-                  <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--blue-on-surface)]" />
+                  <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" />
                   <span className="truncate">{src.label}</span>
                 </span>
               )}

@@ -5,7 +5,7 @@ import type { StudyPracticeItem, StudyQuizItem } from '@/lib/learning/study-acti
 import type { StudyCitation } from '@/types';
 
 type Render = (text: string, citations?: StudyCitation[]) => ReactNode;
-const button = 'rounded-lg border border-[var(--line-strong)] px-3 py-2 text-sm hover:border-[var(--blue)] disabled:opacity-60';
+const button = 'rounded-lg border border-[var(--line-strong)] px-3 py-2 text-sm hover:border-[var(--accent)] disabled:opacity-60';
 
 export function StudyQuiz({ questions, citations, render }: {
   questions: StudyQuizItem[];
@@ -51,7 +51,7 @@ export function StudyQuiz({ questions, citations, render }: {
           <legend className="mb-2 break-words text-sm font-semibold">{question.question}</legend>
           {question.options.map((option, i) => (
             <label key={option} className="flex min-w-0 items-start gap-2 rounded-md border border-[var(--line)] p-2 text-sm">
-              <input type="radio" className="mt-1 accent-[var(--blue)]" checked={selected === i} onChange={() => setSelected(i)} />
+              <input type="radio" className="mt-1 accent-[var(--accent)]" checked={selected === i} onChange={() => setSelected(i)} />
               <span className="min-w-0 break-words">{option}</span>
             </label>
           ))}

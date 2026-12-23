@@ -171,13 +171,13 @@ export function RescueKit({preview=false}:{preview?:boolean}){
       <h2 className="type-card-title text-[var(--text)]">{state==='scheduled'?'Rescue Mode Activates Soon':state==='closed'?'The revision window has closed':state==='disabled'?'Rescue Kit is currently unavailable':'No Rescue subjects are available yet'}</h2>
       <p className="text-sm text-[var(--text-2)]">{state==='open'?'An administrator has not enabled any subjects with published revision content for this window.':'Rescue Kit brings revision materials and practice exams together during scheduled exam windows.'}</p>
       {state==='scheduled'&&data?.status.opensAt&&<><p className="text-sm text-[var(--text)]">Opens {ist(data.status.opensAt)} IST</p>
-        {now>0&&<p className="font-mono text-sm tabular-nums text-[var(--accent)]">{clock(Math.max(0,Math.ceil((Date.parse(data.status.opensAt)-now)/1000)))} remaining</p>}</>}
+        {now>0&&<p className="font-mono text-sm tabular-nums text-[var(--accent-text)]">{clock(Math.max(0,Math.ceil((Date.parse(data.status.opensAt)-now)/1000)))} remaining</p>}</>}
     </section>}
-    {!preview&&!loading&&data?.subjects.length&&state&&state!=='open'&&<section className={card+' space-y-2'}>
+    {!preview&&!loading&&Boolean(data?.subjects.length)&&state&&state!=='open'&&<section className={card+' space-y-2'}>
       <h2 className="type-card-title text-[var(--text)]">{state==='scheduled'?'Rescue Mode Activates Soon':state==='closed'?'The revision window has closed':'Rescue Kit is currently unavailable'}</h2>
       <p className="text-sm text-[var(--text-2)]">Rescue Kit brings revision materials and practice exams together during exam windows.</p>
       {state==='scheduled'&&data?.status.opensAt&&<><p className="text-sm text-[var(--text)]">Opens {ist(data.status.opensAt)} IST</p>
-        {now>0&&<p className="font-mono text-sm tabular-nums text-[var(--accent)]">{clock(Math.max(0,Math.ceil((Date.parse(data.status.opensAt)-now)/1000)))} remaining</p>}</>}
+        {now>0&&<p className="font-mono text-sm tabular-nums text-[var(--accent-text)]">{clock(Math.max(0,Math.ceil((Date.parse(data.status.opensAt)-now)/1000)))} remaining</p>}</>}
     </section>}
     {!loading&&!loadError&&!available&&(preview||state==='open')&&(data?.subjects.length??0)>0&&<section className={card+' space-y-2'}>
       <h2 className="type-card-title text-[var(--text)]">{preview?'No materials in this version':'No published materials for this subject yet'}</h2>
@@ -193,7 +193,7 @@ export function RescueKit({preview=false}:{preview?:boolean}){
               {[1,1.25,1.5,2].map(rate=><option value={rate} key={rate}>{rate}×</option>)}
             </select>
           </label>
-          {content.transcript&&<details className="pt-2"><summary className="cursor-pointer text-sm font-medium text-[var(--accent)]">Transcript</summary><p className="type-notes mt-2 whitespace-pre-wrap text-[var(--text-2)]">{content.transcript}</p></details>}
+          {content.transcript&&<details className="pt-2"><summary className="cursor-pointer text-sm font-medium text-[var(--accent-text)]">Transcript</summary><p className="type-notes mt-2 whitespace-pre-wrap text-[var(--text-2)]">{content.transcript}</p></details>}
         </section>}
         <section className={card+' space-y-3'}>
           <h2 className="type-card-title text-[var(--text)]">Chapter Quick Notes</h2>
@@ -201,7 +201,7 @@ export function RescueKit({preview=false}:{preview?:boolean}){
             <summary className="cursor-pointer text-base font-medium text-[var(--text)]">{chapter.display_label||chapter.unit_number}. {chapter.name}</summary>
             <div className="type-notes mt-2 space-y-2 pl-2">
               {data.notes?.filter(note=>note.unit_id===chapter.id).length?data.notes.filter(note=>note.unit_id===chapter.id).map(note=>
-                preview?<button key={note.id} type="button" className="block min-h-11 text-left text-base text-[var(--accent)] hover:underline" onClick={()=>setPreviewNote(note.id)}>{note.title}</button>:<Link key={note.id} className="inline-flex min-h-11 items-center text-base text-[var(--accent)] hover:underline" href={'/vault?resource='+note.id}>{note.title}</Link>):
+                preview?<button key={note.id} type="button" className="block min-h-11 text-left text-base text-[var(--accent-text)] hover:underline" onClick={()=>setPreviewNote(note.id)}>{note.title}</button>:<Link key={note.id} className="inline-flex min-h-11 items-center text-base text-[var(--accent-text)] hover:underline" href={'/vault?resource='+note.id}>{note.title}</Link>):
                 <p className="text-sm text-[var(--text-2)]">No featured notes for this chapter.</p>}
             </div>
           </details>)}</div>:<p className="text-sm text-[var(--text-2)]">No chapters are available.</p>}
@@ -257,7 +257,7 @@ export function RescueKit({preview=false}:{preview?:boolean}){
             <CheckCircle2 size={18} strokeWidth={1.5} className="text-[var(--success)]" aria-hidden="true" />
             Checklist
           </h2>
-          <span className="font-mono text-xs font-medium tabular-nums text-[var(--accent)]">
+          <span className="font-mono text-xs font-medium tabular-nums text-[var(--accent-text)]">
             {checksDone}/{checksTotal}
           </span>
         </div>
@@ -284,7 +284,7 @@ export function RescueKit({preview=false}:{preview?:boolean}){
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <h2 className="type-card-title text-[var(--text)]">Last-Night Checklist</h2>
-                <span className="font-mono text-xs font-medium tabular-nums text-[var(--accent)]">{checksDone}/{checksTotal}</span>
+                <span className="font-mono text-xs font-medium tabular-nums text-[var(--accent-text)]">{checksDone}/{checksTotal}</span>
               </div>
               <button type="button" aria-label="Close checklist" onClick={()=>setSheetOpen(false)} className="grid min-h-11 min-w-11 place-items-center rounded-xl text-[var(--text-2)] hover:bg-[var(--surface-3)]">
                 <X size={20} strokeWidth={1.5} aria-hidden="true" />
@@ -471,7 +471,7 @@ export function WrittenExam({id,subject}:{id:string;subject:string}){
             <p className="whitespace-pre-wrap">Your response · {answers[q.id]?.text||'Unanswered'}</p>
             {q.model&&<p className="mt-2 whitespace-pre-wrap">Model answer · {q.model}</p>}
             {q.criteria&&<p className="mt-2 whitespace-pre-wrap">Marking criteria · {q.criteria}</p>}
-            {report&&<div className="mt-2 space-y-2 text-sm"><p>{report.feedback}</p><p>{report.deductions}</p><p>{report.improved}</p><p className="text-[var(--accent)]">{report.revision}</p></div>}
+            {report&&<div className="mt-2 space-y-2 text-sm"><p>{report.feedback}</p><p>{report.deductions}</p><p>{report.improved}</p><p className="text-[var(--accent-text)]">{report.revision}</p></div>}
           </details>;
         })}
       </section>:a.state==='paused'?<p className={card}>Your timer is paused. Your saved answers are ready when you resume.</p>:current&&<div className="grid gap-4 md:grid-cols-[13rem_minmax(0,1fr)]">
@@ -480,7 +480,7 @@ export function WrittenExam({id,subject}:{id:string;subject:string}){
           return <button key={q.id} className={i===position?primary:button} aria-current={i===position?'step':undefined} aria-label={'Question '+(i+1)+', '+label} onClick={()=>void choose(i)}>{i+1}{state?.review?' •':''}</button>;
         })}</nav>
         <section className={card+' space-y-3'}>
-          <p className="text-sm text-[var(--accent)]">{current.section.title} · {current.q.marks} marks</p>
+          <p className="text-sm text-[var(--accent-text)]">{current.section.title} · {current.q.marks} marks</p>
           {current.section.instructions&&<p className="text-sm whitespace-pre-wrap">{current.section.instructions}</p>}
           <h2 className="text-lg font-semibold whitespace-pre-wrap break-words">{current.q.text}</h2>
           {current.q.illustration&&(

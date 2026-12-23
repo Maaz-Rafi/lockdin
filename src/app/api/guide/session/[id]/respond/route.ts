@@ -3,8 +3,9 @@ import {
   requireGuideSessionContext,
   respondLockieSession,
 } from '@/lib/guide/session-engine';
+import { publicSessionPayload } from '@/lib/guide/session-public.mjs';
 
-export const maxDuration = 45;
+export const maxDuration = 60;
 
 export async function POST(
   request: Request,
@@ -23,7 +24,7 @@ export async function POST(
       requestId?: string | null;
     };
 
-    return json(await respondLockieSession(ctx.db, ctx.profile, id, body));
+    return json(publicSessionPayload(await respondLockieSession(ctx.db, ctx.profile, id, body)));
   } catch (error) {
     return failure(error);
   }

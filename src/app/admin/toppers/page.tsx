@@ -52,7 +52,7 @@ export default function AdminToppersPage() {
     {!posts && !error && <p role="status">Loading advice…</p>}
     {posts?.length === 0 && !nextCursor && <p>No advice posts to review.</p>}
     {posts?.map(post => <article key={post.id} className="space-y-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
-      <h2 className="font-semibold">{post.title}</h2><p className="text-xs text-[var(--blue)]">{post.display_name} · {post.status}</p>
+      <h2 className="font-semibold">{post.title}</h2><p className="text-xs text-[var(--accent-text)]">{post.display_name} · {post.status}</p>
       <p className="whitespace-pre-wrap break-words text-sm">{post.content}</p>
       <div className="flex flex-wrap gap-2">
         {post.status === 'pending' && <>
