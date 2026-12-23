@@ -9,27 +9,25 @@ Payments stay switched off. Do not change payment settings, keys or code.
 Never print secret values from `.env.local`.
 
 ## 1. Before touching anything
-1. Confirm a recent Production database backup exists. Stop if there is none.
-2. On the VM, record the current commit: `git -C /var/www/lockdin rev-parse HEAD`. This is the rollback point.
-3. `git -C /var/www/lockdin status --short` must show no edited tracked files. Stop and report if it does.
+1. Record the current commit: `git -C /var/www/lockdin rev-parse HEAD`. This is the rollback point.
+2. `git -C /var/www/lockdin status --short` must show no edited tracked files. Stop and report if it does.
 
 ## 2. Database (Production SQL Editor, before the merge)
 Do not use `supabase db push` or `migration repair`. The site that is live now keeps working after these updates.
+Production is `cbspfkhtjigovxjhfrst`. Two files in `supabase/checks/` do everything; paste each whole into a new query and run it.
 
-1. Run `supabase/checks/production_schema_check.sql`. It only reads. Keep the result.
-2. Expected before the updates:
-   - `student_study_cards` and `guide_lesson_cache` missing
-   - `consume_feature_entitlement` and `consume_feature_entitlement_v2` different
-   - `ai_openai_reserve` and `ai_openai_student_usage` different
-3. **Anything else in the list:** stop and report it to the owner before going on. It means an earlier migration was skipped or a function was edited by hand.
-   - **Never run `20261212000000_study_companion_output_limits.sql` at this point.** `20261227000001` replaces the same function, and running the older file later brings the old caps back.
-4. Run the whole of `supabase/migrations/20261226000001_study_cards_and_lesson_cache.sql`.
-5. Run the whole of `supabase/migrations/20261226000002_fix_feature_entitlement.sql`.
-6. Run the whole of `supabase/migrations/20261227000001_one_ai_limit_per_student.sql`.
-7. Run the check again. **It must return no rows.**
-8. `select settings->'paidControls' from ai_gateway_config;` must show only `premiumInr`. The owner wants 15; report any other number.
+**Backup.** The owner has approved this instead of a full dump. If the project has a recent Supabase backup (Database > Backups), that counts too. Otherwise STEP A below keeps a copy of everything the updates change. The updates add two tables and replace four functions and a few settings; they do not touch student data, notes or files.
 
-The two `20261226` files are safe to run twice. Run `20261227000001` once: a second run clears any daily limits Admin has set since. Merge and deploy straight after it, because the old admin page for AI budgets does not understand the new setting.
+1. **STEP A: `deploy_A_snapshot_and_check.sql`.** It saves the copy (schema `predeploy_20261223`), then runs the read-only check. Expected rows, and only these:
+   - `student_study_cards` and `guide_lesson_cache`: missing
+   - `consume_feature_entitlement`, `consume_feature_entitlement_v2`, `ai_openai_reserve`, `ai_openai_student_usage`: different
+
+   **Anything else: stop and show the owner.** Do not run `20261212000000_study_companion_output_limits.sql`; `20261227000001` replaces the same function and running the older file later brings the old caps back.
+   Running STEP A twice fails on purpose, so the saved copy is never overwritten.
+2. **STEP B: `deploy_B_apply.sql`.** The three migrations in order, as one all-or-nothing batch, then a summary row. It must show `problems_found` = 0 and `ai_limit` = `{"premiumInr": 15}`. Run it once; a second run clears daily limits Admin has set since. Merge and deploy straight after it, because the old admin page for AI budgets does not understand the new setting.
+3. If STEP B shows a red error, nothing was changed: show the owner and stop.
+
+Rollback of the database, only if something is wrong after STEP B: run `deploy_ROLLBACK.sql` as one batch. It restores the functions, settings and permissions from STEP A and keeps the two new tables so saved cards are never deleted. Then redeploy the commit recorded in section 1.
 
 ## 3. Merge and deploy
 1. Merge pull request 2 into `master`. The red Vercel check says "Account is blocked"; it is not about this code, and Vercel does not host this site.
@@ -56,4 +54,4 @@ Use a student account and an admin account, on a computer and on a phone.
 ## Rollback
 `cd /var/www/lockdin && git checkout <recorded commit> && set -a && . ./.env.local && set +a && export VERCEL_ENV=production && npm ci --no-audit --no-fund && NODE_OPTIONS="--max-old-space-size=1536" npm run build && pm2 restart lockdin-web --update-env`
 
-Leave the database updates in place; the older site works with them.
+Leave the database updates in place unless they are the problem; the older site works with them.
