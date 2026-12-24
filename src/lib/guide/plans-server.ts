@@ -12,17 +12,24 @@ export async function readNearestExamForSubject(
   subjectId?: string | null,
 ) {
   const todayKey = istDateKey();
+  // The same semester number exists in every batch, so the subject says which semester is meant.
+  const { data: links } = subjectId
+    ? await db.from('semester_subjects').select('semester_id').eq('subject_id', subjectId)
+    : { data: null };
+  const semesterIds = new Set((links ?? []).map((l) => String(l.semester_id)));
   const { data } = await db
     .from('exam_events')
-    .select('id, name, semester, exam_type, start_date, start_time, end_date, featured, active, status')
+    .select('id, name, semester, semester_id, exam_type, start_date, start_time, end_date, featured, active, status')
     .eq('status', 'published')
     .eq('active', true)
     .gte('start_date', todayKey)
     .order('start_date', { ascending: true })
-    .limit(20);
+    .limit(100);
 
   const list = data ?? [];
-  const semMatches = list.filter((e) => e.semester === semester);
+  const semMatches = list.filter((e) =>
+    e.semester_id && semesterIds.size ? semesterIds.has(String(e.semester_id)) : e.semester === semester,
+  );
   if (subjectId) {
     const featured = semMatches.find((e) => e.featured);
     if (featured) return featured;

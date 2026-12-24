@@ -35,6 +35,8 @@ import {
   BiteCard,
   FeedbackCard,
   FlashcardsCard,
+  FullPrepCard,
+  MarkingCard,
   QuickCheckCard,
   RescueCard,
   ResultCard,
@@ -69,6 +71,7 @@ interface SessionCard {
   type:
     | 'exam_banner'
     | 'scope_chapters'
+    | 'full_prep'
     | 'concept'
     | 'question'
     | 'quick_check'
@@ -120,6 +123,7 @@ interface SessionRecord {
   id: string;
   exam_id: string | null;
   subject_id: string | null;
+  exam_type?: 'mid_sem' | 'end_sem' | 'general';
   status: 'active' | 'paused_for_day' | 'completed' | 'abandoned';
   current_stage: string;
   current_chapter_id: string | null;
@@ -135,6 +139,8 @@ interface QuestionPayload {
   prompt: string;
   options?: string[];
   sourceLabel?: string;
+  /** What a written answer is marked out of. */
+  marks?: number;
   index: number;
   total: number;
 }
@@ -301,13 +307,9 @@ export function LockieSessionChat({
   const [selectedChapters, setSelectedChapters] = useState<string[]>([]);
   const [speakingTurnId, setSpeakingTurnId] = useState<string | null>(null);
   const [storyStep, setStoryStep] = useState<
-    'resume_check' | 'pick_subject' | 'confirm_exam' | 'pick_goal' | 'pick_chapter' | null
+    'resume_check' | 'pick_subject' | 'pick_exam' | null
   >('pick_subject');
   const [storySubjectId, setStorySubjectId] = useState<string>('');
-  const [storyExamId, setStoryExamId] = useState<string | null>(null);
-  const [storyExamType, setStoryExamType] = useState<'mid_sem' | 'end_sem' | 'general' | undefined>(
-    undefined,
-  );
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<'overview' | 'roadmap' | 'mindmap' | 'exam_prep' | 'mistakes' | 'insights' | 'history'>('overview');
@@ -402,14 +404,20 @@ export function LockieSessionChat({
               requestId: makeRequestId('deep'),
             }),
           })
-            .then((r) => (r.ok ? r.json() : null))
+            .then(async (r) => {
+              const body = await r.json().catch(() => null);
+              if (!r.ok && r.status !== 402) throw new Error(body?.error || 'I could not open that chapter.');
+              return body;
+            })
             .then((started) => {
               if (!active || !started?.session) return;
               setSession(started.session);
               setTurns(started.turns ?? []);
               setStoryStep(null);
             })
-            .catch(() => undefined);
+            .catch((err) => {
+              if (active) setErrorBanner(err instanceof Error ? err.message : 'I could not open that chapter.');
+            });
         }
       })
       .catch((err) => {
@@ -566,6 +574,7 @@ export function LockieSessionChat({
         setStoryStep(null);
         const last = json.turns?.[json.turns.length - 1];
         setLockieState((last?.lockie_state as LockieState) || 'greeting');
+        return json.session.id as string;
       } catch (err) {
         setLockieState('concerned');
         setErrorBanner(err instanceof Error ? err.message : 'Something slipped — please retry.');
@@ -725,24 +734,30 @@ export function LockieSessionChat({
         }
       }
       setComposer('');
-      await startSession({
+      const startedId = await startSession({
         subjectId: matchedChapterSubId || selectedSubjectId || null,
         chapterId: matchedChapterId,
         forceNew: Boolean(session?.id),
       });
+      // Not a subject or chapter name, so it was a question. Answer it instead of dropping it.
+      if (startedId && !matchedChapterSubId) await sendMessageTo(startedId, clean);
       return;
     }
 
     setComposer('');
+    await sendMessageTo(session.id, clean);
+  };
+
+  const sendMessageTo = async (sessionId: string, message: string) => {
     setBusy(true);
     setErrorBanner('');
     setLockieState('thinking');
     try {
-      const res = await fetch(`/api/guide/session/${encodeURIComponent(session.id)}/respond`, {
+      const res = await fetch(`/api/guide/session/${encodeURIComponent(sessionId)}/respond`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          message: clean,
+          message,
           requestId: makeRequestId('msg'),
         }),
       });
@@ -857,15 +872,10 @@ export function LockieSessionChat({
     return orderedSubjects.find((o) => o.subject.id === storySubject.id)?.exam ?? boot?.nearestExam ?? null;
   }, [storySubject, orderedSubjects, boot?.nearestExam]);
 
-  const storyChapters = useMemo(
-    () => (storySubject ? boot?.chaptersBySubject?.[storySubject.id] ?? [] : []),
-    [boot?.chaptersBySubject, storySubject],
-  );
-
   // A refused start has no session, only Lockie's card saying why, and that card must be shown.
   const isStoryView = Boolean(!loading && (turns.length === 0 || storyStep !== null));
 
-  const storyActions = useMemo<Array<{ key: string; label: string; primary?: boolean; run: () => void }>>(() => {
+  const storyActions = useMemo<Array<{ key: string; label: string; note?: string; primary?: boolean; run: () => void }>>(() => {
     if (!isStoryView || busy || !boot) return [];
     const firstName = boot.student?.firstName || 'there';
 
@@ -897,127 +907,38 @@ export function LockieSessionChat({
         run: () => {
           setStorySubjectId(entry.subject.id);
           setSelectedSubjectId(entry.subject.id);
-          if (entry.exam) {
-            setStoryExamId(entry.exam.id);
-            setStoryStep('confirm_exam');
-          } else {
-            setStoryExamId(null);
-            setStoryStep('pick_chapter');
-          }
+          setStoryStep('pick_exam');
         },
       }));
       return topSubjects;
     }
 
-    if (storyStep === 'confirm_exam' && storySubject && storySubjectExam) {
+    if (storyStep === 'pick_exam' && storySubject) {
+      const examFor = (type: 'mid_sem' | 'end_sem') =>
+        (storySubjectExam?.exam_type === type ? storySubjectExam : boot.exams?.find((e) => e.exam_type === type)) ?? null;
+      const pick = (examType: 'mid_sem' | 'end_sem' | 'general', examId: string | null) =>
+        void startSession({ subjectId: storySubject.id, examId, examType, forceNew: Boolean(session) });
+      const choice = (key: string, type: 'mid_sem' | 'end_sem', name: string) => {
+        const exam = examFor(type);
+        const days = exam?.daysRemaining;
+        return {
+          key,
+          label: name,
+          note: days === 0 ? 'Today!! Deep breath 😮‍💨' : days ? `${days} day${days === 1 ? '' : 's'} to go ⏳` : 'Only its own syllabus, nothing extra',
+          primary: type === (storySubjectExam?.exam_type === 'mid_sem' ? 'mid_sem' : 'end_sem'),
+          run: () => pick(type, exam?.id ?? null),
+        };
+      };
       return [
-        {
-          key: '1',
-          label: `Yes — prepping for ${storySubjectExam.name}`,
-          primary: true,
-          run: () => {
-            setStoryExamType(
-              storySubjectExam.exam_type === 'mid_sem' || storySubjectExam.exam_type === 'end_sem'
-                ? storySubjectExam.exam_type
-                : undefined,
-            );
-            setStoryStep('pick_chapter');
-          },
-        },
-        {
-          key: '2',
-          label: 'No, something else',
-          run: () => {
-            setStoryExamId(null);
-            setStoryStep('pick_goal');
-          },
-        },
+        choice('1', 'mid_sem', 'Mid-Sem 🌗'),
+        choice('2', 'end_sem', 'End-Sem 🌕'),
         {
           key: '3',
-          label: 'You decide 🫡',
-          run: () =>
-            void startSession({
-              subjectId: storySubject.id,
-              examId: storySubjectExam.id,
-              forceNew: Boolean(session),
-            }),
+          label: 'Just revising 🧘',
+          note: 'The whole subject, no exam in mind',
+          run: () => pick('general', null),
         },
       ];
-    }
-
-    if (storyStep === 'pick_goal' && storySubject) {
-      return [
-        {
-          key: '1',
-          label: 'Quiz practice',
-          primary: true,
-          run: () =>
-            void startSession({
-              subjectId: storySubject.id,
-              examType: 'general',
-              forceNew: Boolean(session),
-            }),
-        },
-        {
-          key: '2',
-          label: 'Assignment / concept help',
-          run: () => {
-            setStoryExamType('general');
-            setStoryStep('pick_chapter');
-          },
-        },
-        {
-          key: '3',
-          label: 'General revision',
-          run: () => {
-            setStoryExamType('general');
-            setStoryStep('pick_chapter');
-          },
-        },
-        {
-          key: '4',
-          label: 'You decide 🫡',
-          run: () =>
-            void startSession({
-              subjectId: storySubject.id,
-              examType: 'general',
-              forceNew: Boolean(session),
-            }),
-        },
-      ];
-    }
-
-    if (storyStep === 'pick_chapter' && storySubject) {
-      const nextChapter = storyChapters.find((c) => !c.completed) ?? storyChapters[0] ?? null;
-      const list: Array<{ key: string; label: string; primary?: boolean; run: () => void }> = [];
-      if (nextChapter) {
-        list.push({
-          key: '1',
-          label: `Start Ch ${nextChapter.unitNumber}: ${nextChapter.name}`,
-          primary: true,
-          run: () =>
-            void startSession({
-              subjectId: storySubject.id,
-              examId: storyExamId,
-              chapterId: nextChapter.id,
-              examType: storyExamType,
-              forceNew: Boolean(session),
-            }),
-        });
-      }
-      list.push({
-        key: nextChapter ? '2' : '1',
-        label: 'You decide 🫡',
-        primary: !nextChapter,
-        run: () =>
-          void startSession({
-            subjectId: storySubject.id,
-            examId: storyExamId,
-            examType: storyExamType,
-            forceNew: Boolean(session),
-          }),
-      });
-      return list;
     }
 
     return [
@@ -1038,9 +959,6 @@ export function LockieSessionChat({
     orderedSubjects,
     storySubject,
     storySubjectExam,
-    storyChapters,
-    storyExamId,
-    storyExamType,
     runAction,
     startSession,
   ]);
@@ -1241,18 +1159,9 @@ export function LockieSessionChat({
                           ? `Welcome back, ${boot?.student?.firstName || 'there'}. Continue ${
                               boot?.resumeChapterName || activeSubject?.name || 'where we saved'
                             }?`
-                          : storyStep === 'confirm_exam' && storySubjectExam
-                            ? `Are you preparing for the ${storySubjectExam.name} (${
-                                storySubjectExam.exam_type === 'mid_sem' ? 'Mid-Sem' : 'End-Sem'
-                              }) exam on ${new Date(storySubjectExam.start_date).toLocaleDateString('en-IN', {
-                                day: 'numeric',
-                                month: 'short',
-                              })}?`
-                            : storyStep === 'pick_goal' && storySubject
-                              ? `Bet. So what is the vibe for ${storySubject.code} today? 🤔`
-                              : storyStep === 'pick_chapter' && storySubject
-                                ? `Which chapter in ${storySubject.name} are we attacking first? 😤`
-                                : `Heyyy ${boot?.student?.firstName || 'there'} 👋 what do you want to study today?`
+                          : storyStep === 'pick_exam' && storySubject
+                            ? `${storySubject.name}, solid pick 😤 Mid-Sem or End-Sem? I only teach what is in that syllabus.`
+                            : `Heyyy ${boot?.student?.firstName || 'there'} 👋 what do you want to study today?`
                       }
                     />
                   </p>
@@ -1271,13 +1180,7 @@ export function LockieSessionChat({
                             onClick={() => {
                               setStorySubjectId(sub.id);
                               setSelectedSubjectId(sub.id);
-                              if (subExam) {
-                                setStoryExamId(subExam.id);
-                                setStoryStep('confirm_exam');
-                              } else {
-                                setStoryExamId(null);
-                                setStoryStep('pick_chapter');
-                              }
+                              setStoryStep('pick_exam');
                             }}
                             className={`flex min-h-14 flex-col justify-between rounded-2xl border p-4 text-left transition ${
                               idx === 0
@@ -1330,78 +1233,6 @@ export function LockieSessionChat({
                       </button>
                     </div>
                   </div>
-                ) : storyStep === 'pick_chapter' && storySubject ? (
-                  <div className="mt-5 w-full space-y-3 text-left">
-                    {storyChapters.length > 0 && (
-                      <div className="grid gap-2.5 sm:grid-cols-2">
-                        {storyChapters.map((ch, idx) => (
-                          <div
-                            key={ch.id}
-                            className={`flex flex-col justify-between gap-2 rounded-2xl border p-3.5 ${
-                              !ch.completed && idx === storyChapters.findIndex((c) => !c.completed)
-                                ? 'border-[var(--accent)] bg-[var(--accent-soft)]/35'
-                                : 'border-[var(--border)] bg-[var(--surface-2)]'
-                            }`}
-                          >
-                            <div>
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-[11px] font-bold uppercase text-[var(--accent-text)]">
-                                  Chapter {ch.unitNumber}
-                                </span>
-                                <span className="rounded-full bg-[var(--surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-2)]">
-                                  {ch.completed ? 'Done' : 'To study'}
-                                </span>
-                              </div>
-                              <p className="mt-1 text-sm font-bold text-[var(--text)] leading-snug">
-                                {ch.name}
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() =>
-                                void startSession({
-                                  subjectId: storySubject.id,
-                                  examId: storyExamId,
-                                  chapterId: ch.id,
-                                  examType: storyExamType,
-                                  forceNew: Boolean(session),
-                                })
-                              }
-                              className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] px-3 text-xs font-bold text-[var(--on-accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50"
-                            >
-                              <Play className="h-3.5 w-3.5" />
-                              Start Chapter {ch.unitNumber}
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() =>
-                          void startSession({
-                            subjectId: storySubject.id,
-                            examId: storyExamId,
-                            examType: storyExamType,
-                            forceNew: Boolean(session),
-                          })
-                        }
-                        className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-4 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]"
-                      >
-                        You decide 🫡
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setStoryStep('pick_subject')}
-                        className="inline-flex min-h-11 items-center rounded-xl px-3 text-xs text-[var(--text-2)] hover:text-[var(--text)]"
-                      >
-                        ← Back to subjects
-                      </button>
-                    </div>
-                  </div>
                 ) : (
                   <div className="mt-5 flex w-full flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:justify-center">
                     {storyActions.map((choice) => (
@@ -1419,7 +1250,10 @@ export function LockieSessionChat({
                         <kbd className="rounded border border-black/15 bg-black/5 px-1.5 py-0.5 font-mono text-[11px]">
                           {choice.key}
                         </kbd>
-                        <span>{choice.label}</span>
+                        <span className={choice.note ? 'flex flex-col text-left' : ''}>
+                          {choice.label}
+                          {choice.note && <span className="text-xs font-medium opacity-80">{choice.note}</span>}
+                        </span>
                       </button>
                     ))}
                     {storyStep !== 'resume_check' && (
@@ -1571,6 +1405,18 @@ export function LockieSessionChat({
                                 );
                               }
 
+                              if (card.type === 'full_prep')
+                                return (
+                                  <FullPrepCard
+                                    key={idx}
+                                    title={card.title}
+                                    body={card.body}
+                                    data={card.data ?? {}}
+                                    active={isLatest && !busy}
+                                    onRun={(action, payload) => void runAction(action, payload)}
+                                  />
+                                );
+
                               if (card.type === 'question' && card.data) {
                                 const q = card.data as unknown as QuestionPayload & {
                                   difficulty?: string;
@@ -1585,7 +1431,7 @@ export function LockieSessionChat({
                                   <AcademicPaperCard
                                     key={idx}
                                     title={card.title}
-                                    subtitle={q.topicTitle}
+                                    subtitle={q.questionType === 'short_answer' ? `${q.topicTitle} · ${q.marks ?? 5} marks` : q.topicTitle}
                                     difficulty={q.difficulty || 'hard'}
                                     beyondNotes={Boolean(q.beyondNotes)}
                                     sourceLabel={q.sourceLabel || card.subtitle}
@@ -1610,6 +1456,8 @@ export function LockieSessionChat({
                               const data = card.data ?? {};
                               const active = isLatest && !busy;
                               const run = (action: string, payload?: Record<string, unknown>) => void runAction(action, payload);
+                              if (card.type === 'feedback' && data.marking)
+                                return <MarkingCard key={idx} title={card.title} badge={card.badge} data={data} active={active} onRun={run} />;
                               if (card.type === 'feedback')
                                 return <FeedbackCard key={idx} title={card.title} badge={card.badge} body={card.body} data={data} />;
                               if (card.type === 'progress')
@@ -2021,6 +1869,7 @@ export function LockieSessionChat({
                   <SamplePaperView
                     subjectId={activeSubject?.id || ''}
                     subjectName={activeSubject?.name || 'Subject'}
+                    examType={session && session.subject_id === activeSubject?.id ? session.exam_type : undefined}
                     onFixWeakTopic={(topicId) => {
                       setDrawerOpen(false);
                       void runAction('next_topic', { topicId });

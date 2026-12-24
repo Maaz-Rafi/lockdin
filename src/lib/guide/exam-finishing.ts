@@ -17,6 +17,10 @@ function daysUntilIstDate(dateStr?: string | null): number | null {
   return Number.isFinite(d) && d >= 0 ? d : null;
 }
 import { gradeSessionQuestion } from './session-machine.mjs';
+import { getEffectiveStudentSemester } from '@/lib/learning/semester-scope';
+import { markWrittenAnswer } from './academic-questions';
+import { examLabel, isExamForSemester, isExamType, resolveExamScope } from './exam-scope.mjs';
+import { markShare, PASS_SHARE, type Marking } from './answer-marking.mjs';
 import { readApprovedSubjectGraph } from './topic-graph';
 
 export interface StoredPaperQuestion {
@@ -51,12 +55,41 @@ async function checkSamplePaperKillSwitch(db: SupabaseClient) {
   }
 }
 
+const shuffle = <T,>(rows: T[]): T[] =>
+  rows
+    .map((row) => ({ row, key: Math.random() }))
+    .sort((a, b) => a.key - b.key)
+    .map(({ row }) => row);
+
+/** The topics in one exam, or null when the paper covers the whole subject. */
+async function readExamTopics(
+  db: SupabaseClient,
+  subjectId: string,
+  examType: string | null | undefined,
+  topics: Awaited<ReturnType<typeof readApprovedSubjectGraph>>['topics'],
+) {
+  if (!isExamType(examType)) return null;
+  const { data: revision } = await db
+    .from('syllabus_revisions')
+    .select('id')
+    .eq('subject_id', subjectId)
+    .eq('exam_type', String(examType))
+    .eq('status', 'published')
+    .maybeSingle();
+  if (!revision) return null;
+  const { data: items } = await db.from('syllabus_items').select('topic_id, included, note').eq('syllabus_id', revision.id);
+  const scope = resolveExamScope({ examType, topics, items: items ?? [] });
+  return scope.status === 'scoped' ? scope : null;
+}
+
 export async function createSamplePaper(
   db: SupabaseClient,
   profile: { id: string; semester: number },
   input: {
     subjectId: string;
     examId?: string | null;
+    /** Limits the paper to the published syllabus of this exam. */
+    examType?: string | null;
     questionCount?: number;
     durationMinutes?: number;
     requestId?: string | null;
@@ -71,20 +104,23 @@ export async function createSamplePaper(
     return { blocked: true, entitlement };
   }
 
-  const [{ data: subject }, graph, bankRes, suggestionsRes] = await Promise.all([
+  const graph = await readApprovedSubjectGraph(db, input.subjectId, profile.id);
+  const scope = await readExamTopics(db, input.subjectId, input.examType, graph.topics);
+  const topicIds = graph.topics.map((t) => t.id).filter((id) => !scope || scope.topicIds.has(id));
+  const [{ data: subject }, bankRes, suggestionsRes] = await Promise.all([
     db.from('subjects').select('id, code, name').eq('id', input.subjectId).maybeSingle(),
-    readApprovedSubjectGraph(db, input.subjectId, profile.id),
     db
       .from('battle_bank')
       .select('id, topic_id, question, options, correct, explanation, source, difficulty')
       .eq('subject_id', input.subjectId)
       .eq('status', 'approved')
-      .limit(20),
+      .limit(300),
     db
       .from('topic_exam_question_suggestions')
       .select('id, topic_id, question_text, suggested_marks, relevance_reason')
       .eq('status', 'approved')
-      .limit(10),
+      .in('topic_id', topicIds)
+      .limit(30),
   ]);
 
   if (!subject) throw new LearningError(404, 'Subject not found.');
@@ -93,7 +129,11 @@ export async function createSamplePaper(
   const maxQ = Math.max(3, Math.min(15, Number(input.questionCount) || 8));
   const storedQuestions: StoredPaperQuestion[] = [];
 
-  for (const row of (bankRes.data ?? []).slice(0, maxQ)) {
+  // Every approved question of the exam has a chance, and written ones always get a few places.
+  const inScope = (bankRes.data ?? []).filter((q) => Array.isArray(q.options) && q.options.length >= 2).filter((q) => !scope || (q.topic_id && scope.topicIds.has(String(q.topic_id))));
+  const suggestions = shuffle(suggestionsRes.data ?? []);
+  const writtenPlaces = Math.min(suggestions.length, Math.max(1, Math.floor(maxQ / 3)));
+  for (const row of shuffle(inScope).slice(0, maxQ - writtenPlaces)) {
     const src = row.source && typeof row.source === 'object' ? (row.source as Record<string, unknown>) : {};
     const tId = row.topic_id ? String(row.topic_id) : null;
     storedQuestions.push({
@@ -111,10 +151,8 @@ export async function createSamplePaper(
   }
 
   // Fill remaining slots with approved short-answer exam suggestions from this subject's topics
-  const subjectTopicIds = new Set(graph.topics.map((t) => t.id));
-  for (const s of suggestionsRes.data ?? []) {
+  for (const s of suggestions) {
     if (storedQuestions.length >= maxQ) break;
-    if (s.topic_id && !subjectTopicIds.has(String(s.topic_id))) continue;
     const tTitle = String((s.topic_id && topicNameById.get(String(s.topic_id))) || subject.name);
     storedQuestions.push({
       id: `sug-${s.id}`,
@@ -140,10 +178,9 @@ export async function createSamplePaper(
       .select('id, name, unit_number')
       .eq('subject_id', input.subjectId)
       .eq('status', 'published')
-      .order('unit_number')
-      .limit(4);
+      .order('unit_number');
 
-    for (const u of units ?? []) {
+    for (const u of (units ?? []).filter((u) => !scope || scope.unitIds.has(u.id)).slice(0, 4)) {
       storedQuestions.push({
         id: `unit-q-${u.id}`,
         topicId: null,
@@ -175,7 +212,7 @@ export async function createSamplePaper(
       user_id: profile.id,
       subject_id: input.subjectId,
       exam_id: isUuid(input.examId) ? input.examId : null,
-      title: `${subject.code} · Timed Sample Paper`,
+      title: `${subject.code} · ${scope ? `${examLabel(input.examType)} ` : ''}Timed Sample Paper`,
       duration_minutes: durationMinutes,
       questions: storedQuestions,
       max_score: maxScore,
@@ -241,11 +278,39 @@ export async function submitSamplePaper(
     earned: number;
     possible: number;
     explanation: string;
+    questionType: string;
+    prompt: string;
+    marking: Marking | null;
   }> = [];
+
+  // Written answers are marked for what they say, side by side so the student does not wait for each one.
+  const markings = new Map<string, Marking>();
+  await Promise.all(
+    questions
+      .filter((q) => q.questionType === 'short_answer')
+      .map(async (q) => {
+        const marking = await markWrittenAnswer({
+          db,
+          studentId: profile.id,
+          question: {
+            topicTitle: q.topicTitle,
+            prompt: q.prompt,
+            // The stored note says why the question matters, not what earns marks.
+            explanation: '',
+            workedSolution: [],
+            keywords: q.keywords,
+            markingRubric: { maxMarks: q.marks },
+          },
+          studentText: String(answers[q.id] ?? ''),
+        });
+        markings.set(q.id, marking);
+      }),
+  );
 
   for (const q of questions) {
     const ans = answers[q.id];
-    const graded = gradeSessionQuestion({
+    const marking = markings.get(q.id) ?? null;
+    const graded = marking ? { correct: markShare(marking) >= PASS_SHARE } : gradeSessionQuestion({
       question: {
         question_type: q.questionType,
         correctIndex: q.correctIndex,
@@ -255,7 +320,7 @@ export async function submitSamplePaper(
       studentAnswer: ans ?? '',
     });
 
-    const earned = graded.correct ? q.marks : 0;
+    const earned = marking ? Math.round(markShare(marking) * q.marks * 2) / 2 : graded.correct ? q.marks : 0;
     totalEarned += earned;
     questionResults.push({
       questionId: q.id,
@@ -263,6 +328,9 @@ export async function submitSamplePaper(
       earned,
       possible: q.marks,
       explanation: q.explanation,
+      questionType: q.questionType,
+      prompt: q.prompt,
+      marking,
     });
 
     const key = q.topicId || q.topicTitle;
@@ -290,7 +358,7 @@ export async function submitSamplePaper(
             original_question: q.prompt.slice(0, 800),
             incorrect_answer: String(ans ?? 'Skipped').slice(0, 200),
             misconception_summary: `Sample paper gap in ${q.topicTitle}`,
-            correct_concept_summary: q.explanation.slice(0, 500),
+            correct_concept_summary: (marking?.idealAnswer || q.explanation).slice(0, 500),
             status: 'due',
             next_review_at: new Date().toISOString(),
           },
@@ -334,7 +402,8 @@ export async function submitSamplePaper(
     .from('sample_paper_attempts')
     .update({
       answers,
-      score: totalEarned,
+      // This column holds whole marks. Rounding down never shows full marks that were not earned.
+      score: Math.floor(totalEarned),
       topic_breakdown: breakdown,
       status: 'submitted',
       submitted_at: new Date().toISOString(),
@@ -411,16 +480,17 @@ export async function readLastNightPlan(
   subjectId: string,
 ) {
   const todayIst = istDateKey();
-  const [graph, examRes, mistakesRes, rescueKit] = await Promise.all([
+  const [semester, graph, examRes, mistakesRes, rescueKit] = await Promise.all([
+    getEffectiveStudentSemester(db, profile),
     readApprovedSubjectGraph(db, subjectId, profile.id),
     db
       .from('exam_events')
-      .select('id, name, start_date, exam_type')
+      .select('id, name, start_date, exam_type, semester, semester_id')
       .eq('status', 'published')
       .eq('active', true)
       .gte('start_date', todayIst)
       .order('start_date', { ascending: true })
-      .limit(6),
+      .limit(100),
     db
       .from('mistake_items')
       .select('id, misconception_summary, correct_concept_summary')
@@ -431,8 +501,7 @@ export async function readLastNightPlan(
     readRescueKitWindowState(db),
   ]);
 
-  const exam =
-    (examRes.data ?? []).find((e) => !('semester' in e)) ?? (examRes.data ?? [])[0] ?? null;
+  const exam = (examRes.data ?? []).find((e) => isExamForSemester(e, semester)) ?? null;
   const daysLeft = exam ? daysUntilIstDate(exam.start_date) : null;
 
   const focusTopics = [...graph.topics]

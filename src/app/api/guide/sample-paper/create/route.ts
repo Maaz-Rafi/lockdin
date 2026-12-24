@@ -11,6 +11,7 @@ export async function POST(request: Request) {
     const body = (await request.json().catch(() => ({}))) as {
       subjectId?: string;
       examId?: string | null;
+      examType?: string | null;
       questionCount?: number;
       durationMinutes?: number;
       requestId?: string | null;
@@ -22,6 +23,7 @@ export async function POST(request: Request) {
     const result = await createSamplePaper(ctx.db, ctx.profile, {
       subjectId,
       examId: body.examId ?? null,
+      examType: body.examType ?? null,
       questionCount: body.questionCount,
       durationMinutes: body.durationMinutes,
       requestId: body.requestId,

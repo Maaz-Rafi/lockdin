@@ -474,11 +474,12 @@ export function QuestionInputEngine({
         </button>
       )}
       <textarea
-        rows={3}
+        rows={5}
         disabled={disabled}
         value={textDraft}
         onChange={(e) => setTextDraft(e.target.value)}
-        placeholder="Write your clear exam response, steps, or answer..."
+        aria-label="Your answer"
+        placeholder="Write it like the real exam. I mark it, show you what to fix, and how to word it ✍️"
         className="w-full rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 py-2.5 text-sm text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
       />
       <button

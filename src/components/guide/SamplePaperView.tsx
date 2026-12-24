@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Clock, Play, Sparkles } from 'lucide-react';
 import { GuideMarkdown } from './GuideMarkdown';
+import { MarkingCard } from './LockieCards';
 
 interface PaperQuestion {
   id: string;
@@ -28,10 +29,13 @@ interface TopicBreakdownRow {
 export function SamplePaperView({
   subjectId,
   subjectName,
+  examType,
   onFixWeakTopic,
 }: {
   subjectId: string;
   subjectName: string;
+  /** Keeps the paper inside this exam's syllabus. */
+  examType?: 'mid_sem' | 'end_sem' | 'general';
   onFixWeakTopic?: (topicId: string) => void;
 }) {
   const [attempt, setAttempt] = useState<{
@@ -47,6 +51,7 @@ export function SamplePaperView({
     score: number;
     maxScore: number;
     topicBreakdown: TopicBreakdownRow[];
+    results?: Array<{ questionId: string; prompt: string; earned: number; possible: number; marking: Record<string, unknown> | null }>;
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [upgradePrompt, setUpgradePrompt] = useState('');
@@ -97,7 +102,7 @@ export function SamplePaperView({
       const res = await fetch('/api/guide/sample-paper/create', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ subjectId, questionCount: 6, durationMinutes: 20 }),
+        body: JSON.stringify({ subjectId, examType, questionCount: 6, durationMinutes: 20 }),
       });
       const json = await res.json();
       if (res.status === 402) {
@@ -156,6 +161,15 @@ export function SamplePaperView({
             </div>
           ))}
         </div>
+
+        {(result.results ?? [])
+          .filter((r) => r.marking)
+          .map((r) => (
+            <div key={r.questionId} className="space-y-2">
+              <GuideMarkdown content={r.prompt} className="text-sm font-semibold text-[var(--text)]" />
+              <MarkingCard title={`${r.earned} out of ${r.possible}`} data={{ marking: r.marking, questionId: r.questionId }} />
+            </div>
+          ))}
 
         <button
           type="button"
