@@ -44,6 +44,27 @@ export const LINES = {
     'No panic. We try a different door 🚪✨',
     'Confused is just "about to get it" in disguise 🥸',
   ],
+  marksHigh: [
+    'The examiner would frame this one 🖼️ Marks below:',
+    'Okay Shakespeare, but make it BBA ✍️🔥 The examiner is nodding aggressively:',
+    'You ATE that answer. Checked it properly too 🍽️',
+  ],
+  marksMid: [
+    'Good bones, needs a glow-up 💅 Here is where the marks went:',
+    'Not bad, not framed on the wall either 😌 Let us collect the missing marks:',
+    'The examiner nodded, then squinted 🤨 Here is why:',
+  ],
+  marksLow: [
+    'The vibes were there. The marks, not so much 😭 I will show you exactly why:',
+    'Rough draft energy 📝 Totally fixable, look:',
+    'Red pen came out, sorry bestie 🖍️ Here is how to win those marks back:',
+  ],
+  prepNext: [
+    'Moving like a main character 🏃💨',
+    'Another one down. The syllabus is sweating 😰',
+    'Locked in. Next target 🎯',
+    'You are farming marks at this point 🌾',
+  ],
   start: [
     'Snacks ready? Water ready? Delusional confidence ready? Let us go 😤🔥',
     'Phone on silent, brain on loud 📵🧠',

@@ -1,3 +1,5 @@
+import { maxMarksFor } from './answer-marking.mjs';
+
 /**
  * What the browser may see. The full questions stay in the session row on the server;
  * answers, worked solutions and hints only leave it after the student has answered or asked.
@@ -29,6 +31,7 @@ const ANSWER_KEYS = [
 export function publicQuestion(question) {
   const out = { ...(question ?? {}) };
   if (typeof out.hintCount !== 'number') out.hintCount = Array.isArray(out.hintLadder) ? out.hintLadder.length : 0;
+  if (out.questionType === 'short_answer') out.marks = maxMarksFor(out);
   for (const key of ANSWER_KEYS) delete out[key];
   return out;
 }
@@ -46,6 +49,8 @@ export function publicTurn(turn) {
 export function publicSession(session) {
   if (!session?.state || typeof session.state !== 'object') return session;
   const state = { ...session.state };
+  // Holds the question being rewritten, with its answer.
+  delete state.lastWritten;
   if (state.activeCheck) {
     const { questions = [], currentIndex = 0, results: _results, ...rest } = state.activeCheck;
     void _results;

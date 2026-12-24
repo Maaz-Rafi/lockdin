@@ -11,13 +11,13 @@ const watch = readFileSync('src/components/guide/WatchInsteadView.tsx', 'utf8');
 test('R1: exam first step with [Mid-Sem] [End-Sem] [Just revising] and published fallback', () => {
   assert.match(engine, /Which exam are we locking in for\?/);
   assert.match(engine, /action === 'select_exam'/);
-  assert.match(engine, /Switch to End-Sem/);
+  assert.match(engine, /Switch to \$\{examLabel\(t\)\}/);
   assert.match(engine, /Just revising/);
 });
 
 test('R2: show full exam scope and persist examScopeChapterIds', () => {
   assert.match(engine, /nextState\.examScopeChapterIds = catalog\.units\.map/);
-  assert.match(engine, /I'll stick with you until we cover \*\*all of it\*\*/);
+  assert.match(engine, /syllabus loaded 🎯 \$\{count\}, nothing extra/);
 });
 
 test('R3: honest chapter status distinguishes No topics mapped, Mastered, In progress, Not started', () => {
@@ -65,8 +65,8 @@ test('R10: chapter_test advances to next chapter in official syllabus order', ()
 });
 
 test('R11: syllabus cross-verification builds real ✅/⚠️ checklist', () => {
-  assert.match(engine, /Syllabus Gap Checklist ⚠️/);
-  assert.match(engine, /Full Syllabus Verified ✅/);
+  assert.match(engine, /what is left ⚠️/);
+  assert.match(engine, /full syllabus done ✅/);
   assert.match(engine, /Close remaining gaps/);
 });
 
@@ -78,7 +78,7 @@ test('R12: honest progress never coerces null manually_completed to true or coun
 
 test('R13: XP awarded per correct answer scaled by difficulty + X/Y topics · Z%', () => {
   assert.match(engine, /const diffScale: Record<string, number>/);
-  assert.match(engine, /topics · \$\{canonical\?\.completionPercent \?\? 0\}%/);
+  assert.match(engine, /\$\{doneCount\}\/\$\{catalog\.items\.length\} topics passed/);
 });
 
 test('R14: done_for_today saves full resume metadata and resume restores exact context', () => {

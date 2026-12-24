@@ -14,8 +14,8 @@ test('LockieSessionChat implements Story-Game Guide Home flow and conflict-free 
   const chat = readFileSync('src/components/guide/LockieSessionChat.tsx', 'utf8');
   assert.match(chat, /Welcome back,.*Continue/);
   assert.match(chat, /what do you want to study today\?/);
-  assert.match(chat, /Are you preparing for the/);
-  assert.match(chat, /Which chapter in/);
+  assert.match(chat, /Mid-Sem or End-Sem\?/);
+  assert.match(chat, /storyStep === 'pick_exam'/);
   assert.match(chat, /\['INPUT', 'TEXTAREA', 'SELECT'\]\.includes\(target\.tagName\)/);
   assert.match(chat, /orderedSubjects/);
 });

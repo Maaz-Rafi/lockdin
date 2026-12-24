@@ -116,7 +116,10 @@ export function nextRescueStep(used = []) {
   return RESCUE_STEPS.find((step) => !tried.has(step)) ?? RESCUE_STEPS[used.length % RESCUE_STEPS.length];
 }
 
-/** Scores a mixed quiz per topic, so one strong topic can't hide a weak one. */
+/**
+ * Scores a mixed quiz per topic, so one strong topic can't hide a weak one.
+ * @param {Array<{ topicId: string; title: string; correct: boolean; points?: number }>} results
+ */
 export function scoreByTopic(results = []) {
   /** @type {Map<string, { topicId: string; title: string; correct: number; total: number }>} */
   const map = new Map();
@@ -124,7 +127,7 @@ export function scoreByTopic(results = []) {
     if (!r?.topicId) continue;
     const row = map.get(r.topicId) ?? { topicId: r.topicId, title: r.title || '', correct: 0, total: 0 };
     row.total += 1;
-    if (r.correct) row.correct += 1;
+    row.correct += r.points ?? (r.correct ? 1 : 0);
     map.set(r.topicId, row);
   }
   return [...map.values()].map((row) => ({ ...row, scorePct: Math.round((row.correct * 100) / row.total) }));

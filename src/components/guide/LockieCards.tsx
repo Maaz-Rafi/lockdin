@@ -430,6 +430,157 @@ export function FeedbackCard({ title, badge, body, data }: { title: string; badg
   );
 }
 
+/** The full journey, offered as soon as the exam is picked. */
+export function FullPrepCard({ title, body, data, active, onRun }: { title: string; body?: string; data: CardData; active: boolean; onRun: RunAction }) {
+  const steps = Array.isArray(data.steps) ? (data.steps as string[]) : [];
+  const percent = typeof data.percent === 'number' ? data.percent : null;
+  return (
+    <section className="rounded-2xl border-2 border-[var(--accent)] bg-[var(--accent-soft)] p-4 text-[var(--amber-soft-text)] sm:p-5">
+      <h3 className="font-display text-lg font-bold">{title}</h3>
+      {body && <GuideMarkdown content={body} className="mt-1 text-sm" />}
+      {percent !== null ? (
+        <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-[var(--surface)]" role="img" aria-label={`${percent}% done`}>
+          <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${percent}%` }} />
+        </div>
+      ) : (
+        <ol className="mt-3 space-y-1.5 text-sm">
+          {steps.map((step, i) => (
+            <li key={step} className="flex items-center gap-2.5">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-xs font-bold text-[var(--on-accent)]">
+                {i + 1}
+              </span>
+              {step}
+            </li>
+          ))}
+        </ol>
+      )}
+      <button type="button" disabled={!active} onClick={() => onRun('full_prep')} className={`${ORANGE_BUTTON} mt-4 w-full`}>
+        {String(data.cta || 'Cook me from scratch 🍳')}
+      </button>
+    </section>
+  );
+}
+
+interface MarkingData {
+  marks: number;
+  outOf: number;
+  verdict: string;
+  gotRight: string[];
+  fixes: Array<{ said: string; problem: string; better: string }>;
+  missing: string[];
+  idealAnswer: string;
+  fullMarksPoints: string[];
+  examTip: string;
+}
+
+function MarkingList({ title, items }: { title: string; items: string[] }) {
+  if (!items.length) return null;
+  return (
+    <div>
+      <h4 className="text-sm font-bold">{title}</h4>
+      <ul className="mt-1 list-disc space-y-1 pl-5 text-sm">
+        {items.map((item, i) => (
+          <li key={i}>
+            <GuideMarkdown content={item} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** A marked written answer: the marks, what to fix and how to word it, and an answer worth full marks. */
+export function MarkingCard({ title, badge, data, active = false, onRun }: { title: string; badge?: string; data: CardData; active?: boolean; onRun?: RunAction }) {
+  const [rewriting, setRewriting] = useState(false);
+  const [draft, setDraft] = useState('');
+  const m = data.marking as MarkingData;
+  const share = m.outOf > 0 ? m.marks / m.outOf : 0;
+  const xp = Number(data.xpEarned) || 0;
+  return (
+    <section className={`${PANEL} space-y-4 text-[var(--text)]`} aria-label={`Marked answer: ${title}`}>
+      <header>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-display text-xl font-bold">
+            {title}
+            {xp > 0 && <span className="ml-2 text-sm text-[var(--accent-text)]">+{xp} XP</span>}
+          </h3>
+          {badge && <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--amber-soft-text)]">{badge}</span>}
+        </div>
+        <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-[var(--surface-2)]" aria-hidden="true">
+          <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${Math.round(share * 100)}%` }} />
+        </div>
+        {m.verdict && <p className="mt-2 text-sm font-medium">{m.verdict}</p>}
+      </header>
+      <MarkingList title="What earned marks ✅" items={m.gotRight} />
+      {m.fixes.length > 0 && (
+        <div>
+          <h4 className="text-sm font-bold">Where it went wrong 🔧</h4>
+          <ul className="mt-1.5 space-y-2.5">
+            {m.fixes.map((fix, i) => (
+              <li key={i} className="space-y-1.5 rounded-xl bg-[var(--surface-2)] p-3 text-sm">
+                {fix.said && <p className="text-[var(--text-2)]">You wrote: “{fix.said}”</p>}
+                {fix.problem && <GuideMarkdown content={fix.problem} />}
+                {fix.better && (
+                  <div className="font-medium">
+                    <span className="text-[var(--accent-text)]">Write it like this: </span>
+                    <GuideMarkdown content={fix.better} />
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <MarkingList title="Marks you left on the table 💸" items={m.missing} />
+      {m.idealAnswer ? (
+        <details className="text-sm" open={!rewriting && share < 1}>
+          <summary className="min-h-6 cursor-pointer font-bold">The full-marks answer 🏆</summary>
+          <div className="mt-2 rounded-xl border-l-4 border-l-[var(--accent)] bg-[var(--surface-2)] p-3 leading-relaxed">
+            <GuideMarkdown content={m.idealAnswer} />
+          </div>
+        </details>
+      ) : (
+        <MarkingList title="A full-marks answer has 🏆" items={m.missing.length === m.fullMarksPoints.length ? [] : m.fullMarksPoints} />
+      )}
+      {m.examTip && (
+        <div className="text-sm text-[var(--text-2)]">
+          <GuideMarkdown content={`**Exam tip:** ${m.examTip}`} />
+        </div>
+      )}
+      {active && onRun && share < 1 && !rewriting && (
+        <button type="button" onClick={() => setRewriting(true)} className={PLAIN_BUTTON}>
+          Let me rewrite it ✍️
+        </button>
+      )}
+      {active && onRun && rewriting && (
+        <form
+          className="space-y-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (draft.trim()) onRun('remark_answer', { answer: draft.trim(), questionId: data.questionId });
+          }}
+        >
+          <label className="block text-sm font-bold" htmlFor={`rewrite-${String(data.questionId)}`}>
+            Your glow-up version (no copy-paste, I will know 👀)
+          </label>
+          <textarea
+            id={`rewrite-${String(data.questionId)}`}
+            rows={5}
+            maxLength={4000}
+            autoFocus
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            className="w-full rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 py-2.5 text-base text-[var(--text)] focus:border-[var(--accent)] focus:outline-none sm:text-sm"
+          />
+          <button type="submit" disabled={!draft.trim()} className={ORANGE_BUTTON}>
+            Mark it again 🖍️
+          </button>
+        </form>
+      )}
+    </section>
+  );
+}
+
 /** End of a quiz: the score, and one bar per topic when there was more than one. */
 export function ResultCard({ title, badge, body, data }: { title: string; badge?: string; body?: string; data?: CardData }) {
   const topics = Array.isArray(data?.topics)
