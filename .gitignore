@@ -48,3 +48,6 @@ next-env.d.ts
 
 .vercel
 .env*
+
+# AI Tutor voice and pictures, made on demand
+/.tutor-cache/

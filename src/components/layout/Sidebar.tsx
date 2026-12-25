@@ -17,6 +17,7 @@ import {
   Medal,
   Crown,
   Compass,
+  Presentation,
   PanelLeftClose,
   PanelLeftOpen,
   BrainCircuit,
@@ -91,7 +92,7 @@ export function Sidebar() {
       idx === 0
         ? {
             ...group,
-            items: [{ title: 'Guide Home', href: '/guide', icon: Compass }, ...group.items],
+            items: [{ title: 'Guide Home', href: '/guide', icon: Compass }, { title: 'AI Tutor', href: '/ai-tutor', icon: Presentation }, ...group.items],
           }
         : group,
     );

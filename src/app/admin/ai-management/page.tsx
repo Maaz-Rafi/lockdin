@@ -156,9 +156,14 @@ export default function AIManagement() {
         {draft.paidControls&&<div className="max-w-md space-y-2">
           <Field label="AI limit per student per month (₹)">
             <input className={input} type="number" min={0} max={1000} step="0.01" value={draft.paidControls.premiumInr}
-              onChange={event=>setDraft({...draft,paidControls:{premiumInr:Number(event.target.value)}})}/>
+              onChange={event=>setDraft({...draft,paidControls:{...draft.paidControls!,premiumInr:Number(event.target.value)}})}/>
           </Field>
-          <p className="text-sm text-[var(--text-2)]">This is the only AI limit. Lockie sessions and AI tools are unlimited until a student has used this much, and the change applies straight away. To give one student more or less, use the Student usage tab.</p>
+          <p className="text-sm text-[var(--text-2)]">Everything a student does with AI counts here, on every model that costs you money. The change applies straight away. To give one student more or less, use the Student usage tab.</p>
+          <Field label="AI Tutor doubts per student per month (₹)">
+            <input className={input} type="number" min={0} max={1000} step="0.01" value={draft.paidControls.tutorInr??5}
+              onChange={event=>setDraft({...draft,paidControls:{...draft.paidControls!,tutorInr:Number(event.target.value)}})}/>
+          </Field>
+          <p className="text-sm text-[var(--text-2)]">This is part of the limit above, not extra. Lessons, quizzes and already-answered doubts stay free after it runs out.</p>
         </div>}
         <details open={data.provider!=='openai'}>
         <summary className="cursor-pointer text-sm font-semibold">{data.provider==='openai'?'Spending watch rules (reports only, these never stop a student)':'Usage rules'}</summary>
@@ -267,7 +272,7 @@ export default function AIManagement() {
           {(['maxConcurrent','maxInput','maxOutput'] as const).map(key=><Field key={key} label={{maxConcurrent:'Concurrent provider calls',maxInput:'Maximum estimated input tokens',maxOutput:'Maximum output tokens'}[key]}>
             <input className={input} type="number" min={1} value={draft[key]} onChange={e=>setDraft({...draft,[key]:Number(e.target.value)})}/>
           </Field>)}
-          <Field label="Provider account tier"><select className={input} value={draft.tier} onChange={e=>setDraft({...draft,tier:e.target.value as GatewayConfig['tier']})}><option value="unverified">Unverified</option><option value="free">Confirmed Free</option></select></Field>
+          <Field label="Gemini key (paid calls count in the student limit)"><select className={input} value={draft.tier} onChange={e=>setDraft({...draft,tier:e.target.value as GatewayConfig['tier']})}><option value="unverified">Unverified</option><option value="free">Free key, costs ₹0</option><option value="paid">Paid key, billing is on</option></select></Field>
           <Field label="INR per USD"><input className={input} type="number" min={1} step="any" value={draft.fx??''} onChange={e=>setDraft({...draft,fx:e.target.value?Number(e.target.value):null})}/></Field>
           <Field label="FX verification date"><input className={input} type="date" value={draft.fxAt??''} onChange={e=>setDraft({...draft,fxAt:e.target.value||null})}/></Field>
           <Field label="Warning thresholds (%)"><input className={input} value={draft.thresholds.join(',')} onChange={e=>setDraft({...draft,thresholds:e.target.value.split(',').map(Number)})}/></Field>

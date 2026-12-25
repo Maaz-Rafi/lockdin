@@ -12,6 +12,7 @@ import {
   X,
   Crown,
   Compass,
+  Presentation,
 } from 'lucide-react';
 import { DocumentLink } from './DocumentLink';
 import { NAV_GROUPS } from './Sidebar';
@@ -49,7 +50,7 @@ export function MobileNav({
       idx === 0
         ? {
             ...group,
-            items: [{ title: 'Guide Home', href: '/guide', icon: Compass }, ...group.items],
+            items: [{ title: 'Guide Home', href: '/guide', icon: Compass }, { title: 'AI Tutor', href: '/ai-tutor', icon: Presentation }, ...group.items],
           }
         : group,
     );

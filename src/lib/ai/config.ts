@@ -20,10 +20,11 @@ export type TaskSetting = {
 export type GatewayConfig = {
   enforce: boolean; pause: boolean; fallback: boolean; disabledModels: Model[];
   tasks: Partial<Record<Task, TaskSetting>>;
-  tier: 'free'|'unverified'; fx: number|null; fxAt: string|null;
+  /** Billing state of the Gemini key. Free calls cost nothing, so they never count in a student's limit. */
+  tier: 'free'|'unverified'|'paid'; fx: number|null; fxAt: string|null;
   maxConcurrent: number; maxInput: number; maxOutput: number; thresholds: number[]; rules: Rule[];
-  /** The only AI limit: rupees per student per month. */
-  paidControls?: { premiumInr:number };
+  /** Rupees per student per month: everything together, and the part AI Tutor doubts may use. */
+  paidControls?: { premiumInr:number; tutorInr?:number };
 };
 
 export const members = <T extends string>(items: readonly T[], value: unknown): value is T =>
