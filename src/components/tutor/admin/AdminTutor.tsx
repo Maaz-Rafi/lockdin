@@ -56,7 +56,7 @@ export function AdminTutor({ fontClass }: { fontClass: string }) {
       </header>
       {error && <p role="alert" className="rounded-lg bg-[var(--danger-soft)] p-3 text-sm text-[var(--danger-text)]">{error}</p>}
       {!data && !error && <p className="flex items-center gap-2 text-sm text-[var(--text-2)]"><LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> Loading chapters…</p>}
-      {data && !data.writer && <p className={`${box} text-sm`}>The OpenAI key is missing on the server, so new lessons cannot be written yet.</p>}
+      {data && !data.writer && <p className={`${box} text-sm`}>OpenAI is not switched on for this server, so new lessons cannot be written yet.</p>}
       {data && !data.voice && (
         <p className={`${box} text-sm`}>
           Lockie has no voice yet. Add <code>DEEPINFRA_API_KEY</code> to the server settings file. Until then students see captions only.

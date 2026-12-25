@@ -1,6 +1,7 @@
 import 'server-only';
 import OpenAI from 'openai';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { openAIAllowedEnvironment } from '@/lib/ai/provider';
 import { estimateReserveInput } from '@/lib/ai/openai-budget.mjs';
 import { streamStudyContent } from '@/lib/gemini/stream-study.mjs';
 import { parseModelJson } from '@/lib/guide/model-json.mjs';
@@ -21,7 +22,9 @@ export const geminiReady = (forStudent: boolean) =>
   (process.env.LOCKDIN_GEMINI_STUDENT_HYBRID_APPROVED === 'true' ||
     (!forStudent && process.env.LOCKDIN_GEMINI_APP_USE_APPROVED === 'true'));
 
-export const lunaReady = () => Boolean(process.env.OPENAI_API_KEY?.trim());
+/** The same switches as every other live OpenAI call: right environment, approved, and a key. */
+export const lunaReady = () =>
+  openAIAllowedEnvironment() && process.env.LOCKDIN_OPENAI_LIVE_APPROVED === 'true' && Boolean(process.env.OPENAI_API_KEY?.trim());
 
 type Ask = {
   db: SupabaseClient;

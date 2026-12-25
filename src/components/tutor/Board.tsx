@@ -62,7 +62,7 @@ export function Board({ ref, blocks, inked, bottom }: {
 
   const aim = useCallback((glide = true) => {
     const box = view.current?.getBoundingClientRect();
-    const spot = focused.current ? places.current.get(focused.current) : places.current.values().next().value;
+    const spot = places.current.get(focused.current ?? '') ?? [...places.current.values()].at(-1);
     if (!box || !spot || !box.width) return;
     const top = 74;
     const room = Math.max(160, box.height - top - bottom);

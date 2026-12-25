@@ -213,7 +213,7 @@ async function chapterInfo(db: SupabaseClient, unitId: string) {
 
 /** Admin pressed the button: books the job. The caller then runs it in the background. */
 export async function startChapterJob(db: SupabaseClient, unitId: string): Promise<Job & { resume: boolean }> {
-  if (!lunaReady()) throw new LearningError(503, 'The OpenAI key is missing on the server, so lessons cannot be written yet.', 'AI_NOT_CONFIGURED');
+  if (!lunaReady()) throw new LearningError(503, 'OpenAI is not switched on for this server, so lessons cannot be written yet.', 'AI_NOT_CONFIGURED');
   const info = await chapterInfo(db, unitId);
   const sources = await chapterSources(db, unitId);
   if (!sources.length)

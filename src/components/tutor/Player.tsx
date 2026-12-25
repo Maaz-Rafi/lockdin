@@ -105,7 +105,7 @@ export function Player({ session, resumed, preview = false, onExit }: {
   const [shown, setShown] = useState(opening.reached);
   const [inked, setInked] = useState<ReadonlySet<string>>(opening.inked);
   const [phase, setPhase] = useState<Phase>({ name: 'start' });
-  const [line, setLine] = useState<{ text: string; mood: string }>({ text: '', mood: 'happy' });
+  const [line, setLine] = useState({ text: resumed ? 'Look who is back. Your board is exactly how you left it.' : '', mood: 'happy' });
   const [heard, setHeard] = useState(0);
   const [paused, setPaused] = useState(false);
   const [waiting, setWaiting] = useState(false);
@@ -123,6 +123,8 @@ export function Player({ session, resumed, preview = false, onExit }: {
   const score = useRef(0);
   const saver = useRef<ReturnType<typeof setTimeout> | null>(null);
   const topicNow = useRef(topic);
+  const inkedNow = useRef(inked);
+  useEffect(() => { inkedNow.current = inked; }, [inked]);
 
   const setList = (next: Step[]) => {
     stepsNow.current = next;
@@ -215,6 +217,8 @@ export function Player({ session, resumed, preview = false, onExit }: {
     setPhase({ name: 'lesson' });
     for (let i = from; i < (until ?? stepsNow.current.length); i++) {
       const step = stepsNow.current[i];
+      // A doubt that was already answered is not explained again when the lesson moves on.
+      if (i > from && !until && step.tone === 'doubt' && inkedNow.current.has(step.key)) continue;
       cursorNow.current = i;
       setCursor(i);
       setShown((before) => Math.max(before, i + 1));
@@ -237,7 +241,7 @@ export function Player({ session, resumed, preview = false, onExit }: {
     voice.stop();
     topicNow.current = next;
     if (fresh || progress.current[next.id]?.done) progress.current[next.id] = { ...progress.current[next.id], beat: 0 };
-    const state = openAt(next, progress.current[next.id]?.beat ?? 0, answers.current[next.id] ?? [], preview);
+    const state = openAt(next, progress.current[next.id]?.beat ?? 0, fresh ? [] : (answers.current[next.id] ?? []), preview);
     setIndex(at);
     setList(state.steps);
     setShown(state.reached);
@@ -274,8 +278,6 @@ export function Player({ session, resumed, preview = false, onExit }: {
     const next = stepsNow.current.findIndex((step) => step.lesson && !inkedNow.current.has(step.key) && step.at >= (here?.at ?? 0));
     if (await sayFixed('back', 'happy', mine)) void (next < 0 ? startQuiz() : play(next));
   };
-  const inkedNow = useRef(inked);
-  useEffect(() => { inkedNow.current = inked; }, [inked]);
 
   const ask = async (quick?: (typeof CHIPS)[number][0]) => {
     const text = question.trim();
