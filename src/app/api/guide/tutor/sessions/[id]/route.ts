@@ -1,5 +1,6 @@
 import { body, failure, json, LearningError, mutationOrigin } from '@/lib/learning/server';
 import { guideContext, guideDisabledResponse } from '@/lib/guide/server';
+import { tutorAccess } from '@/lib/tutor/access';
 import { isId, readSession, saveSession } from '@/lib/tutor/server';
 
 type Params = { params: Promise<{ id: string }> };
@@ -8,7 +9,7 @@ export async function GET(_request: Request, { params }: Params) {
   try {
     const context = await guideContext();
     if (!context.guideSettings.enabled) return guideDisabledResponse();
-    return json(await readSession(context.db, context.profile.id, (await params).id));
+    return json(await readSession(context.db, context.profile.id, (await params).id, await tutorAccess(context.db, context.profile.id, context.paid)));
   } catch (error) {
     return failure(error);
   }

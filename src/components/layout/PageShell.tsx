@@ -17,9 +17,11 @@ import {
 interface PageShellProps {
   children: React.ReactNode;
   workspace?: boolean;
+  /** One screen, edge to edge: the page itself never scrolls, its content does. */
+  fill?: boolean;
 }
 
-function PageShellInner({ children, workspace = false }: PageShellProps) {
+function PageShellInner({ children, workspace = false, fill = false }: PageShellProps) {
   const pathname = usePathname();
   const [drawerPath, setDrawerPath] = useState<string>();
   const mobileMenuOpen = drawerPath === pathname;
@@ -27,7 +29,7 @@ function PageShellInner({ children, workspace = false }: PageShellProps) {
   const { tier } = useMembershipTier();
 
   return (
-    <div data-tier={tier} className="min-h-screen bg-[var(--bg)] text-[var(--text)] flex">
+    <div data-tier={tier} className={`${fill ? 'h-dvh overflow-hidden' : 'min-h-screen'} bg-[var(--bg)] text-[var(--text)] flex`}>
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:bg-[var(--accent)] focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-[var(--on-accent)]"
@@ -46,7 +48,9 @@ function PageShellInner({ children, workspace = false }: PageShellProps) {
         <main
           id="main-content"
           className={
-            workspace
+            fill
+              ? 'flex min-h-0 flex-1 flex-col'
+              : workspace
               ? 'flex-1 min-h-0 w-full p-3 md:p-4'
               : 'flex-1 p-4 md:p-6 lg:p-8 max-w-7xl w-full mx-auto'
           }

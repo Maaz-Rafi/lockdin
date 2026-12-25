@@ -19,6 +19,7 @@ import {
   ArrowLeft,
   Compass,
   Presentation,
+  Wallet,
 } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import { cn } from '@/lib/utils';
@@ -48,7 +49,10 @@ export const ADMIN_GROUPS = [
   },
   {
     label: 'Money',
-    items: [{ title: 'Memberships & Billing', href: '/admin/memberships', icon: FileText }],
+    items: [
+      { title: 'Memberships & Billing', href: '/admin/memberships', icon: FileText },
+      { title: 'Bills & Balances', href: '/admin/bills', icon: Wallet },
+    ],
   },
   {
     label: 'AI',

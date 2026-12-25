@@ -5,6 +5,7 @@ import { checkMinorPromptSafety } from '@/lib/ai/safety.mjs';
 import { soundsInCrisis } from '@/lib/guide/lockie-voice.mjs';
 import { getEffectiveStudentSemester } from '@/lib/learning/semester-scope';
 import { LearningError, type StudentContext } from '@/lib/learning/server';
+import { canOpen, claimFreeLesson, premiumOnly, type TutorAccess } from './access';
 import { askTutorAI, FLASH_LITE, LUNA } from './ai';
 import { readCached, writeCached } from './cache';
 import { cleanBeats, doubtKey, doubtOverlap, FIXED_LINES, lineText, looksPersonal, QUICK_ASKS, speakable } from './lesson.mjs';
@@ -21,7 +22,7 @@ const KEEP_DAYS = 90;
 const retry = (message = 'That did not load. Please try again.') => new LearningError(503, message);
 
 /** Subjects of the student's semester that have at least one published AI Tutor chapter. */
-export async function tutorCatalog(db: SupabaseClient, profile: Profile) {
+export async function tutorCatalog(db: SupabaseClient, profile: Profile, access: TutorAccess) {
   const [subjects, units, chapters, semester, sessions] = await Promise.all([
     db.from('subjects').select('id, name, semester, sort_order').eq('status', 'published').order('sort_order'),
     db.from('units').select('id, name, unit_number, subject_id, sort_order').eq('status', 'published').order('sort_order').order('unit_number'),
@@ -54,6 +55,7 @@ export async function tutorCatalog(db: SupabaseClient, profile: Profile) {
         })),
     })),
     sessions,
+    access,
   };
 }
 
@@ -73,8 +75,9 @@ export async function listSessions(db: SupabaseClient, studentId: string) {
   }));
 }
 
-export async function createSession(db: SupabaseClient, profile: Profile, unitIds: string[]) {
-  const ids = [...new Set(unitIds)];
+export async function createSession(db: SupabaseClient, profile: Profile, unitIds: string[], access: TutorAccess) {
+  // Without Premium a board holds one chapter: the free one, or the first one they picked.
+  const ids = [...new Set(unitIds)].slice(0, access.premium ? undefined : 1);
   if (!ids.length || ids.length > 20 || !ids.every(isId)) throw new LearningError(400, 'Pick at least one chapter first.');
   const [units, chapters] = await Promise.all([
     db.from('units').select('id, name, unit_number, subject_id, sort_order').in('id', ids).eq('status', 'published').order('sort_order').order('unit_number'),
@@ -85,6 +88,8 @@ export async function createSession(db: SupabaseClient, profile: Profile, unitId
   const ready = (units.data ?? []).filter((unit) => live.has(unit.id));
   if (!ready.length || new Set(ready.map((unit) => unit.subject_id)).size > 1)
     throw new LearningError(409, 'That chapter is not ready in AI Tutor yet. Pick another one.');
+  if (!access.premium && access.freeUnit && access.freeUnit !== ids[0])
+    throw premiumOnly('You already used your free lesson on another chapter. Get Premium to open every lesson.');
   const { data: topics, error } = await db
     .from('tutor_topics').select('id, unit_id, version').in('unit_id', ready.map((unit) => unit.id)).not('lesson', 'is', null).order('position');
   if (error) throw retry();
@@ -92,16 +97,17 @@ export async function createSession(db: SupabaseClient, profile: Profile, unitId
     (topics ?? []).filter((topic) => topic.unit_id === unit.id && topic.version === live.get(unit.id)).map((topic) => topic.id as string),
   );
   if (!topicIds.length) throw new LearningError(409, 'That chapter is not ready in AI Tutor yet. Pick another one.');
+  const allowed = access.premium || access.freeUnit ? access : await claimFreeLesson(db, profile.id, ids[0]);
   const title = ready.map((unit) => unit.name).join(', ').slice(0, 240);
   const saved = await db
     .from('tutor_sessions')
     .insert({ student_id: profile.id, subject_id: ready[0].subject_id, title, topic_ids: topicIds, state: { current: topicIds[0], topics: {} } })
     .select('id').single();
   if (saved.error) throw retry('Your board could not be opened. Please try again.');
-  return readSession(db, profile.id, saved.data.id);
+  return readSession(db, profile.id, saved.data.id, allowed);
 }
 
-export async function readSession(db: SupabaseClient, studentId: string, sessionId: string): Promise<TutorSession> {
+export async function readSession(db: SupabaseClient, studentId: string, sessionId: string, access: TutorAccess): Promise<TutorSession> {
   if (!isId(sessionId)) throw new LearningError(404, 'That board is not in your history any more.');
   const { data: session, error } = await db
     .from('tutor_sessions').select('id, title, topic_ids, state, subjects(name)')
@@ -111,7 +117,7 @@ export async function readSession(db: SupabaseClient, studentId: string, session
   const state = (session.state ?? {}) as SessionState;
   const asked = Object.values(state.topics ?? {}).flatMap((topic) => topic.doubts ?? []);
   const [topics, doubts] = await Promise.all([
-    db.from('tutor_topics').select('id, title, lesson, voice, unit_id, units(name, unit_number)').in('id', session.topic_ids),
+    db.from('tutor_topics').select('id, title, lesson, voice, unit_id, position, units(name, unit_number)').in('id', session.topic_ids),
     asked.length
       ? db.from('tutor_doubts').select('id, answer').in('id', asked.map((doubt) => doubt.id).filter(isId))
       : Promise.resolve({ data: [], error: null }),
@@ -119,15 +125,20 @@ export async function readSession(db: SupabaseClient, studentId: string, session
   if (topics.error || doubts.error) throw retry();
   const byId = new Map((topics.data ?? []).map((topic) => [topic.id as string, topic]));
   const answers = new Map((doubts.data ?? []).map((doubt) => [doubt.id as string, doubt.answer as { beats: Beat[] }]));
-  const list: TutorTopic[] = (session.topic_ids as string[]).flatMap((id) => {
+  const list: TutorTopic[] = (session.topic_ids as string[]).flatMap((id): TutorTopic[] => {
     const topic = byId.get(id);
     if (!topic?.lesson) return [];
     const unit = topic.units as unknown as { name?: string; unit_number?: number } | null;
-    return [{ id, title: topic.title as string, chapterId: topic.unit_id as string, chapter: String(unit?.name ?? ''), lesson: publicLesson(topic.lesson as Lesson), ...(topic.voice ? { voice: topic.voice as string } : {}) }];
+    const about = { id, title: topic.title as string, chapterId: topic.unit_id as string, chapter: String(unit?.name ?? '') };
+    // A locked topic shows its name only. Its lesson never leaves the server.
+    if (!canOpen(access, topic as { unit_id: string; position: number })) return [{ ...about, lesson: { beats: [], quiz: [] }, locked: true }];
+    return [{ ...about, lesson: publicLesson(topic.lesson as Lesson), ...(topic.voice ? { voice: topic.voice as string } : {}) }];
   });
   if (!list.length) throw new LearningError(410, 'This lesson was replaced by a newer one. Start a fresh board from the picker.');
+  const open = new Set(list.filter((topic) => !topic.locked).map((topic) => topic.id));
+  if (!open.size) throw premiumOnly('These lessons are part of Premium. Your board is safe and opens again when you have Premium.');
   const saved: Record<string, TutorDoubt[]> = {};
-  for (const [topicId, progress] of Object.entries(state.topics ?? {}))
+  for (const [topicId, progress] of Object.entries(state.topics ?? {}).filter(([id]) => open.has(id)))
     saved[topicId] = (progress.doubts ?? []).flatMap((doubt) => {
       const answer = answers.get(doubt.id);
       return answer ? [{ id: doubt.id, after: doubt.after, question: doubt.q, beats: answer.beats }] : [];
@@ -185,51 +196,57 @@ export async function saveSession(db: SupabaseClient, studentId: string, session
   if (error) throw retry('Your progress could not be saved.');
 }
 
-type TopicRow = { id: string; unit_id: string; version: number; title: string; notes: string; lesson: Lesson | null; voice: Voice | null };
+type TopicRow = { id: string; unit_id: string; position: number; version: number; title: string; notes: string; lesson: Lesson | null; voice: Voice | null };
 
-/** A topic a student may open: anything that is or was published. Drafts stay with Admin. */
-export async function readTopic(db: SupabaseClient, topicId: unknown, admin = false): Promise<TopicRow & { lesson: Lesson }> {
+/** A topic a student may open: anything that is or was published, if their plan covers it. Drafts stay with Admin. */
+export async function readTopic(db: SupabaseClient, topicId: unknown, access: TutorAccess | 'admin'): Promise<TopicRow & { lesson: Lesson }> {
   if (!isId(topicId)) throw new LearningError(404, 'That topic is not available.');
-  const { data } = await db.from('tutor_topics').select('id, unit_id, version, title, notes, lesson, voice').eq('id', topicId).maybeSingle();
+  const { data } = await db.from('tutor_topics').select('id, unit_id, position, version, title, notes, lesson, voice').eq('id', topicId).maybeSingle();
   if (!data?.lesson) throw new LearningError(404, 'That topic is not available.');
-  if (!admin) {
+  if (access !== 'admin') {
+    if (!canOpen(access, data as TopicRow)) throw premiumOnly();
     const { data: chapter } = await db.from('tutor_chapters').select('live_version').eq('unit_id', data.unit_id).maybeSingle();
     if (!chapter?.live_version || data.version > chapter.live_version) throw new LearningError(404, 'That topic is not available.');
   }
   return data as TopicRow & { lesson: Lesson };
 }
 
+export type Viewer = { student: string; access: TutorAccess } | { admin: true };
+
 /** The voice for a reference such as topic + "b3", doubt + "d0", or one of the fixed lines. */
 export async function voiceForRef(
   db: SupabaseClient,
   query: { topic?: string | null; doubt?: string | null; say?: string | null; ref?: string | null },
-  who: { student: string } | { admin: true },
+  who: Viewer,
 ): Promise<Buffer | null> {
   const shared = { shared: 'tutor:voice' };
+  const access = 'admin' in who ? 'admin' as const : who.access;
   if (query.say) {
     const line = Object.hasOwn(FIXED_LINES, query.say) ? FIXED_LINES[query.say as keyof typeof FIXED_LINES] : null;
     if (!line) throw new LearningError(404, 'No such line.');
     // Small talk between lines uses the same voice as the chapter around it.
-    const voice = isId(query.topic) ? (await readTopic(db, query.topic, 'admin' in who)).voice : null;
+    const voice = isId(query.topic) ? (await readTopic(db, query.topic, access)).voice : null;
     return voiceFor(db, line, { payer: shared, use: 'chapter', voice });
   }
   if (query.doubt) {
     if (!isId(query.doubt)) throw new LearningError(404, 'No such line.');
-    const { data } = await db.from('tutor_doubts').select('answer, shared, asked_by, voice').eq('id', query.doubt).maybeSingle();
+    const { data } = await db.from('tutor_doubts').select('answer, shared, asked_by, voice, tutor_topics(unit_id, position)').eq('id', query.doubt).maybeSingle();
     if (!data || (!data.shared && 'student' in who && data.asked_by !== who.student)) throw new LearningError(404, 'No such line.');
+    const about = data.tutor_topics as unknown as { unit_id: string; position: number } | null;
+    if (access !== 'admin' && !(about && canOpen(access, about))) throw premiumOnly();
     const line = lineText(data.answer, query.ref);
     if (!line) throw new LearningError(404, 'No such line.');
     return voiceFor(db, line, { payer: 'student' in who ? { student: who.student } : shared, use: 'doubt', voice: data.voice });
   }
-  const topic = await readTopic(db, query.topic, 'admin' in who);
+  const topic = await readTopic(db, query.topic, access);
   const line = lineText(topic.lesson, query.ref);
   if (!line) throw new LearningError(404, 'No such line.');
   return voiceFor(db, line, { payer: shared, use: 'chapter', voice: topic.voice });
 }
 
 /** Bytes of an AI picture or a professor's slide that a lesson really uses. */
-export async function pictureForRef(db: SupabaseClient, topicId: string | null, ref: string | null, admin: boolean): Promise<Buffer> {
-  const topic = await readTopic(db, topicId, admin);
+export async function pictureForRef(db: SupabaseClient, topicId: string | null, ref: string | null, access: TutorAccess | 'admin'): Promise<Buffer> {
+  const topic = await readTopic(db, topicId, access);
   const [, kind, n] = /^([bq])(\d{1,2})$/.exec(String(ref)) ?? [];
   const show = kind === 'b' ? topic.lesson.beats[Number(n)]?.show : kind === 'q' ? topic.lesson.quiz[Number(n)]?.wrong.show : undefined;
   const missing = new LearningError(404, 'That picture is not available.');
@@ -244,7 +261,7 @@ export async function pictureForRef(db: SupabaseClient, topicId: string | null, 
       .from('resource_pages').select('object_path, resource_versions!inner(resources!resource_versions_resource_id_fkey!inner(category, unit_id))')
       .eq('version_id', show.version).eq('page_number', show.page).maybeSingle();
     const resource = (page?.resource_versions as unknown as { resources?: { category?: string; unit_id?: string } } | null)?.resources;
-    // Only the professor's own slides of this chapter may appear on the free board, never premium notes.
+    // Only the professor's own slides of this chapter may appear on the board, never premium notes.
     if (!page || !['professor', 'teacher'].includes(String(resource?.category)) || resource?.unit_id !== topic.unit_id) throw missing;
     bucket = 'learning-previews';
     object = page.object_path;
@@ -275,8 +292,9 @@ export async function answerDoubt(
   db: SupabaseClient,
   profile: Profile,
   input: { topicId: unknown; after: unknown; question: unknown; quick: unknown },
+  plan: TutorAccess,
 ): Promise<{ id: string; beats: Beat[]; reused: boolean }> {
-  const topic = await readTopic(db, input.topicId);
+  const topic = await readTopic(db, input.topicId, plan);
   const after = Math.min(whole(input.after, 40), topic.lesson.beats.length - 1);
   const quick = typeof input.quick === 'string' && Object.hasOwn(QUICK_ASKS, input.quick) ? (input.quick as keyof typeof QUICK_ASKS) : null;
   const question = quick ? QUICK_ASKS[quick] : String(input.question ?? '').replace(/\s+/g, ' ').trim().slice(0, 500);

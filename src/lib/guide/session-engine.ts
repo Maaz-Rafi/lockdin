@@ -1335,6 +1335,8 @@ export async function bootstrapLockieSession(
   profile: { id: string; full_name?: string | null; nickname?: string | null; semester: number },
   requestedSubjectId?: string | null,
   requestedSessionId?: string | null,
+  /** Guide Home opens on a new chat. Older ones wait in History. */
+  fresh = false,
 ) {
   const todayIst = istDateKey();
   const [
@@ -1376,6 +1378,8 @@ export async function bootstrapLockieSession(
           .eq('user_id', profile.id)
           .gt('expires_at', new Date().toISOString())
           .maybeSingle()
+      : fresh
+      ? Promise.resolve({ data: null })
       : requestedSubjectId
       ? db
           .from('guide_sessions')

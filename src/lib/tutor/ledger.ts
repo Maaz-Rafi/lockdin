@@ -19,7 +19,7 @@ const date = (value: unknown) => {
 export function doubtLimitError(resetAt: unknown) {
   return new LearningError(
     429,
-    `You have used up your doubt limit for this month. Every new doubt runs on a paid AI, so each student gets a fixed amount to keep AI Tutor free for everyone. It refills on ${date(resetAt)}. Lessons, quizzes and doubts somebody already asked still work.`,
+    `You have used up your doubt limit for this month. Every new doubt runs on a paid AI, so each student gets a fixed amount every month. It refills on ${date(resetAt)}. Lessons, quizzes and doubts somebody already asked still work.`,
     'TUTOR_DOUBT_LIMIT',
   );
 }

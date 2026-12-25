@@ -1,9 +1,10 @@
 'use client';
 
 import Image from 'next/image';
+import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUp, Check, ChevronRight, CirclePlay, ListTree, LoaderCircle, LogOut, Pause, Play, RotateCcw, SkipForward, Volume2, VolumeX, X,
+  ArrowUp, Check, ChevronRight, CirclePlay, ListTree, LoaderCircle, Lock, LogOut, Pause, Play, RotateCcw, SkipForward, Volume2, VolumeX, X,
 } from 'lucide-react';
 import { FIXED_LINES } from '@/lib/tutor/lesson.mjs';
 import type { Beat, SessionState, Show, TopicProgress, TutorDoubt, TutorSession, TutorTopic } from '@/lib/tutor/types';
@@ -94,7 +95,10 @@ export function Player({ session, resumed, preview = false, onExit }: {
   const dock = useRef<HTMLDivElement>(null);
   const progress = useRef<Record<string, TopicProgress>>({ ...session.state.topics });
   const answers = useRef<Record<string, TutorDoubt[]>>({ ...session.doubts });
-  const first = Math.max(0, session.topics.findIndex((topic) => topic.id === session.state.current));
+  const [first] = useState(() => {
+    const current = session.topics.findIndex((topic) => topic.id === session.state.current && !topic.locked);
+    return current >= 0 ? current : Math.max(0, session.topics.findIndex((topic) => !topic.locked));
+  });
 
   const [index, setIndex] = useState(first);
   const topic = session.topics[index];
@@ -237,6 +241,7 @@ export function Player({ session, resumed, preview = false, onExit }: {
 
   const openTopic = useCallback((at: number, fresh = false) => {
     const next = session.topics[at];
+    if (next.locked) return;
     turn.current += 1;
     voice.stop();
     topicNow.current = next;
@@ -418,6 +423,7 @@ export function Player({ session, resumed, preview = false, onExit }: {
   }, [steps, shown]);
 
   const next = session.topics.findIndex((item, i) => i > index && !finished.has(item.id));
+  const nextLocked = next >= 0 && Boolean(session.topics[next].locked);
   const quiz = phase.name === 'quiz' ? topic.lesson.quiz[phase.n] : null;
   const cut = Math.round(line.text.length * heard);
   const edge = heard >= 1 ? line.text.length : line.text.lastIndexOf(' ', cut);
@@ -477,8 +483,10 @@ export function Player({ session, resumed, preview = false, onExit }: {
           <div className={styles.doneCard}>
             <h2>{next < 0 && finished.size >= session.topics.length ? 'Board cleared. You actually did it! 🎉' : 'Topic done! 🎉'}</h2>
             <p>{phase.right} of {phase.total} right on the first try.</p>
+            {nextLocked && <p>That was your free lesson. Next up is <b>{session.topics[next].title}</b>. Premium opens it, and every other topic and chapter too.</p>}
             <div className={styles.row}>
-              {next >= 0 && (
+              {nextLocked && <Link href="/premium" className={styles.primary} data-testid="tutor-premium"><Lock size={16} aria-hidden="true" /> Unlock the rest</Link>}
+              {next >= 0 && !nextLocked && (
                 <button type="button" className={styles.primary} onClick={() => { voice.unlock(); openTopic(next); }} data-testid="tutor-next">
                   Next: {session.topics[next].title} <ChevronRight size={18} aria-hidden="true" />
                 </button>
@@ -539,9 +547,13 @@ export function Player({ session, resumed, preview = false, onExit }: {
               {session.topics.map((item, i) => (
                 <li key={item.id}>
                   {(i === 0 || session.topics[i - 1].chapterId !== item.chapterId) && <p>{item.chapter}</p>}
-                  <button type="button" aria-current={i === index || undefined} onClick={() => { voice.unlock(); openTopic(i); }}>
-                    <b>{finished.has(item.id) ? <Check size={15} aria-label="Done" /> : i + 1}</b>{item.title}
-                  </button>
+                  {item.locked ? (
+                    <Link href="/premium"><b><Lock size={13} aria-label="Premium" /></b>{item.title}</Link>
+                  ) : (
+                    <button type="button" aria-current={i === index || undefined} onClick={() => { voice.unlock(); openTopic(i); }}>
+                      <b>{finished.has(item.id) ? <Check size={15} aria-label="Done" /> : i + 1}</b>{item.title}
+                    </button>
+                  )}
                 </li>
               ))}
             </ol>

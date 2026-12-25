@@ -174,11 +174,6 @@ export default function AIManagement() {
               onChange={event=>setDraft({...draft,paidControls:{...draft.paidControls!,googleDoubtChars:Number(event.target.value)}})}/>
           </Field>
           <p className="text-sm text-[var(--text-2)]">The rest is kept for new chapters.</p>
-          <Field label="DeepInfra credit you have added so far, in total ($)">
-            <input className={input} type="number" min={0} max={100000} step="0.01" value={draft.paidControls.voiceCreditUsd??0}
-              onChange={event=>setDraft({...draft,paidControls:{...draft.paidControls!,voiceCreditUsd:Number(event.target.value)}})}/>
-          </Field>
-          <p className="text-sm text-[var(--text-2)]">Only used to warn you before it runs out. Add to this number each time you top up.</p>
         </div>}
         <details open={data.provider!=='openai'}>
         <summary className="cursor-pointer text-sm font-semibold">{data.provider==='openai'?'Spending watch rules (reports only, these never stop a student)':'Usage rules'}</summary>

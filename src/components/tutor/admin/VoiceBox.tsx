@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import { LoaderCircle, Volume2 } from 'lucide-react';
 import { adminTutor, box, button, problem, rupees, type Overview } from './api';
@@ -15,8 +16,6 @@ export function VoiceBox({ voices }: { voices: Overview['voices'] }) {
   const { google, puck, usage } = voices;
   const used = usage.chapterChars + usage.doubtChars;
   const share = usage.limit ? used / usage.limit : 1;
-  const left = usage.creditUsd - usage.puckUsdEver;
-  const lowCredit = puck.ready && usage.creditUsd > 0 && left < usage.creditUsd * 0.2;
 
   const test = async (voice: keyof typeof VOICES) => {
     // The player has to be started inside the tap, or phones stay silent.
@@ -42,7 +41,6 @@ export function VoiceBox({ voices }: { voices: Overview['voices'] }) {
     google.ready && share >= 0.7 && (puck.ready
       ? `Google is ${Math.min(100, Math.round(share * 100))}% used. DeepInfra takes over when it runs out, so make sure it has credit.`
       : `Google is ${Math.min(100, Math.round(share * 100))}% used. After that, new lines are captions only until ${day(usage.resetAt)}. Add DeepInfra to keep the voice on.`),
-    lowCredit && `DeepInfra has about $${Math.max(0, left).toFixed(2)} left. Top it up, then add the amount in AI Management.`,
     google.note && `Google: last problem was "${google.note}"`,
     puck.note && `DeepInfra: last problem was "${puck.note}"`,
   ].filter(Boolean) as string[];
@@ -65,7 +63,7 @@ export function VoiceBox({ voices }: { voices: Overview['voices'] }) {
         <div className="space-y-2">
           <p className="text-sm font-medium">2. DeepInfra voice (backup, prepaid) {puck.ready ? '' : '· not set up'}</p>
           <p className="text-sm text-[var(--text-2)]">
-            {rupees(usage.puckInr)} used this month.{usage.creditUsd > 0 ? ` About $${Math.max(0, left).toFixed(2)} of $${usage.creditUsd} left.` : ' Enter your credit in AI Management to get a warning before it runs out.'}
+            {rupees(usage.puckInr)} used this month. What is left is in <Link href="/admin/bills" className="underline">Bills & Balances</Link>.
           </p>
         </div>
       </div>

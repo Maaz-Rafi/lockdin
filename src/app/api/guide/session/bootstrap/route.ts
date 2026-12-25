@@ -10,7 +10,7 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const subjectId = url.searchParams.get('subjectId');
     const sessionId = url.searchParams.get('sessionId');
-    const data = await bootstrapLockieSession(ctx.db, ctx.profile, subjectId, sessionId);
+    const data = await bootstrapLockieSession(ctx.db, ctx.profile, subjectId, sessionId, url.searchParams.get('fresh') === '1');
     return json(publicSessionPayload(data));
   } catch (error) {
     return failure(error);

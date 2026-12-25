@@ -3,7 +3,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, History, LoaderCircle, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, History, LoaderCircle, Lock, Trash2, X } from 'lucide-react';
 import type { TutorSession } from '@/lib/tutor/types';
 import { ThemeToggle } from '@/components/theme/ThemeProvider';
 import { deleteBoard, loadCatalog, openBoard, startBoard, type Catalog, type PastBoard } from './api';
@@ -74,6 +74,8 @@ export function TutorHome({ fontClass }: { fontClass: string }) {
   const chosen = catalog?.subjects.find((item) => item.id === subject) ?? null;
   const count = chosen?.chapters.filter((chapter) => picked.includes(chapter.id)).reduce((sum, chapter) => sum + chapter.topics.length, 0) ?? 0;
   const boards = catalog?.sessions ?? [];
+  const free = Boolean(catalog && !catalog.access.premium);
+  const freeUnit = catalog?.access.freeUnit ?? null;
 
   return (
     <main className={`${styles.root} ${styles.picker} ${fontClass}`}>
@@ -88,19 +90,19 @@ export function TutorHome({ fontClass }: { fontClass: string }) {
 
       <section className={styles.centre}>
         <Image src={`/lockie/lockie-${chosen ? 'pointing' : 'happy'}.webp`} alt="Lockie, your tutor" width={132} height={132} className={styles.hero} unoptimized priority />
-        {error && <div className={styles.error} role="alert"><p>{error}</p>{!catalog && <button type="button" onClick={reload}>Try again</button>}</div>}
+        {error && <div className={styles.error} role="alert"><p>{error}</p>{!catalog && <button type="button" onClick={reload}>Try again</button>}{free && <Link href="/premium">See Premium</Link>}</div>}
         {!catalog && !error && <p className={styles.hint}><LoaderCircle size={18} className={styles.spin} aria-hidden="true" /> Finding your subjects…</p>}
 
         {catalog && !chosen && (
           <>
             <h1>What are we cooking today?</h1>
-            <p className={styles.hint}>Pick a subject. I will teach it from zero on the whiteboard.</p>
+            <p className={styles.hint}>{!free ? 'Pick a subject. I will teach it from zero on the whiteboard.' : freeUnit ? 'Your free lesson is still yours to replay. Premium opens every other lesson.' : 'Your first lesson is on me. Pick a subject, then the chapter you want to try.'}</p>
             {catalog.subjects.length ? (
               <div className={styles.subjects}>
                 {catalog.subjects.map((item) => {
                   const ready = item.chapters.filter((chapter) => chapter.topics.length).length;
                   return (
-                    <button key={item.id} type="button" onClick={() => { setSubject(item.id); setPicked([]); setError(''); }} disabled={!ready}>
+                    <button key={item.id} type="button" onClick={() => { setSubject(item.id); setPicked(freeUnit && item.chapters.some((chapter) => chapter.id === freeUnit) ? [freeUnit] : []); setError(''); }} disabled={!ready}>
                       <b>{item.name}</b><small>{ready ? `${ready} ${ready === 1 ? 'chapter' : 'chapters'} ready` : 'Coming soon'}</small>
                     </button>
                   );
@@ -113,16 +115,23 @@ export function TutorHome({ fontClass }: { fontClass: string }) {
         {chosen && (
           <>
             <h1>{chosen.name}. Bet.</h1>
-            <p className={styles.hint}>Tick one chapter or a few. No judgement if it is all of them.</p>
+            <p className={styles.hint}>{!free ? 'Tick one chapter or a few. No judgement if it is all of them.' : freeUnit ? 'You have used your one free lesson. Premium opens the rest.' : 'You get the first topic of one chapter free. Just one, so choose wisely.'}</p>
             <div className={styles.chapters} role="group" aria-label="Chapters">
               {chosen.chapters.map((chapter) => {
                 const on = picked.includes(chapter.id);
                 const ready = chapter.topics.length > 0;
+                if (ready && free && freeUnit && freeUnit !== chapter.id)
+                  return (
+                    <Link key={chapter.id} href="/premium" className={styles.lockedRow}>
+                      <i aria-hidden="true"><Lock size={14} /></i>
+                      <span><b>{chapter.number}. {chapter.name}</b><small>{chapter.topics.length} small topics with Premium</small></span>
+                    </Link>
+                  );
                 return (
                   <button key={chapter.id} type="button" role="checkbox" aria-checked={on} disabled={!ready}
-                    onClick={() => setPicked(on ? picked.filter((id) => id !== chapter.id) : [...picked, chapter.id])}>
+                    onClick={() => setPicked(on ? picked.filter((id) => id !== chapter.id) : free ? [chapter.id] : [...picked, chapter.id])}>
                     <i aria-hidden="true">{on && <Check size={15} />}</i>
-                    <span><b>{chapter.number}. {chapter.name}</b><small>{ready ? `${chapter.topics.length} small topics` : 'Lockie is still preparing this one'}</small></span>
+                    <span><b>{chapter.number}. {chapter.name}</b><small>{!ready ? 'Lockie is still preparing this one' : free ? `Free: ${chapter.topics[0]}` : `${chapter.topics.length} small topics`}</small></span>
                   </button>
                 );
               })}
@@ -131,9 +140,10 @@ export function TutorHome({ fontClass }: { fontClass: string }) {
               <button type="button" className={styles.chip} onClick={() => setSubject(null)}>Change subject</button>
               <button type="button" className={styles.primary} disabled={!picked.length || busy === 'start'} onClick={() => void run('start', () => startBoard(picked), false)} data-testid="tutor-start">
                 {busy === 'start' ? <LoaderCircle size={18} className={styles.spin} aria-hidden="true" /> : null}
-                {picked.length ? `Continue with ${count} topics` : 'Continue'} <ArrowRight size={18} aria-hidden="true" />
+                {free ? (freeUnit ? 'Open my free lesson' : 'Start my free lesson') : picked.length ? `Continue with ${count} topics` : 'Continue'} <ArrowRight size={18} aria-hidden="true" />
               </button>
             </div>
+            {free && <p className={styles.hint}><Link href="/premium">Get Premium</Link> to open every topic of every chapter.</p>}
           </>
         )}
       </section>

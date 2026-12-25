@@ -4,7 +4,7 @@ import type { Beat, SessionState, Show, TutorSession } from '@/lib/tutor/types';
 export type CatalogChapter = { id: string; number: number; name: string; topics: string[] };
 export type CatalogSubject = { id: string; name: string; chapters: CatalogChapter[] };
 export type PastBoard = { id: string; title: string; subject: string; topics: number; done: number; updatedAt: string };
-export type Catalog = { subjects: CatalogSubject[]; sessions: PastBoard[] };
+export type Catalog = { subjects: CatalogSubject[]; sessions: PastBoard[]; access: { premium: boolean; freeUnit: string | null } };
 
 const send = async <T,>(url: string, method: string, input?: object): Promise<T> => {
   const response = await fetch(url, {

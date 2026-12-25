@@ -53,8 +53,7 @@ function validate(input: unknown) {
   const paidControls=paid===undefined?undefined:(()=>{
     if(!record(paid))throw invalid();
     return { premiumInr:number(paid.premiumInr,0,1000,false), tutorInr:number(paid.tutorInr ?? 5,0,1000,false),
-      googleChars:number(paid.googleChars ?? 950000,0,950000), googleDoubtChars:number(paid.googleDoubtChars ?? 250000,0,950000),
-      voiceCreditUsd:number(paid.voiceCreditUsd ?? 0,0,100000,false) };
+      googleChars:number(paid.googleChars ?? 950000,0,950000), googleDoubtChars:number(paid.googleDoubtChars ?? 250000,0,950000) };
   })();
   return { enforce, pause, fallback, disabledModels, tier,
     fx:fx === null ? null : number(fx, 1, 10000, false), fxAt:fx === null ? null : fxAt,

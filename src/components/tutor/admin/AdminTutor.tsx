@@ -52,7 +52,7 @@ export function AdminTutor({ fontClass }: { fontClass: string }) {
       <header className="space-y-1">
         <h1 className="text-2xl font-bold">AI Tutor lessons</h1>
         <p className="text-sm text-[var(--text-2)]">
-          One click writes a whole chapter from its uploaded files. Check it, change what you like, then publish. Every student gets the same saved lesson.
+          One click writes a whole chapter from its uploaded files. Check it, change what you like, then publish. Premium students get every lesson. Everyone else gets one free topic.
         </p>
       </header>
       {error && <p role="alert" className="rounded-lg bg-[var(--danger-soft)] p-3 text-sm text-[var(--danger-text)]">{error}</p>}

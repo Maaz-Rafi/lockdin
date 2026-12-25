@@ -1,5 +1,3 @@
-export const PRESENCE_CHANNEL_TOPIC = 'presence:students';
-export const PRESENCE_PRIVACY_THRESHOLD = 5;
 export const PRESENCE_STALE_MS = 120_000;
 export const PRESENCE_HEARTBEAT_MS = 45_000;
 
@@ -27,39 +25,14 @@ export function isEligiblePresenceAccount(profile) {
   return { eligible: true };
 }
 
-export function countActivePresenceKeys(presenceState, nowMs = Date.now()) {
-  if (!presenceState || typeof presenceState !== 'object') return 0;
-  let count = 0;
-  for (const metas of Object.values(presenceState)) {
-    if (!Array.isArray(metas) || metas.length === 0) continue;
-    const hasFreshVisibleTab = metas.some(
-      (meta) =>
-        meta &&
-        typeof meta === 'object' &&
-        meta.active === true &&
-        typeof meta.ts === 'number' &&
-        Number.isFinite(meta.ts) &&
-        meta.ts <= nowMs + 30_000 &&
-        nowMs - meta.ts <= PRESENCE_STALE_MS,
-    );
-    if (hasFreshVisibleTab) count += 1;
-  }
-  return count;
-}
-
 /**
- * Formats student presence banner respecting the < 5 privacy threshold.
+ * "12 students using LOCKD.IN now": always the real number, however small.
  * @param {number} count
  * @param {number | null | undefined} [nextExamDays]
  */
 export function formatPresenceBanner(count, nextExamDays = null) {
-  const normalized = typeof count === 'number' && Number.isFinite(count) && count >= 0
-    ? Math.floor(count)
-    : 0;
-  if (normalized < PRESENCE_PRIVACY_THRESHOLD) {
-    return 'Be among the first today';
-  }
-  const base = `${normalized} students using LOCKD.IN now`;
+  const students = Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
+  const base = `${students} ${students === 1 ? 'student' : 'students'} using LOCKD.IN now`;
   if (typeof nextExamDays === 'number' && Number.isInteger(nextExamDays) && nextExamDays >= 0) {
     if (nextExamDays === 0) return `Exam today · ${base}`;
     return `Exam in ${nextExamDays} ${nextExamDays === 1 ? 'day' : 'days'} · ${base}`;

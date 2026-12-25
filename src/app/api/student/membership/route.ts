@@ -36,6 +36,7 @@ export async function GET() {
       {
         title: 'Lockie & AI Teaching',
         items: [
+          'AI Tutor: every topic of every chapter taught on a whiteboard, with voice, doubts and quizzes',
           'Lockie Session step-by-step guided tutoring with syllabus-ordered concepts & adaptive follow-ups',
           'Site-wide floating Lockie assistant across every page',
           'AI Study Companion & Studio with 4-model Hybrid Gemini + OpenAI fallback',

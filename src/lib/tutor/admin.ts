@@ -30,7 +30,7 @@ const recordingState = (row: VoiceRow) => {
 
 export type VoiceUsage = {
   chapterChars: number; doubtChars: number; limit: number; doubtLimit: number; resetAt: string;
-  creditUsd: number; puckInr: number; puckUsdEver: number;
+  puckInr: number;
 };
 async function voiceState(db: SupabaseClient) {
   const { data, error } = await db.rpc('tutor_voice_usage');

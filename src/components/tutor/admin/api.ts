@@ -7,7 +7,7 @@ export type ChapterRow = {
 };
 type VoiceState = { ready: boolean; note: string };
 export type VoiceUsage = {
-  chapterChars: number; doubtChars: number; limit: number; doubtLimit: number; resetAt: string; creditUsd: number; puckInr: number; puckUsdEver: number;
+  chapterChars: number; doubtChars: number; limit: number; doubtLimit: number; resetAt: string; puckInr: number;
 };
 export type Overview = {
   writer: boolean; voices: { google: VoiceState; puck: VoiceState; usage: VoiceUsage }; tutorInr: number;

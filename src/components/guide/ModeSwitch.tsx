@@ -34,13 +34,13 @@ export function ModeSwitch({ compact = false }: { compact?: boolean }) {
         disabled={saving}
         onClick={() => void choose('guide')}
         aria-pressed={effectiveMode === 'guide'}
-        className={`inline-flex min-h-9 items-center gap-1 rounded-full px-2.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+        className={`inline-flex min-h-9 items-center gap-1 rounded-full px-1.5 text-xs font-semibold sm:px-2.5 transition-colors whitespace-nowrap ${
           effectiveMode === 'guide'
             ? 'bg-[var(--accent)] text-[var(--on-accent)]'
             : 'text-[var(--text-2)] hover:text-[var(--text)]'
         }`}
       >
-        <Sparkles className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+        <Sparkles className="hidden h-3.5 w-3.5 shrink-0 sm:block" strokeWidth={1.75} aria-hidden="true" />
         <span>Guide</span>
       </button>
       <button
@@ -48,7 +48,7 @@ export function ModeSwitch({ compact = false }: { compact?: boolean }) {
         disabled={saving}
         onClick={() => void choose('classic')}
         aria-pressed={effectiveMode === 'classic'}
-        className={`inline-flex min-h-9 items-center rounded-full px-2.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+        className={`inline-flex min-h-9 items-center rounded-full px-1.5 text-xs font-semibold sm:px-2.5 transition-colors whitespace-nowrap ${
           effectiveMode === 'classic'
             ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
             : 'text-[var(--text-2)] hover:text-[var(--text)]'

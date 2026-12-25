@@ -105,9 +105,7 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
 
       {/* Right controls */}
       <div className="flex items-center gap-1 sm:gap-2 lg:gap-2.5 shrink-0">
-        <div className="hidden xl:flex">
-          <LivePresencePill variant="topbar" />
-        </div>
+        <LivePresencePill variant="topbar" />
         {/* XP chip (Amber highlight) */}
         <div className="hidden md:flex min-h-9 items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--accent-soft)] border border-[var(--accent)] text-xs">
           <Zap size={14} strokeWidth={1.75} className="text-[var(--amber-soft-text)]" aria-hidden="true" />
@@ -139,7 +137,7 @@ export function Navbar({ onMobileMenuOpen }: NavbarProps) {
             type="button"
             aria-label="Account menu"
             onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-            className="flex min-h-11 min-w-11 items-center justify-center gap-2 px-1.5 rounded-xl hover:bg-[var(--surface-3)] transition-colors"
+            className="flex min-h-11 min-w-10 items-center justify-center gap-2 px-1 sm:px-1.5 rounded-xl hover:bg-[var(--surface-3)] transition-colors"
             aria-expanded={isDropdownOpen}
           >
             <StudentAvatar

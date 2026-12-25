@@ -1,7 +1,6 @@
 import { body, failure, json, LearningError, mutationOrigin, rateLimit, studentContext } from '@/lib/learning/server';
 import {
   isEligiblePresenceAccount,
-  PRESENCE_CHANNEL_TOPIC,
   PRESENCE_STALE_MS,
 } from '@/lib/presence/logic.mjs';
 import { deriveOpaquePresenceKey } from '@/lib/presence/server.mjs';
@@ -19,32 +18,6 @@ async function readActiveCount(db: Awaited<ReturnType<typeof studentContext>>['d
     .gte('last_seen_at', cutoff);
   if (error) return null;
   return count ?? 0;
-}
-
-export async function GET() {
-  try {
-    const context = await studentContext();
-    const eligibility = isEligiblePresenceAccount(context.profile);
-    const activeCount = await readActiveCount(context.db);
-    if (!eligibility.eligible) {
-      return json({
-        eligible: false,
-        reason: eligibility.reason,
-        channel: PRESENCE_CHANNEL_TOPIC,
-        presenceKey: null,
-        activeCount,
-      });
-    }
-    const presenceKey = deriveOpaquePresenceKey(context.profile.id, presenceSecret());
-    return json({
-      eligible: true,
-      channel: PRESENCE_CHANNEL_TOPIC,
-      presenceKey,
-      activeCount,
-    });
-  } catch (error) {
-    return failure(error);
-  }
 }
 
 export async function POST(request: Request) {
