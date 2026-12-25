@@ -3,10 +3,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { LearningError } from '@/lib/learning/server';
 import { lunaReady } from './ai';
 import { drawPicture } from './generate';
-import { cleanLesson, speakable } from './lesson.mjs';
+import { cleanLesson } from './lesson.mjs';
 import { isId } from './server';
 import type { Lesson } from './types';
-import { voiceReady } from './voice';
+import { claimRecording, lessonLines, type Recording } from './record';
+import { spoken, voiceNote, voiceReady, type Voice } from './voice';
 
 const STALE_MS = 4 * 60 * 1000;
 const problem = (message: string, status = 400) => new LearningError(status, message);
@@ -15,27 +16,45 @@ const problem = (message: string, status = 400) => new LearningError(status, mes
 const jobState = (row: { job_status: string; job_beat_at: string | null }) =>
   row.job_status === 'running' && Date.now() - Date.parse(row.job_beat_at ?? '') > STALE_MS ? 'failed' : row.job_status;
 
-const voiceChars = (lesson: Lesson | null) =>
-  lesson
-    ? [...lesson.beats.map((beat) => beat.say), ...lesson.quiz.flatMap((item) => [item.q, item.right, item.wrong.say])]
-        .reduce((sum, line) => sum + speakable(line).length, 0)
-    : 0;
+const voiceChars = (lesson: Lesson | null) => (lesson ? lessonLines(lesson).reduce((sum, line) => sum + spoken(line).length, 0) : 0);
+
+const VOICE_STALE_MS = 2 * 60 * 1000;
+type VoiceRow = { voice_job: string | null; voice_beat_at: string | null; voice_note: string | null; voice_done: number; voice_total: number };
+const recordingState = (row: VoiceRow) => {
+  const active = Boolean(row.voice_job) && Date.now() - Date.parse(row.voice_beat_at ?? '') < VOICE_STALE_MS;
+  return {
+    recording: active ? { done: row.voice_done, total: row.voice_total } : null,
+    voiceNote: active ? '' : row.voice_job ? 'The server restarted while recording. Press Publish again; finished lines are kept.' : (row.voice_note ?? ''),
+  };
+};
+
+export type VoiceUsage = {
+  chapterChars: number; doubtChars: number; limit: number; doubtLimit: number; resetAt: string;
+  creditUsd: number; puckInr: number; puckUsdEver: number;
+};
+async function voiceState(db: SupabaseClient) {
+  const { data, error } = await db.rpc('tutor_voice_usage');
+  const state = (voice: Voice) => ({ ready: voiceReady(voice), note: voiceNote(voice) });
+  return { google: state('google'), puck: state('puck'), usage: error ? null : (data as VoiceUsage) };
+}
 
 export async function adminOverview(db: SupabaseClient) {
-  const [subjects, units, chapters, files, topics, config] = await Promise.all([
+  const [subjects, units, chapters, files, topics, config, voices] = await Promise.all([
     db.from('subjects').select('id, name, semester').neq('status', 'archived').order('semester').order('sort_order'),
     db.from('units').select('id, name, unit_number, subject_id').neq('status', 'archived').order('sort_order').order('unit_number'),
     db.from('tutor_chapters').select('*'),
     db.from('resources').select('unit_id, category').eq('status', 'published').not('active_version_id', 'is', null).not('unit_id', 'is', null).limit(1000),
-    db.from('tutor_topics').select('unit_id, version').limit(1000),
+    db.from('tutor_topics').select('unit_id, version, voice').limit(1000),
     db.from('ai_gateway_config').select('settings').eq('singleton', true).maybeSingle(),
+    voiceState(db),
   ]);
+  if (!voices.usage) throw problem('Run the newest AI Tutor database update (two voices) first.', 503);
   if (subjects.error || units.error || chapters.error || files.error || topics.error) throw problem('AI Tutor could not be loaded. Has its database update been run?', 503);
   const byUnit = new Map((chapters.data ?? []).map((row) => [row.unit_id as string, row]));
   const kind: Record<string, string> = { professor: 'P', teacher: 'P', premium_lockdin: 'L', premium: 'L', short_written: 'S', student: 'S' };
   return {
     writer: lunaReady(),
-    voice: voiceReady(),
+    voices,
     tutorInr: Number(config.data?.settings?.paidControls?.tutorInr ?? 5),
     subjects: (subjects.data ?? []).map((subject) => ({
       id: subject.id, name: subject.name, semester: subject.semester,
@@ -51,6 +70,8 @@ export async function adminOverview(db: SupabaseClient) {
           live: Boolean(row?.live_version), liveTopics: count(row?.live_version),
           draft: Boolean(row?.draft_version && row.draft_version > (row.live_version ?? 0)),
           cost: Number(row?.cost_inr ?? 0),
+          voice: (topics.data ?? []).find((topic) => topic.unit_id === unit.id && topic.version === row?.live_version)?.voice ?? null,
+          ...(row ? recordingState(row) : { recording: null, voiceNote: '' }),
         };
       }),
     })),
@@ -68,7 +89,7 @@ export async function adminChapter(db: SupabaseClient, unitId: string) {
   const row = await chapterRow(db, unitId);
   const version = Math.max(row.draft_version ?? 0, row.live_version ?? 0);
   const [{ data: topics, error }, { data: config }, { data: price }] = await Promise.all([
-    db.from('tutor_topics').select('id, position, title, lesson, edited_at').eq('unit_id', unitId).eq('version', version).order('position'),
+    db.from('tutor_topics').select('id, position, title, lesson, voice, edited_at').eq('unit_id', unitId).eq('version', version).order('position'),
     db.from('ai_gateway_config').select('settings').eq('singleton', true).maybeSingle(),
     db.from('ai_gateway_pricing').select('input_rate').eq('model', 'kokoro-82m').order('effective_at', { ascending: false }).limit(1).maybeSingle(),
   ]);
@@ -81,26 +102,41 @@ export async function adminChapter(db: SupabaseClient, unitId: string) {
   return {
     unitId, name: (row.units as { name?: string } | null)?.name ?? '', status: jobState(row), live: row.live_version === version,
     everLive: Boolean(row.live_version), sources: row.sources, writeInr: Number(row.cost_inr ?? 0),
+    voiceChars: chars, ...recordingState(row),
     voiceInr: (chars / 1e6) * Number(price?.input_rate ?? 0.99) * Number(config?.settings?.fx ?? 90),
     topics: topics ?? [], doubts: doubts ?? [],
   };
 }
 
-export async function publishChapter(db: SupabaseClient, unitId: string, live: boolean) {
+/**
+ * Publishing records the voice first and goes live on its own when that is done. Returns the recording
+ * for the caller to run in the background, or null when the chapter is already live or hidden.
+ */
+export async function publishChapter(db: SupabaseClient, unitId: string, action: 'publish' | 'hide' | 'record'): Promise<Recording | null> {
   const row = await chapterRow(db, unitId);
-  if (!live) {
+  if (recordingState(row).recording) throw problem('Lockie is recording this chapter right now. Give it a few minutes.', 409);
+  if (action === 'hide') {
     const { error } = await db.from('tutor_chapters').update({ live_version: null, draft_version: Math.max(row.draft_version ?? 0, row.live_version ?? 0), updated_at: new Date().toISOString() }).eq('unit_id', unitId);
     if (error) throw problem('The chapter could not be hidden. Please try again.', 503);
-    return;
+    return null;
   }
+  if (action === 'record' && !row.live_version) throw problem('Publish this chapter first.', 409);
   if (jobState(row) === 'running') throw problem('Lockie is still writing this chapter. Publish it when it is ready.', 409);
-  const version = row.draft_version ?? row.live_version;
+  const version = action === 'record' ? row.live_version : (row.draft_version ?? row.live_version);
   const { data: topics } = await db.from('tutor_topics').select('lesson').eq('unit_id', unitId).eq('version', version);
   if (!topics?.length || topics.some((topic) => !topic.lesson)) throw problem('Some topics are not written yet. Press Continue first.', 409);
+  if (voiceReady()) {
+    const recording = await claimRecording(db, unitId, version);
+    if (!recording) throw problem('The recording could not start. Please try again.', 409);
+    return recording;
+  }
+  if (action === 'record') throw problem('Lockie has no voice key yet, so there is nothing to record with.', 409);
   const { error } = await db.from('tutor_chapters').update({
+    voice_note: 'Captions only, because no voice key was set when it was published.',
     live_version: version, published_at: new Date().toISOString(), updated_at: new Date().toISOString(),
   }).eq('unit_id', unitId);
   if (error) throw problem('The chapter could not be published. Please try again.', 503);
+  return null;
 }
 
 export async function editTopic(db: SupabaseClient, unitId: string, topicId: unknown, title: unknown, lesson: unknown) {

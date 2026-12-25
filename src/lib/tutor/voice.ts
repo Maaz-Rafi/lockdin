@@ -6,93 +6,202 @@ import { openCharge, type Payer } from './ledger';
 import { speakable } from './lesson.mjs';
 
 /**
- * Lockie's voice: "Puck" from the open Kokoro model, rented per character from DeepInfra.
- * Any server with the same OpenAI-style speech API works too, through TUTOR_VOICE_URL.
+ * Lockie has two voices:
+ *  - google: Google Cloud, Indian English. Free up to a monthly number of characters, which the
+ *    database counts BEFORE anything is sent, so the free amount is never passed.
+ *  - puck: the open Kokoro model on DeepInfra, paid per character from prepaid credit.
+ * If neither can speak, the board carries on with captions.
  */
-const HOST = 'https://api.deepinfra.com';
-const MODEL = 'hexgrad/Kokoro-82M';
-const voiceName = () => process.env.TUTOR_VOICE?.trim() || 'am_puck';
+export type Voice = 'google' | 'puck';
+/** Chapters and doubts have separate shares of Google's free characters, and doubt files are cleaned up. */
+export type Use = 'chapter' | 'doubt';
 
-export const voiceReady = () => Boolean(process.env.DEEPINFRA_API_KEY?.trim() || process.env.TUTOR_VOICE_URL?.trim());
+const env = (name: string) => process.env[name]?.trim() || '';
+const DEEPINFRA = 'https://api.deepinfra.com';
+const KOKORO = 'hexgrad/Kokoro-82M';
+const names: Record<Voice, () => string> = {
+  google: () => env('TUTOR_GOOGLE_VOICE') || 'en-IN-Chirp3-HD-Puck',
+  puck: () => env('TUTOR_VOICE') || 'am_puck',
+};
+const configured: Record<Voice, () => boolean> = {
+  google: () => Boolean(env('GOOGLE_TTS_API_KEY')),
+  puck: () => Boolean(env('DEEPINFRA_API_KEY') || env('TUTOR_VOICE_URL')),
+};
+export const voiceReady = (voice?: Voice) => (voice ? configured[voice]() : configured.google() || configured.puck());
+export const readyVoices = () => (['google', 'puck'] as const).filter((voice) => configured[voice]());
+export const otherVoice = (voice: Voice): Voice => (voice === 'google' ? 'puck' : 'google');
 
-const making = new Map<string, Promise<Buffer | null>>();
+/** A voice that just refused rests for a moment, so students do not wait for it on every line. */
+type Trouble = { until: number; note: string };
+const shared = globalThis as typeof globalThis & { lockieVoiceTrouble?: Partial<Record<Voice, Trouble>> };
+const trouble = (shared.lockieVoiceTrouble ??= {});
+const resting = (voice: Voice) => (trouble[voice]?.until ?? 0) > Date.now();
+export const voiceNote = (voice: Voice) => trouble[voice]?.note ?? '';
 
-const fileName = (words: string) =>
-  `v-${createHash('sha256').update(`${MODEL}|${voiceName()}|1|${words}`).digest('hex').slice(0, 40)}.mp3`;
+export const spoken = (text: string) => {
+  const words = speakable(text).slice(0, 600);
+  return /[\p{L}\p{N}]/u.test(words) ? words : '';
+};
+const fileName = (words: string, voice: Voice, use: Use) =>
+  `${use === 'doubt' ? 'd' : 'v'}-${createHash('sha256').update(`${voice}|${names[voice]()}|1|${words}`).digest('hex').slice(0, 40)}.mp3`;
+export const savedVoice = (words: string, voice: Voice, use: Use) => readCached(fileName(words, voice, use));
 
 const isMp3 = (data: Buffer) =>
   data.length > 400 && (data.subarray(0, 3).toString('latin1') === 'ID3' || (data[0] === 0xff && (data[1] & 0xe0) === 0xe0));
 
+/** `stop` means trying again now is pointless: a wrong key, no credit, billing switched off. */
+type Reply = { audio: Buffer | null; http: number | null; stop?: boolean; note?: string };
+
+const post = (url: string, headers: Record<string, string>, body: unknown, timeoutMs: number) =>
+  fetch(url, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
+    signal: AbortSignal.timeout(timeoutMs), cache: 'no-store',
+  });
+
 async function readAudio(response: Response): Promise<Buffer | null> {
   let data: Buffer;
   if ((response.headers.get('content-type') || '').includes('json')) {
-    const reply = (await response.json()) as { audio?: unknown };
-    data = Buffer.from(String(reply.audio ?? '').replace(/^data:[^,]*,/, ''), 'base64');
+    const reply = (await response.json()) as { audio?: unknown; audioContent?: unknown };
+    data = Buffer.from(String(reply.audioContent ?? reply.audio ?? '').replace(/^data:[^,]*,/, ''), 'base64');
   } else {
     data = Buffer.from(await response.arrayBuffer());
   }
   return isMp3(data) ? data : null;
 }
 
-async function request(words: string): Promise<{ audio: Buffer | null; http: number }> {
-  const key = process.env.DEEPINFRA_API_KEY?.trim();
-  const custom = process.env.TUTOR_VOICE_URL?.trim();
-  const send = (url: string, body: unknown) =>
-    fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(20000),
-      cache: 'no-store',
-    });
-  const first = await send(custom || `${HOST}/v1/openai/audio/speech`, {
-    model: MODEL, input: words, voice: voiceName(), response_format: 'mp3', speed: 1,
-  });
+async function refusal(response: Response, company: string): Promise<Reply> {
+  const text = (await response.text().catch(() => '')).slice(0, 2000);
+  const http = response.status;
+  const note =
+    http === 402 || /balance/i.test(text) ? `${company} has no credit left.`
+      : /API_KEY_INVALID|invalid.*key|key.*invalid/i.test(text) || http === 401 ? `${company} did not accept the key.`
+        : /billing/i.test(text) ? `${company} needs billing switched on for this project.`
+          : /SERVICE_DISABLED|has not been used|is disabled/i.test(text) ? `${company}: the Text-to-Speech API is not switched on for this project.`
+            : http === 403 ? `${company} refused the request. Check what the key is allowed to do.`
+              : http === 429 ? `${company} is busy. Too many lines at once.`
+                : `${company} answered with error ${http}.`;
+  return { audio: null, http, note, stop: [401, 402, 403].includes(http) || /API_KEY_INVALID/.test(text) };
+}
+
+async function askGoogle(words: string, timeoutMs: number): Promise<Reply> {
+  const name = names.google();
+  const response = await post(
+    env('GOOGLE_TTS_URL') || 'https://texttospeech.googleapis.com/v1/text:synthesize',
+    { 'X-Goog-Api-Key': env('GOOGLE_TTS_API_KEY') },
+    { input: { text: words }, voice: { languageCode: name.split('-').slice(0, 2).join('-'), name }, audioConfig: { audioEncoding: 'MP3' } },
+    timeoutMs,
+  );
+  if (!response.ok) return refusal(response, 'Google');
+  const audio = await readAudio(response);
+  return { audio, http: response.status, ...(audio ? {} : { note: 'Google sent no sound back.' }) };
+}
+
+async function askPuck(words: string, timeoutMs: number): Promise<Reply> {
+  const custom = env('TUTOR_VOICE_URL');
+  const headers: Record<string, string> = env('DEEPINFRA_API_KEY') ? { Authorization: `Bearer ${env('DEEPINFRA_API_KEY')}` } : {};
+  const first = await post(custom || `${DEEPINFRA}/v1/openai/audio/speech`, headers, {
+    model: KOKORO, input: words, voice: names.puck(), response_format: 'mp3', speed: 1,
+  }, timeoutMs);
   if (first.ok) {
     const audio = await readAudio(first);
     if (audio || custom) return { audio, http: first.status };
   } else if (custom || ![400, 404, 405, 415, 422].includes(first.status)) {
-    return { audio: null, http: first.status };
+    return refusal(first, 'DeepInfra');
   }
   // Same voice, DeepInfra's own request format.
-  const second = await send(`${HOST}/v1/inference/${MODEL}`, {
-    text: words, preset_voice: [voiceName()], output_format: 'mp3', speed: 1,
-  });
-  return { audio: second.ok ? await readAudio(second) : null, http: second.status };
+  const second = await post(`${DEEPINFRA}/v1/inference/${KOKORO}`, headers, {
+    text: words, preset_voice: [names.puck()], output_format: 'mp3', speed: 1,
+  }, timeoutMs);
+  if (!second.ok) return refusal(second, 'DeepInfra');
+  const audio = await readAudio(second);
+  return { audio, http: second.status, ...(audio ? {} : { note: 'DeepInfra sent no sound back.' }) };
 }
 
-/** The saved voice for a line, or a new one. Null means "no voice right now": captions carry on alone. */
-export async function voiceFor(db: SupabaseClient, text: string, payer: Payer): Promise<Buffer | null> {
-  const words = speakable(text).slice(0, 600);
-  if (!/[\p{L}\p{N}]/u.test(words)) return null;
-  const name = fileName(words);
-  const saved = await readCached(name);
-  if (saved) return saved;
-  if (!voiceReady()) return null;
+export async function bookGoogle(db: SupabaseClient, use: Use, chars: number): Promise<boolean> {
+  if (!chars) return true;
+  const { data, error } = await db.rpc('tutor_google_book', { p_use: use, p_chars: chars });
+  if (error) console.warn('AI Tutor voice counter unavailable', { code: error.code });
+  // No counter, no Google: an uncounted line could end up on a bill.
+  return !error && data === true;
+}
 
-  // Ten students opening the same new line at once still means one paid request.
+type Made = { audio: Buffer | null; stop?: boolean; note?: string; saved?: boolean; http?: number | null };
+type Options = { payer: Payer; use: Use; /** The caller already counted these characters. */ booked?: boolean; timeoutMs?: number };
+const making = new Map<string, Promise<Made>>();
+
+/** Makes one line in one voice and saves it. Ten students at the same new line still means one request. */
+export function makeLine(db: SupabaseClient, words: string, voice: Voice, options: Options): Promise<Made> {
+  const name = fileName(words, voice, options.use);
   const running = making.get(name);
   if (running) return running;
-  const job = (async () => {
-    const settle = await openCharge(db, payer, {
-      task: 'tutor-voice', model: 'kokoro-82m', input: words.length, output: 1,
-    });
-    if (!settle) return null;
-    try {
-      const { audio, http } = await request(words);
-      await settle(audio ? 'success' : 'failed', { input: audio ? words.length : 0 }, http);
-      if (!audio) {
-        console.warn('AI Tutor voice failed', { http });
-        return null;
-      }
-      await writeCached(name, audio);
-      return audio;
-    } catch (error) {
-      await settle('timeout', { input: 0 });
-      console.warn('AI Tutor voice failed', { name: error instanceof Error ? error.name : 'unknown' });
-      return null;
+  const job = (async (): Promise<Made> => {
+    if (!configured[voice]()) return { audio: null, stop: true };
+    const chars = words.length;
+    const timeoutMs = options.timeoutMs ?? 12000;
+    let reply: Reply;
+    if (voice === 'google') {
+      if (!options.booked && !(await bookGoogle(db, options.use, chars))) return { audio: null, stop: true, note: 'This month’s free Google characters are used up.' };
+      // A line that timed out may still have been counted by Google, so only clear refusals are given back.
+      reply = await askGoogle(words, timeoutMs).catch(() => ({ audio: null, http: null, note: 'Google did not answer in time.' }));
+      if (!reply.audio && reply.http !== null && reply.http !== 200 && !options.booked) await bookGoogle(db, options.use, -chars);
+    } else {
+      const settle = await openCharge(db, options.payer, { task: 'tutor-voice', model: 'kokoro-82m', input: chars, output: 1 });
+      if (!settle) return { audio: null, note: 'The AI cost counter is busy.' };
+      reply = await askPuck(words, timeoutMs).catch(() => ({ audio: null, http: null, note: 'DeepInfra did not answer in time.' }));
+      await settle(reply.audio ? 'success' : reply.http === null ? 'timeout' : 'failed', { input: reply.audio ? chars : 0 }, reply.http);
     }
+    if (!reply.audio) {
+      trouble[voice] = { until: Date.now() + (reply.stop ? 60000 : 15000), note: reply.note ?? '' };
+      console.warn('AI Tutor voice failed', { voice, http: reply.http });
+      return { audio: null, stop: reply.stop, note: reply.note, http: reply.http };
+    }
+    delete trouble[voice];
+    return { audio: reply.audio, saved: await writeCached(name, reply.audio) };
   })().finally(() => making.delete(name));
   making.set(name, job);
   return job;
+}
+
+/**
+ * The voice for one line a listener is waiting for: the saved one, else a new one in the wanted voice,
+ * else the other voice. Null means "no voice right now" and the captions carry on alone.
+ */
+export async function voiceFor(
+  db: SupabaseClient, text: string, options: { payer: Payer; use: Use; voice?: Voice | null },
+): Promise<Buffer | null> {
+  const words = spoken(text);
+  if (!words) return null;
+  const first = options.voice ?? (configured.google() ? 'google' : 'puck');
+  const order = [first, otherVoice(first)];
+  for (const voice of order) {
+    const saved = await savedVoice(words, voice, options.use);
+    if (saved) return saved;
+  }
+  for (const voice of order) {
+    if (!configured[voice]() || resting(voice)) continue;
+    const { audio } = await makeLine(db, words, voice, options);
+    if (audio) return audio;
+  }
+  return null;
+}
+
+/** One voice for a whole new doubt: the chapter's own voice while Google has room, else DeepInfra. */
+export async function doubtVoice(db: SupabaseClient, chapter: Voice | null, lines: string[]): Promise<Voice | null> {
+  if (chapter === 'puck' && configured.puck()) return 'puck';
+  if (configured.google() && !resting('google')) {
+    const { data, error } = await db.rpc('tutor_google_doubt_room');
+    if (!error && Number(data) >= lines.reduce((sum, line) => sum + spoken(line).length, 0)) return 'google';
+  }
+  return configured.puck() ? 'puck' : configured.google() ? 'google' : null;
+}
+
+/** Admin's "Test this voice" button. */
+export async function testVoice(db: SupabaseClient, voice: Voice): Promise<{ ok: boolean; note: string; audio?: string }> {
+  if (!configured[voice]()) return { ok: false, note: `${voice === 'google' ? 'GOOGLE_TTS_API_KEY' : 'DEEPINFRA_API_KEY'} is not in the server settings file yet.` };
+  const line = 'Hey, Lockie here. If you can hear this, my voice works. Now go publish something.';
+  // Always a real request: a saved sound would say nothing about today's key or credit.
+  const made = await makeLine(db, line, voice, { payer: { shared: 'tutor:voice' }, use: 'chapter', timeoutMs: 15000 });
+  return made.audio
+    ? { ok: true, note: 'It works.', audio: `data:audio/mpeg;base64,${made.audio.toString('base64')}` }
+    : { ok: false, note: made.note || 'It did not answer. Please try again.' };
 }

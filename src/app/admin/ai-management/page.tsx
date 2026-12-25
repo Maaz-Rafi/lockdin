@@ -164,6 +164,21 @@ export default function AIManagement() {
               onChange={event=>setDraft({...draft,paidControls:{...draft.paidControls!,tutorInr:Number(event.target.value)}})}/>
           </Field>
           <p className="text-sm text-[var(--text-2)]">This is part of the limit above, not extra. Lessons, quizzes and already-answered doubts stay free after it runs out.</p>
+          <Field label="Google voice: characters per month, all together">
+            <input className={input} type="number" min={0} max={950000} step={10000} value={draft.paidControls.googleChars??950000}
+              onChange={event=>setDraft({...draft,paidControls:{...draft.paidControls!,googleChars:Number(event.target.value)}})}/>
+          </Field>
+          <p className="text-sm text-[var(--text-2)]">Google charges you after 10,00,000, so 9,50,000 is the highest number allowed here. After this, Lockie uses the DeepInfra voice.</p>
+          <Field label="Google voice: how many of those doubts may use">
+            <input className={input} type="number" min={0} max={950000} step={10000} value={draft.paidControls.googleDoubtChars??250000}
+              onChange={event=>setDraft({...draft,paidControls:{...draft.paidControls!,googleDoubtChars:Number(event.target.value)}})}/>
+          </Field>
+          <p className="text-sm text-[var(--text-2)]">The rest is kept for new chapters.</p>
+          <Field label="DeepInfra credit you have added so far, in total ($)">
+            <input className={input} type="number" min={0} max={100000} step="0.01" value={draft.paidControls.voiceCreditUsd??0}
+              onChange={event=>setDraft({...draft,paidControls:{...draft.paidControls!,voiceCreditUsd:Number(event.target.value)}})}/>
+          </Field>
+          <p className="text-sm text-[var(--text-2)]">Only used to warn you before it runs out. Add to this number each time you top up.</p>
         </div>}
         <details open={data.provider!=='openai'}>
         <summary className="cursor-pointer text-sm font-semibold">{data.provider==='openai'?'Spending watch rules (reports only, these never stop a student)':'Usage rules'}</summary>

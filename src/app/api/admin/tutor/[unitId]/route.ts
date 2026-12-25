@@ -2,6 +2,7 @@ import { after } from 'next/server';
 import { adminContext, audit, body, failure, json, LearningError } from '@/lib/learning/server';
 import { adminChapter, editTopic, publishChapter, redrawPicture } from '@/lib/tutor/admin';
 import { rewriteTopic, runChapterJob, startChapterJob } from '@/lib/tutor/generate';
+import { recordEdits, runRecording } from '@/lib/tutor/record';
 import { isId } from '@/lib/tutor/server';
 
 export const maxDuration = 300;
@@ -33,18 +34,24 @@ export async function POST(request: Request, { params }: Params) {
         return json({ started: true });
       }
       case 'publish':
-      case 'hide':
-        await publishChapter(db, unitId, input.action === 'publish');
+      case 'record':
+      case 'hide': {
+        const recording = await publishChapter(db, unitId, input.action);
+        if (recording) after(() => runRecording(recording));
         await log(`tutor_${input.action}`);
-        return json({ saved: true });
+        return json({ saved: true, recording: Boolean(recording) });
+      }
       case 'edit': {
         const lesson = await editTopic(db, unitId, input.topicId, input.title, input.lesson);
+        after(() => recordEdits(db, String(input.topicId)));
         await log('tutor_edit');
         return json({ lesson });
       }
       case 'rewrite': {
         if (!isId(input.topicId)) throw new LearningError(404, 'That topic was not found.');
-        const lesson = await rewriteTopic(db, input.topicId);
+        const topicId = input.topicId;
+        const lesson = await rewriteTopic(db, topicId);
+        after(() => recordEdits(db, topicId));
         await log('tutor_rewrite');
         return json({ lesson });
       }

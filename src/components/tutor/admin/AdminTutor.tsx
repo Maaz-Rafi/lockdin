@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { LoaderCircle, PenLine, Sparkles } from 'lucide-react';
 import { ChapterEditor } from './ChapterEditor';
+import { VoiceBox } from './VoiceBox';
 import { adminTutor, box, button, FILE_NAMES, primary, problem, rupees, type ChapterRow, type Overview } from './api';
 
 export function AdminTutor({ fontClass }: { fontClass: string }) {
@@ -24,7 +25,7 @@ export function AdminTutor({ fontClass }: { fontClass: string }) {
     return () => { active = false; };
   }, []);
 
-  const writing = data?.subjects.some((subject) => subject.chapters.some((chapter) => chapter.status === 'running')) ?? false;
+  const writing = data?.subjects.some((subject) => subject.chapters.some((chapter) => chapter.status === 'running' || chapter.recording)) ?? false;
   useEffect(() => {
     if (!writing) return;
     const timer = setInterval(() => void load(), 4000);
@@ -57,11 +58,7 @@ export function AdminTutor({ fontClass }: { fontClass: string }) {
       {error && <p role="alert" className="rounded-lg bg-[var(--danger-soft)] p-3 text-sm text-[var(--danger-text)]">{error}</p>}
       {!data && !error && <p className="flex items-center gap-2 text-sm text-[var(--text-2)]"><LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> Loading chapters…</p>}
       {data && !data.writer && <p className={`${box} text-sm`}>OpenAI is not switched on for this server, so new lessons cannot be written yet.</p>}
-      {data && !data.voice && (
-        <p className={`${box} text-sm`}>
-          Lockie has no voice yet. Add <code>DEEPINFRA_API_KEY</code> to the server settings file. Until then students see captions only.
-        </p>
-      )}
+      {data && <VoiceBox voices={data.voices} />}
       {data?.subjects.filter((subject) => subject.chapters.length).map((subject) => (
         <section key={subject.id} className={box}>
           <h2 className="mb-2 text-lg font-semibold">{subject.name} {subject.semester ? <span className="text-sm font-normal text-[var(--text-2)]">Semester {subject.semester}</span> : null}</h2>
@@ -84,23 +81,32 @@ export function AdminTutor({ fontClass }: { fontClass: string }) {
                         </div>
                       </div>
                     )}
+                    {chapter.recording && (
+                      <div className="mt-2 max-w-sm" role="status">
+                        <p className="text-sm">Recording Lockie’s voice{chapter.recording.total ? `, ${chapter.recording.done} of ${chapter.recording.total} lines` : ''}. {chapter.live && !chapter.draft ? 'Students can keep using it.' : 'It goes live by itself when this is done.'}</p>
+                        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[var(--surface-2)]">
+                          <div className="h-full bg-[var(--accent)] transition-[width]" style={{ width: `${chapter.recording.total ? Math.max(6, (chapter.recording.done / chapter.recording.total) * 100) : 6}%` }} />
+                        </div>
+                      </div>
+                    )}
+                    {chapter.voiceNote && <p className="mt-1 text-sm text-[var(--danger-text)]">Voice: {chapter.voiceNote}</p>}
                     {chapter.status === 'failed' && <p className="mt-1 text-sm text-[var(--danger-text)]">{chapter.error}</p>}
                     {!running && written && (
                       <p className="mt-1 text-sm">
-                        {chapter.live ? <span className="text-[var(--success-text)]">Live, {chapter.liveTopics} topics</span> : null}
+                        {chapter.live ? <span className="text-[var(--success-text)]">Live, {chapter.liveTopics} topics{chapter.voice ? `, ${chapter.voice === 'google' ? 'Google' : 'DeepInfra'} voice` : ''}</span> : null}
                         {chapter.live && chapter.draft ? '. ' : ''}
-                        {chapter.draft && chapter.status === 'ready' ? 'New version waiting for your check' : ''}
+                        {chapter.draft && !chapter.recording && chapter.status === 'ready' ? 'New version waiting for your check' : ''}
                         {chapter.cost ? <span className="text-[var(--text-2)]"> · writing cost so far {rupees(chapter.cost)}</span> : null}
                       </p>
                     )}
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    {written && !running && chapter.status !== 'failed' && (
+                    {written && !running && !chapter.recording && chapter.status !== 'failed' && (
                       <button type="button" className={chapter.draft ? primary : button} onClick={() => setOpen(chapter.id)}>
                         <PenLine size={16} aria-hidden="true" /> {chapter.draft ? 'Check and publish' : 'Open and edit'}
                       </button>
                     )}
-                    {!running && (chapter.status === 'failed' || !written) && (
+                    {!running && !chapter.recording && (chapter.status === 'failed' || !written) && (
                       <button type="button" className={primary} disabled={Boolean(busy) || !chapter.files.length || !data.writer} onClick={() => void write(chapter)}>
                         {busy === chapter.id ? <LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> : <Sparkles size={16} aria-hidden="true" />}
                         {chapter.status === 'failed' ? 'Continue' : 'Write lessons'}

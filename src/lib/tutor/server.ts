@@ -9,7 +9,7 @@ import { askTutorAI, FLASH_LITE, LUNA } from './ai';
 import { readCached, writeCached } from './cache';
 import { cleanBeats, doubtKey, doubtOverlap, FIXED_LINES, lineText, looksPersonal, QUICK_ASKS, speakable } from './lesson.mjs';
 import { DOUBT_PROMPT } from './prompts.mjs';
-import { voiceFor } from './voice';
+import { doubtVoice, voiceFor, type Voice } from './voice';
 import type { Beat, Lesson, SessionState, Show, TutorDoubt, TutorSession, TutorTopic } from './types';
 
 type Profile = StudentContext['profile'];
@@ -111,7 +111,7 @@ export async function readSession(db: SupabaseClient, studentId: string, session
   const state = (session.state ?? {}) as SessionState;
   const asked = Object.values(state.topics ?? {}).flatMap((topic) => topic.doubts ?? []);
   const [topics, doubts] = await Promise.all([
-    db.from('tutor_topics').select('id, title, lesson, unit_id, units(name, unit_number)').in('id', session.topic_ids),
+    db.from('tutor_topics').select('id, title, lesson, voice, unit_id, units(name, unit_number)').in('id', session.topic_ids),
     asked.length
       ? db.from('tutor_doubts').select('id, answer').in('id', asked.map((doubt) => doubt.id).filter(isId))
       : Promise.resolve({ data: [], error: null }),
@@ -123,7 +123,7 @@ export async function readSession(db: SupabaseClient, studentId: string, session
     const topic = byId.get(id);
     if (!topic?.lesson) return [];
     const unit = topic.units as unknown as { name?: string; unit_number?: number } | null;
-    return [{ id, title: topic.title as string, chapterId: topic.unit_id as string, chapter: String(unit?.name ?? ''), lesson: publicLesson(topic.lesson as Lesson) }];
+    return [{ id, title: topic.title as string, chapterId: topic.unit_id as string, chapter: String(unit?.name ?? ''), lesson: publicLesson(topic.lesson as Lesson), ...(topic.voice ? { voice: topic.voice as string } : {}) }];
   });
   if (!list.length) throw new LearningError(410, 'This lesson was replaced by a newer one. Start a fresh board from the picker.');
   const saved: Record<string, TutorDoubt[]> = {};
@@ -185,12 +185,12 @@ export async function saveSession(db: SupabaseClient, studentId: string, session
   if (error) throw retry('Your progress could not be saved.');
 }
 
-type TopicRow = { id: string; unit_id: string; version: number; title: string; notes: string; lesson: Lesson | null };
+type TopicRow = { id: string; unit_id: string; version: number; title: string; notes: string; lesson: Lesson | null; voice: Voice | null };
 
 /** A topic a student may open: anything that is or was published. Drafts stay with Admin. */
 export async function readTopic(db: SupabaseClient, topicId: unknown, admin = false): Promise<TopicRow & { lesson: Lesson }> {
   if (!isId(topicId)) throw new LearningError(404, 'That topic is not available.');
-  const { data } = await db.from('tutor_topics').select('id, unit_id, version, title, notes, lesson').eq('id', topicId).maybeSingle();
+  const { data } = await db.from('tutor_topics').select('id, unit_id, version, title, notes, lesson, voice').eq('id', topicId).maybeSingle();
   if (!data?.lesson) throw new LearningError(404, 'That topic is not available.');
   if (!admin) {
     const { data: chapter } = await db.from('tutor_chapters').select('live_version').eq('unit_id', data.unit_id).maybeSingle();
@@ -209,20 +209,22 @@ export async function voiceForRef(
   if (query.say) {
     const line = Object.hasOwn(FIXED_LINES, query.say) ? FIXED_LINES[query.say as keyof typeof FIXED_LINES] : null;
     if (!line) throw new LearningError(404, 'No such line.');
-    return voiceFor(db, line, shared);
+    // Small talk between lines uses the same voice as the chapter around it.
+    const voice = isId(query.topic) ? (await readTopic(db, query.topic, 'admin' in who)).voice : null;
+    return voiceFor(db, line, { payer: shared, use: 'chapter', voice });
   }
   if (query.doubt) {
     if (!isId(query.doubt)) throw new LearningError(404, 'No such line.');
-    const { data } = await db.from('tutor_doubts').select('answer, shared, asked_by').eq('id', query.doubt).maybeSingle();
+    const { data } = await db.from('tutor_doubts').select('answer, shared, asked_by, voice').eq('id', query.doubt).maybeSingle();
     if (!data || (!data.shared && 'student' in who && data.asked_by !== who.student)) throw new LearningError(404, 'No such line.');
     const line = lineText(data.answer, query.ref);
     if (!line) throw new LearningError(404, 'No such line.');
-    return voiceFor(db, line, 'student' in who ? { student: who.student } : shared);
+    return voiceFor(db, line, { payer: 'student' in who ? { student: who.student } : shared, use: 'doubt', voice: data.voice });
   }
   const topic = await readTopic(db, query.topic, 'admin' in who);
   const line = lineText(topic.lesson, query.ref);
   if (!line) throw new LearningError(404, 'No such line.');
-  return voiceFor(db, line, shared);
+  return voiceFor(db, line, { payer: shared, use: 'chapter', voice: topic.voice });
 }
 
 /** Bytes of an AI picture or a professor's slide that a lesson really uses. */
@@ -346,15 +348,16 @@ export async function answerDoubt(
   if (!reply) throw new LearningError(502, 'Lockie lost the thread there. Ask again in a few seconds.', 'AI_UNAVAILABLE');
   if (reply.same) return reuse(reply.same);
 
+  const voice = await doubtVoice(db, topic.voice, reply.beats.map((item) => item.say));
   const { data: row, error: saveError } = await db.from('tutor_doubts').insert({
     topic_id: topic.id,
     scope: !quick && reply.standalone ? 'topic' : line,
     question, match_key: key, answer: { beats: reply.beats },
     shared: Boolean(quick) || (reply.onTopic && !looksPersonal(question)),
-    asked_by: profile.id,
+    asked_by: profile.id, voice,
   }).select('id').single();
   if (saveError) throw retry('The answer could not be saved. Please ask again.');
   // Start the voice now, so it is ready by the time the browser asks for it.
-  if (speakable(reply.beats[0].say)) void voiceFor(db, reply.beats[0].say, { student: profile.id }).catch(() => null);
+  if (speakable(reply.beats[0].say)) void voiceFor(db, reply.beats[0].say, { payer: { student: profile.id }, use: 'doubt', voice }).catch(() => null);
   return { id: row.id, beats: reply.beats, reused: false };
 }

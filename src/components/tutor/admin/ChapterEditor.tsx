@@ -67,6 +67,17 @@ export function ChapterEditor({ unitId, fontClass, onBack }: { unitId: string; f
   const saveDraft = async () => {
     if (draft && dirty) await adminTutor(unitId, { action: 'edit', topicId: picked, title: draft.title, lesson: draft.lesson });
   };
+  /** The voice is recorded first, so the list takes over from here and shows how far it is. */
+  const goLive = async (action: 'publish' | 'record') => {
+    await saveDraft();
+    const { recording } = await adminTutor<{ recording: boolean }>(unitId, { action });
+    if (recording) {
+      onBack();
+      return '';
+    }
+    await refresh();
+    return 'Published with captions only, because no voice is set up yet. Students can start this chapter now.';
+  };
   const change = (lesson: Partial<Lesson>, title?: string) => {
     setDraft((before) => before && { title: title ?? before.title, lesson: { ...before.lesson, ...lesson } });
     setDirty(true);
@@ -103,14 +114,15 @@ export function ChapterEditor({ unitId, fontClass, onBack }: { unitId: string; f
             <h1 className="text-xl font-bold">{data.name}</h1>
             <p className="text-sm text-[var(--text-2)]">
               {data.live ? 'Live for students.' : data.everLive ? 'New version, not live yet. Students still see the old one.' : 'Not live yet.'}{' '}
-              Writing cost {rupees(data.writeInr)}, voice about {rupees(data.voiceInr)} once for everybody.
+              Writing cost {rupees(data.writeInr)}, voice {data.voiceChars.toLocaleString('en-IN')} characters (₹0 on Google, or about {rupees(data.voiceInr)} on DeepInfra), once for everybody.
               {data.sources?.length ? ` Made from ${data.sources.map((source) => FILE_NAMES[source.letter] ?? source.title).join(', ')}.` : ''}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            {data.live && <button type="button" className={button} disabled={Boolean(busy)} onClick={() => void run('record', () => goLive('record'))}>Record the voice again</button>}
             {data.live && <button type="button" className={button} disabled={Boolean(busy)} onClick={() => void run('hide', async () => { await saveDraft(); await adminTutor(unitId, { action: 'hide' }); await refresh(); return 'Hidden. Students can no longer start this chapter.'; })}>Hide from students</button>}
             <button type="button" className={button} disabled={Boolean(busy)} onClick={() => setConfirm(confirm === 'chapter' ? null : 'chapter')}><RefreshCw size={16} aria-hidden="true" /> Write whole chapter again</button>
-            {!data.live && <button type="button" className={primary} disabled={Boolean(busy)} onClick={() => void run('publish', async () => { await saveDraft(); await adminTutor(unitId, { action: 'publish' }); await refresh(); return 'Published. Students can start this chapter now.'; })}>{busy === 'publish' ? 'Publishing…' : 'Publish for students'}</button>}
+            {!data.live && <button type="button" className={primary} disabled={Boolean(busy)} onClick={() => void run('publish', () => goLive('publish'))}>{busy === 'publish' ? 'Publishing…' : 'Publish for students'}</button>}
           </div>
           {confirm === 'chapter' && (
             <div className="flex w-full flex-wrap items-center gap-3 rounded-lg bg-[var(--accent-soft)] p-3 text-sm text-[var(--on-accent-soft)]">
@@ -149,7 +161,7 @@ export function ChapterEditor({ unitId, fontClass, onBack }: { unitId: string; f
                       : draft;
                     setDraft({ ...draft, lesson });
                     setDirty(false);
-                    setPreview({ id: 'preview', title: data.name, subject: '', state: { current: picked }, doubts: {}, topics: [{ id: picked, title: draft.title, chapterId: unitId, chapter: data.name, lesson }] });
+                    setPreview({ id: 'preview', title: data.name, subject: '', state: { current: picked }, doubts: {}, topics: [{ id: picked, title: draft.title, chapterId: unitId, chapter: data.name, lesson, voice: data.topics.find((topic) => topic.id === picked)?.voice ?? undefined }] });
                     return '';
                   });
                 }}><Play size={16} aria-hidden="true" /> {dirty ? 'Save and watch' : 'Watch'}</button>

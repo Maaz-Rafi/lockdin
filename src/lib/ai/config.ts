@@ -24,7 +24,7 @@ export type GatewayConfig = {
   tier: 'free'|'unverified'|'paid'; fx: number|null; fxAt: string|null;
   maxConcurrent: number; maxInput: number; maxOutput: number; thresholds: number[]; rules: Rule[];
   /** Rupees per student per month: everything together, and the part AI Tutor doubts may use. */
-  paidControls?: { premiumInr:number; tutorInr?:number };
+  paidControls?: { premiumInr:number; tutorInr?:number; googleChars?:number; googleDoubtChars?:number; voiceCreditUsd?:number };
 };
 
 export const members = <T extends string>(items: readonly T[], value: unknown): value is T =>

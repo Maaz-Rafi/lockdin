@@ -33,14 +33,14 @@ export const saveBoard = (id: string, state: SessionState) =>
     method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state }), keepalive: true,
   }).catch(() => null);
 
-/** Changes when the words change, so an edited line never plays its old voice from the browser's cache. */
+/** Changes when the words change, or the voice does, so the browser's cache never plays an old recording. */
 const stamp = (text: string) => {
   let hash = 5381;
   for (let i = 0; i < text.length; i++) hash = ((hash * 33) ^ text.charCodeAt(i)) >>> 0;
   return hash.toString(36);
 };
-export const voiceUrl = (query: Record<string, string>, text: string) =>
-  `/api/guide/tutor/voice?${new URLSearchParams({ ...query, v: stamp(text) })}`;
+export const voiceUrl = (query: Record<string, string>, text: string, voice = '') =>
+  `/api/guide/tutor/voice?${new URLSearchParams({ ...query, v: stamp(voice + text) })}`;
 export const pictureUrl = (show: Show | undefined, topic: string, ref: string, preview: boolean) =>
   show?.t === 'slide' || (show?.t === 'picture' && show.id)
     ? `/api/guide/tutor/picture?${new URLSearchParams({

@@ -46,7 +46,7 @@ const PRAISE = ['Correct!', 'Ate that.', 'Too easy for you.', 'Exactly.'];
 const lessonSteps = (topic: TutorTopic, preview: boolean): Step[] =>
   topic.lesson.beats.map((beat, i) => ({
     key: `b${i}`, say: beat.say, mood: beat.mood, show: beat.show, point: beat.point, at: i, lesson: true,
-    url: voiceUrl({ topic: topic.id, ref: `b${i}`, ...(preview ? { preview: '1' } : {}) }, beat.say),
+    url: voiceUrl({ topic: topic.id, ref: `b${i}`, ...(preview ? { preview: '1' } : {}) }, beat.say, topic.voice),
     picture: pictureUrl(beat.show, topic.id, `b${i}`, preview),
   }));
 
@@ -192,11 +192,11 @@ export function Player({ session, resumed, preview = false, onExit }: {
   }, [voice]);
 
   const sayFixed = useCallback((name: keyof typeof FIXED_LINES, mood: string, mine: number) =>
-    perform({ say: FIXED_LINES[name], mood, url: voiceUrl({ say: name, ...(preview ? { preview: '1' } : {}) }, FIXED_LINES[name]) }, mine), [perform, preview]);
+    perform({ say: FIXED_LINES[name], mood, url: voiceUrl({ say: name, topic: topicNow.current.id, ...(preview ? { preview: '1' } : {}) }, FIXED_LINES[name], topicNow.current.voice) }, mine), [perform, preview]);
 
   const readQuestion = useCallback(async (n: number, mine: number) => {
     const item = topicNow.current.lesson.quiz[n];
-    const pick = (ref: string, text: string) => voiceUrl({ topic: topicNow.current.id, ref, ...(preview ? { preview: '1' } : {}) }, text);
+    const pick = (ref: string, text: string) => voiceUrl({ topic: topicNow.current.id, ref, ...(preview ? { preview: '1' } : {}) }, text, topicNow.current.voice);
     void voice.load(pick(`q${n}r`, item.right));
     void voice.load(pick(`q${n}w`, item.wrong.say));
     await perform({ say: item.q, mood: 'smirk', url: pick(`q${n}`, item.q) }, mine);
@@ -327,7 +327,7 @@ export function Player({ session, resumed, preview = false, onExit }: {
     const item = topic.lesson.quiz[n];
     const mine = ++turn.current;
     voice.stop();
-    const url = (ref: string, text: string) => voiceUrl({ topic: topic.id, ref, ...(preview ? { preview: '1' } : {}) }, text);
+    const url = (ref: string, text: string) => voiceUrl({ topic: topic.id, ref, ...(preview ? { preview: '1' } : {}) }, text, topic.voice);
     if (choice === item.answer) {
       if (!phase.wrong.length) score.current += 1;
       setPhase({ ...phase, right: true, busy: true });

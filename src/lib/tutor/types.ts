@@ -16,7 +16,7 @@ export type TutorDoubt = { id: string; after: number; question: string; beats: B
 export type TopicProgress = { beat: number; done?: boolean; right?: number; total?: number; doubts?: Array<{ id: string; after: number; q: string }> };
 export type SessionState = { current?: string; topics?: Record<string, TopicProgress> };
 
-export type TutorTopic = { id: string; title: string; chapterId: string; chapter: string; lesson: Lesson };
+export type TutorTopic = { id: string; title: string; chapterId: string; chapter: string; lesson: Lesson; voice?: string };
 export type TutorSession = {
   id: string;
   title: string;
