@@ -480,7 +480,7 @@ export function MembershipPage({ account = false }: { account?: boolean }) {
                   What is the difference between Free access and LOCKD+?
                 </summary>
                 <p className="mt-2 text-sm text-[var(--text-2)]">
-                  Free gives you core navigation, limited monthly previews, and your saved notes. LOCKD+ unlocks the full Premium Notes Vault, unlimited Explain This slide and PDF breakdowns, Lockie Session guided teaching, Memory Lab, Watch It Instead, Solo &amp; Group Quiz Rooms, Rescue Kit windows, and your full monthly AI study allowance.
+                  Free gives you core navigation, limited monthly previews, one AI Tutor lesson, and your saved notes. LOCKD+ unlocks every AI Tutor lesson, the full Premium Notes Vault, unlimited Explain This slide and PDF breakdowns, Lockie Session guided teaching, Memory Lab, Watch It Instead, Solo &amp; Group Quiz Rooms, Rescue Kit windows, and your full monthly AI study allowance.
                 </p>
               </details>
               <details className="border-t border-[var(--line)] pt-3">

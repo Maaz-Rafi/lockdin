@@ -1,0 +1,49 @@
+import { hubFetch } from '@/components/hub/ui';
+import type { Beat, SessionState, Show, TutorSession } from '@/lib/tutor/types';
+
+export type CatalogChapter = { id: string; number: number; name: string; topics: string[] };
+export type CatalogSubject = { id: string; name: string; chapters: CatalogChapter[] };
+export type PastBoard = { id: string; title: string; subject: string; topics: number; done: number; updatedAt: string };
+export type Catalog = { subjects: CatalogSubject[]; sessions: PastBoard[]; access: { premium: boolean; freeUnit: string | null } };
+
+const send = async <T,>(url: string, method: string, input?: object): Promise<T> => {
+  const response = await fetch(url, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: input ? JSON.stringify(input) : undefined,
+    signal: AbortSignal.timeout(45000),
+  }).catch(() => {
+    throw new Error('Your internet blinked. Check the connection and try again.');
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(data?.error ?? 'That did not work. Please try again.');
+  return data as T;
+};
+
+export const loadCatalog = () => hubFetch<Catalog>('/api/guide/tutor');
+export const startBoard = (chapters: string[]) => send<TutorSession>('/api/guide/tutor/sessions', 'POST', { chapters });
+export const openBoard = (id: string) => send<TutorSession>(`/api/guide/tutor/sessions/${id}`, 'GET');
+export const deleteBoard = (id: string) => send(`/api/guide/tutor/sessions/${id}`, 'DELETE');
+export const askDoubt = (input: { topicId: string; after: number; question?: string; quick?: string }) =>
+  send<{ id: string; beats: Beat[]; reused: boolean }>('/api/guide/tutor/doubt', 'POST', input);
+
+/** Also works while the page is closing. */
+export const saveBoard = (id: string, state: SessionState) =>
+  fetch(`/api/guide/tutor/sessions/${id}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state }), keepalive: true,
+  }).catch(() => null);
+
+/** Changes when the words change, or the voice does, so the browser's cache never plays an old recording. */
+const stamp = (text: string) => {
+  let hash = 5381;
+  for (let i = 0; i < text.length; i++) hash = ((hash * 33) ^ text.charCodeAt(i)) >>> 0;
+  return hash.toString(36);
+};
+export const voiceUrl = (query: Record<string, string>, text: string, voice = '') =>
+  `/api/guide/tutor/voice?${new URLSearchParams({ ...query, v: stamp(voice + text) })}`;
+export const pictureUrl = (show: Show | undefined, topic: string, ref: string, preview: boolean) =>
+  show?.t === 'slide' || (show?.t === 'picture' && show.id)
+    ? `/api/guide/tutor/picture?${new URLSearchParams({
+        topic, ref, v: show.t === 'slide' ? `${show.version ?? ''}-${show.page}` : show.id!, ...(preview ? { preview: '1' } : {}),
+      })}`
+    : null;

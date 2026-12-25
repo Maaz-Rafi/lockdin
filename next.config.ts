@@ -8,6 +8,7 @@ const reportOnlyCsp = [
   `script-src 'self' 'unsafe-inline'${devEval} https://checkout.razorpay.com`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co",
+  "media-src 'self' data: blob:",
   "font-src 'self' data:",
   `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://checkout.razorpay.com https://api.razorpay.com https://lumberjack.razorpay.com${localConnect}`,
   "frame-src https://api.razorpay.com https://checkout.razorpay.com https://www.youtube-nocookie.com",

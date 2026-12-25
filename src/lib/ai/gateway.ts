@@ -232,9 +232,8 @@ export function aiOperation(db: SupabaseClient, student: string | null, feature:
                 thinkingLevel: route?.thinking,
                 startAttempt: async (draft: { model: string; kind: string; body: string; signal: AbortSignal }) => {
                   const estimateInput = Buffer.byteLength(draft.body, 'utf8') + 128;
-                  const { data, error } = await db.rpc('ai_gateway_reserve', {
+                  const { data, error } = await db.rpc('ai_student_reserve', {
                     p_student: student,
-                    p_owner: owner,
                     p_request: geminiReqId,
                     p_feature: feature,
                     p_task: task,
@@ -242,7 +241,6 @@ export function aiOperation(db: SupabaseClient, student: string | null, feature:
                     p_kind: idx === 0 ? 'primary' : 'fallback',
                     p_input: estimateInput,
                     p_output: maxOutputTokens,
-                    p_enforce: false,
                   });
                   if (error || !data || data.error) {
                     throw new LearningError(503, 'Gemini candidate skipped.', data?.error || 'AI_DISABLED');

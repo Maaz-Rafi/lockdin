@@ -186,7 +186,7 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
             aria-pressed={active}
             aria-label={`${label} theme`}
             title={`${label} theme`}
-            className={`inline-flex min-h-9 min-w-9 items-center justify-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors ${
+            className={`${compact && (isClient ? active : value === 'light') ? 'hidden sm:inline-flex' : 'inline-flex'} min-h-9 min-w-9 items-center justify-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors ${
               active
                 ? 'bg-[var(--accent-soft)] text-[var(--accent-text)] font-semibold'
                 : 'text-[var(--text-2)] hover:text-[var(--text)]'

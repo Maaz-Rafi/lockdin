@@ -19,7 +19,7 @@ function validate(input: unknown) {
   const { enforce, pause, fallback, disabledModels, tier, fx, fxAt, maxConcurrent, maxInput, maxOutput, thresholds, rules } = input;
   if ([enforce, pause, fallback].some(value => typeof value !== 'boolean') ||
       !Array.isArray(disabledModels) || disabledModels.length > models.length || disabledModels.some(value => !members(models, value)) ||
-      !members(['free','unverified'], tier) || !Array.isArray(thresholds) || thresholds.length > 10 ||
+      !members(['free','unverified','paid'], tier) || !Array.isArray(thresholds) || thresholds.length > 10 ||
       !Array.isArray(rules) || rules.length > 60 || !record(input.tasks) ||
       fx !== null && (typeof fxAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(fxAt) || !Number.isFinite(Date.parse(fxAt))))
     throw invalid();
@@ -52,7 +52,8 @@ function validate(input: unknown) {
   const paid=input.paidControls;
   const paidControls=paid===undefined?undefined:(()=>{
     if(!record(paid))throw invalid();
-    return { premiumInr:number(paid.premiumInr,0,1000,false) };
+    return { premiumInr:number(paid.premiumInr,0,1000,false), tutorInr:number(paid.tutorInr ?? 5,0,1000,false),
+      googleChars:number(paid.googleChars ?? 950000,0,950000), googleDoubtChars:number(paid.googleDoubtChars ?? 250000,0,950000) };
   })();
   return { enforce, pause, fallback, disabledModels, tier,
     fx:fx === null ? null : number(fx, 1, 10000, false), fxAt:fx === null ? null : fxAt,

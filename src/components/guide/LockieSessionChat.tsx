@@ -23,6 +23,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { LivePresencePill } from '@/components/updates/StudentPresence';
 import { PageShell } from '@/components/layout/PageShell';
 import { SourcesExpander } from '@/components/guide/SourcesExpander';
 import { DocumentViewer } from '@/components/learning/LazyDocumentViewer';
@@ -368,7 +369,7 @@ export function LockieSessionChat({
       setLoading(true);
       setErrorBanner('');
       try {
-        const qs = subjectOverride ? `?subjectId=${encodeURIComponent(subjectOverride)}` : '';
+        const qs = `?fresh=1${subjectOverride ? `&subjectId=${encodeURIComponent(subjectOverride)}` : ''}`;
         const res = await fetch(`/api/guide/session/bootstrap${qs}`, { cache: 'no-store' });
         const data = (await res.json()) as BootstrapState & { error?: string };
         if (!res.ok) throw new Error(data.error || 'Could not load Lockie Session.');
@@ -386,9 +387,10 @@ export function LockieSessionChat({
     let active = true;
     const params = new URLSearchParams();
     if (initialSubjectId) params.set('subjectId', initialSubjectId);
+    // Only a link to one saved chat opens that chat. Every other visit starts a new one.
     if (initialSessionId) params.set('sessionId', initialSessionId);
-    const qs = params.toString() ? `?${params.toString()}` : '';
-    fetch(`/api/guide/session/bootstrap${qs}`, { cache: 'no-store' })
+    else params.set('fresh', '1');
+    fetch(`/api/guide/session/bootstrap?${params}`, { cache: 'no-store' })
       .then(async (res) => {
         const data = (await res.json()) as BootstrapState & { error?: string };
         if (!active) return;
@@ -401,6 +403,7 @@ export function LockieSessionChat({
             body: JSON.stringify({
               subjectId: initialSubjectId || data.activeSubject?.id || null,
               chapterId: initialChapterId,
+              forceNew: true,
               requestId: makeRequestId('deep'),
             }),
           })
@@ -414,6 +417,8 @@ export function LockieSessionChat({
               setSession(started.session);
               setTurns(started.turns ?? []);
               setStoryStep(null);
+              // A refresh should not open this chapter as yet another new chat.
+              window.history.replaceState(null, '', '/guide');
             })
             .catch((err) => {
               if (active) setErrorBanner(err instanceof Error ? err.message : 'I could not open that chapter.');
@@ -530,7 +535,6 @@ export function LockieSessionChat({
         subjectId?: string | null;
         chapterId?: string | null;
         examType?: 'mid_sem' | 'end_sem' | 'general';
-        forceNew?: boolean;
       } = {},
     ) => {
       if (busy) return;
@@ -546,7 +550,7 @@ export function LockieSessionChat({
             subjectId: opts.subjectId ?? selectedSubjectId ?? null,
             chapterId: opts.chapterId ?? null,
             examType: opts.examType,
-            forceNew: Boolean(opts.forceNew),
+            forceNew: true,
             requestId: makeRequestId('start'),
           }),
         });
@@ -737,7 +741,6 @@ export function LockieSessionChat({
       const startedId = await startSession({
         subjectId: matchedChapterSubId || selectedSubjectId || null,
         chapterId: matchedChapterId,
-        forceNew: Boolean(session?.id),
       });
       // Not a subject or chapter name, so it was a question. Answer it instead of dropping it.
       if (startedId && !matchedChapterSubId) await sendMessageTo(startedId, clean);
@@ -917,7 +920,7 @@ export function LockieSessionChat({
       const examFor = (type: 'mid_sem' | 'end_sem') =>
         (storySubjectExam?.exam_type === type ? storySubjectExam : boot.exams?.find((e) => e.exam_type === type)) ?? null;
       const pick = (examType: 'mid_sem' | 'end_sem' | 'general', examId: string | null) =>
-        void startSession({ subjectId: storySubject.id, examId, examType, forceNew: Boolean(session) });
+        void startSession({ subjectId: storySubject.id, examId, examType });
       const choice = (key: string, type: 'mid_sem' | 'end_sem', name: string) => {
         const exam = examFor(type);
         const days = exam?.daysRemaining;
@@ -946,7 +949,7 @@ export function LockieSessionChat({
         key: '1',
         label: `Hey ${firstName} — Start studying`,
         primary: true,
-        run: () => void startSession({ subjectId: storySubject?.id ?? null, forceNew: Boolean(session) }),
+        run: () => void startSession({ subjectId: storySubject?.id ?? null }),
       },
     ];
   }, [
@@ -987,13 +990,12 @@ export function LockieSessionChat({
   }, [isStoryView, drawerOpen, viewerDoc, storyActions]);
 
   return (
-    <PageShell>
-      <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 pb-8">
+    <PageShell fill>
+      <div className="flex min-h-0 w-full flex-1 flex-col">
         {/* Clean compact session header */}
-        <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 shadow-sm">
-          <div className="flex items-center gap-3">
-            <Lockie state={lockieState} size="sm" />
-            <div>
+        <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-[var(--border)] bg-[var(--surface)] px-3 py-2 md:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="font-display text-lg font-bold text-[var(--text)]">
                   {boot?.persona?.lockie_name || 'Lockie'} Session
@@ -1001,19 +1003,20 @@ export function LockieSessionChat({
                 {boot?.nearestExam && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--on-accent-soft)]">
                     <CalendarClock className="h-3.5 w-3.5 text-[var(--accent-strong)]" />
-                    {boot.nearestExam.name} ·{' '}
+                    <span className="hidden sm:inline">{boot.nearestExam.name} · </span>
                     {boot.nearestExam.daysRemaining === 0
-                      ? 'Today'
+                      ? 'Exam today'
                       : `${boot.nearestExam.daysRemaining}d left`}
                   </span>
                 )}
+                <LivePresencePill variant="compact" />
                 {boot && !boot.ai.enabled && (
                   <span className="inline-flex items-center rounded-full border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-2)]">
                     Study notes mode
                   </span>
                 )}
               </div>
-              <p className="text-xs text-[var(--text-2)]">
+              <p className="hidden text-xs text-[var(--text-2)] sm:block">
                 {activeSubject
                   ? `${activeSubject.code} · ${activeSubject.name}`
                   : 'Personalised step-by-step exam prep'}
@@ -1024,7 +1027,7 @@ export function LockieSessionChat({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full items-center gap-2 sm:w-auto">
             {boot && boot.subjects.length > 0 && (
               <select
                 aria-label="Choose subject"
@@ -1033,12 +1036,12 @@ export function LockieSessionChat({
                   const nextId = e.target.value;
                   setSelectedSubjectId(nextId);
                   if (session) {
-                    void startSession({ subjectId: nextId, forceNew: true });
+                    void startSession({ subjectId: nextId });
                   } else {
                     void loadBootstrap(nextId);
                   }
                 }}
-                className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs font-medium text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                className="w-full min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs font-medium text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)] sm:w-56 sm:flex-none"
               >
                 {boot.subjects.map((sub) => (
                   <option key={sub.id} value={sub.id}>
@@ -1058,7 +1061,7 @@ export function LockieSessionChat({
                 setStoryStep('pick_subject');
                 setLockieState('greeting');
               }}
-              className="motion-press inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90"
+              className="motion-press inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90"
               title="Start a brand new Lockie chat (previous chat stays saved in History)"
             >
               <Plus className="h-4 w-4" />
@@ -1073,6 +1076,7 @@ export function LockieSessionChat({
                 void loadSessionHistory();
               }}
               className="motion-press inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]"
+              aria-label="History"
               title="Resume or delete past Lockie sessions"
             >
               <History className="h-4 w-4 text-[var(--accent-text)]" />
@@ -1086,10 +1090,11 @@ export function LockieSessionChat({
                 void loadDrawerExtras('roadmap');
                 void loadDrawerExtras('mindmap');
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]"
+              aria-label="Your progress"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]"
             >
               <LayoutList className="h-4 w-4 text-[var(--accent-text)]" />
-              Your progress
+              <span className="hidden sm:inline">Your progress</span>
               {(boot?.dueMistakesCount ?? 0) > 0 && (
                 <span className="rounded-full bg-[var(--accent)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--on-accent)]">
                   {boot?.dueMistakesCount}
@@ -1106,7 +1111,7 @@ export function LockieSessionChat({
                 title="Save spot & get today's wrap-up"
               >
                 <PauseCircle className="h-4 w-4" />
-                <span className="hidden sm:inline">Done for today</span>
+                <span className="hidden xl:inline">Done for today</span>
               </button>
             )}
           </div>
@@ -1115,7 +1120,7 @@ export function LockieSessionChat({
         {errorBanner && (
           <div
             role="alert"
-            className="flex items-center justify-between gap-3 rounded-xl border border-[var(--danger)]/40 bg-[var(--danger-soft)] px-4 py-2.5 text-sm text-[var(--text)]"
+            className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--danger)]/40 bg-[var(--danger-soft)] px-4 py-2.5 text-sm text-[var(--text)] md:px-6"
           >
             <span>{errorBanner}</span>
             <button
@@ -1129,8 +1134,8 @@ export function LockieSessionChat({
         )}
 
         {/* Main Continuous Chat Surface */}
-        <section className="flex min-h-[540px] flex-col justify-between rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-sm">
-          <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">
+        <section className="flex min-h-0 flex-1 flex-col bg-[var(--surface)]">
+          <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-6">
             {loading ? (
               <div className="flex flex-col items-center justify-center py-16 text-center">
                 <Lockie state="working" size="md" />
@@ -1140,13 +1145,13 @@ export function LockieSessionChat({
               </div>
             ) : isStoryView ? (
               /* Calm Story-Game Guide Home */
-              <div className="mx-auto flex max-w-2xl flex-col items-center py-6 text-center">
+              <div className="mx-auto flex min-h-full max-w-6xl flex-col items-center justify-center py-2 text-center">
                 <div className="mx-auto flex justify-center">
                   <Lockie state={lockieState} size="lg" />
                 </div>
 
                 {/* Lockie Narrator Bubble */}
-                <div className="mt-4 w-full rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-5 text-left shadow-sm">
+                <div className="mt-4 w-full max-w-3xl rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-5 text-left shadow-sm">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent-text)]">
                     {boot?.persona?.lockie_name || 'Lockie'}
                     {boot?.student?.semesterName ? ` · ${boot.student.semesterName}` : ''}
@@ -1171,7 +1176,7 @@ export function LockieSessionChat({
                 {storyStep === 'pick_subject' ? (
                   <div className="mt-5 w-full space-y-3 text-left">
                     {orderedSubjects.length > 0 ? (
-                      <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                         {orderedSubjects.map(({ subject: sub, exam: subExam }, idx) => (
                           <button
                             key={sub.id}
@@ -1224,7 +1229,6 @@ export function LockieSessionChat({
                           void startSession({
                             subjectId: storySubject?.id ?? null,
                             examId: boot?.nearestExam?.id ?? null,
-                            forceNew: Boolean(session),
                           })
                         }
                         className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-4 text-xs font-medium text-[var(--text-2)] hover:border-[var(--accent)] hover:text-[var(--text)]"
@@ -1270,7 +1274,7 @@ export function LockieSessionChat({
               </div>
             ) : (
               /* Active Session Timeline */
-              <div className="space-y-5">
+              <div className="mx-auto max-w-[1500px] space-y-5">
                 {turns.map((turn) => {
                   const isLockie = turn.speaker === 'lockie';
                   const isLatest = turn.id === latestLockieTurnId;
@@ -1278,7 +1282,7 @@ export function LockieSessionChat({
                     <div
                       key={turn.id}
                       ref={isLatest ? latestTurnRef : undefined}
-                      className={`flex scroll-mt-24 flex-col ${isLockie ? 'items-start' : 'items-end'}`}
+                      className={`flex scroll-mt-3 flex-col ${isLockie ? 'items-start' : 'items-end'}`}
                     >
                       <div
                         className={`motion-enter rounded-2xl px-4 py-3 ${
@@ -1566,7 +1570,7 @@ export function LockieSessionChat({
           {/* Persistent Bottom Composer */}
           <form
             onSubmit={sendFreeMessage}
-            className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 flex items-center gap-2 rounded-b-2xl border-t border-[var(--border)] bg-[var(--surface-2)] px-4 py-3 md:bottom-0"
+            className="flex shrink-0 items-center gap-2 border-t border-[var(--border)] bg-[var(--surface-2)] px-3 py-3 md:px-6"
           >
             <input
               type="text"
@@ -1925,7 +1929,7 @@ export function LockieSessionChat({
                         >
                           <div className="min-w-0 flex-1">
                             <div className="text-xs font-semibold text-[var(--accent-text)]">
-                              {item.subject_code} · {item.status.replace('_', ' ')}
+                              {item.subject_code} · {item.status === 'completed' ? 'finished' : item.status === 'paused_for_day' ? 'paused' : 'saved'}
                             </div>
                             <div className="truncate text-sm font-semibold text-[var(--text)]">
                               {item.chapter_title || item.subject_name}

@@ -96,9 +96,8 @@ async function tryGeminiCascade(params: {
           studio: Boolean(params.expectJson),
           startAttempt: async (draft: { model: string; kind: string; body: string; signal: AbortSignal }) => {
             const estimateInput = Buffer.byteLength(draft.body, 'utf8') + 128;
-            const { data, error } = await params.db.rpc('ai_gateway_reserve', {
+            const { data, error } = await params.db.rpc('ai_student_reserve', {
               p_student: params.studentId,
-              p_owner: params.studentId,
               p_request: geminiReqId,
               p_feature: params.feature,
               p_task: params.task,
@@ -106,7 +105,6 @@ async function tryGeminiCascade(params: {
               p_kind: idx === 0 ? 'primary' : 'fallback',
               p_input: estimateInput,
               p_output: maxOut,
-              p_enforce: false,
             });
             if (error || !data || data.error) {
               throw new LearningError(503, 'Gemini candidate skipped.', data?.error || 'AI_DISABLED');

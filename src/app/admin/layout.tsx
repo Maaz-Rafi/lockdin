@@ -6,6 +6,7 @@ import { BrandMark } from '@/components/layout/BrandMark';
 import { requireAdmin } from '@/lib/auth/admin';
 import { AdminLogout } from '@/components/auth/AdminLogout';
 import { AdminSemesterProvider, AdminSemesterSelector } from '@/components/admin/AdminSemesterContext';
+import { BillReminders } from '@/components/admin/BillReminders';
 import { ThemeToggle } from '@/components/theme/ThemeProvider';
 
 export const metadata: Metadata = {
@@ -44,6 +45,7 @@ export default async function AdminLayout({
           </header>
 
           <AdminMobileNav />
+          <BillReminders />
           <main className="flex-1 p-3 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
             {children}
           </main>

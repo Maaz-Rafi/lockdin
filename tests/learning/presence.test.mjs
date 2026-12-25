@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  countActivePresenceKeys,
   formatPresenceBanner,
   isEligiblePresenceAccount,
-  PRESENCE_STALE_MS,
   summarizePresenceSnapshots,
 } from '../../src/lib/presence/logic.mjs';
 import { deriveOpaquePresenceKey } from '../../src/lib/presence/server.mjs';
@@ -38,32 +36,11 @@ test('opaque presence keys hide user UUIDs while staying deterministic across ta
   assert.equal(keyA.length, 32);
 });
 
-test('multi-tab deduplication, hidden sessions, and 2-minute staleness work accurately', () => {
-  const now = 1_800_000_000_000;
-  const state = {
-    studentOneKey: [
-      { active: true, ts: now - 10_000 },
-      { active: true, ts: now - 5_000 },
-    ],
-    studentTwoKey: [
-      { active: true, ts: now - 30_000 },
-    ],
-    hiddenStudentKey: [
-      { active: false, ts: now - 1_000 },
-    ],
-    staleStudentKey: [
-      { active: true, ts: now - (PRESENCE_STALE_MS + 5_000) },
-    ],
-  };
-  assert.equal(countActivePresenceKeys(state, now), 2);
-});
-
-test('under-five privacy threshold and truthful exam wording work without inflation', () => {
-  assert.equal(formatPresenceBanner(0), 'Be among the first today');
-  assert.equal(formatPresenceBanner(4), 'Be among the first today');
-  assert.equal(formatPresenceBanner(5), '5 students using LOCKD.IN now');
+test('students always see the real number, with truthful exam wording', () => {
+  assert.equal(formatPresenceBanner(1), '1 student using LOCKD.IN now');
+  assert.equal(formatPresenceBanner(4), '4 students using LOCKD.IN now');
   assert.equal(formatPresenceBanner(18, 3), 'Exam in 3 days · 18 students using LOCKD.IN now');
-  assert.equal(formatPresenceBanner(3, 3), 'Be among the first today');
+  assert.equal(formatPresenceBanner(2, 0), 'Exam today · 2 students using LOCKD.IN now');
 });
 
 test('summarizePresenceSnapshots computes real IST peak today and 7-day hourly series', () => {

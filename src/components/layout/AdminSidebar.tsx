@@ -18,6 +18,8 @@ import {
   ScrollText,
   ArrowLeft,
   Compass,
+  Presentation,
+  Wallet,
 } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import { cn } from '@/lib/utils';
@@ -47,13 +49,17 @@ export const ADMIN_GROUPS = [
   },
   {
     label: 'Money',
-    items: [{ title: 'Memberships & Billing', href: '/admin/memberships', icon: FileText }],
+    items: [
+      { title: 'Memberships & Billing', href: '/admin/memberships', icon: FileText },
+      { title: 'Bills & Balances', href: '/admin/bills', icon: Wallet },
+    ],
   },
   {
     label: 'AI',
     items: [
       { title: 'AI Management', href: '/admin/ai-management', icon: Sparkles },
       { title: 'AI Study Companion', href: '/admin/study-companion', icon: Sparkles },
+      { title: 'AI Tutor Lessons', href: '/admin/ai-tutor', icon: Presentation },
       { title: 'Guide Mode & Lockie', href: '/admin/guide', icon: Compass },
       { title: 'AI Questions Bank', href: '/admin/questions', icon: Brain },
       { title: 'Battle Room Controls', href: '/admin/battles', icon: Swords },
