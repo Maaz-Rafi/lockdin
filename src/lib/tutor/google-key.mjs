@@ -15,19 +15,35 @@ export function readKey(raw) {
 export function keyProblem(key) {
   if (!key) return '';
   if (/^AIza[0-9A-Za-z_-]{35}$/.test(key)) return '';
-  if (/^AIza/.test(key)) return `The key on the server is ${key.length} characters long, but a Google API key has exactly 39. Part of it was not copied.`;
-  if (/^AQ\./.test(key)) return 'The key on the server starts with "AQ.". That kind is tied to a service account, and Google Text-to-Speech refuses it. You need a normal key that starts with "AIza".';
+  if (/^AIza/.test(key)) return `This key is ${key.length} characters long, but a Google API key has exactly 39. Part of it was not copied.`;
+  if (/^AQ\./.test(key)) return 'This key starts with "AQ.". That kind is tied to a service account, and Google Text-to-Speech refuses it. You need a normal key that starts with "AIza".';
   if (/^GOCSPX-/.test(key)) return 'That is an OAuth client secret, not an API key. You need a key that starts with "AIza".';
   if (/apps\.googleusercontent\.com$/.test(key)) return 'That is an OAuth client ID, not an API key. You need a key that starts with "AIza".';
   if (/^\{|private_key|gserviceaccount/.test(key)) return 'That is a service account file, not an API key. You need a key that starts with "AIza".';
   if (/^ya29\./.test(key)) return 'That is a login token that stops working after an hour, not an API key. You need a key that starts with "AIza".';
   if (/^sk-/.test(key)) return 'That is an OpenAI key, not a Google one. You need a key that starts with "AIza".';
-  return 'The text on the server is not a Google API key. A real one starts with "AIza" and has 39 characters.';
+  if (/paste|your|replace|change|example|placeholder|dummy|api_?key|x{4,}/i.test(key)) return 'This is still the example text, not a real key. You need the key itself, which starts with "AIza".';
+  if (/[^\u0021-\u007e]|\*{3,}|\.{3,}/.test(key)) return 'This key is hidden behind dots or stars. In Google Cloud press "Show key" first, then copy it.';
+  if (/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(key)) return 'That is the ID of a key, not the key itself. In Google Cloud press "Show key" and copy the text that starts with "AIza".';
+  // Three letters and the length are enough to recognise what was pasted, and give nothing away.
+  return `This is not a Google API key. It starts with "${key.slice(0, 3)}" and has ${key.length} characters. A real one starts with "AIza" and has 39.`;
+}
+
+/** The value of one setting in a .env file. The last line wins, as it does for the server itself. */
+export function envValue(text, name) {
+  const lines = String(text ?? '').split(/\r?\n/).map((line) => new RegExp(`^\\s*(?:export\\s+)?${name}\\s*=(.*)$`).exec(line)?.[1]).filter((value) => value !== undefined);
+  return lines.at(-1)?.trim() ?? '';
+}
+
+/** The first text that really looks like a key, else the first text there is, so its problem can be named. */
+export function bestKey(raws) {
+  const keys = raws.map(readKey).filter(Boolean);
+  return keys.find((key) => !keyProblem(key)) ?? keys[0] ?? '';
 }
 
 const REASONS = {
   API_KEY_INVALID: 'Google does not know this key. It was deleted, or it was not copied exactly. Copy it again from Google Cloud.',
-  SERVICE_DISABLED: 'The Cloud Text-to-Speech API is not switched on in the project this key belongs to.',
+  SERVICE_DISABLED: 'The Cloud Text-to-Speech API is not switched on in the project this key belongs to. If you have just switched it on, wait 5 minutes and try again.',
   API_KEY_SERVICE_BLOCKED: 'The key is limited to other Google services. Edit it in Google Cloud and allow "Cloud Text-to-Speech API".',
   API_KEY_HTTP_REFERRER_BLOCKED: 'The key is limited to websites, but the voice is made on the server. Set "Application restrictions" to None.',
   API_KEY_IP_ADDRESS_BLOCKED: 'The key is limited to other IP addresses. Add this server’s address, or set "Application restrictions" to None.',

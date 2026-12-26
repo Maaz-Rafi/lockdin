@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { LoaderCircle, Volume2 } from 'lucide-react';
-import { adminTutor, box, button, problem, rupees, type Overview } from './api';
+import { adminTutor, box, button, field, primary, problem, rupees, type Overview } from './api';
 
 const lakh = (chars: number) => `${(chars / 100000).toFixed(chars && chars < 100000 ? 2 : 1)} lakh`;
 const day = (value: string) => new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' });
@@ -17,13 +17,18 @@ export function VoiceBox({ voices }: { voices: Overview['voices'] }) {
   const used = usage.chapterChars + usage.doubtChars;
   const share = usage.limit ? used / usage.limit : 1;
 
-  const test = async (voice: keyof typeof VOICES) => {
+  const [key, setKey] = useState('');
+  const [fixed, setFixed] = useState(false);
+
+  const test = async (voice: keyof typeof VOICES, pasted?: string) => {
     // The player has to be started inside the tap, or phones stay silent.
     const player = new Audio();
-    setBusy(voice);
+    setBusy(pasted ? 'key' : voice);
     setResult(null);
     try {
-      const reply = await adminTutor<{ ok: boolean; note: string; audio?: string }>('', { action: 'test-voice', voice });
+      const reply = await adminTutor<{ ok: boolean; note: string; audio?: string }>('', pasted ? { action: 'save-google-key', key: pasted } : { action: 'test-voice', voice });
+      if (voice === 'google') setFixed(reply.ok);
+      if (pasted && reply.ok) setKey('');
       setResult({ voice, ok: reply.ok, note: reply.note });
       if (reply.audio) {
         player.src = reply.audio;
@@ -48,22 +53,28 @@ export function VoiceBox({ voices }: { voices: Overview['voices'] }) {
     <section className={`${box} space-y-3`} aria-labelledby="voice-title">
       <h2 id="voice-title" className="text-lg font-semibold">Lockie’s voice</h2>
       {warnings.map((text) => <p key={text} className="rounded-lg bg-[var(--accent-soft)] p-3 text-sm text-[var(--on-accent-soft)]">{text}</p>)}
-      {google.note && (
-        <div className="space-y-2 rounded-lg bg-[var(--danger-soft)] p-3 text-sm text-[var(--danger-text)]">
-          <p className="font-medium">Google voice is not working. {google.note}</p>
-          <details>
-            <summary className="cursor-pointer font-medium">How to fix it</summary>
-            <ol className="mt-2 list-decimal space-y-1 pl-5">
-              <li>Open <a className="underline" href="https://console.cloud.google.com/apis/library/texttospeech.googleapis.com" target="_blank" rel="noreferrer">Cloud Text-to-Speech API</a>, pick your project at the top, and press Enable.</li>
-              <li>Open <a className="underline" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer">Credentials</a>, press Create credentials, then API key.</li>
-              <li>Under API restrictions choose Cloud Text-to-Speech API. Leave Application restrictions on None. Do not tick “Authenticate API calls through a service account”.</li>
-              <li>Copy the whole key. It starts with AIza and has 39 characters.</li>
-              <li>On the server, replace the GOOGLE_TTS_API_KEY line in the settings file. Do not add a second line. Then restart the site.</li>
-              <li>Come back here and press Test Google voice.</li>
-            </ol>
-          </details>
+      {!fixed && (google.note || !google.ready) && (
+        <div className="space-y-3 rounded-lg bg-[var(--danger-soft)] p-3 text-sm text-[var(--danger-text)]">
+          <p className="font-medium">Google voice is not working. {google.note || 'There is no key yet.'}</p>
+          <ol className="list-decimal space-y-1 pl-5">
+            <li>Open <a className="underline" href="https://console.cloud.google.com/apis/library/texttospeech.googleapis.com" target="_blank" rel="noreferrer">Cloud Text-to-Speech API</a>, pick your project at the top, and press Enable.</li>
+            <li>Open <a className="underline" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer">Credentials</a>, press Create credentials, then API key. Leave “Authenticate API calls through a service account” unticked.</li>
+            <li>Copy the key. It starts with AIza. Paste it below.</li>
+          </ol>
         </div>
       )}
+      <details open={!fixed && Boolean(google.note || !google.ready)}>
+        <summary className="cursor-pointer text-sm font-medium">{google.ready ? 'Change the Google key' : 'Add the Google key'}</summary>
+        <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); if (key.trim()) void test('google', key); }}>
+          <label className="grid min-w-0 flex-1 basis-72 gap-1 text-sm">Google API key
+            <input className={field} type="password" autoComplete="off" spellCheck={false} value={key} onChange={(event) => setKey(event.target.value)} placeholder="AIza…" />
+          </label>
+          <button type="submit" className={primary} disabled={Boolean(busy) || !key.trim()}>
+            {busy === 'key' && <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />} Test and save
+          </button>
+        </form>
+        <p className="mt-1 text-sm text-[var(--text-2)]">Lockie speaks one line with it. The key is saved on your server only if that works. No restart needed, and nobody can read it here afterwards.</p>
+      </details>
       <div className="grid gap-4 md:grid-cols-2">
         <div className="space-y-2">
           <p className="text-sm font-medium">1. Google voice (Indian English, free) {google.ready ? '' : '· not set up'}</p>

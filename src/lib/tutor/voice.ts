@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { readCached, writeCached } from './cache';
 import { googleRefusal, keyProblem, readKey } from './google-key.mjs';
+import { googleKey, keepGoogleKey } from './google-key-store';
 import { openCharge, type Payer } from './ledger';
 import { speakable } from './lesson.mjs';
 
@@ -18,7 +19,6 @@ export type Voice = 'google' | 'puck';
 export type Use = 'chapter' | 'doubt';
 
 const env = (name: string) => process.env[name]?.trim() || '';
-const googleKey = () => readKey(process.env.GOOGLE_TTS_API_KEY);
 const DEEPINFRA = 'https://api.deepinfra.com';
 const KOKORO = 'hexgrad/Kokoro-82M';
 const names: Record<Voice, () => string> = {
@@ -84,16 +84,18 @@ async function puckRefusal(response: Response): Promise<Reply> {
   return { audio: null, http, note, stop: [401, 402, 403].includes(http) };
 }
 
-async function askGoogle(words: string, timeoutMs: number): Promise<Reply> {
+async function askGoogle(words: string, timeoutMs: number, key = googleKey()): Promise<Reply> {
+  // A header can only carry plain characters, and no real key has any others.
+  if (/[^\u0021-\u007e]/.test(key)) return { audio: null, http: 400, note: keyProblem(key), stop: true };
   const name = names.google();
   const response = await post(
     env('GOOGLE_TTS_URL') || 'https://texttospeech.googleapis.com/v1/text:synthesize',
-    { 'X-Goog-Api-Key': googleKey() },
+    { 'X-Goog-Api-Key': key },
     { input: { text: words }, voice: { languageCode: name.split('-').slice(0, 2).join('-'), name }, audioConfig: { audioEncoding: 'MP3' } },
     timeoutMs,
   );
   if (!response.ok)
-    return { audio: null, http: response.status, ...googleRefusal(response.status, (await response.text().catch(() => '')).slice(0, 4000), googleKey()) };
+    return { audio: null, http: response.status, ...googleRefusal(response.status, (await response.text().catch(() => '')).slice(0, 4000), key) };
   const audio = await readAudio(response);
   return { audio, http: response.status, ...(audio ? {} : { note: 'Google sent no sound back.' }) };
 }
@@ -198,12 +200,33 @@ export async function doubtVoice(db: SupabaseClient, chapter: Voice | null, line
   return configured.puck() ? 'puck' : configured.google() ? 'google' : null;
 }
 
+const TEST_LINE = 'Hey, Lockie here. If you can hear this, my voice works. Now go publish something.';
+type Tested = { ok: boolean; note: string; audio?: string };
+
+/** Tries a key Admin pasted with Google itself, and keeps it only when Lockie really spoke with it. */
+export async function saveGoogleKey(db: SupabaseClient, raw: string): Promise<Tested> {
+  const key = readKey(raw);
+  if (!key) return { ok: false, note: 'Paste the key first.' };
+  if (!(await bookGoogle(db, 'chapter', TEST_LINE.length))) return { ok: false, note: 'This month’s free Google characters are used up, so no key can be tested now.' };
+  const reply = await askGoogle(TEST_LINE, 15000, key).catch(() => ({ audio: null, http: null, note: 'Google did not answer in time. Please try again.' }));
+  if (!reply.audio) {
+    if (reply.http !== null && reply.http !== 200) await bookGoogle(db, 'chapter', -TEST_LINE.length);
+    return { ok: false, note: reply.note ?? 'Google sent no sound back.' };
+  }
+  const kept = await keepGoogleKey(key);
+  delete trouble.google;
+  shared.lockieGoogleWorked = true;
+  return {
+    ok: true, audio: `data:audio/mpeg;base64,${reply.audio.toString('base64')}`,
+    note: kept ? 'It works, and the key is saved.' : 'It works, but the server could not save the key, so it is lost at the next restart.',
+  };
+}
+
 /** Admin's "Test this voice" button. */
-export async function testVoice(db: SupabaseClient, voice: Voice): Promise<{ ok: boolean; note: string; audio?: string }> {
+export async function testVoice(db: SupabaseClient, voice: Voice): Promise<Tested> {
   if (!configured[voice]()) return { ok: false, note: `${voice === 'google' ? 'GOOGLE_TTS_API_KEY' : 'DEEPINFRA_API_KEY'} is not in the server settings file yet.` };
-  const line = 'Hey, Lockie here. If you can hear this, my voice works. Now go publish something.';
   // Always a real request: a saved sound would say nothing about today's key or credit.
-  const made = await makeLine(db, line, voice, { payer: { shared: 'tutor:voice' }, use: 'chapter', timeoutMs: 15000 });
+  const made = await makeLine(db, TEST_LINE, voice, { payer: { shared: 'tutor:voice' }, use: 'chapter', timeoutMs: 15000 });
   return made.audio
     ? { ok: true, note: 'It works.', audio: `data:audio/mpeg;base64,${made.audio.toString('base64')}` }
     : { ok: false, note: made.note || 'It did not answer. Please try again.' };

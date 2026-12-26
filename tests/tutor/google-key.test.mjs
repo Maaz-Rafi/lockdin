@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { googleRefusal, keyProblem, readKey } from '../../src/lib/tutor/google-key.mjs';
+import { bestKey, envValue, googleRefusal, keyProblem, readKey } from '../../src/lib/tutor/google-key.mjs';
 
 const good = `AIza${'Sy0-_aB'.repeat(5)}`;
 
@@ -31,4 +31,19 @@ test('Google’s own reason reaches Admin', () => {
   assert.equal(googleRefusal(429, '', good).stop, false);
   assert.equal(googleRefusal(500, '<html>', good).note, 'Google answered with error 500');
   assert.ok(!googleRefusal(400, reply('OTHER', `Bad ${good}`), good).note.includes('AIza'));
+});
+
+test('other things people paste are named', () => {
+  for (const [key, word] of [['PASTE_YOUR_KEY_HERE', 'example text'], ['AIza••••••••', 'Part of it'], ['••••••••••••', 'Show key'], ['2f1c0a9e-1111-4222-8333-123456789abc', 'ID of a key']]) assert.ok(keyProblem(readKey(key)).includes(word), `${key}: ${keyProblem(readKey(key))}`);
+  const said = keyProblem('zq81hiddenpart');
+  assert.ok(said.includes('"zq8"') && said.includes('14 characters') && !said.includes('hidden'));
+});
+
+test('an edited settings file beats the old copy a restart keeps, and a real key beats a broken one', () => {
+  const file = `A=1\nGOOGLE_TTS_API_KEY=old\n#GOOGLE_TTS_API_KEY=no\nMY_GOOGLE_TTS_API_KEY=no\n GOOGLE_TTS_API_KEY = "${good}"\r\n`;
+  assert.equal(readKey(envValue(file, 'GOOGLE_TTS_API_KEY')), good);
+  assert.equal(envValue('', 'GOOGLE_TTS_API_KEY'), '');
+  assert.equal(bestKey([undefined, 'broken', good]), good);
+  assert.equal(bestKey(['', 'broken', 'also broken']), 'broken');
+  assert.equal(bestKey([]), '');
 });
