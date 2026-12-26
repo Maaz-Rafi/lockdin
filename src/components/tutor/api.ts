@@ -1,17 +1,18 @@
 import { hubFetch } from '@/components/hub/ui';
+import type { Marking } from '@/lib/guide/answer-marking.mjs';
 import type { Beat, SessionState, Show, TutorSession } from '@/lib/tutor/types';
 
 export type CatalogChapter = { id: string; number: number; name: string; topics: string[] };
 export type CatalogSubject = { id: string; name: string; chapters: CatalogChapter[] };
 export type PastBoard = { id: string; title: string; subject: string; topics: number; done: number; updatedAt: string };
-export type Catalog = { subjects: CatalogSubject[]; sessions: PastBoard[]; access: { premium: boolean; freeUnit: string | null } };
+export type Catalog = { subjects: CatalogSubject[]; sessions: PastBoard[]; /** Boards of other semesters, kept but not listed. */ otherSemester?: number; access: { premium: boolean; freeUnit: string | null } };
 
-const send = async <T,>(url: string, method: string, input?: object): Promise<T> => {
+const send = async <T,>(url: string, method: string, input?: object, wait = 45000): Promise<T> => {
   const response = await fetch(url, {
     method,
     headers: { 'Content-Type': 'application/json' },
     body: input ? JSON.stringify(input) : undefined,
-    signal: AbortSignal.timeout(45000),
+    signal: AbortSignal.timeout(wait),
   }).catch(() => {
     throw new Error('Your internet blinked. Check the connection and try again.');
   });
@@ -25,7 +26,9 @@ export const startBoard = (chapters: string[]) => send<TutorSession>('/api/guide
 export const openBoard = (id: string) => send<TutorSession>(`/api/guide/tutor/sessions/${id}`, 'GET');
 export const deleteBoard = (id: string) => send(`/api/guide/tutor/sessions/${id}`, 'DELETE');
 export const askDoubt = (input: { topicId: string; after: number; question?: string; quick?: string }) =>
-  send<{ id: string; beats: Beat[]; reused: boolean }>('/api/guide/tutor/doubt', 'POST', input);
+  send<{ id: string; beats: Beat[]; reused: boolean }>('/api/guide/tutor/doubt', 'POST', input, 58000);
+export const markAnswer = (input: { topicId: string; n: number; answer: string; preview?: boolean }) =>
+  send<{ marking?: Marking; help?: Beat }>('/api/guide/tutor/write', 'POST', input, 58000);
 
 /** Also works while the page is closing. */
 export const saveBoard = (id: string, state: SessionState) =>

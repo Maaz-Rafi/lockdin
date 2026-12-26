@@ -2,6 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Calendar, Layers } from 'lucide-react';
+import { currentSemesterId, openingSemester, semestersOf } from './admin-semester.mjs';
 
 export interface AdminBatchItem {
   id: string;
@@ -46,6 +47,18 @@ interface AdminSemesterContextValue {
 
 const STORAGE_KEY = 'lockdin-admin-semester';
 const BATCH_STORAGE_KEY = 'lockdin-admin-batch';
+/** The batch's current semester when the pick was made. */
+const SEEN_STORAGE_KEY = 'lockdin-admin-semester-seen';
+
+const remember = (batch: string, semester: string, seen: string) => {
+  try {
+    window.localStorage.setItem(BATCH_STORAGE_KEY, batch);
+    window.localStorage.setItem(STORAGE_KEY, semester);
+    window.localStorage.setItem(SEEN_STORAGE_KEY, seen);
+  } catch {
+    // A private window may refuse storage. The picker still works for this visit.
+  }
+};
 
 const AdminSemesterContext = createContext<AdminSemesterContextValue>({
   batches: [],
@@ -79,32 +92,16 @@ export function AdminSemesterProvider({ children }: { children: React.ReactNode 
       setSemesters(sems);
       setAssignments(assigns);
 
-      const savedBatch =
-        typeof window !== 'undefined' ? window.localStorage.getItem(BATCH_STORAGE_KEY) : null;
-      const validSavedBatch =
-        savedBatch && (savedBatch === 'all' || loadedBatches.some((b) => b.id === savedBatch))
-          ? savedBatch
-          : loadedBatches[0]?.id ?? 'all';
-      setSelectedBatchState(validSavedBatch);
-
-      const saved =
-        typeof window !== 'undefined' ? window.localStorage.getItem(STORAGE_KEY) : null;
-      const validSaved =
-        saved &&
-        (saved === 'all' || saved === 'unassigned' || sems.some((s) => s.id === saved));
-      if (validSaved && saved) {
-        setSelectedState(saved);
-      } else {
-        const activeBatch = loadedBatches.find((b) => b.id === validSavedBatch);
-        const latest =
-          (activeBatch?.current_semester_id
-            ? sems.find((s) => s.id === activeBatch.current_semester_id)
-            : null) ??
-          sems.find((s) => s.is_current && s.status === 'published') ??
-          sems.find((s) => s.status === 'published') ??
-          sems[0];
-        setSelectedState(latest ? latest.id : 'all');
-      }
+      const start = openingSemester({
+        batches: loadedBatches,
+        semesters: sems,
+        batch: window.localStorage.getItem(BATCH_STORAGE_KEY),
+        semester: window.localStorage.getItem(STORAGE_KEY),
+        seen: window.localStorage.getItem(SEEN_STORAGE_KEY),
+      });
+      setSelectedBatchState(start.batch);
+      setSelectedState(start.semester);
+      remember(start.batch, start.semester, start.now);
     } catch {
       // Non-blocking
     }
@@ -117,41 +114,24 @@ export function AdminSemesterProvider({ children }: { children: React.ReactNode 
 
   const setSelectedBatch = useCallback(
     (value: string) => {
+      const now = currentSemesterId(batches, semesters, value);
+      const semester = value === 'all' ? selectedSemester : now || 'all';
       setSelectedBatchState(value);
-      try {
-        window.localStorage.setItem(BATCH_STORAGE_KEY, value);
-      } catch {
-        // ignore storage errors
-      }
-      if (value !== 'all') {
-        const batch = batches.find((b) => b.id === value);
-        if (batch?.current_semester_id) {
-          setSelectedState(batch.current_semester_id);
-          try {
-            window.localStorage.setItem(STORAGE_KEY, batch.current_semester_id);
-          } catch {
-            // ignore
-          }
-        }
-      }
+      setSelectedState(semester);
+      remember(value, semester, now);
     },
-    [batches],
+    [batches, semesters, selectedSemester],
   );
 
-  const setSelectedSemester = useCallback((value: string) => {
-    setSelectedState(value);
-    try {
-      window.localStorage.setItem(STORAGE_KEY, value);
-    } catch {
-      // ignore storage errors
-    }
-  }, []);
+  const setSelectedSemester = useCallback(
+    (value: string) => {
+      setSelectedState(value);
+      remember(selectedBatch, value, currentSemesterId(batches, semesters, selectedBatch));
+    },
+    [batches, semesters, selectedBatch],
+  );
 
-  const scopedSemesters = useMemo(() => {
-    if (selectedBatch === 'all') return semesters;
-    const inBatch = semesters.filter((s) => !s.batch_id || s.batch_id === selectedBatch);
-    return inBatch.length ? inBatch : semesters;
-  }, [semesters, selectedBatch]);
+  const scopedSemesters = useMemo(() => semestersOf(semesters, selectedBatch), [semesters, selectedBatch]);
 
   const linkedSubjectIdsAll = useMemo(
     () => new Set(assignments.map((a) => a.subject_id)),

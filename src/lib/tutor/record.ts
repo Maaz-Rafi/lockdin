@@ -1,7 +1,7 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { FIXED_LINES } from './lesson.mjs';
+import { FIXED_LINES, lessonLines } from './lesson.mjs';
 import type { Lesson } from './types';
 import { bookGoogle, makeLine, readyVoices, savedVoice, spoken, voiceFor, type Voice } from './voice';
 
@@ -14,11 +14,6 @@ export type Recording = { db: SupabaseClient; unitId: string; jobId: string; ver
 
 const PAYER = { shared: 'tutor:voice' };
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-export const lessonLines = (lesson: Lesson) => [
-  ...lesson.beats.map((beat) => beat.say),
-  ...lesson.quiz.flatMap((item) => [item.q, item.right, item.wrong.say]),
-];
 
 export async function claimRecording(db: SupabaseClient, unitId: string, version: number): Promise<Recording | null> {
   const jobId = randomUUID();

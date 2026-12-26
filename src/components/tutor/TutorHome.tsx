@@ -166,6 +166,7 @@ export function TutorHome({ fontClass }: { fontClass: string }) {
                 ))}
               </ul>
             ) : <p className={styles.hint}>Nothing here yet. Your first board is one tap away.</p>}
+            {Boolean(catalog?.otherSemester) && <p className={styles.hint}>{catalog!.otherSemester} from another semester {catalog!.otherSemester === 1 ? 'is' : 'are'} hidden. Switch your semester in <Link href="/settings">Settings</Link> to see {catalog!.otherSemester === 1 ? 'it' : 'them'}.</p>}
             {error && <p className={styles.error} role="alert">{error}</p>}
           </aside>
         </div>

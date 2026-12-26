@@ -2,14 +2,14 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowUp, LoaderCircle, Play, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { MAX_BEATS, MOODS } from '@/lib/tutor/lesson.mjs';
 import type { Beat, Lesson, Question, TutorSession } from '@/lib/tutor/types';
 import { Player } from '../Player';
 import tutorStyles from '../tutor.module.css';
 import { unlockVoice } from '../useVoice';
+import { newQuestion, newWritten, QuestionFields, WrittenFields } from './QuestionFields';
 import { ShowEditor } from './ShowEditor';
 import { adminTutor, box, button, field, FILE_NAMES, primary, problem, rupees, type AdminTopic, type ChapterDetail } from './api';
-
-const MOODS = ['talking', 'pointing', 'hyped', 'thinking', 'smirk', 'concerned', 'happy', 'thumbsup'];
 
 export function ChapterEditor({ unitId, fontClass, onBack }: { unitId: string; fontClass: string; onBack: () => void }) {
   const [data, setData] = useState<ChapterDetail | null>(null);
@@ -78,11 +78,24 @@ export function ChapterEditor({ unitId, fontClass, onBack }: { unitId: string; f
     await refresh();
     return 'Published with captions only, because no voice is set up yet. Students can start this chapter now.';
   };
+  /** The rewrite runs on the server. Leaving this page does not stop it. */
+  const waitForRewrite = async () => {
+    for (;;) {
+      await new Promise((resolve) => setTimeout(resolve, 4000));
+      const now = await adminTutor<ChapterDetail>(unitId).catch(() => null);
+      if (!now || now.status === 'running') continue;
+      if (now.error) throw new Error(now.error);
+      setData(now);
+      show(now.topics.find((topic) => topic.id === picked) ?? now.topics[0]);
+      return 'Rewritten.';
+    }
+  };
   const change = (lesson: Partial<Lesson>, title?: string) => {
     setDraft((before) => before && { title: title ?? before.title, lesson: { ...before.lesson, ...lesson } });
     setDirty(true);
   };
   const setBeat = (n: number, patch: Partial<Beat>) => change({ beats: draft!.lesson.beats.map((beat, i) => (i === n ? { ...beat, ...patch } : beat)) });
+  const setWarm = (n: number, patch: Partial<Question>) => change({ warm: (draft!.lesson.warm ?? []).map((item, i) => (i === n ? { ...item, ...patch } : item)) });
   const setQuiz = (n: number, patch: Partial<Question>) => change({ quiz: draft!.lesson.quiz.map((item, i) => (i === n ? { ...item, ...patch } : item)) });
   /** Circles point at a line by its number, so they follow the line when lines move. */
   const reorder = (order: number[]) => change({
@@ -102,6 +115,13 @@ export function ChapterEditor({ unitId, fontClass, onBack }: { unitId: string; f
     );
 
   const order = draft?.lesson.beats.map((_, i) => i) ?? [];
+  const current = data?.topics.find((topic) => topic.id === picked);
+  const taught = (topic: AdminTopic) => {
+    const known = topic.points.filter((point) => point.taught !== null).length;
+    return known ? `${topic.points.filter((point) => point.taught).length} of ${topic.points.length} points taught` : `${topic.points.length} points`;
+  };
+  const points = data?.topics.flatMap((topic) => topic.points) ?? [];
+  const missing = data?.topics.filter((topic) => topic.points.some((point) => point.taught === false)) ?? [];
   const topicDoubts = data?.doubts.filter((doubt) => doubt.topic_id === picked) ?? [];
 
   return (
@@ -115,9 +135,15 @@ export function ChapterEditor({ unitId, fontClass, onBack }: { unitId: string; f
             <p className="text-sm text-[var(--text-2)]">
               {data.live ? 'Live for students.' : data.everLive ? 'New version, not live yet. Students still see the old one.' : 'Not live yet.'}{' '}
               Writing cost {rupees(data.writeInr)}, voice {data.voiceChars.toLocaleString('en-IN')} characters (₹0 on Google, or about {rupees(data.voiceInr)} on DeepInfra), once for everybody.
-              {data.sources?.length ? ` Made from ${data.sources.map((source) => FILE_NAMES[source.letter] ?? source.title).join(', ')}.` : ''}
+              {data.sources?.length ? ` Made from ${[...new Set(data.sources.map((source) => FILE_NAMES[source.letter] ?? source.title))].join(', ')}.` : ''}
             </p>
           </div>
+          {points.length > 0 && (
+            <p className="w-full text-sm">
+              <b>{points.filter((point) => point.taught !== false).length} of {points.length} points</b> from your files and syllabus are taught, in {data.topics.length} topics.
+              {missing.length > 0 && ` Still missing something: ${missing.map((topic) => topic.title).join(', ')}. Open the topic and press Rewrite with AI, or add a line yourself.`}
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
             {data.live && <button type="button" className={button} disabled={Boolean(busy)} onClick={() => void run('record', () => goLive('record'))}>Record the voice again</button>}
             {data.live && <button type="button" className={button} disabled={Boolean(busy)} onClick={() => void run('hide', async () => { await saveDraft(); await adminTutor(unitId, { action: 'hide' }); await refresh(); return 'Hidden. Students can no longer start this chapter.'; })}>Hide from students</button>}
@@ -169,10 +195,39 @@ export function ChapterEditor({ unitId, fontClass, onBack }: { unitId: string; f
                 <button type="button" className={primary} disabled={Boolean(busy) || !dirty} onClick={() => void run('save', async () => { await saveDraft(); await refresh(); return 'Saved.'; })}>{busy === 'save' ? 'Saving…' : 'Save changes'}</button>
                 {confirm === 'rewrite' && (
                   <div className="flex w-full flex-wrap items-center gap-3 rounded-lg bg-[var(--accent-soft)] p-3 text-sm text-[var(--on-accent-soft)]">
-                    <p className="flex-1 basis-60">The AI writes this one topic again and replaces what is here. It takes about a minute.{data.live ? ' Students see it straight away.' : ''}</p>
-                    <button type="button" className={primary} onClick={() => { setConfirm(null); void run('rewrite', async () => { await adminTutor(unitId, { action: 'rewrite', topicId: picked }); await refresh(); return 'Rewritten.'; }); }}>Yes, rewrite it</button>
+                    <p className="flex-1 basis-60">The AI writes this one topic again and replaces what is here. It takes 2 to 5 minutes and costs about ₹1 to ₹3.{data.live ? ' Students see the new one as soon as it is done.' : ''}</p>
+                    <button type="button" className={primary} onClick={() => { setConfirm(null); void run('rewrite', async () => { await adminTutor(unitId, { action: 'rewrite', topicId: picked }); return waitForRewrite(); }); }}>Yes, rewrite it</button>
                   </div>
                 )}
+              </section>
+
+              {current && current.points.length > 0 && (
+                <details className={`${box} text-sm`}>
+                  <summary className="cursor-pointer font-semibold">What this topic covers ({taught(current)})</summary>
+                  <ul className="mt-2 space-y-1">
+                    {current.points.map((point, i) => (
+                      <li key={i} className="flex gap-2">
+                        <span aria-hidden="true">{point.taught === false ? '✗' : point.taught ? '✓' : '•'}</span>
+                        <span className={point.taught === false ? 'text-[var(--danger-text)]' : ''}>
+                          {point.text}
+                          <span className="text-[var(--text-2)]">{point.syllabus ? ' · in the syllabus' : ''}{point.web ? ' · not in your files' : ''}{point.taught === false ? ' · not taught yet' : ''}</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  {Boolean(draft.lesson.sources?.length) && (
+                    <p className="mt-3">Web pages used: {draft.lesson.sources!.map((source, i) => <span key={source.url}>{i > 0 && ', '}<a className="underline" href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a></span>)}</p>
+                  )}
+                </details>
+              )}
+
+              <section className={`${box} space-y-4`}>
+                <h2 className="font-semibold">Guess first, before the lesson</h2>
+                {(draft.lesson.warm ?? []).map((item, n) => (
+                  <QuestionFields key={n} name={`warm-${n}`} title={`Guess ${n + 1}`} item={item} onChange={(patch) => setWarm(n, patch)}
+                    onRemove={() => change({ warm: draft.lesson.warm!.filter((_, i) => i !== n) })} />
+                ))}
+                {(draft.lesson.warm?.length ?? 0) < 3 && <button type="button" className={button} onClick={() => change({ warm: [...(draft.lesson.warm ?? []), newQuestion()] })}><Plus size={16} aria-hidden="true" /> Add a guess</button>}
               </section>
 
               <ol className="space-y-3">
@@ -187,9 +242,15 @@ export function ChapterEditor({ unitId, fontClass, onBack }: { unitId: string; f
                         <button type="button" className={button} disabled={!n} aria-label={`Move line ${n + 1} up`} onClick={() => reorder(order.map((v) => (v === n ? n - 1 : v === n - 1 ? n : v)))}><ArrowUp size={16} aria-hidden="true" /></button>
                         <button type="button" className={button} disabled={n === order.length - 1} aria-label={`Move line ${n + 1} down`} onClick={() => reorder(order.map((v) => (v === n ? n + 1 : v === n + 1 ? n : v)))}><ArrowDown size={16} aria-hidden="true" /></button>
                         <button type="button" className={button} disabled={order.length <= 3} aria-label={`Delete line ${n + 1}`} onClick={() => reorder(order.filter((v) => v !== n))}><Trash2 size={16} aria-hidden="true" /></button>
-                        <button type="button" className={button} disabled={order.length >= 16} aria-label={`Add a line after ${n + 1}`} onClick={() => reorder([...order.slice(0, n + 1), -1, ...order.slice(n + 1)])}><Plus size={16} aria-hidden="true" /></button>
+                        <button type="button" className={button} disabled={order.length >= MAX_BEATS} aria-label={`Add a line after ${n + 1}`} onClick={() => reorder([...order.slice(0, n + 1), -1, ...order.slice(n + 1)])}><Plus size={16} aria-hidden="true" /></button>
                       </div>
                       {beat.point && <p className="text-sm text-[var(--text-2)]">Also {beat.point.style === 'circle' ? 'circles' : 'underlines'} line {beat.point.beat + 1}. <button type="button" className="underline" onClick={() => setBeat(n, { point: undefined })}>Remove</button></p>}
+                    </div>
+                    {/* The check comes last on phones and spans both columns on a computer. */}
+                    <div className="order-last lg:col-span-2">
+                      {beat.check
+                        ? <QuestionFields name={`check-${n}`} title="Quick check after this line" item={beat.check} onChange={(patch) => setBeat(n, { check: { ...beat.check!, ...patch } })} onRemove={() => setBeat(n, { check: undefined })} />
+                        : <button type="button" className="text-sm underline" onClick={() => setBeat(n, { check: newQuestion() })}>Ask a quick question after this line</button>}
                     </div>
                     <ShowEditor
                       show={beat.show}
@@ -204,19 +265,21 @@ export function ChapterEditor({ unitId, fontClass, onBack }: { unitId: string; f
               <section className={`${box} space-y-4`}>
                 <h2 className="font-semibold">Quiz after this topic</h2>
                 {draft.lesson.quiz.map((item, n) => (
-                  <fieldset key={n} className="grid gap-2 border-t border-[var(--line)] pt-3">
-                    <label className="grid gap-1 text-sm text-[var(--text-2)]">Question {n + 1}<textarea className={`${field} text-[var(--text)]`} rows={2} value={item.q} onChange={(event) => setQuiz(n, { q: event.target.value })} /></label>
-                    {item.options.map((option, i) => (
-                      <div key={i} className="flex items-center gap-2">
-                        <input type="radio" name={`right-${n}`} checked={item.answer === i} onChange={() => setQuiz(n, { answer: i })} aria-label={`Option ${i + 1} is right`} />
-                        <input aria-label={`Option ${i + 1}`} className={field} value={option} onChange={(event) => setQuiz(n, { options: item.options.map((old, k) => (k === i ? event.target.value : old)) })} />
-                      </div>
-                    ))}
-                    <label className="grid gap-1 text-sm text-[var(--text-2)]">When right, Lockie says<input className={`${field} text-[var(--text)]`} value={item.right} onChange={(event) => setQuiz(n, { right: event.target.value })} /></label>
-                    <label className="grid gap-1 text-sm text-[var(--text-2)]">When wrong, Lockie explains<textarea className={`${field} text-[var(--text)]`} rows={3} value={item.wrong.say} onChange={(event) => setQuiz(n, { wrong: { ...item.wrong, say: event.target.value } })} /></label>
-                    {draft.lesson.quiz.length > 1 && <button type="button" className={`${button} w-fit`} onClick={() => change({ quiz: draft.lesson.quiz.filter((_, i) => i !== n) })}>Remove question</button>}
-                  </fieldset>
+                  <QuestionFields key={n} name={`right-${n}`} title={`Question ${n + 1}`} item={item} onChange={(patch) => setQuiz(n, patch)}
+                    onRemove={draft.lesson.quiz.length > 1 ? () => change({ quiz: draft.lesson.quiz.filter((_, i) => i !== n) }) : undefined} />
                 ))}
+                {draft.lesson.quiz.length < 5 && <button type="button" className={button} onClick={() => change({ quiz: [...draft.lesson.quiz, newQuestion()] })}><Plus size={16} aria-hidden="true" /> Add a question</button>}
+              </section>
+
+              <section className={`${box} space-y-4`}>
+                <h2 className="font-semibold">Written question</h2>
+                <p className="text-sm text-[var(--text-2)]">Students answer this in their own words and get marks and feedback.</p>
+                {(draft.lesson.write ?? []).map((item, n) => (
+                  <WrittenFields key={n} item={item}
+                    onChange={(patch) => change({ write: draft.lesson.write!.map((old, i) => (i === n ? { ...old, ...patch } : old)) })}
+                    onRemove={() => change({ write: draft.lesson.write!.filter((_, i) => i !== n) })} />
+                ))}
+                {!draft.lesson.write?.length && <button type="button" className={button} onClick={() => change({ write: [newWritten()] })}><Plus size={16} aria-hidden="true" /> Add a written question</button>}
               </section>
 
               {topicDoubts.length > 0 && (

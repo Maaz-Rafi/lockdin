@@ -5,18 +5,20 @@ import { SKETCH_NAMES } from '@/lib/tutor/icons.mjs';
 import { button, field } from './api';
 
 const KINDS: Array<[string, string]> = [
-  ['none', 'Nothing on the board'], ['title', 'Big heading'], ['note', 'Sentence'], ['exam', 'Exam line (green box)'], ['define', 'Word and meaning'],
+  ['none', 'Nothing on the board'], ['title', 'Big heading'], ['note', 'Sentence'], ['exam', 'Exam line (green box)'], ['trick', 'Memory trick'], ['tree', 'Tree (types and parts)'], ['define', 'Word and meaning'],
   ['list', 'Bullet points'], ['steps', 'Numbered steps'], ['formula', 'Formula'], ['table', 'Table'], ['sketch', 'Hand sketch'], ['picture', 'AI picture'],
 ];
 
 /** Starts the new kind with the words that are already there, so nothing typed is thrown away. */
 const blank = (kind: string, old?: Show): Show | undefined => {
-  const words = !old ? '' : 'text' in old ? old.text : 'meaning' in old ? old.meaning : 'title' in old ? old.title : old.caption;
+  const words = !old ? '' : 'text' in old ? old.text : 'meaning' in old ? old.meaning : 'title' in old ? old.title : 'root' in old ? old.root : old.caption;
   const items = old && 'items' in old ? old.items.map((item) => (typeof item === 'string' ? item : item.label)) : [words || 'First point'];
   switch (kind) {
     case 'title': case 'note': case 'exam': return { t: kind, text: words || 'Write here' };
     case 'define': return { t: 'define', term: 'Word', meaning: words || 'Its meaning' };
     case 'list': case 'steps': return { t: kind, title: '', items };
+    case 'trick': return { t: 'trick', text: words || 'The trick', items, meaning: '' };
+    case 'tree': return { t: 'tree', root: words || 'Main idea', branches: [{ label: 'First type', items: [] }, { label: 'Second type', items: [] }] };
     case 'formula': return { t: 'formula', text: words || 'A = B + C', meaning: '' };
     case 'table': return { t: 'table', title: '', head: ['First', 'Second'], rows: [['', '']] };
     case 'sketch': return { t: 'sketch', title: '', items: items.slice(0, 4).map((label) => ({ icon: 'idea', label })), link: 'arrow' };
@@ -54,6 +56,25 @@ export function ShowEditor({ show, onChange, onRedraw, redrawing }: {
       {show && (show.t === 'title' || show.t === 'note' || show.t === 'exam') && text('Text', show.text, (value) => ({ ...show, text: value }), show.t !== 'title')}
       {show?.t === 'define' && <>{text('Word', show.term, (term) => ({ ...show, term }))}{text('Meaning', show.meaning, (meaning) => ({ ...show, meaning }), true)}</>}
       {show?.t === 'formula' && <>{text('Formula', show.text, (value) => ({ ...show, text: value }))}{text('What it means', show.meaning, (meaning) => ({ ...show, meaning }))}</>}
+      {show?.t === 'trick' && (
+        <>
+          {text('The trick, in one line', show.text, (value) => ({ ...show, text: value }))}
+          {text('What each part stands for, one per line', show.items.join('\n'), (value) => ({ ...show, items: lines(value) }), true)}
+          {text('Extra line (optional)', show.meaning, (meaning) => ({ ...show, meaning }))}
+        </>
+      )}
+      {show?.t === 'tree' && (
+        <>
+          {text('Main idea', show.root, (root) => ({ ...show, root }))}
+          {text('One branch per line, like: Type: point, point', show.branches.map((branch) => branch.label + (branch.items.length ? `: ${branch.items.join(', ')}` : '')).join('\n'), (value) => ({
+            ...show,
+            branches: lines(value).map((row) => {
+              const cut = row.indexOf(':');
+              return cut < 0 ? { label: row, items: [] } : { label: row.slice(0, cut), items: row.slice(cut + 1).split(',').map((item) => item.replace(/^ /, '')) };
+            }),
+          }), true)}
+        </>
+      )}
       {(show?.t === 'list' || show?.t === 'steps') && (
         <>{text('Heading (optional)', show.title, (title) => ({ ...show, title }))}{text('One point per line', show.items.join('\n'), (value) => ({ ...show, items: lines(value) }), true)}</>
       )}

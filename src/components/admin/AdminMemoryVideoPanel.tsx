@@ -46,7 +46,8 @@ export function AdminMemoryVideoPanel({ subjects }: { subjects: SubjectOption[] 
   const [errMsg, setErrMsg] = useState('');
 
   const filteredSubjects = subjects.filter((s) => matchesSubject(s.id));
-  const [subjectId, setSubjectId] = useState('');
+  const [picked, setSubjectId] = useState('');
+  const subjectId = filteredSubjects.some((item) => item.id === picked) ? picked : (filteredSubjects[0]?.id ?? '');
 
   const [memForm, setMemForm] = useState({
     title: '',
@@ -83,14 +84,8 @@ export function AdminMemoryVideoPanel({ subjects }: { subjects: SubjectOption[] 
   }, []);
 
   useEffect(() => {
-    loadAll();
+    void Promise.resolve().then(loadAll);
   }, [loadAll]);
-
-  useEffect(() => {
-    if (!subjectId && filteredSubjects[0]?.id) {
-      setSubjectId(filteredSubjects[0].id);
-    }
-  }, [filteredSubjects, subjectId]);
 
   const flash = (msg: string) => {
     setErrMsg('');

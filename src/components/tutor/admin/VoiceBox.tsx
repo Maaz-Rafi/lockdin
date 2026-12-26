@@ -41,14 +41,29 @@ export function VoiceBox({ voices }: { voices: Overview['voices'] }) {
     google.ready && share >= 0.7 && (puck.ready
       ? `Google is ${Math.min(100, Math.round(share * 100))}% used. DeepInfra takes over when it runs out, so make sure it has credit.`
       : `Google is ${Math.min(100, Math.round(share * 100))}% used. After that, new lines are captions only until ${day(usage.resetAt)}. Add DeepInfra to keep the voice on.`),
-    google.note && `Google: last problem was "${google.note}"`,
-    puck.note && `DeepInfra: last problem was "${puck.note}"`,
+    puck.note && `DeepInfra voice: ${puck.note}`,
   ].filter(Boolean) as string[];
 
   return (
     <section className={`${box} space-y-3`} aria-labelledby="voice-title">
       <h2 id="voice-title" className="text-lg font-semibold">Lockie’s voice</h2>
       {warnings.map((text) => <p key={text} className="rounded-lg bg-[var(--accent-soft)] p-3 text-sm text-[var(--on-accent-soft)]">{text}</p>)}
+      {google.note && (
+        <div className="space-y-2 rounded-lg bg-[var(--danger-soft)] p-3 text-sm text-[var(--danger-text)]">
+          <p className="font-medium">Google voice is not working. {google.note}</p>
+          <details>
+            <summary className="cursor-pointer font-medium">How to fix it</summary>
+            <ol className="mt-2 list-decimal space-y-1 pl-5">
+              <li>Open <a className="underline" href="https://console.cloud.google.com/apis/library/texttospeech.googleapis.com" target="_blank" rel="noreferrer">Cloud Text-to-Speech API</a>, pick your project at the top, and press Enable.</li>
+              <li>Open <a className="underline" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer">Credentials</a>, press Create credentials, then API key.</li>
+              <li>Under API restrictions choose Cloud Text-to-Speech API. Leave Application restrictions on None. Do not tick “Authenticate API calls through a service account”.</li>
+              <li>Copy the whole key. It starts with AIza and has 39 characters.</li>
+              <li>On the server, replace the GOOGLE_TTS_API_KEY line in the settings file. Do not add a second line. Then restart the site.</li>
+              <li>Come back here and press Test Google voice.</li>
+            </ol>
+          </details>
+        </div>
+      )}
       <div className="grid gap-4 md:grid-cols-2">
         <div className="space-y-2">
           <p className="text-sm font-medium">1. Google voice (Indian English, free) {google.ready ? '' : '· not set up'}</p>

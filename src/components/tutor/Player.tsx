@@ -6,10 +6,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUp, Check, ChevronRight, CirclePlay, ListTree, LoaderCircle, Lock, LogOut, Pause, Play, RotateCcw, SkipForward, Volume2, VolumeX, X,
 } from 'lucide-react';
-import { FIXED_LINES } from '@/lib/tutor/lesson.mjs';
-import type { Beat, SessionState, Show, TopicProgress, TutorDoubt, TutorSession, TutorTopic } from '@/lib/tutor/types';
+import { FIXED_LINES, MAX_WRITTEN, questionAt } from '@/lib/tutor/lesson.mjs';
+import type { Marking } from '@/lib/guide/answer-marking.mjs';
+import type { Beat, Question, SessionState, Show, TopicProgress, TutorDoubt, TutorSession, TutorTopic } from '@/lib/tutor/types';
 import { ThemeToggle } from '@/components/theme/ThemeProvider';
-import { askDoubt, pictureUrl, saveBoard, voiceUrl } from './api';
+import { askDoubt, markAnswer, pictureUrl, saveBoard, voiceUrl } from './api';
 import { Board, type Block, type BoardHandle } from './Board';
 import { useVoice } from './useVoice';
 import styles from './tutor.module.css';
@@ -33,8 +34,11 @@ type Phase =
   | { name: 'lesson' }
   | { name: 'thinking' }
   | { name: 'answered'; error?: string }
-  | { name: 'quiz'; n: number; wrong: number[]; right?: boolean; busy?: boolean }
-  | { name: 'done'; right: number; total: number };
+  /** w: guess before the lesson. c: quick check inside it, after line n. q: the quiz at the end. */
+  | { name: 'quiz'; kind: Kind; n: number; wrong: number[]; right?: boolean; busy?: boolean }
+  | { name: 'write'; busy?: boolean; marking?: Marking; help?: boolean; error?: string }
+  | { name: 'done'; right: number; total: number; marks?: number; outOf?: number };
+type Kind = 'w' | 'c' | 'q';
 
 const SPEEDS = [1, 1.25, 1.5, 0.8];
 const CHIPS = [
@@ -42,6 +46,7 @@ const CHIPS = [
   ['example', 'Real example'],
   ['exam', 'What to write in exam'],
 ] as const;
+const points = (n: number) => String(Math.round(n * 10) / 10);
 const PRAISE = ['Correct!', 'Ate that.', 'Too easy for you.', 'Exactly.'];
 
 const lessonSteps = (topic: TutorTopic, preview: boolean): Step[] =>
@@ -117,6 +122,7 @@ export function Player({ session, resumed, preview = false, onExit }: {
   const [speed, setSpeed] = useState(0);
   const [drawer, setDrawer] = useState(false);
   const [question, setQuestion] = useState('');
+  const [essay, setEssay] = useState('');
   const [finished, setFinished] = useState(() => new Set(Object.entries(session.state.topics ?? {}).filter(([, value]) => value.done).map(([id]) => id)));
   const [bottom, setBottom] = useState(150);
 
@@ -125,6 +131,9 @@ export function Player({ session, resumed, preview = false, onExit }: {
   const stepsNow = useRef(steps);
   const cursorNow = useRef(cursor);
   const score = useRef(0);
+  /** Topics whose guesses are over, and lines whose check was answered, so neither is asked twice. */
+  const warmed = useRef(new Set(Object.entries(session.state.topics ?? {}).filter(([, value]) => value.warm).map(([id]) => id)));
+  const checked = useRef(new Set<string>());
   const saver = useRef<ReturnType<typeof setTimeout> | null>(null);
   const topicNow = useRef(topic);
   const inkedNow = useRef(inked);
@@ -198,20 +207,24 @@ export function Player({ session, resumed, preview = false, onExit }: {
   const sayFixed = useCallback((name: keyof typeof FIXED_LINES, mood: string, mine: number) =>
     perform({ say: FIXED_LINES[name], mood, url: voiceUrl({ say: name, topic: topicNow.current.id, ...(preview ? { preview: '1' } : {}) }, FIXED_LINES[name], topicNow.current.voice) }, mine), [perform, preview]);
 
-  const readQuestion = useCallback(async (n: number, mine: number) => {
-    const item = topicNow.current.lesson.quiz[n];
-    const pick = (ref: string, text: string) => voiceUrl({ topic: topicNow.current.id, ref, ...(preview ? { preview: '1' } : {}) }, text, topicNow.current.voice);
-    void voice.load(pick(`q${n}r`, item.right));
-    void voice.load(pick(`q${n}w`, item.wrong.say));
-    await perform({ say: item.q, mood: 'smirk', url: pick(`q${n}`, item.q) }, mine);
-  }, [perform, preview, voice]);
+  const lineUrl = useCallback((ref: string, text: string) =>
+    voiceUrl({ topic: topicNow.current.id, ref, ...(preview ? { preview: '1' } : {}) }, text, topicNow.current.voice), [preview]);
+
+  const readQuestion = useCallback(async (kind: Kind, n: number, mine: number) => {
+    const ref = `${kind}${n}`;
+    const item = questionAt(topicNow.current.lesson, ref) as Question | null;
+    if (!item) return;
+    void voice.load(lineUrl(`${ref}r`, item.right));
+    void voice.load(lineUrl(`${ref}w`, item.wrong.say));
+    await perform({ say: item.q, mood: 'smirk', url: lineUrl(ref, item.q) }, mine);
+  }, [lineUrl, perform, voice]);
 
   const startQuiz = useCallback(async () => {
     const mine = ++turn.current;
     voice.stop();
     score.current = 0;
-    setPhase({ name: 'quiz', n: 0, wrong: [] });
-    if (await sayFixed('quiz', 'smirk', mine)) await readQuestion(0, mine);
+    setPhase({ name: 'quiz', kind: 'q', n: 0, wrong: [] });
+    if (await sayFixed('quiz', 'smirk', mine)) await readQuestion('q', 0, mine);
   }, [readQuestion, sayFixed, voice]);
 
   /** Plays from a step to the end of the lesson, or to the end of a doubt's answer. */
@@ -222,7 +235,7 @@ export function Player({ session, resumed, preview = false, onExit }: {
     for (let i = from; i < (until ?? stepsNow.current.length); i++) {
       const step = stepsNow.current[i];
       // A doubt that was already answered is not explained again when the lesson moves on.
-      if (i > from && !until && step.tone === 'doubt' && inkedNow.current.has(step.key)) continue;
+      if (i > from && !until && step.tone && inkedNow.current.has(step.key)) continue;
       cursorNow.current = i;
       setCursor(i);
       setShown((before) => Math.max(before, i + 1));
@@ -231,13 +244,35 @@ export function Player({ session, resumed, preview = false, onExit }: {
       if (step.lesson) store({ beat: step.at + 1 });
       await new Promise((resolve) => setTimeout(resolve, 260));
       if (mine !== turn.current) return;
+      // A quick question about what was just taught. The lesson goes on once it is answered.
+      const spot = `${topicNow.current.id}:${step.at}`;
+      if (step.lesson && !until && topicNow.current.lesson.beats[step.at]?.check && !checked.current.has(spot)) {
+        checked.current.add(spot);
+        setPhase({ name: 'quiz', kind: 'c', n: step.at, wrong: [] });
+        if (await sayFixed('check', 'thinking', mine)) await readQuestion('c', step.at, mine);
+        return;
+      }
     }
     if (until) {
       setPhase({ name: 'answered' });
       return;
     }
     void startQuiz();
-  }, [perform, startQuiz, store, voice]);
+  }, [perform, readQuestion, sayFixed, startQuiz, store, voice]);
+
+  const guessed = useCallback(() => {
+    warmed.current.add(topicNow.current.id);
+    store({ warm: true });
+  }, [store]);
+
+  /** Starts or continues a topic. A fresh one opens with a guess, because a guess makes the answer stick. */
+  const enter = useCallback(async (from: number) => {
+    if (from > 0 || !topicNow.current.lesson.warm?.length || warmed.current.has(topicNow.current.id)) return play(from);
+    const mine = ++turn.current;
+    voice.stop();
+    setPhase({ name: 'quiz', kind: 'w', n: 0, wrong: [] });
+    if (await sayFixed('warm', 'smirk', mine)) await readQuestion('w', 0, mine);
+  }, [play, readQuestion, sayFixed, voice]);
 
   const openTopic = useCallback((at: number, fresh = false) => {
     const next = session.topics[at];
@@ -245,7 +280,11 @@ export function Player({ session, resumed, preview = false, onExit }: {
     turn.current += 1;
     voice.stop();
     topicNow.current = next;
-    if (fresh || progress.current[next.id]?.done) progress.current[next.id] = { ...progress.current[next.id], beat: 0 };
+    setEssay('');
+    if (fresh || progress.current[next.id]?.done) {
+      progress.current[next.id] = { ...progress.current[next.id], beat: 0 };
+      for (const spot of [...checked.current]) if (spot.startsWith(next.id)) checked.current.delete(spot);
+    }
     const state = openAt(next, progress.current[next.id]?.beat ?? 0, fresh ? [] : (answers.current[next.id] ?? []), preview);
     setIndex(at);
     setList(state.steps);
@@ -254,13 +293,13 @@ export function Player({ session, resumed, preview = false, onExit }: {
     setDrawer(false);
     store({}, true);
     // Wait one frame so the new board is on the page before the pen starts.
-    requestAnimationFrame(() => void play(state.reached));
-  }, [play, preview, session.topics, store, voice]);
+    requestAnimationFrame(() => void enter(state.reached));
+  }, [enter, preview, session.topics, store, voice]);
 
   const begin = () => {
     voice.unlock();
     if (cursorNow.current >= stepsNow.current.length) void startQuiz();
-    else void play(cursorNow.current);
+    else void enter(cursorNow.current);
   };
 
   // A new board starts on the Continue tap that opened it.
@@ -268,12 +307,12 @@ export function Player({ session, resumed, preview = false, onExit }: {
   useEffect(() => {
     if (started.current || resumed) return;
     started.current = true;
-    const frame = requestAnimationFrame(() => void play(0));
+    const frame = requestAnimationFrame(() => void enter(0));
     return () => {
       cancelAnimationFrame(frame);
       started.current = false;
     };
-  }, [play, resumed]);
+  }, [enter, resumed]);
 
   const goOn = async () => {
     const mine = ++turn.current;
@@ -326,49 +365,147 @@ export function Player({ session, resumed, preview = false, onExit }: {
     }
   };
 
-  const answer = async (choice: number) => {
-    if (phase.name !== 'quiz' || phase.busy) return;
-    const { n } = phase;
-    const item = topic.lesson.quiz[n];
+  const finish = async (marks?: { marks: number; outOf: number }) => {
     const mine = ++turn.current;
     voice.stop();
-    const url = (ref: string, text: string) => voiceUrl({ topic: topic.id, ref, ...(preview ? { preview: '1' } : {}) }, text, topic.voice);
-    if (choice === item.answer) {
-      if (!phase.wrong.length) score.current += 1;
-      setPhase({ ...phase, right: true, busy: true });
-      void chime(false);
-      if (!(await perform({ say: item.right, mood: 'thumbsup', url: url(`q${n}r`, item.right) }, mine))) return;
-      if (n + 1 < topic.lesson.quiz.length) {
-        setPhase({ name: 'quiz', n: n + 1, wrong: [] });
-        await readQuestion(n + 1, mine);
+    const total = topic.lesson.quiz.length;
+    const right = score.current;
+    const all = new Set([...finished, topic.id]);
+    setPhase({ name: 'done', right, total, ...marks });
+    if (marks) store(marks, true);
+    void chime(true);
+    const chapterOver = session.topics.every((item) => item.chapterId !== topic.chapterId || all.has(item.id));
+    await sayFixed(chapterOver ? 'chapter' : right === total ? 'perfect' : 'passed', 'hyped', mine);
+  };
+
+  /** After a right answer, or a skipped question: the next one, or back to where the lesson was. */
+  const after = async (kind: Kind, n: number, mine: number) => {
+    if (kind === 'w') {
+      if (topic.lesson.warm?.[n + 1]) {
+        setPhase({ name: 'quiz', kind, n: n + 1, wrong: [] });
+        await readQuestion(kind, n + 1, mine);
         return;
       }
-      const total = topic.lesson.quiz.length;
-      const right = score.current;
-      store({ done: true, right, total, beat: topic.lesson.beats.length }, true);
-      const all = new Set([...finished, topic.id]);
-      setFinished(all);
-      setPhase({ name: 'done', right, total });
-      const chapterOver = session.topics.every((item2) => item2.chapterId !== topic.chapterId || all.has(item2.id));
-      void chime(true);
-      await sayFixed(chapterOver ? 'chapter' : right === total ? 'perfect' : 'passed', 'hyped', mine);
+      guessed();
+      if (await sayFixed('start', 'happy', mine)) void play(0);
       return;
     }
-    // Wrong: put the quiz away, explain it another way on the board, then ask the same thing again.
+    if (kind === 'c') {
+      if (cursorNow.current + 1 >= stepsNow.current.length) void startQuiz();
+      else void play(cursorNow.current + 1);
+      return;
+    }
+    if (n + 1 < topic.lesson.quiz.length) {
+      setPhase({ name: 'quiz', kind, n: n + 1, wrong: [] });
+      await readQuestion(kind, n + 1, mine);
+      return;
+    }
+    // The topic counts as done here, also when the student leaves before writing the last answer.
+    store({ done: true, right: score.current, total: topic.lesson.quiz.length, beat: topic.lesson.beats.length }, true);
+    setFinished((before) => new Set([...before, topic.id]));
+    const open = topic.lesson.write?.[0];
+    if (!open) {
+      await finish();
+      return;
+    }
+    setPhase({ name: 'write' });
+    if (await sayFixed('write', 'smirk', mine)) await perform({ say: open.q, mood: 'pointing', url: lineUrl('s0', open.q) }, mine);
+  };
+
+  /** Writes something extra on the board right after the line we are at, and reads it out. */
+  const addStep = async (step: Step, at: number, mine: number) => {
+    const list = [...stepsNow.current];
+    list.splice(at, 0, step);
+    setList(list);
+    setShown((before) => Math.max(before + 1, at + 1));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    return perform(step, mine);
+  };
+
+  const answer = async (choice: number) => {
+    if (phase.name !== 'quiz' || phase.busy) return;
+    const { n, kind } = phase;
+    const ref = `${kind}${n}`;
+    const item = questionAt(topic.lesson, ref) as Question | null;
+    if (!item) return;
+    const mine = ++turn.current;
+    voice.unlock();
+    voice.stop();
+    if (choice === item.answer) {
+      if (kind === 'q' && !phase.wrong.length) score.current += 1;
+      setPhase({ ...phase, right: true, busy: true });
+      if (kind !== 'w') void chime(false);
+      if (await perform({ say: item.right, mood: 'thumbsup', url: lineUrl(`${ref}r`, item.right) }, mine)) await after(kind, n, mine);
+      return;
+    }
     const wrong = [...phase.wrong, choice];
+    if (kind === 'w') {
+      // A guess is allowed to be wrong: show the answer and move on.
+      setPhase({ ...phase, wrong, right: true, busy: true });
+      if (await perform({ say: item.wrong.say, mood: 'smirk', url: lineUrl(`${ref}w`, item.wrong.say) }, mine)) await after(kind, n, mine);
+      return;
+    }
+    // Wrong: put the question away, explain it another way on the board, then ask the same thing again.
     setPhase({ ...phase, wrong, busy: true });
+    const at = kind === 'c' ? cursorNow.current + 1 : stepsNow.current.length;
     const again: Step = {
-      key: `again-${n}-${wrong.length}-${mine}`, say: item.wrong.say, mood: 'concerned', url: url(`q${n}w`, item.wrong.say), at: topic.lesson.beats.length,
-      show: item.wrong.show ?? { t: 'note', text: item.wrong.say }, picture: pictureUrl(item.wrong.show, topic.id, `q${n}`, preview),
+      key: `again-${ref}-${wrong.length}-${mine}`, say: item.wrong.say, mood: 'concerned', url: lineUrl(`${ref}w`, item.wrong.say),
+      at: kind === 'c' ? n : topic.lesson.beats.length,
+      show: item.wrong.show ?? { t: 'note', text: item.wrong.say }, picture: pictureUrl(item.wrong.show, topic.id, ref, preview),
       tone: 'again', label: 'One more time',
     };
-    const list = [...stepsNow.current, again];
-    setList(list);
-    setShown(list.length);
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-    if (!(await perform(again, mine))) return;
-    setPhase({ name: 'quiz', n, wrong });
-    if (await sayFixed('retry', 'happy', mine)) await readQuestion(n, mine);
+    if (!(await addStep(again, at, mine))) return;
+    if (kind === 'c') {
+      cursorNow.current = at;
+      setCursor(at);
+    }
+    setPhase({ name: 'quiz', kind, n, wrong });
+    if (await sayFixed('retry', 'happy', mine)) await readQuestion(kind, n, mine);
+  };
+
+  const skipQuestion = () => {
+    if (phase.name !== 'quiz') return;
+    const mine = ++turn.current;
+    voice.unlock();
+    voice.stop();
+    if (phase.kind === 'w') {
+      guessed();
+      void play(0);
+    } else void after(phase.kind, phase.n, mine);
+  };
+
+  const handIn = async (text: string) => {
+    if (phase.name !== 'write' || phase.busy) return;
+    const mine = ++turn.current;
+    voice.unlock();
+    voice.stop();
+    setPhase({ name: 'write', busy: true });
+    const reading = sayFixed('marking', 'thinking', mine);
+    try {
+      const { marking, help } = await markAnswer({ topicId: topic.id, n: 0, answer: text, ...(preview ? { preview: true } : {}) });
+      await reading;
+      if (mine !== turn.current) return;
+      const base = { key: `mark-${mine}`, at: topic.lesson.beats.length, tone: 'again' as const };
+      if (help || !marking) {
+        setPhase({ name: 'write', help: true });
+        if (help) await addStep({ ...base, say: help.say, mood: help.mood, show: help.show, url: null }, stepsNow.current.length, mine);
+        return;
+      }
+      const share = marking.outOf ? marking.marks / marking.outOf : 0;
+      const line = share >= 0.8 ? 'great' as const : share >= 0.4 ? 'almost' as const : 'learn' as const;
+      const items = [...marking.gotRight.slice(0, 3).map((item) => `**Got it:** ${item}`), ...marking.missing.slice(0, 3).map((item) => `**Add:** ${item}`)];
+      setPhase({ name: 'write', marking });
+      store({ marks: marking.marks, outOf: marking.outOf });
+      if (share >= 0.8) void chime(false);
+      await addStep({
+        ...base, say: FIXED_LINES[line], mood: share >= 0.8 ? 'hyped' : 'happy', label: 'Your written answer',
+        url: voiceUrl({ say: line, topic: topic.id, ...(preview ? { preview: '1' } : {}) }, FIXED_LINES[line], topic.voice),
+        show: items.length ? { t: 'list', title: `${points(marking.marks)} out of ${marking.outOf}`, items } : { t: 'title', text: `${points(marking.marks)} out of ${marking.outOf}` },
+      }, stepsNow.current.length, mine);
+    } catch (error) {
+      await reading;
+      if (mine === turn.current) setPhase({ name: 'write', error: error instanceof Error ? error.message : 'That did not work. Please try again.' });
+    }
   };
 
   const toggle = useCallback(() => {
@@ -380,7 +517,7 @@ export function Player({ session, resumed, preview = false, onExit }: {
   }, [voice]);
 
   const replay = () => {
-    if (phase.name === 'quiz') void readQuestion(phase.n, ++turn.current);
+    if (phase.name === 'quiz') void readQuestion(phase.kind, phase.n, ++turn.current);
     else void play(Math.min(cursorNow.current, stepsNow.current.length - 1));
   };
   const skip = () => {
@@ -424,7 +561,8 @@ export function Player({ session, resumed, preview = false, onExit }: {
 
   const next = session.topics.findIndex((item, i) => i > index && !finished.has(item.id));
   const nextLocked = next >= 0 && Boolean(session.topics[next].locked);
-  const quiz = phase.name === 'quiz' ? topic.lesson.quiz[phase.n] : null;
+  const quiz = phase.name === 'quiz' ? (questionAt(topic.lesson, `${phase.kind}${phase.n}`) as Question | null) : null;
+  const open = phase.name === 'write' ? topic.lesson.write?.[0] : null;
   const cut = Math.round(line.text.length * heard);
   const edge = heard >= 1 ? line.text.length : line.text.lastIndexOf(' ', cut);
   const teaching = phase.name === 'lesson' || phase.name === 'answered' || phase.name === 'thinking';
@@ -462,7 +600,9 @@ export function Player({ session, resumed, preview = false, onExit }: {
 
         {quiz && phase.name === 'quiz' && (
           <div className={styles.quiz} role="group" aria-label="Quick quiz" data-busy={(phase.busy && !phase.right) || undefined}>
-            <p className={styles.count}>Question {phase.n + 1} of {topic.lesson.quiz.length}</p>
+            <p className={styles.count}>
+              {phase.kind === 'w' ? `Just guess, no marks (${phase.n + 1} of ${topic.lesson.warm?.length ?? 1})` : phase.kind === 'c' ? 'Quick check' : `Question ${phase.n + 1} of ${topic.lesson.quiz.length}`}
+            </p>
             <h2>{quiz.q}</h2>
             <div className={styles.options}>
               {quiz.options.map((option, i) => {
@@ -475,14 +615,57 @@ export function Player({ session, resumed, preview = false, onExit }: {
                 );
               })}
             </div>
-            {phase.right && <p className={styles.praise}>{PRAISE[phase.n % PRAISE.length]}</p>}
+            {phase.right && !(phase.kind === 'w' && phase.wrong.length) && <p className={styles.praise}>{phase.kind === 'w' ? 'Good guess!' : PRAISE[phase.n % PRAISE.length]}</p>}
+            {phase.kind !== 'q' && !phase.busy && (
+              <div className={styles.row}><button type="button" className={styles.chip} onClick={skipQuestion} data-testid="tutor-skip-question">{phase.kind === 'w' ? 'Skip, just teach me' : 'Skip this question'}</button></div>
+            )}
+          </div>
+        )}
+
+        {open && phase.name === 'write' && (
+          <div className={styles.quiz} role="group" aria-label="Written question">
+            {!phase.marking && <p className={styles.count}>Write it yourself, {open.marks} marks</p>}
+            <h2>{open.q}</h2>
+            {phase.help ? (
+              <div className={styles.row}><button type="button" className={styles.primary} onClick={() => void finish()}>Back to my board</button></div>
+            ) : phase.marking ? (
+              <>
+                <div className={styles.result} data-testid="tutor-marks">
+                  <p><span className={styles.marks}>{phase.marking.estimated ? 'About ' : ''}{points(phase.marking.marks)} / {phase.marking.outOf}</span> {phase.marking.verdict}</p>
+                  {phase.marking.fixes.length > 0 && (
+                    <ul>{phase.marking.fixes.map((fix, i) => <li key={i}>{fix.said && <>You wrote “{fix.said}”. </>}{fix.problem} {fix.better && <b>Write: {fix.better}</b>}</li>)}</ul>
+                  )}
+                  <details open={phase.marking.marks === 0 || undefined}><summary>The answer that gets full marks</summary><p>{phase.marking.idealAnswer}</p></details>
+                  {phase.marking.examTip && <p><b>Exam tip:</b> {phase.marking.examTip}</p>}
+                </div>
+                <div className={styles.row}>
+                  <button type="button" className={styles.primary} onClick={() => { voice.unlock(); void finish({ marks: phase.marking!.marks, outOf: phase.marking!.outOf }); }} data-testid="tutor-write-done">Continue <ChevronRight size={18} aria-hidden="true" /></button>
+                  <button type="button" className={styles.chip} onClick={() => { turn.current += 1; voice.stop(); setPhase({ name: 'write' }); }}>Write it again</button>
+                </div>
+              </>
+            ) : (
+              <form onSubmit={(event) => { event.preventDefault(); if (essay.trim().length > 2) void handIn(essay); }} style={{ display: 'grid', gap: 10 }}>
+                <textarea value={essay} maxLength={MAX_WRITTEN} rows={4} disabled={phase.busy} onChange={(event) => setEssay(event.target.value)} aria-label="Your answer" placeholder="Write it like you would in the exam. Spelling does not matter here." />
+                {phase.error && <p role="alert" className={styles.error}>{phase.error}</p>}
+                <div className={styles.row}>
+                  <button type="submit" className={styles.primary} disabled={phase.busy || essay.trim().length < 3} data-testid="tutor-hand-in">
+                    {phase.busy && <LoaderCircle size={18} className={styles.spin} aria-hidden="true" />} {phase.busy ? 'Lockie is reading…' : 'Check my answer'}
+                  </button>
+                  <button type="button" className={styles.chip} disabled={phase.busy} onClick={() => void handIn('no idea')}>No idea, show me</button>
+                  <button type="button" className={styles.chip} disabled={phase.busy} onClick={() => { voice.unlock(); void finish(); }}>Skip</button>
+                </div>
+              </form>
+            )}
           </div>
         )}
 
         {phase.name === 'done' && (
           <div className={styles.doneCard}>
             <h2>{next < 0 && finished.size >= session.topics.length ? 'Board cleared. You actually did it! 🎉' : 'Topic done! 🎉'}</h2>
-            <p>{phase.right} of {phase.total} right on the first try.</p>
+            <p>{phase.right} of {phase.total} right on the first try{phase.outOf ? `, and ${points(phase.marks ?? 0)} of ${phase.outOf} marks for your written answer` : ''}.</p>
+            {topic.lesson.sources?.length ? (
+              <details className={styles.hint}><summary>Some of this came from the web</summary>{topic.lesson.sources.map((source) => <a key={source.url} href={source.url} target="_blank" rel="noopener noreferrer nofollow" style={{ display: 'block' }}>{source.title}</a>)}</details>
+            ) : null}
             {nextLocked && <p>That was your free lesson. Next up is <b>{session.topics[next].title}</b>. Premium opens it, and every other topic and chapter too.</p>}
             <div className={styles.row}>
               {nextLocked && <Link href="/premium" className={styles.primary} data-testid="tutor-premium"><Lock size={16} aria-hidden="true" /> Unlock the rest</Link>}

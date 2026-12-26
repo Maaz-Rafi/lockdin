@@ -2,6 +2,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { readCached, writeCached } from './cache';
+import { googleRefusal, keyProblem, readKey } from './google-key.mjs';
 import { openCharge, type Payer } from './ledger';
 import { speakable } from './lesson.mjs';
 
@@ -17,6 +18,7 @@ export type Voice = 'google' | 'puck';
 export type Use = 'chapter' | 'doubt';
 
 const env = (name: string) => process.env[name]?.trim() || '';
+const googleKey = () => readKey(process.env.GOOGLE_TTS_API_KEY);
 const DEEPINFRA = 'https://api.deepinfra.com';
 const KOKORO = 'hexgrad/Kokoro-82M';
 const names: Record<Voice, () => string> = {
@@ -24,7 +26,7 @@ const names: Record<Voice, () => string> = {
   puck: () => env('TUTOR_VOICE') || 'am_puck',
 };
 const configured: Record<Voice, () => boolean> = {
-  google: () => Boolean(env('GOOGLE_TTS_API_KEY')),
+  google: () => Boolean(googleKey()),
   puck: () => Boolean(env('DEEPINFRA_API_KEY') || env('TUTOR_VOICE_URL')),
 };
 export const voiceReady = (voice?: Voice) => (voice ? configured[voice]() : configured.google() || configured.puck());
@@ -33,10 +35,11 @@ export const otherVoice = (voice: Voice): Voice => (voice === 'google' ? 'puck' 
 
 /** A voice that just refused rests for a moment, so students do not wait for it on every line. */
 type Trouble = { until: number; note: string };
-const shared = globalThis as typeof globalThis & { lockieVoiceTrouble?: Partial<Record<Voice, Trouble>> };
+const shared = globalThis as typeof globalThis & { lockieVoiceTrouble?: Partial<Record<Voice, Trouble>>; lockieGoogleWorked?: boolean };
 const trouble = (shared.lockieVoiceTrouble ??= {});
 const resting = (voice: Voice) => (trouble[voice]?.until ?? 0) > Date.now();
-export const voiceNote = (voice: Voice) => trouble[voice]?.note ?? '';
+/** What is wrong right now. A key that cannot work is reported before anyone presses Test. */
+export const voiceNote = (voice: Voice) => trouble[voice]?.note || (voice === 'google' && !shared.lockieGoogleWorked ? keyProblem(googleKey()) : '');
 
 export const spoken = (text: string) => {
   const words = speakable(text).slice(0, 600);
@@ -69,29 +72,28 @@ async function readAudio(response: Response): Promise<Buffer | null> {
   return isMp3(data) ? data : null;
 }
 
-async function refusal(response: Response, company: string): Promise<Reply> {
+async function puckRefusal(response: Response): Promise<Reply> {
   const text = (await response.text().catch(() => '')).slice(0, 2000);
   const http = response.status;
   const note =
-    http === 402 || /balance/i.test(text) ? `${company} has no credit left.`
-      : /API_KEY_INVALID|invalid.*key|key.*invalid/i.test(text) || http === 401 ? `${company} did not accept the key.`
-        : /billing/i.test(text) ? `${company} needs billing switched on for this project.`
-          : /SERVICE_DISABLED|has not been used|is disabled/i.test(text) ? `${company}: the Text-to-Speech API is not switched on for this project.`
-            : http === 403 ? `${company} refused the request. Check what the key is allowed to do.`
-              : http === 429 ? `${company} is busy. Too many lines at once.`
-                : `${company} answered with error ${http}.`;
-  return { audio: null, http, note, stop: [401, 402, 403].includes(http) || /API_KEY_INVALID/.test(text) };
+    http === 402 || /balance/i.test(text) ? 'DeepInfra has no credit left.'
+      : http === 401 || /invalid.*key|key.*invalid/i.test(text) ? 'DeepInfra did not accept the key.'
+        : http === 403 ? 'DeepInfra refused the request. Check what the key is allowed to do.'
+          : http === 429 ? 'DeepInfra is busy. Too many lines at once.'
+            : `DeepInfra answered with error ${http}.`;
+  return { audio: null, http, note, stop: [401, 402, 403].includes(http) };
 }
 
 async function askGoogle(words: string, timeoutMs: number): Promise<Reply> {
   const name = names.google();
   const response = await post(
     env('GOOGLE_TTS_URL') || 'https://texttospeech.googleapis.com/v1/text:synthesize',
-    { 'X-Goog-Api-Key': env('GOOGLE_TTS_API_KEY') },
+    { 'X-Goog-Api-Key': googleKey() },
     { input: { text: words }, voice: { languageCode: name.split('-').slice(0, 2).join('-'), name }, audioConfig: { audioEncoding: 'MP3' } },
     timeoutMs,
   );
-  if (!response.ok) return refusal(response, 'Google');
+  if (!response.ok)
+    return { audio: null, http: response.status, ...googleRefusal(response.status, (await response.text().catch(() => '')).slice(0, 4000), googleKey()) };
   const audio = await readAudio(response);
   return { audio, http: response.status, ...(audio ? {} : { note: 'Google sent no sound back.' }) };
 }
@@ -106,13 +108,13 @@ async function askPuck(words: string, timeoutMs: number): Promise<Reply> {
     const audio = await readAudio(first);
     if (audio || custom) return { audio, http: first.status };
   } else if (custom || ![400, 404, 405, 415, 422].includes(first.status)) {
-    return refusal(first, 'DeepInfra');
+    return puckRefusal(first);
   }
   // Same voice, DeepInfra's own request format.
   const second = await post(`${DEEPINFRA}/v1/inference/${KOKORO}`, headers, {
     text: words, preset_voice: [names.puck()], output_format: 'mp3', speed: 1,
   }, timeoutMs);
-  if (!second.ok) return refusal(second, 'DeepInfra');
+  if (!second.ok) return puckRefusal(second);
   const audio = await readAudio(second);
   return { audio, http: second.status, ...(audio ? {} : { note: 'DeepInfra sent no sound back.' }) };
 }
@@ -156,6 +158,7 @@ export function makeLine(db: SupabaseClient, words: string, voice: Voice, option
       return { audio: null, stop: reply.stop, note: reply.note, http: reply.http };
     }
     delete trouble[voice];
+    if (voice === 'google') shared.lockieGoogleWorked = true;
     return { audio: reply.audio, saved: await writeCached(name, reply.audio) };
   })().finally(() => making.delete(name));
   making.set(name, job);

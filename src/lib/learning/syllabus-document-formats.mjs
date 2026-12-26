@@ -40,11 +40,11 @@ function zipEntries(bytes) {
   return null;
 }
 
-function zipText(bytes, entries, name) {
+function zipText(bytes, entries, name, limit = 1024 * 1024) {
   const entry = entries.get(name);
-  if (!entry || entry.unpacked > 1024 * 1024) return '';
+  if (!entry || entry.unpacked > limit) return '';
   const data = bytes.subarray(entry.start, entry.start + entry.size);
-  const result = entry.method === 0 ? data : inflateRawSync(data, { maxOutputLength: 1024 * 1024 });
+  const result = entry.method === 0 ? data : inflateRawSync(data, { maxOutputLength: limit });
   return result.length === entry.unpacked ? result.toString('utf8') : '';
 }
 
@@ -74,5 +74,32 @@ export function matchesSyllabusFormat(bytes, kind) {
         (tag.includes(`ContentType="${type}"`) || tag.includes(`ContentType='${type}'`))));
   } catch {
     return false;
+  }
+}
+
+const parts = { docx: /^word\/document\.xml$/, pptx: /^ppt\/slides\/slide\d+\.xml$/, xlsx: /^xl\/sharedStrings\.xml$/, odt: /^content\.xml$/ };
+const letters = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+
+/** The words of a Word, PowerPoint, Excel, ODT or text file, one paragraph per line. Empty when it cannot be read. */
+export function syllabusText(bytes, kind) {
+  try {
+    if (kind === 'txt') return new TextDecoder('utf-8', { fatal: true }).decode(bytes).trim();
+    const entries = parts[kind] ? zipEntries(bytes) : null;
+    if (!entries) return '';
+    return [...entries.keys()]
+      .filter((name) => parts[kind].test(name))
+      .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
+      .map((name) => zipText(bytes, entries, name, 8 * 1024 * 1024))
+      .join('\n')
+      .replace(/<\/(?:w:p|a:p|si|text:p|text:h)>|<w:br\b[^>]*>/g, '\n')
+      .replace(/<\/(?:w:tc|a:tc|table:table-cell)>|<w:tab\b[^>]*>/g, ' | ')
+      .replace(/<[^>]*>/g, '')
+      .replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (_, dec, hex, name) =>
+        name ? (letters[name] ?? ' ') : String.fromCodePoint(Math.min(0x10ffff, dec ? Number(dec) : parseInt(hex, 16))))
+      .replace(/[ \t]+/g, ' ')
+      .replace(/(?:\s*\n\s*)+/g, '\n')
+      .trim();
+  } catch {
+    return '';
   }
 }

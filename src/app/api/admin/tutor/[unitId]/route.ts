@@ -1,7 +1,7 @@
 import { after } from 'next/server';
 import { adminContext, audit, body, failure, json, LearningError } from '@/lib/learning/server';
 import { adminChapter, editTopic, publishChapter, redrawPicture } from '@/lib/tutor/admin';
-import { rewriteTopic, runChapterJob, startChapterJob } from '@/lib/tutor/generate';
+import { runChapterJob, runRewrite, startChapterJob, startRewrite } from '@/lib/tutor/generate';
 import { recordEdits, runRecording } from '@/lib/tutor/record';
 import { isId } from '@/lib/tutor/server';
 
@@ -50,10 +50,10 @@ export async function POST(request: Request, { params }: Params) {
       case 'rewrite': {
         if (!isId(input.topicId)) throw new LearningError(404, 'That topic was not found.');
         const topicId = input.topicId;
-        const lesson = await rewriteTopic(db, topicId);
-        after(() => recordEdits(db, topicId));
+        const job = await startRewrite(db, unitId, topicId);
+        after(async () => { if (await runRewrite(job)) await recordEdits(db, topicId); });
         await log('tutor_rewrite');
-        return json({ lesson });
+        return json({ started: true });
       }
       case 'redraw':
         return json({ lesson: await redrawPicture(db, unitId, input.topicId, input.beat) });

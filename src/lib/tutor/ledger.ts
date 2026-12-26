@@ -31,12 +31,12 @@ export function doubtLimitError(resetAt: unknown) {
 export async function openCharge(
   db: SupabaseClient,
   payer: Payer,
-  call: { task: string; model: string; input: number; output: number; kind?: 'primary' | 'fallback' },
+  call: { task: string; model: string; input: number; output: number; kind?: 'primary' | 'fallback'; feature?: 'ai_tutor' | 'admin' },
 ) {
   const request = randomUUID();
   const common = {
     p_request: request,
-    p_feature: 'ai_tutor',
+    p_feature: call.feature ?? 'ai_tutor',
     p_task: call.task,
     p_model: call.model,
     p_kind: call.kind ?? 'primary',
@@ -57,7 +57,10 @@ export async function openCharge(
       `You have used all your AI for this month across LOCKD.IN. It refills on ${date(data.resetAt)}. Lessons and quizzes here still work.`,
       'AI_QUOTA_EXCEEDED',
     );
-  if (!data?.attempt) return null;
+  if (!data?.attempt) {
+    console.warn('AI Tutor ledger said no', { task: call.task, model: call.model, reason: data?.error });
+    return null;
+  }
   const attempt = String(data.attempt);
   const started = performance.now();
   const dispatch = await db.rpc('ai_gateway_dispatch', { p_attempt: attempt });

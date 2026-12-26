@@ -4,52 +4,26 @@ import OpenAI from 'openai';
 import sharp from 'sharp';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { LearningError } from '@/lib/learning/server';
-import { askTutorAI, FLASH_LITE, geminiReady, LUNA, lunaReady } from './ai';
+import { askTutorAI, FLASH_LITE, geminiReady, LUNA, lunaReady, searchWeb } from './ai';
 import { openCharge } from './ledger';
-import { cleanLesson, cleanShow } from './lesson.mjs';
-import { applyFixes, applyPunch, buildNotes, notesForTopic, parsePlan, type NoteSource } from './generate-helpers.mjs';
-import { CHECK_PROMPT, PICTURE_STYLE, planPrompt, PUNCH_PROMPT, WRITE_PROMPT } from './prompts.mjs';
-import type { Beat, Lesson, Show } from './types';
+import { cleanBeats, cleanLesson, cleanShow, cleanSources, mapShows } from './lesson.mjs';
+import {
+  addQuestions, applyFixes, applyPunch, insertBeats, isMaths, mergePoints, notesForTopic, parsePoints, parseTopics, sliceNotes, slideFacts, topicTarget,
+  unusedPages, webNeed, type NoteSource, type Point,
+} from './generate-helpers.mjs';
+import {
+  CHECK_PROMPT, MORE_PROMPT, PICTURE_STYLE, planPrompt, POINTS_PROMPT, PUNCH_PROMPT, questionsPrompt, SYLLABUS_PROMPT, WEB_PROMPT, WRITE_PROMPT,
+} from './prompts.mjs';
+import { chapterSources, chapterSyllabus } from './sources';
+import type { Beat, Lesson, Show, WebSource } from './types';
 
 export const chapterPayer = (unitId: string) => ({ shared: `admin:tutor:${unitId}` });
-const MAX_PICTURES = 4;
+const MAX_PICTURES = 8;
+/** Web searches cost money each time, so only the topics with the thinnest notes get one. */
+const MAX_WEB_TOPICS = 8;
+/** Lines at a time: quick enough, and gentle on a small server. */
+const WORKERS = 3;
 const pictureModel = () => process.env.TUTOR_PICTURE_MODEL?.trim() || 'gpt-image-2.5-flare';
-
-const LETTER: Record<string, 'P' | 'L' | 'S'> = {
-  professor: 'P', teacher: 'P', premium_lockdin: 'L', premium: 'L', short_written: 'S', student: 'S',
-};
-
-/** Every published file of the chapter that has readable text: professor's PPT, premium notes, short notes. */
-export async function chapterSources(db: SupabaseClient, unitId: string): Promise<NoteSource[]> {
-  const { data: files, error } = await db
-    .from('resources')
-    .select('id, title, category, active_version_id, updated_at')
-    .eq('unit_id', unitId)
-    .eq('status', 'published')
-    .not('active_version_id', 'is', null)
-    .order('updated_at', { ascending: false });
-  if (error) throw new LearningError(503, 'The chapter files could not be read. Please try again.');
-  const wanted = (files ?? []).filter((file) => LETTER[file.category]);
-  if (!wanted.length) return [];
-  const { data: chunks, error: chunkError } = await db
-    .from('document_chunks')
-    .select('version_id, page_number, chunk_index, content')
-    .in('version_id', wanted.map((file) => file.active_version_id))
-    .order('chunk_index')
-    .limit(1000);
-  if (chunkError) throw new LearningError(503, 'The chapter files could not be read. Please try again.');
-  return wanted
-    .map((file) => ({
-      letter: LETTER[file.category],
-      title: file.title as string,
-      category: file.category as string,
-      version: file.active_version_id as string,
-      pages: (chunks ?? [])
-        .filter((chunk) => chunk.version_id === file.active_version_id)
-        .map((chunk) => ({ page: Number(chunk.page_number), text: String(chunk.content) })),
-    }))
-    .filter((source) => source.pages.length);
-}
 
 type Job = { db: SupabaseClient; unitId: string; jobId: string; version: number };
 
@@ -64,75 +38,142 @@ async function report(job: Job, patch: Record<string, unknown>) {
   if (!data?.length) throw new Error('JOB_TAKEN_OVER');
 }
 
-type TopicRow = { id: string; position: number; title: string; brief: { covers?: string[]; pages?: string[] }; notes: string; lesson: Lesson | null };
+/** What a topic must teach. Topics written before checklists existed only have `covers` and `pages`. */
+type Brief = {
+  covers?: string[]; pages?: string[]; points?: Point[];
+  /** wanted: looked up while writing. done: the web text is already in the notes. */
+  web?: 'wanted' | 'done'; sources?: WebSource[];
+};
+type TopicRow = { id: string; position: number; title: string; brief: Brief; notes: string; lesson: Lesson | null };
+type Chapter = { subject: string; name: string; titles: string[]; visualPages: number[]; professorVersion: string | null };
+
+const pointsOf = (brief: Brief): Point[] => brief.points ?? (brief.covers ?? []).map((text) => ({ text, from: brief.pages ?? [] }));
+const numbered = (points: Point[]) => points.map((point, i) => `${i + 1}. ${point.text}${point.syllabus ? ' (in the exam syllabus)' : ''}`).join('\n');
+const outline = (lesson: Lesson) => lesson.beats.map((beat, n) => `${n}: ${beat.say}${beat.show ? ` | board: ${JSON.stringify(beat.show)}` : ''}`).join('\n');
+
+/** Looks up what the uploaded notes do not explain and keeps it with the topic, so doubts can use it too. */
+async function lookUp(db: SupabaseClient, unitId: string, chapter: Chapter, topic: Pick<TopicRow, 'title' | 'brief' | 'notes'>) {
+  const found = await searchWeb({
+    db, payer: chapterPayer(unitId), task: 'tutor-web', instructions: WEB_PROMPT, maxOutput: 5000, timeoutMs: 100000,
+    input: `SUBJECT: ${chapter.subject}\nCHAPTER: ${chapter.name}\nTOPIC: ${topic.title}\nPOINTS:\n${numbered(pointsOf(topic.brief))}`,
+  });
+  if (!found) return topic;
+  return {
+    ...topic,
+    notes: `${topic.notes}\n\nFROM THE WEB:\n${found.text.slice(0, 9000)}`,
+    brief: { ...topic.brief, web: 'done' as const, sources: cleanSources(found.sources) },
+  };
+}
 
 async function writeTopic(
-  db: SupabaseClient,
-  unitId: string,
-  chapter: { subject: string; name: string; titles: string[]; visualPages: number[]; professorVersion: string | null },
-  topic: Pick<TopicRow, 'title' | 'brief' | 'notes' | 'position'>,
-): Promise<Lesson | null> {
+  db: SupabaseClient, unitId: string, chapter: Chapter, given: Pick<TopicRow, 'title' | 'brief' | 'notes' | 'position'>,
+): Promise<{ lesson: Lesson; brief: Brief; notes: string } | null> {
   const payer = chapterPayer(unitId);
+  const topic = given.brief.web === 'wanted' ? { ...given, ...(await lookUp(db, unitId, chapter, given)) } : given;
+  const points = pointsOf(topic.brief);
   const others = chapter.titles.filter((title) => title !== topic.title);
-  const input = [
-    `SUBJECT: ${chapter.subject}`,
-    `CHAPTER: ${chapter.name}`,
-    `TOPIC ${topic.position}: ${topic.title}`,
-    `COVER: ${(topic.brief.covers ?? []).join('; ')}`,
-    others.length ? `Taught separately, do not teach these here: ${others.join('; ')}` : '',
-    chapter.visualPages.length
-      ? `The professor's slides ${chapter.visualPages.join(', ')} are mostly pictures. If one fits this topic you may show it: {"t":"slide","page":number,"caption"}.`
-      : 'Do not use the "slide" form.',
-    `NOTES:\n${topic.notes}`,
-  ].filter(Boolean).join('\n');
+  const about = [`SUBJECT: ${chapter.subject}`, `CHAPTER: ${chapter.name}`, `TOPIC ${topic.position}: ${topic.title}`].join('\n');
+  const mustTeach = `POINTS TO TEACH, every one of them:\n${numbered(points)}`;
+  const notes = `NOTES:\n${topic.notes || '(The uploaded material does not explain this. Use what every standard BBA textbook agrees on.)'}`;
 
   const draft = await askTutorAI<Lesson>(
-    { db, payer, task: 'tutor-write', instructions: WRITE_PROMPT, input, maxOutput: 9000, timeoutMs: 110000, effort: 'medium' },
+    {
+      db, payer, task: 'tutor-write', instructions: WRITE_PROMPT, maxOutput: 15000, timeoutMs: 170000, effort: 'medium',
+      input: [
+        about, mustTeach,
+        others.length ? `Taught in other lessons, so only mention these if you must: ${others.join('; ')}` : '',
+        chapter.visualPages.length
+          ? `The professor's slides ${chapter.visualPages.join(', ')} are mostly pictures. If one fits this topic you may show it: {"t":"slide","page":number,"caption"}.`
+          : 'Do not use the "slide" form.',
+        notes,
+      ].filter(Boolean).join('\n\n'),
+    },
     [LUNA, LUNA, FLASH_LITE],
-    (data) => cleanLesson(data) as Lesson | null,
+    // At least two lines a point: anything shorter only names things instead of teaching them.
+    (data) => {
+      const beats = cleanBeats((data as { beats?: unknown })?.beats) as Beat[];
+      return beats.length >= Math.max(8, Math.min(20, points.length * 2)) && beats.filter((beat) => beat.show).length >= 5 ? { beats, quiz: [] } : null;
+    },
   );
   if (!draft) return null;
   let lesson = draft;
 
   // A second writer with a different sense of humour. Its lines are kept only if no fact went missing.
   if (geminiReady(false)) {
-    const numbered = lesson.beats.map((beat, n) => ({ n, say: beat.say }));
     const punched = await askTutorAI<{ lines: unknown[] }>(
-      { db, payer, task: 'tutor-punch', instructions: PUNCH_PROMPT, input: JSON.stringify({ topic: topic.title, lines: numbered }), maxOutput: 3000, timeoutMs: 45000 },
+      {
+        db, payer, task: 'tutor-punch', instructions: PUNCH_PROMPT, maxOutput: 5000, timeoutMs: 45000,
+        input: JSON.stringify({ topic: topic.title, lines: lesson.beats.map((beat, n) => ({ n, say: beat.say })) }),
+      },
       [FLASH_LITE],
       (data) => (Array.isArray((data as { lines?: unknown })?.lines) ? (data as { lines: unknown[] }) : null),
     );
     if (punched) lesson = applyPunch(lesson, punched.lines) as Lesson;
   }
 
-  const checked = await askTutorAI<{ fixes: unknown[] }>(
+  const written = !isMaths(chapter.subject);
+  const asked = await askTutorAI<Lesson>(
     {
-      db, payer, task: 'tutor-check', instructions: CHECK_PROMPT, maxOutput: 4000, timeoutMs: 70000,
-      input: `NOTES:\n${topic.notes}\n\nLESSON "${topic.title}":\n${JSON.stringify(lesson)}`,
+      db, payer, task: 'tutor-questions', instructions: questionsPrompt(written), maxOutput: 12000, timeoutMs: 120000, effort: 'medium',
+      input: [about, mustTeach, `THE LESSON, line by line:\n${outline(lesson)}`, notes].join('\n\n'),
+    },
+    [LUNA, LUNA, FLASH_LITE],
+    (data) => cleanLesson(addQuestions(lesson, data, { written })) as Lesson | null,
+  );
+  if (!asked) return null;
+  lesson = asked;
+
+  type Verdict = { fixes: unknown[]; missing: number[] };
+  const checked = await askTutorAI<Verdict>(
+    {
+      db, payer, task: 'tutor-check', instructions: CHECK_PROMPT, maxOutput: 7000, timeoutMs: 100000,
+      input: `${mustTeach}\n\n${notes}\n\nLESSON "${topic.title}":\n${JSON.stringify(lesson)}`,
     },
     [LUNA],
-    (data) => (Array.isArray((data as { fixes?: unknown })?.fixes) ? (data as { fixes: unknown[] }) : null),
+    (data) => {
+      const raw = data as { fixes?: unknown; missing?: unknown };
+      if (!Array.isArray(raw?.fixes)) return null;
+      return { fixes: raw.fixes, missing: (Array.isArray(raw.missing) ? raw.missing : []).map(Number).filter((n) => points[n - 1]) };
+    },
   );
   if (checked?.fixes.length) lesson = (cleanLesson(applyFixes(lesson, checked.fixes)) as Lesson | null) ?? lesson;
-  return pinSlides(lesson, chapter);
+
+  let left = new Set(checked?.missing ?? []);
+  if (left.size) {
+    const more = await askTutorAI<{ lesson: Lesson; taught: number[] }>(
+      {
+        db, payer, task: 'tutor-more', instructions: MORE_PROMPT, maxOutput: 7000, timeoutMs: 100000, effort: 'medium',
+        input: `${about}\n\nMISSING POINTS:\n${[...left].map((n) => `${n}. ${points[n - 1].text}`).join('\n')}\n\nTHE LESSON:\n${outline(lesson)}\n\n${notes}`,
+      },
+      [LUNA, FLASH_LITE],
+      (data) => {
+        const next = insertBeats(lesson, (data as { parts?: unknown })?.parts) as { lesson: Lesson; taught: number[] };
+        return next.taught.length ? next : null;
+      },
+    );
+    if (more) {
+      lesson = (cleanLesson(more.lesson) as Lesson | null) ?? lesson;
+      left = new Set([...left].filter((n) => !more.taught.includes(n)));
+    }
+  }
+  const sources = topic.brief.sources ?? [];
+  return {
+    lesson: { ...pinSlides(lesson, chapter), ...(sources.length ? { sources } : {}) },
+    notes: topic.notes,
+    // Without a verdict nobody knows, so Admin is not told that everything is in.
+    brief: { ...topic.brief, points: points.map((point, i) => ({ ...point, taught: checked ? !left.has(i + 1) : undefined })) },
+  };
 }
 
 /** A slide is shown only from the professor's file, and only a page that was offered. */
-function pinSlides(lesson: Lesson, chapter: { visualPages: number[]; professorVersion: string | null }): Lesson {
-  const fix = (show?: Show): Show | undefined => {
-    if (show?.t !== 'slide') return show;
+function pinSlides(lesson: Lesson, chapter: Pick<Chapter, 'visualPages' | 'professorVersion'>): Lesson {
+  return mapShows(lesson, (show: Show, ref: string): Show | undefined => {
+    // Pictures are drawn for the lesson's own lines only.
+    if (show.t === 'picture' && !ref.startsWith('b')) return sketchInstead(show);
+    if (show.t !== 'slide') return show;
     if (chapter.professorVersion && chapter.visualPages.includes(show.page)) return { ...show, version: chapter.professorVersion };
     return show.caption ? { t: 'note', text: show.caption } : undefined;
-  };
-  const withShow = <T extends { show?: Show }>(part: T): T => {
-    const { show, ...rest } = part;
-    const next = fix(show);
-    return (next ? { ...rest, show: next } : rest) as T;
-  };
-  return {
-    beats: lesson.beats.map(withShow),
-    quiz: lesson.quiz.map((item) => ({ ...item, wrong: withShow(item.wrong) })),
-  };
+  }) as Lesson;
 }
 
 /** Draws one picture and stores it. Returns its id, or null when it could not be made. */
@@ -171,7 +212,7 @@ export const sketchInstead = (show: Extract<Show, { t: 'picture' }>): Show =>
   cleanShow({ t: 'sketch', title: '', items: [{ icon: show.icon, label: show.caption || 'Picture this' }], link: 'none' }) as Show;
 
 async function drawPictures(job: Job, topics: Array<{ id: string; lesson: Lesson }>) {
-  let left = MAX_PICTURES;
+  let left = Math.min(MAX_PICTURES, Math.max(4, Math.ceil(topics.length / 2)));
   for (const topic of topics) {
     let changed = false;
     const beats: Beat[] = [];
@@ -243,28 +284,94 @@ export async function startChapterJob(db: SupabaseClient, unitId: string): Promi
   return { db, unitId, jobId, version, resume };
 }
 
+/** Runs a few jobs at a time and keeps the order of the answers. */
+async function inTurns<T, R>(items: T[], work: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = [];
+  let at = 0;
+  const worker = async () => {
+    for (let i = at++; i < items.length; i = at++) out[i] = await work(items[i]);
+  };
+  await Promise.all(Array.from({ length: WORKERS }, worker));
+  return out;
+}
+
+/** Reads every page and the syllabus, and sorts everything they contain into topics. Nothing is dropped on the way. */
+async function planChapter(job: Job, info: { subject: string; subjectId: string; name: string }, sources: NoteSource[]) {
+  const { db, unitId } = job;
+  const payer = chapterPayer(unitId);
+  const head = `SUBJECT: ${info.subject}\nCHAPTER: ${info.name}`;
+  const read = async (slices: string[], label: string) => {
+    let done = 0;
+    const lists = await inTurns(slices, async (text) => {
+      const points = await askTutorAI<Point[]>(
+        { db, payer, task: 'tutor-points', instructions: POINTS_PROMPT, input: `${head}\n\nNOTES:\n${text}`, maxOutput: 9000, timeoutMs: 110000 },
+        [LUNA, LUNA, FLASH_LITE],
+        (data) => parsePoints(data),
+      );
+      if (!points) throw new Error('READ_FAILED');
+      done += 1;
+      await report(job, { job_step: `${label} (${done} of ${slices.length})` });
+      return points;
+    });
+    return lists;
+  };
+  await report(job, { job_step: 'Reading every page' });
+  let points = mergePoints(await read(sliceNotes(sources), 'Reading every page')) as Point[];
+  const skipped = sliceNotes(unusedPages(sources, points));
+  if (skipped.length) points = mergePoints([points, ...(await read(skipped, 'Looking again at pages with nothing found'))]) as Point[];
+
+  await report(job, { job_step: 'Checking the syllabus' });
+  const syllabus = await chapterSyllabus(db, unitId, info.subjectId);
+  if (syllabus.text || syllabus.files.length) {
+    type Items = Array<{ text: string; points: number[] }>;
+    const ask = {
+      db, payer, task: 'tutor-syllabus', instructions: SYLLABUS_PROMPT, maxOutput: 7000, timeoutMs: 110000,
+      input: `${head}\nOTHER CHAPTERS OF THIS SUBJECT: ${syllabus.others.join('; ') || 'none'}\n\nSYLLABUS:\n${syllabus.text || '(in the attached file)'}\n\nPOINTS ALREADY FOUND:\n${numbered(points)}`,
+    };
+    const accept = (data: unknown): Items | null => {
+      const items = (data as { items?: unknown })?.items;
+      if (!Array.isArray(items)) return null;
+      return items.map((item) => ({
+        text: String(item?.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 260),
+        points: (Array.isArray(item?.points) ? item.points : []).map(Number).filter((n: number) => points[n - 1]),
+      })).filter((item) => item.text.length > 3);
+    };
+    const items = (syllabus.files.length ? await askTutorAI<Items>({ ...ask, files: syllabus.files }, [LUNA], accept) : null)
+      ?? (syllabus.text ? await askTutorAI<Items>(ask, [LUNA, LUNA, FLASH_LITE], accept) : null);
+    if (!items && syllabus.text) throw new Error('READ_FAILED');
+    for (const item of items ?? []) for (const n of item.points) points[n - 1].syllabus = true;
+    points = mergePoints([points, (items ?? []).filter((item) => !item.points.length).map((item) => ({ text: item.text, from: [], syllabus: true }))]) as Point[];
+  }
+  if (points.length < 4) throw new Error('TOO_LITTLE');
+
+  await report(job, { job_step: `Sorting ${points.length} points into topics` });
+  const topics = await askTutorAI(
+    { db, payer, task: 'tutor-plan', instructions: planPrompt(topicTarget(points.length)), effort: 'medium', input: `${head}\n\nPOINTS:\n${numbered(points)}`, maxOutput: 9000, timeoutMs: 120000 },
+    [LUNA, LUNA, FLASH_LITE],
+    (data) => parseTopics(data, points),
+  );
+  if (!topics) throw new Error('PLAN_FAILED');
+  const planned = topics.map((topic) => {
+    const notes = notesForTopic(sources, topic);
+    return { ...topic, notes, need: webNeed(topic.points, notes) };
+  });
+  const thin = new Set(planned.filter((topic) => topic.need > 0).sort((a, b) => b.need - a.need).slice(0, MAX_WEB_TOPICS));
+  return planned.map((topic) => ({
+    title: topic.title, notes: topic.notes,
+    brief: { points: topic.points, ...(thin.has(topic) ? { web: 'wanted' as const } : {}) } satisfies Brief,
+  }));
+}
+
 export async function runChapterJob(job: Job & { resume: boolean }) {
   const { db, unitId, version } = job;
+  // Long steps say nothing for a while, so this keeps telling everybody the job is alive.
+  const pulse = setInterval(() => void report(job, {}).catch(() => {}), 60000);
   try {
     const [info, sources] = await Promise.all([chapterInfo(db, unitId), chapterSources(db, unitId)]);
-    const notes = buildNotes(sources);
-
     if (!job.resume) {
-      await report(job, { job_step: 'Splitting the chapter into topics' });
-      const plan = await askTutorAI(
-        {
-          db, payer: chapterPayer(unitId), task: 'tutor-plan', instructions: planPrompt(notes.maxTopics), effort: 'medium',
-          input: `SUBJECT: ${info.subject}\nCHAPTER: ${info.name}\n\nNOTES:\n${notes.text}`, maxOutput: 5000, timeoutMs: 100000,
-        },
-        [LUNA, LUNA, FLASH_LITE],
-        (data) => parsePlan(data, notes.maxTopics),
-      );
-      if (!plan) throw new Error('PLAN_FAILED');
+      const plan = await planChapter(job, info, sources);
       const { error } = await db.from('tutor_topics').insert(
-        plan.map((topic, i) => ({
-          unit_id: unitId, version, position: i + 1, title: topic.title,
-          brief: { covers: topic.covers, pages: topic.pages }, notes: notesForTopic(sources, topic),
-        })),
+        plan.map((topic, i) => ({ unit_id: unitId, version, position: i + 1, title: topic.title, brief: topic.brief, notes: topic.notes })),
       );
       if (error) throw new Error('PLAN_NOT_SAVED');
     }
@@ -280,33 +387,27 @@ export async function runChapterJob(job: Job & { resume: boolean }) {
 
     const chapter = {
       subject: info.subject, name: info.name, titles: topics.map((topic) => topic.title),
-      visualPages: notes.visualPages, professorVersion: notes.professorVersion,
+      ...slideFacts(sources),
     };
     let failed = 0;
     const worker = async () => {
       for (let topic = waiting.shift(); topic; topic = waiting.shift()) {
-        const lesson = await writeTopic(db, unitId, chapter, topic);
-        if (!lesson) {
+        const made = await writeTopic(db, unitId, chapter, topic);
+        if (!made) {
           failed += 1;
           continue;
         }
-        const { error } = await db.from('tutor_topics').update({ lesson }).eq('id', topic.id);
+        const { error } = await db.from('tutor_topics').update(made).eq('id', topic.id);
         if (error) throw new Error('TOPIC_NOT_SAVED');
-        topic.lesson = lesson;
+        topic.lesson = made.lesson;
         done += 1;
         await report(job, { job_done: done, job_step: label() });
       }
     };
-    // Two at a time: quick enough, and gentle on a small server.
-    const beat = setInterval(() => void report(job, {}).catch(() => {}), 60000);
-    try {
-      await Promise.all([worker(), worker()]);
-      if (failed) throw new Error('TOPICS_FAILED');
-      await report(job, { job_step: 'Drawing the pictures' });
-      await drawPictures(job, topics.map((topic) => ({ id: topic.id, lesson: topic.lesson! })));
-    } finally {
-      clearInterval(beat);
-    }
+    await Promise.all(Array.from({ length: WORKERS }, worker));
+    if (failed) throw new Error('TOPICS_FAILED');
+    await report(job, { job_step: 'Drawing the pictures' });
+    await drawPictures(job, topics.map((topic) => ({ id: topic.id, lesson: topic.lesson! })));
     await report(job, { job_status: 'ready', job_step: 'Ready to check and publish', cost_inr: await chapterCost(db, unitId) });
   } catch (error) {
     const code = error instanceof Error ? error.message : '';
@@ -314,40 +415,78 @@ export async function runChapterJob(job: Job & { resume: boolean }) {
     console.error('AI Tutor chapter job failed', { unitId, code: code.slice(0, 80) });
     const message = code === 'TOPICS_FAILED'
       ? 'Some topics could not be written. Press Continue and only the missing ones are written again.'
-      : 'Lockie stopped halfway. Press Continue to pick up from here, nothing finished is lost.';
+      : code === 'TOO_LITTLE'
+        ? 'The files of this chapter hold almost no readable text. Upload the PPT or notes as text, not as photos, and try again.'
+        : 'Lockie stopped halfway. Press Continue to pick up from here, nothing finished is lost.';
     await report(job, { job_status: 'failed', job_error: message, cost_inr: await chapterCost(db, unitId).catch(() => 0) }).catch(() => {});
+  } finally {
+    clearInterval(pulse);
   }
 }
 
-/** Writes one topic again and leaves the rest of the chapter alone. */
-export async function rewriteTopic(db: SupabaseClient, topicId: string): Promise<Lesson> {
-  const { data: topic } = await db
-    .from('tutor_topics').select('id, unit_id, version, position, title, brief, notes').eq('id', topicId).maybeSingle();
+export const REWRITING = 'Rewriting';
+
+/** Books one topic to be written again. It takes a few minutes, so it runs in the background like a chapter. */
+export async function startRewrite(db: SupabaseClient, unitId: string, topicId: string): Promise<Job & { topicId: string }> {
+  if (!lunaReady()) throw new LearningError(503, 'OpenAI is not switched on for this server, so lessons cannot be written yet.', 'AI_NOT_CONFIGURED');
+  const { data: topic } = await db.from('tutor_topics').select('id, version, position').eq('id', topicId).eq('unit_id', unitId).maybeSingle();
   if (!topic) throw new LearningError(404, 'That topic no longer exists.');
-  const [info, sources, siblings] = await Promise.all([
-    chapterInfo(db, topic.unit_id),
-    chapterSources(db, topic.unit_id),
-    db.from('tutor_topics').select('title').eq('unit_id', topic.unit_id).eq('version', topic.version),
-  ]);
-  const notes = buildNotes(sources);
-  const lesson = await writeTopic(
-    db, topic.unit_id,
-    { subject: info.subject, name: info.name, titles: (siblings.data ?? []).map((row) => row.title), visualPages: notes.visualPages, professorVersion: notes.professorVersion },
-    topic,
-  );
-  if (!lesson) throw new LearningError(502, 'The AI did not send back a usable lesson. The old one is untouched, so please try again.');
-  const beats: Beat[] = [];
-  for (const beat of lesson.beats) {
-    if (beat.show?.t !== 'picture') beats.push(beat);
-    else {
-      const id = await drawPicture(db, topic.unit_id, beat.show.prompt);
-      beats.push({ ...beat, show: id ? { ...beat.show, id } : sketchInstead(beat.show) });
-    }
-  }
-  const finished = { ...lesson, beats };
-  const { error } = await db.from('tutor_topics').update({ lesson: finished, edited_at: null }).eq('id', topicId);
-  if (error) throw new LearningError(503, 'The new lesson could not be saved. Please try again.');
-  await db.from('tutor_chapters').update({ cost_inr: await chapterCost(db, topic.unit_id) }).eq('unit_id', topic.unit_id);
-  return finished;
+  const { data: chapter } = await db.from('tutor_chapters').select('job_status').eq('unit_id', unitId).maybeSingle();
+  if (chapter?.job_status === 'failed') throw new LearningError(409, 'This chapter is not finished yet. Go back and press Continue first.');
+  const jobId = randomUUID();
+  const { data: claimed, error } = await db.rpc('tutor_claim_job', { p_unit: unitId, p_job: jobId });
+  if (error) throw new LearningError(503, 'The lesson writer could not start. Please try again.');
+  if (!claimed) throw new LearningError(409, 'Lockie is already writing in this chapter. Give it a few minutes.', 'ALREADY_RUNNING');
+  await db.from('tutor_chapters').update({ job_step: `${REWRITING} topic ${topic.position}`, job_done: 0, job_total: 1 }).eq('unit_id', unitId);
+  return { db, unitId, jobId, version: topic.version, topicId };
 }
 
+/** Writes one topic again and leaves the rest of the chapter alone. The old one stays until the new one is complete. */
+export async function runRewrite(job: Job & { topicId: string }): Promise<boolean> {
+  const { db, unitId, topicId } = job;
+  const pulse = setInterval(() => void report(job, {}).catch(() => {}), 60000);
+  let problem = 'The AI did not send back a usable lesson. The old one is untouched, so please try again.';
+  let saved = false;
+  try {
+    const [info, sources, { data: siblings }] = await Promise.all([
+      chapterInfo(db, unitId),
+      chapterSources(db, unitId),
+      db.from('tutor_topics').select('id, position, title, brief, notes, lesson').eq('unit_id', unitId).eq('version', job.version),
+    ]);
+    const topic = (siblings as TopicRow[] | null)?.find((row) => row.id === topicId);
+    if (topic) {
+      // Fresh notes, so files and explanations added since the first time count too. Web text already paid for is kept.
+      const points = pointsOf(topic.brief);
+      const web = topic.brief.web === 'done' ? topic.notes.split('\n\nFROM THE WEB:\n')[1] : undefined;
+      const notes = notesForTopic(sources, { title: topic.title, points, pages: topic.brief.pages }) || topic.notes.split('\n\nFROM THE WEB:\n')[0];
+      const brief: Brief = { ...topic.brief, points, web: web ? 'done' : webNeed(points, notes) > 0 ? 'wanted' : undefined };
+      const made = await writeTopic(
+        db, unitId,
+        { subject: info.subject, name: info.name, titles: (siblings ?? []).map((row) => row.title), ...slideFacts(sources) },
+        { ...topic, brief, notes: web ? `${notes}\n\nFROM THE WEB:\n${web}` : notes },
+      );
+      if (made) {
+        const beats: Beat[] = [];
+        for (const beat of made.lesson.beats) {
+          if (beat.show?.t !== 'picture') beats.push(beat);
+          else {
+            const id = await drawPicture(db, unitId, beat.show.prompt);
+            beats.push({ ...beat, show: id ? { ...beat.show, id } : sketchInstead(beat.show) });
+          }
+        }
+        const { error } = await db.from('tutor_topics').update({ ...made, lesson: { ...made.lesson, beats }, edited_at: null }).eq('id', topicId);
+        if (error) problem = 'The new lesson could not be saved. Please try again.';
+        else saved = true;
+      }
+    }
+  } catch (error) {
+    if (error instanceof Error && error.message === 'JOB_TAKEN_OVER') return false;
+    console.error('AI Tutor topic rewrite failed', { unitId, name: error instanceof Error ? error.name : 'unknown' });
+  } finally {
+    clearInterval(pulse);
+    await report(job, {
+      job_status: 'ready', job_step: 'Ready to check and publish', job_error: saved ? '' : problem, cost_inr: await chapterCost(db, unitId).catch(() => 0),
+    }).catch(() => {});
+  }
+  return saved;
+}

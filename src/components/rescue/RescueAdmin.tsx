@@ -250,13 +250,14 @@ export function RescueAdmin(){
   const { matchesSubject } = useAdminSemester();
   const [info,setInfo]=useState<Info>();
   const [tab,setTab]=useState(tabs[0]);
-  const [subject,setSubject]=useState('');
+  const [picked,setSubject]=useState('');
   const [status,setStatus]=useState('');
   const [busy,setBusy]=useState(false);
   const [now,setNow]=useState(0);
   const visibleSubjects = (info?.subjects ?? []).filter((s) => matchesSubject(s.id));
+  const subject = visibleSubjects.some((s) => s.id === picked) ? picked : (visibleSubjects[0]?.id ?? '');
   const refresh=useCallback(async()=>{
-    try{const value=await hubFetch<Info>(api);setNow(Date.now());setInfo(value);setSubject(current=>current||value.subjects[0]?.id||'');return value;}
+    try{const value=await hubFetch<Info>(api);setNow(Date.now());setInfo(value);return value;}
     catch(error){setStatus(describe(error));return null;}
   },[]);
   useEffect(()=>{
@@ -298,7 +299,7 @@ export function RescueAdmin(){
           {setting?.opens_at&&<p>Opens {ist(setting.opens_at)} IST</p>}{setting?.closes_at&&<p>Closes {ist(setting.closes_at)} IST</p>}
           <p>{info.content.filter(c=>c.enabled&&c.published).length} subjects enabled with published revision materials</p>
           <p>{info.papers.filter(p=>p.active_version&&!p.archived).length} published papers · {info.papers.filter(p=>!p.active_version&&!p.archived).length} drafts</p>
-          <ul>{info.subjects.map(s=>{const config=info.content.find(c=>c.subject_id===s.id);const content=config?.published;return <li key={s.id}>{s.name} · {config?.enabled?'subject enabled':'subject disabled'} · {content?'content published':'draft only'} · {content?.pack?'revision PDF published':'no revision PDF'} · {content?.audio?'audio published':'no audio'}</li>;})}</ul>
+          <ul>{visibleSubjects.map(s=>{const config=info.content.find(c=>c.subject_id===s.id);const content=config?.published;return <li key={s.id}>{s.name} · {config?.enabled?'subject enabled':'subject disabled'} · {content?'content published':'draft only'} · {content?.pack?'revision PDF published':'no revision PDF'} · {content?.audio?'audio published':'no audio'}</li>;})}</ul>
         </section>
         <AdminActivitySection
           title="Rescue Kit Opens & Usage"
@@ -309,7 +310,8 @@ export function RescueAdmin(){
       </div>}
       {tab==='Scheduling'&&<Schedule initial={info.settings} save={save}/>}
       {(tab==='Subject Content'||tab==='Mock Papers')&&fieldLabel('Subject',<select className={field} value={subject} onChange={e=>setSubject(e.target.value)}>
-        {(visibleSubjects.length ? visibleSubjects : info.subjects).map(s=><option key={s.id} value={s.id}>{s.name} ({s.code})</option>)}</select>)}
+        {!visibleSubjects.length&&<option value="">No subjects in this semester yet</option>}
+        {visibleSubjects.map(s=><option key={s.id} value={s.id}>{s.name} ({s.code})</option>)}</select>)}
       {tab==='Subject Content'&&subject&&<SubjectEditor key={subject} subject={subject} initial={info.content.find(c=>c.subject_id===subject)} info={info} save={save} refresh={()=>void refresh()}/>}
       {tab==='Mock Papers'&&subject&&<PaperEditor key={subject} subject={subject} info={info} save={save} refresh={()=>void refresh()}/>}
       {tab==='Attempts & Evaluations'&&<section className={card+' space-y-3'}>

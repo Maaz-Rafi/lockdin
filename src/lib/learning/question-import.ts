@@ -1,6 +1,8 @@
 import 'server-only';
 
 import OpenAI from 'openai';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { adminOpenAI } from '@/lib/ai/admin-charge';
 import { openAIModels } from '@/lib/ai/openai-responses.mjs';
 import { LearningError } from './server';
 import { extractDocxText, normalizeImportedQuestions } from './question-import-helpers.mjs';
@@ -143,6 +145,7 @@ async function callGeminiExtract(
 }
 
 async function callOpenAIExtract(
+  db: SupabaseClient,
   openAiKey: string,
   kind: 'docx' | 'pdf',
   fileName: string,
@@ -151,7 +154,7 @@ async function callOpenAIExtract(
   instruction: string,
   signal: AbortSignal,
 ): Promise<{ text: string; finishReason: string | null }> {
-  const client = new OpenAI({ apiKey: openAiKey });
+  const client = new OpenAI({ apiKey: openAiKey, maxRetries: 0 });
   const content: Array<
     | { type: 'input_text'; text: string }
     | { type: 'input_file'; filename: string; file_data: string }
@@ -167,9 +170,13 @@ async function callOpenAIExtract(
           { type: 'input_text', text: instruction },
         ];
 
-  for (const model of [openAIModels[0], 'gpt-4o-mini']) {
+  // Only models with a price in the ledger, so every call shows up in Admin usage.
+  for (const model of openAIModels) {
     try {
-      const response = await client.responses.create(
+      const response = await adminOpenAI(
+        db,
+        { owner: 'questions', task: 'question-import', model, prompt: instruction + docxText.slice(0, 120_000), extraInput: kind === 'pdf' ? 30000 : 0, output: 16384 },
+        () => client.responses.create(
         {
           model,
           input: [{ role: 'user', content }],
@@ -185,6 +192,7 @@ async function callOpenAIExtract(
           },
         } as never,
         { signal: AbortSignal.any([signal, AbortSignal.timeout(55_000)]) },
+      ),
       );
       const outputText = (response as { output_text?: string }).output_text || '';
       if (outputText) {
@@ -202,6 +210,7 @@ async function callOpenAIExtract(
 }
 
 export async function parseUploadedQuestionFile(
+  db: SupabaseClient,
   file: File,
   meta: {
     subjectName: string;
@@ -303,6 +312,7 @@ Return valid JSON matching the schema.`;
 
   if (!extracted && openAiKey && !signal.aborted) {
     extracted = await callOpenAIExtract(
+      db,
       openAiKey,
       kind,
       file.name,

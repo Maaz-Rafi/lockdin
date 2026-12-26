@@ -6,12 +6,14 @@ import { soundsInCrisis } from '@/lib/guide/lockie-voice.mjs';
 import { getEffectiveStudentSemester } from '@/lib/learning/semester-scope';
 import { LearningError, type StudentContext } from '@/lib/learning/server';
 import { canOpen, claimFreeLesson, premiumOnly, type TutorAccess } from './access';
-import { askTutorAI, FLASH_LITE, LUNA } from './ai';
+import { parseModelJson } from '@/lib/guide/model-json.mjs';
+import { estimateMarking, isNonAnswer, MARKING_INSTRUCTIONS, readMarking, type Marking } from '@/lib/guide/answer-marking.mjs';
+import { askTutorAI, FLASH_LITE, LUNA, searchWeb } from './ai';
 import { readCached, writeCached } from './cache';
-import { cleanBeats, doubtKey, doubtOverlap, FIXED_LINES, lineText, looksPersonal, QUICK_ASKS, speakable } from './lesson.mjs';
-import { DOUBT_PROMPT } from './prompts.mjs';
+import { cleanBeats, doubtKey, doubtOverlap, FIXED_LINES, lineText, looksPersonal, mapShows, MAX_WRITTEN, questionAt, QUICK_ASKS, speakable } from './lesson.mjs';
+import { DOUBT_PROMPT, DOUBT_WEB } from './prompts.mjs';
 import { doubtVoice, voiceFor, type Voice } from './voice';
-import type { Beat, Lesson, SessionState, Show, TutorDoubt, TutorSession, TutorTopic } from './types';
+import type { Beat, Lesson, SessionState, Show, StudentLesson, TutorDoubt, TutorSession, TutorTopic } from './types';
 
 type Profile = StudentContext['profile'];
 
@@ -21,24 +23,36 @@ export const isId = (value: unknown): value is string => typeof value === 'strin
 const KEEP_DAYS = 90;
 const retry = (message = 'That did not load. Please try again.') => new LearningError(503, message);
 
+/** The database hands out 1000 rows at a time, and many chapters with many topics are more than that. */
+export async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<{ data: T[]; error: unknown }> {
+  const data: T[] = [];
+  for (let from = 0; ; from += 1000) {
+    const reply = await page(from, from + 999);
+    if (reply.error) return { data, error: reply.error };
+    data.push(...(reply.data ?? []));
+    if ((reply.data?.length ?? 0) < 1000) return { data, error: null };
+  }
+}
+
 /** Subjects of the student's semester that have at least one published AI Tutor chapter. */
 export async function tutorCatalog(db: SupabaseClient, profile: Profile, access: TutorAccess) {
   const [subjects, units, chapters, semester, sessions] = await Promise.all([
-    db.from('subjects').select('id, name, semester, sort_order').eq('status', 'published').order('sort_order'),
+    db.from('subjects').select('id, name, sort_order').eq('status', 'published').order('sort_order'),
     db.from('units').select('id, name, unit_number, subject_id, sort_order').eq('status', 'published').order('sort_order').order('unit_number'),
     db.from('tutor_chapters').select('unit_id, live_version').not('live_version', 'is', null),
     getEffectiveStudentSemester(db, profile),
     listSessions(db, profile.id),
   ]);
+  const past = sessions.filter((session) => !session.subjectId || semester.allowedSubjectIds.has(session.subjectId));
   if (subjects.error || units.error || chapters.error) throw retry();
   const live = new Map((chapters.data ?? []).map((row) => [row.unit_id as string, Number(row.live_version)]));
   const topics = live.size
-    ? await db.from('tutor_topics').select('unit_id, version, title').in('unit_id', [...live.keys()]).order('position')
+    ? await allRows<{ unit_id: string; version: number; title: string }>((from, to) =>
+        db.from('tutor_topics').select('unit_id, version, title').in('unit_id', [...live.keys()]).order('position').order('id').range(from, to))
     : { data: [], error: null };
   if (topics.error) throw retry();
-  const mine = (subjects.data ?? []).filter((subject) =>
-    semester.allowedSubjectIds.size ? semester.allowedSubjectIds.has(subject.id) : !subject.semester || subject.semester === semester.semesterNumber,
-  );
+  // Only the student's own semester. An empty semester shows nothing, never another semester's subjects.
+  const mine = (subjects.data ?? []).filter((subject) => semester.allowedSubjectIds.has(subject.id));
   return {
     subjects: mine.map((subject) => ({
       id: subject.id as string,
@@ -54,7 +68,8 @@ export async function tutorCatalog(db: SupabaseClient, profile: Profile, access:
             .map((topic) => topic.title as string),
         })),
     })),
-    sessions,
+    sessions: past.map(({ id, title, subject, topics, done, updatedAt }) => ({ id, title, subject, topics, done, updatedAt })),
+    otherSemester: sessions.length - past.length,
     access,
   };
 }
@@ -63,11 +78,12 @@ export async function listSessions(db: SupabaseClient, studentId: string) {
   // Old boards leave on their own: 90 days after they were last opened.
   await db.from('tutor_sessions').delete().eq('student_id', studentId).lt('expires_at', new Date().toISOString());
   const { data } = await db
-    .from('tutor_sessions').select('id, title, topic_ids, state, updated_at, subjects(name)')
+    .from('tutor_sessions').select('id, title, topic_ids, state, updated_at, subject_id, subjects(name)')
     .eq('student_id', studentId).order('updated_at', { ascending: false }).limit(60);
   return (data ?? []).map((row) => ({
     id: row.id as string,
     title: row.title as string,
+    subjectId: (row.subject_id as string | null) ?? '',
     subject: String((row.subjects as unknown as { name?: string } | null)?.name ?? ''),
     topics: (row.topic_ids as string[]).length,
     done: Object.values((row.state as SessionState).topics ?? {}).filter((topic) => topic.done).length,
@@ -79,7 +95,8 @@ export async function createSession(db: SupabaseClient, profile: Profile, unitId
   // Without Premium a board holds one chapter: the free one, or the first one they picked.
   const ids = [...new Set(unitIds)].slice(0, access.premium ? undefined : 1);
   if (!ids.length || ids.length > 20 || !ids.every(isId)) throw new LearningError(400, 'Pick at least one chapter first.');
-  const [units, chapters] = await Promise.all([
+  const [semester, units, chapters] = await Promise.all([
+    getEffectiveStudentSemester(db, profile),
     db.from('units').select('id, name, unit_number, subject_id, sort_order').in('id', ids).eq('status', 'published').order('sort_order').order('unit_number'),
     db.from('tutor_chapters').select('unit_id, live_version').in('unit_id', ids).not('live_version', 'is', null),
   ]);
@@ -88,6 +105,8 @@ export async function createSession(db: SupabaseClient, profile: Profile, unitId
   const ready = (units.data ?? []).filter((unit) => live.has(unit.id));
   if (!ready.length || new Set(ready.map((unit) => unit.subject_id)).size > 1)
     throw new LearningError(409, 'That chapter is not ready in AI Tutor yet. Pick another one.');
+  if (!semester.allowedSubjectIds.has(ready[0].subject_id))
+    throw new LearningError(403, `That chapter is not in ${semester.semesterName}. You can change your semester in Settings.`);
   if (!access.premium && access.freeUnit && access.freeUnit !== ids[0])
     throw premiumOnly('You already used your free lesson on another chapter. Get Premium to open every lesson.');
   const { data: topics, error } = await db
@@ -149,14 +168,10 @@ export async function readSession(db: SupabaseClient, studentId: string, session
   };
 }
 
-/** The picture prompt is the writer's note to the image model; students only need the picture. */
-export function publicLesson(lesson: Lesson): Lesson {
-  const tidy = <T extends { show?: Show }>(part: T): T =>
-    part.show?.t === 'picture' ? { ...part, show: { ...part.show, prompt: '' } } : part;
-  return {
-    beats: lesson.beats.map(tidy),
-    quiz: lesson.quiz.map((item) => ({ ...item, wrong: tidy(item.wrong) })),
-  };
+/** Students get the lesson without the notes to the image model, and without what a written answer is marked against. */
+export function publicLesson(lesson: Lesson): StudentLesson {
+  const { write, ...rest } = mapShows(lesson, (show: Show) => (show.t === 'picture' ? { ...show, prompt: '' } : show)) as Lesson;
+  return { ...rest, ...(write?.length ? { write: write.map(({ q, marks }) => ({ q, marks })) } : {}) };
 }
 
 const whole = (value: unknown, max: number) => {
@@ -174,7 +189,9 @@ export function cleanState(raw: unknown, topicIds: string[]): SessionState {
     topics[id] = {
       beat: whole(topic.beat, 40),
       ...(topic.done === true ? { done: true } : {}),
-      ...(topic.total ? { right: whole(topic.right, 10), total: whole(topic.total, 10) } : {}),
+      ...(topic.warm === true ? { warm: true } : {}),
+      ...(topic.total ? { right: whole(topic.right, 20), total: whole(topic.total, 20) } : {}),
+      ...(topic.outOf ? { marks: Math.min(20, Math.max(0, Math.round((Number(topic.marks) || 0) * 2) / 2)), outOf: whole(topic.outOf, 20) } : {}),
       ...(Array.isArray(topic.doubts)
         ? { doubts: topic.doubts.filter((doubt) => isId(doubt?.id)).slice(-30).map((doubt) => ({ id: doubt.id, after: whole(doubt.after, 40), q: String(doubt.q ?? '').slice(0, 300) })) }
         : {}),
@@ -247,8 +264,8 @@ export async function voiceForRef(
 /** Bytes of an AI picture or a professor's slide that a lesson really uses. */
 export async function pictureForRef(db: SupabaseClient, topicId: string | null, ref: string | null, access: TutorAccess | 'admin'): Promise<Buffer> {
   const topic = await readTopic(db, topicId, access);
-  const [, kind, n] = /^([bq])(\d{1,2})$/.exec(String(ref)) ?? [];
-  const show = kind === 'b' ? topic.lesson.beats[Number(n)]?.show : kind === 'q' ? topic.lesson.quiz[Number(n)]?.wrong.show : undefined;
+  const beat = /^b(\d{1,2})$/.exec(String(ref));
+  const show = beat ? topic.lesson.beats[Number(beat[1])]?.show : questionAt(topic.lesson, ref)?.wrong.show;
   const missing = new LearningError(404, 'That picture is not available.');
   let bucket = 'tutor-pictures';
   let object = '';
@@ -282,6 +299,28 @@ const withoutPictures = (beats: Beat[]): Beat[] =>
     return !beat.show || beat.show.t === 'picture' || beat.show.t === 'slide' ? plain : { ...plain, show: beat.show };
   });
 
+const HELP: Beat = {
+  say: 'Hey. Forget the lesson for a moment. That sounds really heavy, and you matter more than any exam. Please talk to someone right now. You can call Tele-MANAS on 1 4 4 1 6. It is free, day and night.',
+  mood: 'concerned',
+  show: { t: 'list', title: 'Please reach out now', items: ['Tele-MANAS: call **14416** (free, day and night)', 'In danger? Call **112**', 'A friend, family member, warden or teacher you trust'] },
+};
+
+/** The uploaded notes and the web text both get a fair share of what a doubt may read. */
+const doubtNotes = (notes: string) => {
+  const [own, web] = notes.split('\n\nFROM THE WEB:\n');
+  return web ? `${own.slice(0, 7000)}\n\nFROM THE WEB:\n${web.slice(0, 4000)}` : own.slice(0, 11000);
+};
+
+/** Whether this student may use the AI at all, and whether this text may go to it. */
+async function allowText(db: SupabaseClient, studentId: string, text: string) {
+  const access = await getStudentAIAvailability(db, studentId);
+  if (!access.enabled) throw new LearningError(503, access.message ?? 'Doubts are paused right now. The lesson still works.', access.code);
+  if (access.pathway === 'minor') {
+    const safety = checkMinorPromptSafety(text);
+    if (!safety.safe) throw new LearningError(422, safety.reason ?? 'That one cannot be answered here.', 'AI_CONTENT_FILTERED');
+  }
+}
+
 type SavedDoubt = { id: string; question: string; match_key: string; answer: { beats: Beat[] } };
 
 /**
@@ -300,17 +339,7 @@ export async function answerDoubt(
   const question = quick ? QUICK_ASKS[quick] : String(input.question ?? '').replace(/\s+/g, ' ').trim().slice(0, 500);
   if (question.length < 2) throw new LearningError(400, 'Type your doubt first.');
 
-  if (soundsInCrisis(question)) {
-    return {
-      id: '',
-      reused: false,
-      beats: [{
-        say: 'Hey. Forget the lesson for a moment. That sounds really heavy, and you matter more than any exam. Please talk to someone right now. You can call Tele-MANAS on 1 4 4 1 6. It is free, day and night.',
-        mood: 'concerned',
-        show: { t: 'list', title: 'Please reach out now', items: ['Tele-MANAS: call **14416** (free, day and night)', 'In danger? Call **112**', 'A friend, family member, warden or teacher you trust'] },
-      }],
-    };
-  }
+  if (soundsInCrisis(question)) return { id: '', reused: false, beats: [HELP] };
 
   const line = `beat:${after}`;
   const key = quick ? `quick ${quick}` : doubtKey(question);
@@ -326,12 +355,7 @@ export async function answerDoubt(
   const same = saved.find((row) => row.match_key === key);
   if (same) return reuse(same);
 
-  const access = await getStudentAIAvailability(db, profile.id);
-  if (!access.enabled) throw new LearningError(503, access.message ?? 'Doubts are paused right now. The lesson still works.', access.code);
-  if (access.pathway === 'minor') {
-    const safety = checkMinorPromptSafety(question);
-    if (!safety.safe) throw new LearningError(422, safety.reason ?? 'That one cannot be answered here.', 'AI_CONTENT_FILTERED');
-  }
+  await allowText(db, profile.id, question);
 
   const near = quick ? [] : saved
     .map((row) => ({ row, score: doubtOverlap(key, row.match_key) }))
@@ -340,30 +364,41 @@ export async function answerDoubt(
     .slice(0, 6);
   const { data: usage } = await db.rpc('ai_tutor_usage', { p_student: profile.id });
   const beat = topic.lesson.beats[after];
-  type Reply = { same: SavedDoubt | null; beats: Beat[]; standalone: boolean; onTopic: boolean };
-  const reply = await askTutorAI<Reply>(
+  type Reply = { same: SavedDoubt | null; beats: Beat[]; standalone: boolean; onTopic: boolean; needsWeb: boolean };
+  const read = (data: unknown): Reply | null => {
+    const raw = (data ?? {}) as { same_as?: unknown; standalone?: unknown; on_topic?: unknown; needs_web?: unknown; beats?: unknown };
+    const pick = near[Number(raw.same_as) - 1]?.row ?? null;
+    const beats = withoutPictures(cleanBeats(raw.beats, 4) as Beat[]);
+    return pick || beats.length ? { same: pick, beats, standalone: raw.standalone === true, onTopic: raw.on_topic !== false, needsWeb: raw.needs_web === true } : null;
+  };
+  const about = [
+    `TOPIC: ${topic.title}`,
+    `NOTES:\n${doubtNotes(topic.notes)}`,
+    `THE LESSON SO FAR:\n${topic.lesson.beats.slice(0, after + 1).map((item) => item.say).join('\n').slice(-2600)}`,
+    `THE LINE THEY JUST HEARD: ${beat.say}`,
+    beat.show ? `ON THE BOARD: ${JSON.stringify(beat.show).slice(0, 500)}` : '',
+  ].filter(Boolean).join('\n\n');
+  const asked = `THE STUDENT'S DOUBT:\n"""${question.replace(/"""/g, '"')}"""`;
+  let reply = await askTutorAI<Reply>(
     {
-      db, payer: { student: profile.id }, task: 'tutor-doubt', instructions: DOUBT_PROMPT, maxOutput: 1600, timeoutMs: 14000,
-      input: [
-        `TOPIC: ${topic.title}`,
-        `NOTES:\n${topic.notes.slice(0, 6000)}`,
-        `THE LESSON SO FAR:\n${topic.lesson.beats.slice(0, after + 1).map((item) => item.say).join('\n').slice(-1800)}`,
-        `THE LINE THEY JUST HEARD: ${beat.say}`,
-        beat.show ? `ON THE BOARD: ${JSON.stringify(beat.show).slice(0, 500)}` : '',
-        near.length ? `DOUBTS ALREADY ANSWERED:\n${near.map((item, i) => `${i + 1}. ${item.row.question}`).join('\n')}` : '',
-        `THE STUDENT'S DOUBT:\n"""${question.replace(/"""/g, '"')}"""`,
-      ].filter(Boolean).join('\n\n'),
+      db, payer: { student: profile.id }, task: 'tutor-doubt', instructions: DOUBT_PROMPT, maxOutput: 2200, timeoutMs: 16000,
+      input: [about, near.length ? `DOUBTS ALREADY ANSWERED:\n${near.map((item, i) => `${i + 1}. ${item.row.question}`).join('\n')}` : '', asked].filter(Boolean).join('\n\n'),
     },
     // Cheapest first: a free Gemini key costs nothing. On a paid key, Luna is the cheaper of the two.
     usage?.geminiFree ? [FLASH_LITE, LUNA] : [LUNA, FLASH_LITE],
-    (data) => {
-      const raw = data as { same_as?: unknown; standalone?: unknown; on_topic?: unknown; beats?: unknown };
-      const pick = near[Number(raw.same_as) - 1]?.row ?? null;
-      const beats = withoutPictures(cleanBeats(raw.beats, 3) as Beat[]);
-      return pick || beats.length ? { same: pick, beats, standalone: raw.standalone === true, onTopic: raw.on_topic !== false } : null;
-    },
+    read,
   );
   if (!reply) throw new LearningError(502, 'Lockie lost the thread there. Ask again in a few seconds.', 'AI_UNAVAILABLE');
+  // Only what nobody can know for sure is looked up, and nothing personal is ever sent to a search.
+  if (!reply.same && reply.needsWeb && reply.onTopic && !looksPersonal(question)) {
+    const found = await searchWeb({
+      db, payer: { student: profile.id }, task: 'tutor-doubt-web', instructions: DOUBT_PROMPT + DOUBT_WEB, maxOutput: 2600, timeoutMs: 24000,
+      input: `${about}\n\n${asked}`,
+    // A search costs more than an answer. When it no longer fits the student's limit, the first answer stands.
+    }, 1).catch((error) => { if (error instanceof LearningError) return null; throw error; });
+    const better = found ? read(parseModelJson(found.text)) : null;
+    if (better?.beats.length) reply = { ...better, same: null, standalone: reply.standalone, onTopic: true };
+  }
   if (reply.same) return reuse(reply.same);
 
   const voice = await doubtVoice(db, topic.voice, reply.beats.map((item) => item.say));
@@ -378,4 +413,45 @@ export async function answerDoubt(
   // Start the voice now, so it is ready by the time the browser asks for it.
   if (speakable(reply.beats[0].say)) void voiceFor(db, reply.beats[0].say, { payer: { student: profile.id }, use: 'doubt', voice }).catch(() => null);
   return { id: row.id, beats: reply.beats, reused: false };
+}
+
+/**
+ * Marks a written answer. The text itself is never stored: the student sees the marks and the feedback,
+ * and only the number is kept with their board. When their AI limit is used up they still get a rough
+ * estimate and the full-marks answer, clearly labelled.
+ */
+export async function markWritten(
+  db: SupabaseClient, who: { student: string; access: TutorAccess } | { admin: true }, input: { topicId: unknown; n: unknown; answer: unknown },
+): Promise<{ marking: Marking } | { help: Beat }> {
+  const topic = await readTopic(db, input.topicId, 'admin' in who ? 'admin' : who.access);
+  const item = topic.lesson.write?.[whole(input.n, 2)];
+  if (!item) throw new LearningError(404, 'That question is not in this lesson any more.');
+  const answer = String(input.answer ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ').trim().slice(0, MAX_WRITTEN);
+  if (soundsInCrisis(answer)) return { help: HELP };
+  const question = { markingRubric: { maxMarks: item.marks, criteria: item.points } };
+  const finish = (marking: Marking) => ({ marking: { ...marking, idealAnswer: item.model, fullMarksPoints: item.points } });
+  if (isNonAnswer(answer)) return finish(estimateMarking(question, answer));
+  if ('student' in who) await allowText(db, who.student, answer);
+  try {
+    const usage = 'student' in who ? (await db.rpc('ai_tutor_usage', { p_student: who.student })).data : null;
+    const marking = await askTutorAI<Marking>(
+      {
+        db, payer: 'student' in who ? { student: who.student } : { shared: `admin:tutor:${topic.unit_id}` },
+        task: 'tutor-mark', instructions: MARKING_INSTRUCTIONS, maxOutput: 2200, timeoutMs: 22000,
+        input: [
+          `QUESTION (${item.marks} marks): ${item.q}`,
+          `WHAT EARNS THE MARKS:\n${item.points.map((point) => `- ${point}`).join('\n')}`,
+          `FULL-MARKS ANSWER (copy it into "idealAnswer"):\n${item.model}`,
+          `COURSE NOTES:\n${doubtNotes(topic.notes).slice(0, 5000)}`,
+          `<student_answer>\n${answer.replace(/<\/?student_answer>/gi, '')}\n</student_answer>`,
+        ].join('\n\n'),
+      },
+      usage?.geminiFree ? [FLASH_LITE, LUNA] : [LUNA, FLASH_LITE],
+      (data) => readMarking(data, { outOf: item.marks, answer }),
+    );
+    if (marking) return finish(marking);
+  } catch (error) {
+    if (!(error instanceof LearningError) || !['TUTOR_DOUBT_LIMIT', 'AI_QUOTA_EXCEEDED'].includes(error.code ?? '')) throw error;
+  }
+  return finish(estimateMarking(question, answer));
 }

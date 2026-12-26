@@ -5,6 +5,10 @@ import { deleteBattleQuestionsCascade } from '@/lib/learning/cascade-delete';
 
 export const maxDuration = 165;
 
+/** The subjects of the semester Admin is working in. Null means every subject. */
+const semesterSubjects = (raw: unknown) =>
+  typeof raw === 'string' && raw ? raw.split(',').slice(0, 100).map((id) => uuid(id, 'subject')) : null;
+
 function parseFilters(params: URLSearchParams) {
   const rawStatus = params.get('status') || '';
   const status = rawStatus ? oneOf(rawStatus, ['draft', 'approved', 'retired'], 'status') : null;
@@ -23,7 +27,7 @@ function parseFilters(params: URLSearchParams) {
   const pageSize = Number.isFinite(rawPageSize)
     ? Math.min(50, Math.max(10, Math.floor(rawPageSize)))
     : 25;
-  return { status, subjectId, chapterId, difficulty, q, page, pageSize };
+  return { status, subjectId, within: semesterSubjects(params.get('subjectIds')), chapterId, difficulty, q, page, pageSize };
 }
 
 function escapeLike(term: string) {
@@ -73,7 +77,7 @@ export async function GET(request: Request) {
       });
     }
 
-    const { status, subjectId, chapterId, difficulty, q, page, pageSize } = parseFilters(params);
+    const { status, subjectId, within, chapterId, difficulty, q, page, pageSize } = parseFilters(params);
     const from = (page - 1) * pageSize;
     const to = from + pageSize - 1;
 
@@ -85,6 +89,7 @@ export async function GET(request: Request) {
 
     if (status) query = query.eq('status', status);
     if (subjectId) query = query.eq('subject_id', subjectId);
+    else if (within) query = query.in('subject_id', within);
     if (chapterId) query = query.eq('chapter_id', chapterId);
     if (difficulty) query = query.eq('difficulty', difficulty);
     if (q) query = query.ilike('question', `%${escapeLike(q)}%`);
@@ -178,6 +183,8 @@ export async function POST(request: Request) {
         ? oneOf(input.status, ['draft', 'approved', 'retired'], 'status')
         : null;
       const subjectId = input.subjectId ? uuid(input.subjectId, 'subject') : null;
+      // Deletes exactly what the list shows: never questions of another semester.
+      const within = semesterSubjects(input.subjectIds);
       const chapterId = input.chapterId ? uuid(input.chapterId, 'chapter') : null;
       const difficulty = input.difficulty
         ? oneOf(input.difficulty, ['easy', 'medium', 'hard'], 'difficulty')
@@ -199,6 +206,7 @@ export async function POST(request: Request) {
           .range(offset, offset + 999);
         if (status) query = query.eq('status', status);
         if (subjectId) query = query.eq('subject_id', subjectId);
+        else if (within) query = query.in('subject_id', within);
         if (chapterId) query = query.eq('chapter_id', chapterId);
         if (difficulty) query = query.eq('difficulty', difficulty);
         if (q) query = query.ilike('question', `%${escapeLike(q)}%`);

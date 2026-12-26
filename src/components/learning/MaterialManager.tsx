@@ -448,6 +448,12 @@ export function MaterialManager() {
   const [viewer, setViewer] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [publication, setPublication] = useState<Publication | 'all'>('all');
+  // After a semester switch, a new upload must not go to a subject of the old semester.
+  const pickedSubject = data?.subjects.find((item) => item.id === subject);
+  if (target === 'new' && !busy && pickedSubject && !matchesSubject(pickedSubject.id, pickedSubject.semester)) {
+    setSubject('');
+    setChapter('');
+  }
 
   const reload = useCallback(async () => {
     setData(await learningRequest('/api/admin/learning'));

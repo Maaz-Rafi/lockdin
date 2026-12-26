@@ -86,6 +86,20 @@ export default function BattleQuestions() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  // After a semester switch, nothing may stay pointed at a subject of the old semester.
+  const elsewhere = (id: string) => {
+    const item = data?.subjects.find((entry) => entry.id === id);
+    return Boolean(item && !busy && !matchesSubject(item.id, item.semester));
+  };
+  if (elsewhere(filterSubject)) { setFilterSubject(''); setFilterChapter(''); }
+  if (elsewhere(subject)) { setSubject(''); setChapter(''); }
+  if (elsewhere(uploadSubject)) { setUploadSubject(''); setUploadChapter(''); setPreviews([]); }
+
+  // "All subjects" means all of the picked semester. The bulk delete below uses the same list.
+  const mine = data?.subjects.filter((item) => matchesSubject(item.id, item.semester)) ?? [];
+  const semesterSubjects = !data || mine.length === data.subjects.length ? '' : mine.map((item) => item.id).sort().join(',') || '00000000-0000-0000-0000-000000000000';
+  const [listed, setListed] = useState(semesterSubjects);
+  if (listed !== semesterSubjects) { setListed(semesterSubjects); setPage(1); }
 
   const refresh = useCallback(
     async (signal?: AbortSignal) => {
@@ -93,6 +107,7 @@ export default function BattleQuestions() {
         const qs = new URLSearchParams();
         if (filter) qs.set('status', filter);
         if (filterSubject) qs.set('subjectId', filterSubject);
+        else if (semesterSubjects) qs.set('subjectIds', semesterSubjects);
         if (filterChapter) qs.set('chapterId', filterChapter);
         if (filterDifficulty) qs.set('difficulty', filterDifficulty);
         if (appliedSearch) qs.set('q', appliedSearch);
@@ -109,7 +124,7 @@ export default function BattleQuestions() {
         }
       }
     },
-    [filter, filterSubject, filterChapter, filterDifficulty, appliedSearch, page, pageSize],
+    [filter, filterSubject, semesterSubjects, filterChapter, filterDifficulty, appliedSearch, page, pageSize],
   );
 
   useEffect(() => {
@@ -733,6 +748,7 @@ export default function BattleQuestions() {
                       action: 'delete-scope',
                       status: filter || undefined,
                       subjectId: filterSubject || undefined,
+                      subjectIds: semesterSubjects || undefined,
                       chapterId: filterChapter || undefined,
                       difficulty: filterDifficulty || undefined,
                       q: appliedSearch || undefined,
@@ -779,7 +795,7 @@ export default function BattleQuestions() {
             >
               <option value="">All chapters</option>
               {data?.chapters
-                .filter((item) => !filterSubject || item.subject_id === filterSubject)
+                .filter((item) => (filterSubject ? item.subject_id === filterSubject : matchesSubject(item.subject_id, data.subjects.find((entry) => entry.id === item.subject_id)?.semester)))
                 .map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.name}

@@ -141,6 +141,20 @@ export function AdminGuideConsole({ initialTab }: { initialTab?: AdminTab } = {}
     }
   }, []);
 
+  // The topic graph follows the semester picked at the top.
+  const firstSubject = subjects.find((item) => matchesSubject(item.id))?.id;
+  const strayed = Boolean(subjects.length && firstSubject && !(subjects.some((item) => item.id === subjectId) && matchesSubject(subjectId)));
+  useEffect(() => {
+    if (!strayed || !firstSubject) return;
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      setSubjectId(firstSubject);
+      void loadGraph(firstSubject);
+    });
+    return () => { active = false; };
+  }, [firstSubject, loadGraph, strayed]);
+
   const loadAnalytics = useCallback(async () => {
     const res = await fetch('/api/admin/guide/analytics', { cache: 'no-store' });
     const data = await res.json().catch(() => null);

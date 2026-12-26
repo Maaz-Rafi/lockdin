@@ -1,6 +1,7 @@
 'use client';
 
 import { AcademicEvaluation } from '@/components/ai/AcademicEvaluation';
+import { AdminUsage } from '@/components/ai/AdminUsage';
 import { AdminActivitySection } from '@/components/admin/AdminActivitySection';
 import { StudentAllowance, type Allowance } from '@/components/ai/StudentAllowance';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -20,7 +21,7 @@ type Report = {
   allowance:Allowance|null;
   finance:{plans:Row[];isTestMode:boolean;subsidyInr:number;inrToday:number;inrMonth:number;timeouts:number}|null;
 };
-const sections = ['Overview','Model routing','Budget policies','Student usage','Activity and cost','Contribution','Pricing','Safety'] as const;
+const sections = ['Overview','Admin usage','Model routing','Budget policies','Student usage','Activity and cost','Contribution','Pricing','Safety'] as const;
 const box = 'min-w-0 space-y-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4';
 const input = 'w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--bg)] p-2 text-sm';
 const button = 'rounded-lg border border-[var(--line)] px-3 py-2 text-sm hover:border-[var(--accent)] disabled:opacity-50';
@@ -130,6 +131,7 @@ export default function AIManagement() {
           </div>
         </details>
       </div>}
+      {tab==='Admin usage'&&<AdminUsage />}
       {tab==='Model routing'&&<section className={box}>
         <AcademicEvaluation />
         <p className="text-sm text-[var(--text-2)]">Leave a model at Baseline until it passes the academic evaluation for that task.</p>

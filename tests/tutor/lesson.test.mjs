@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { cleanBeats, cleanLesson, cleanShow, doubtKey, doubtOverlap, FIXED_LINES, lineText, looksPersonal, speakable } from '../../src/lib/tutor/lesson.mjs';
+import {
+  cleanBeats, cleanLesson, cleanShow, cleanSources, doubtKey, doubtOverlap, FIXED_LINES, freshQuestion, lessonLines, lineText, looksPersonal, mapShows, questionAt, speakable,
+} from '../../src/lib/tutor/lesson.mjs';
 import { SKETCH_NAMES } from '../../src/lib/tutor/icons.mjs';
-import { applyFixes, applyPunch, buildNotes, notesForTopic, parsePlan } from '../../src/lib/tutor/generate-helpers.mjs';
+import {
+  addQuestions, applyFixes, applyPunch, explanationPages, insertBeats, isMaths, mergePoints, notesForTopic, parsePoints, parseTopics, sliceNotes, slideFacts, tagSources, topicTarget, unusedPages, webNeed,
+} from '../../src/lib/tutor/generate-helpers.mjs';
 import { readFileSync } from 'node:fs';
 
 const beat = (say, show) => ({ say, mood: 'talking', ...(show ? { show } : {}) });
@@ -67,25 +71,143 @@ test('fixes from the fact check land in the right place only', () => {
 });
 
 const source = (letter, pages) => ({ letter, title: letter, category: '', version: `v-${letter}`, pages });
-test('every uploaded source is used, and long ones are shortened fairly', () => {
-  const long = Array.from({ length: 40 }, (_, i) => ({ page: i + 1, text: `${letterText(i)} `.repeat(400) }));
-  const notes = buildNotes([source('P', long), source('L', long), source('S', [{ page: 1, text: 'short but gold' }])]);
-  for (const name of ["PROFESSOR'S NOTES", 'LOCKD.IN PREMIUM NOTES', 'SHORT NOTES', 'short but gold', '[P40]', '[L40]']) assert.ok(notes.text.includes(name), name);
-  assert.ok(notes.text.length < 75000);
-  assert.equal(notes.professorVersion, 'v-P');
-  assert.deepEqual(buildNotes([source('L', [{ page: 2, text: 'tiny' }])]).visualPages, [], 'premium pages are never offered as slides');
-});
-const letterText = (i) => `point${i}`;
+const slides = (count, text = (i) => `Slide about idea number ${i} `.repeat(30)) => Array.from({ length: count }, (_, i) => ({ page: i + 1, text: text(i + 1) }));
 
-test('a topic only gets the pages it needs', () => {
-  const pages = [{ page: 1, text: 'Welcome everyone' }, { page: 2, text: 'Matrilocal residence among the Khasi' }];
-  const text = notesForTopic([source('P', pages)], { title: 'Matrilocal residence', covers: ['Khasi'], pages: ['P2'] });
-  assert.ok(text.includes('[P2]') && !text.includes('Welcome'));
+test('every word of every file is read, also when there are two files of a kind', () => {
+  const long = 'x'.repeat(30000) + ' THE LAST WORD';
+  const sources = tagSources([source('S', [{ page: 1, text: 'short but gold' }]), source('P', slides(60)), source('P', [{ page: 3, text: long }]), source('L', slides(5))]);
+  assert.deepEqual(sources.map((item) => item.tag), ['P', 'Pb', 'L', 'S']);
+  const slices = sliceNotes(sources);
+  const all = slices.join('\n');
+  for (const piece of ['[P60]', '[Pb3]', '[L5]', '[S1] short but gold', 'THE LAST WORD']) assert.ok(all.includes(piece), piece);
+  assert.ok(slices.every((slice) => slice.length <= 14000));
 });
 
-test('a plan without real topics is refused and duplicates are removed', () => {
-  assert.equal(parsePlan({ topics: [{ title: 'Only one' }] }), null);
-  assert.equal(parsePlan({ topics: [{ title: 'A one' }, { title: 'a one' }, { title: 'B two', pages: ['p3', 'X9'] }] }).length, 2);
+test('only professor slides that are mostly pictures may be shown on the board', () => {
+  const facts = slideFacts(tagSources([source('L', slides(4, () => 'tiny')), source('P', slides(4, (i) => (i > 2 ? 'tiny' : 'long '.repeat(80))))]));
+  assert.deepEqual(facts, { visualPages: [4], professorVersion: 'v-P' });
+  assert.equal(slideFacts([]).professorVersion, null);
+});
+
+test('Explain the PPT becomes pages that remember their slide', () => {
+  const pages = explanationPages('Big picture.', {
+    walkthrough: [{ pageNumber: 4, title: 'Descent', summary: 'Who counts as family.' }], keyTerms: [{ term: 'Kin', definition: 'Family', pageNumber: 4 }], examFocus: ['Learn the types.'], junk: 1,
+  }, 'P');
+  assert.equal(pages.length, 2);
+  assert.equal(pages[1].about, 'P4');
+  assert.match(pages[1].text, /Descent[\s\S]*Kin means Family/);
+  assert.match(pages[0].text, /Big picture[\s\S]*Learn the types/);
+  assert.deepEqual(explanationPages('', null, 'P'), []);
+});
+
+test('pages nobody took a point from are read a second time', () => {
+  const sources = tagSources([source('P', slides(3)), source('E', [{ page: 1, about: 'P1', text: 'Explains slide one in many more words than eighty letters, so it is long enough to count here.' }])]);
+  assert.deepEqual(unusedPages(sources, [{ text: 'a', from: ['p1'] }]).flatMap((item) => item.pages.map((page) => `${item.tag}${page.page}`)), ['P2', 'P3']);
+});
+
+test('no point is ever lost between reading and topics', () => {
+  const points = mergePoints([
+    parsePoints({ points: Array.from({ length: 40 }, (_, i) => ({ text: `Idea ${'abcdefghijklmnopqrstuvwxyz'[i % 26]}${i} matters`, from: [`P${i + 1}`, 'junk!'] })) }),
+    [{ text: 'Only the syllabus names this', from: [], syllabus: true }, { text: 'idea a0 matters', from: ['L1'] }],
+  ]);
+  assert.equal(points.length, 41, 'the same words count once');
+  assert.deepEqual(points[0].from, ['P1', 'L1']);
+  const topics = parseTopics({
+    // 30 to 41 are forgotten, 1 to 20 are far too many for one lesson, and 21 repeats 22.
+    topics: [{ title: 'First', points: Array.from({ length: 20 }, (_, i) => i + 1) }, { title: 'Second', points: [20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 999] }],
+    same: [[22, 21]],
+  }, points);
+  const taught = topics.flatMap((topic) => topic.points.map((point) => point.text));
+  assert.equal(taught.length, 40);
+  assert.equal(new Set(taught).size, 40);
+  assert.ok(taught.includes('Only the syllabus names this'));
+  assert.ok(topics.every((topic) => topic.points.length <= 8));
+  assert.ok(topics.flatMap((topic) => topic.points).find((point) => point.text === points[21].text).from.includes('P21'), 'the repeat hands over its page');
+  assert.equal(parseTopics({ topics: [{ title: 'A', points: [1] }, { title: 'B', points: [2] }] }, points), null, 'a plan that forgot most points is refused');
+  assert.equal(parseTopics({ topics: [{ title: 'Only one', points: [1] }] }, points), null);
+});
+
+test('a huge chapter still fits the 40 topics the database holds, with nothing dropped', () => {
+  const points = Array.from({ length: 290 }, (_, i) => ({ text: `p${i}`, from: [] }));
+  const topics = parseTopics({ topics: Array.from({ length: 58 }, (_, i) => ({ title: `T${i}`, points: [1, 2, 3, 4, 5].map((n) => i * 5 + n) })) }, points);
+  assert.ok(topics.length <= 40);
+  assert.equal(topics.flatMap((topic) => topic.points).length, 290);
+  assert.ok(topicTarget(60) >= 10 && topicTarget(5) === 4 && topicTarget(1000) === 32);
+});
+
+test('a topic gets every page its points came from', () => {
+  const sources = tagSources([source('P', [{ page: 1, text: 'Welcome everyone' }, { page: 2, text: 'Matrilocal residence among the Khasi' }]), source('E', [{ page: 1, about: 'P2', text: 'The husband moves in.' }])]);
+  const text = notesForTopic(sources, { title: 'Matrilocal residence', points: [{ text: 'Khasi', from: ['P2'] }] });
+  assert.ok(text.includes('[P2]') && text.includes('The husband moves in') && !text.includes('Welcome'));
+  assert.ok(notesForTopic(tagSources([source('P', slides(60, () => 'word '.repeat(300)))]), { title: 'All', points: [{ text: 'x', from: Array.from({ length: 60 }, (_, i) => `P${i + 1}`) }] }).includes('[P60]'));
+});
+
+test('the web is asked only where the notes say too little', () => {
+  assert.equal(webNeed([{ text: 'a', from: ['P1'] }], 'x'.repeat(5000)), 0);
+  assert.ok(webNeed([{ text: 'a', from: [] }], 'x'.repeat(5000)) > webNeed([{ text: 'a', from: ['P1'] }], 'x'.repeat(100)));
+});
+
+test('new questions always have exactly 4 options and the right one stays right', () => {
+  const raw = { q: 'Which?', options: ['Right', 'b', 'c', 'd'], answer: 0, right: 'Yes.', wrong: { say: 'No.' } };
+  const places = new Set();
+  for (let i = 0; i < 60; i++) {
+    const item = freshQuestion(raw);
+    assert.equal(item.options.length, 4);
+    assert.equal(item.options[item.answer], 'Right');
+    places.add(item.answer);
+  }
+  assert.ok(places.size > 1, 'the right answer moves around');
+  for (const options of [['a', 'b', 'c'], ['a', 'b', 'c', 'd', 'e'], ['a', 'b', 'c', 'All of the above'], ['a', 'b', 'c', 'Both A and B']]) assert.equal(freshQuestion({ ...raw, options }), null, options.join());
+});
+
+const deep = () => {
+  const base = cleanLesson({ beats: Array.from({ length: 16 }, (_, i) => beat(`Line ${i} is said here.`, i % 2 ? null : { t: 'note', text: `note ${i}` })), quiz });
+  base.beats[15].point = { beat: 2, style: 'circle' };
+  const item = (q) => ({ q, options: ['Right', 'b', 'c', 'd'], answer: 0, right: 'Yes.', wrong: { say: `${q} because.`, show: { t: 'picture', prompt: 'secret prompt', caption: 'c', icon: 'house' } } });
+  return cleanLesson(addQuestions(base, {
+    warm: [item('w one'), item('w two'), item('w three')], checks: [{ ...item('c one'), after: 1 }, { ...item('c two'), after: 4 }, { ...item('c three'), after: 99 }],
+    quiz: [item('q one'), item('q two'), item('q three')], write: [{ q: 'Explain it.', marks: 5, points: ['first', 'second'], model: 'A full answer.' }],
+  }));
+};
+
+test('guesses, checks, quiz and the written question land where they belong', () => {
+  const made = deep();
+  assert.equal(made.warm.length, 2);
+  assert.deepEqual(made.beats.flatMap((item, i) => (item.check ? [i] : [])), [3, 6, 13]);
+  assert.equal(made.write.length, 1);
+  assert.equal(addQuestions(made, { quiz: [] }), null);
+  assert.equal(addQuestions(made, { quiz: made.quiz, write: made.write }, { written: false }).write.length, 1, 'keeps what was there');
+  assert.ok(isMaths('Business Statistics') && isMaths('Quantitative Techniques') && !isMaths('Sociology') && !isMaths('Aftermath of War'));
+  assert.equal(questionAt(made, 'c3').q, 'c one');
+  assert.equal(questionAt(made, 'b3'), null);
+  assert.equal(lineText(made, 'w0'), 'w one');
+  assert.equal(lineText(made, 'c3w'), 'c one because.');
+  assert.equal(lineText(made, 's0'), 'Explain it.');
+  const lines = lessonLines(made);
+  for (const words of ['w one', 'c two', 'q three', 'Explain it.']) assert.ok(lines.includes(words), `${words} is recorded`);
+  const hidden = JSON.stringify(mapShows(made, (show) => (show.t === 'picture' ? { ...show, prompt: '' } : show)));
+  assert.ok(!hidden.includes('secret prompt'));
+});
+
+test('lines added for a missing point keep circles and checks in place', () => {
+  const { lesson: next, taught } = insertBeats(deep(), [{ point: 2, after: 1, beats: [beat('Extra one.', { t: 'note', text: 'x' }), beat('Extra two.')] }, { point: 5, after: 99, beats: [beat('Late one.')] }, { point: 6, beats: [] }]);
+  assert.deepEqual(taught, [2, 5]);
+  assert.equal(next.beats.length, 19);
+  assert.equal(next.beats[2].say, 'Extra one.');
+  assert.equal(next.beats[next.beats.at(-1).point.beat].say, 'Line 2 is said here.');
+  assert.equal(next.beats[5].check.q, 'c one');
+  assert.equal(next.beats.at(-1).say, 'Line 15 is said here.');
+});
+
+test('memory tricks and trees are kept, broken ones are dropped', () => {
+  assert.equal(cleanShow({ t: 'trick', text: 'P-M-N', items: ['P = Patri'], meaning: 'three homes' }).items.length, 1);
+  assert.equal(cleanShow({ t: 'trick', text: '' }), null);
+  assert.equal(cleanShow({ t: 'tree', root: 'Residence', branches: [{ label: 'Patrilocal', items: ['his home'] }, { label: 'Matrilocal' }] }).branches.length, 2);
+  assert.equal(cleanShow({ t: 'tree', root: 'Residence', branches: [] }), null);
+});
+
+test('web pages are plain https links without tracking', () => {
+  assert.deepEqual(cleanSources([{ url: 'https://a.org/x?utm_source=openai&id=2', title: 'A' }, { url: 'https://a.org/x?id=2' }, { url: 'javascript:alert(1)' }, { url: 'http://b.org' }]), [{ title: 'A', url: 'https://a.org/x?id=2' }]);
 });
 
 test('every drawing the writer may name exists in the browser', () => {

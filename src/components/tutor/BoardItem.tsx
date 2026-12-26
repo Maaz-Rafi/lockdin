@@ -153,6 +153,32 @@ export function BoardItem({ show, picture }: { show: Show; picture: string | nul
           </div>
         </div>
       );
+    case 'trick':
+      return (
+        <div className={styles.trick}>
+          <i data-ink="x" data-n="10" aria-hidden="true" className={styles.trickBox} />
+          <span className={styles.trickHead}><Drawing name="brain" size={46} /><strong><Hand text="Trick to remember" /></strong></span>
+          <p className={styles.trickLine}><Hand text={show.text} /></p>
+          {show.items.length > 0 && <ul>{show.items.map((item, i) => <li key={i}><Hand text={item} /></li>)}</ul>}
+          {show.meaning && <p><Hand text={show.meaning} /></p>}
+        </div>
+      );
+    case 'tree':
+      return (
+        <div className={styles.tree}>
+          <div className={styles.treeRoot}><i data-ink="x" data-n="5" aria-hidden="true" className={styles.stepBox} /><Hand text={show.root} /></div>
+          <i data-ink="x" data-n="3" aria-hidden="true" className={styles.treeStem} />
+          <div className={styles.treeBranches} style={cells(show.branches.length)}>
+            {show.branches.map((branch, i) => (
+              <div key={i}>
+                <i data-ink="x" data-n="4" aria-hidden="true" className={styles.treeTop} />
+                <strong><Hand text={branch.label} /></strong>
+                {branch.items.length > 0 && <ul>{branch.items.map((item, k) => <li key={k}><Hand text={item} /></li>)}</ul>}
+              </div>
+            ))}
+          </div>
+        </div>
+      );
     default:
       return <Picture src={picture} show={show} />;
   }

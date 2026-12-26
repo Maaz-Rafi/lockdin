@@ -4,11 +4,18 @@ import { SKETCH_NAMES } from './icons.mjs';
  * What one AI Tutor topic looks like. A lesson is only text: Lockie says `say` and writes `show` at the
  * same time. Everything here is pure, so the server, the browser and the tests share one definition.
  *
- * lesson = { beats: [{ say, mood, show?, point? }], quiz: [{ q, options, answer, right, wrong: { say, show? } }] }
+ * lesson = {
+ *   warm?:  guesses before the lesson, never scored
+ *   beats:  [{ say, mood, show?, point?, check?: question asked right after this line }]
+ *   quiz:   [{ q, options, answer, right, wrong: { say, show? } }]
+ *   write?: [{ q, marks, points, model }] answered in the student's own words
+ *   sources?: [{ title, url }] web pages used where the notes were thin
+ * }
+ * Lessons written before these parts existed only have beats and quiz, and keep working.
  */
 
 export const MOODS = ['talking', 'pointing', 'hyped', 'thinking', 'smirk', 'concerned', 'happy', 'thumbsup'];
-export const MAX_BEATS = 16;
+export const MAX_BEATS = 30;
 export const MAX_SAY = 340;
 
 const str = (value, max) => {
@@ -63,6 +70,20 @@ export function cleanShow(raw) {
       const link = ['arrow', 'vs', 'plus', 'none'].includes(raw.link) ? raw.link : 'none';
       return items.length ? { t: 'sketch', title: str(raw.title, 70), items, link } : null;
     }
+    case 'trick': {
+      const text = str(raw.text, 90);
+      const items = list(raw.items, 8, 70);
+      const meaning = str(raw.meaning, 180);
+      return text && (items.length || meaning) ? { t: 'trick', text, items, meaning } : null;
+    }
+    case 'tree': {
+      const root = str(raw.root, 50);
+      const branches = (Array.isArray(raw.branches) ? raw.branches : [])
+        .slice(0, 4)
+        .map((branch) => ({ label: str(branch?.label, 50), items: list(branch?.items, 4, 60) }))
+        .filter((branch) => branch.label);
+      return root && branches.length > 1 ? { t: 'tree', root, branches } : null;
+    }
     case 'picture': {
       const prompt = str(raw.prompt, 500);
       const caption = str(raw.caption, 90);
@@ -92,7 +113,8 @@ function cleanBeat(raw, index) {
   const point = Number.isInteger(at) && at >= 0 && at < index
     ? { beat: at, style: raw.point.style === 'underline' ? 'underline' : 'circle' }
     : null;
-  return { say, mood: MOODS.includes(raw.mood) ? raw.mood : 'talking', ...(show ? { show } : {}), ...(point ? { point } : {}) };
+  const check = raw.check ? cleanQuestion(raw.check) : null;
+  return { say, mood: MOODS.includes(raw.mood) ? raw.mood : 'talking', ...(show ? { show } : {}), ...(point ? { point } : {}), ...(check ? { check } : {}) };
 }
 
 export function cleanBeats(raw, max = MAX_BEATS) {
@@ -104,7 +126,7 @@ export function cleanBeats(raw, max = MAX_BEATS) {
   return out;
 }
 
-function cleanQuestion(raw) {
+export function cleanQuestion(raw) {
   const q = str(raw?.q, 260);
   const answer = Number(raw?.answer);
   const options = list(raw?.options, 4, 120);
@@ -121,13 +143,93 @@ function cleanQuestion(raw) {
   };
 }
 
+/** New questions: always 4 real options, and the right one sits in a random place. Null when the writer got it wrong. */
+export function freshQuestion(raw, random = Math.random) {
+  if (!Array.isArray(raw?.options) || raw.options.length !== 4) return null;
+  const item = cleanQuestion(raw);
+  if (!item || item.options.length !== 4) return null;
+  // These only make sense in the order they were written in.
+  if (item.options.some((option) => /^(?:all|none|both|neither|any) of (?:the|these)|^both\b|\b(?:option|options) [a-d1-4]\b/i.test(option))) return null;
+  const order = [0, 1, 2, 3];
+  for (let i = 3; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return { ...item, options: order.map((from) => item.options[from]), answer: order.indexOf(item.answer) };
+}
+
+export const MAX_WRITTEN = 1500;
+function cleanWritten(raw) {
+  const q = str(raw?.q, 260);
+  const points = list(raw?.points, 6, 220);
+  const model = str(raw?.model, 1600);
+  if (!q || !points.length || !model) return null;
+  const marks = Math.round(Number(raw.marks));
+  return { q, marks: marks >= 2 && marks <= 10 ? marks : 5, points, model };
+}
+
+/** Web pages behind a lesson. Only plain https addresses, without tracking tags. */
+export function cleanSources(raw) {
+  const seen = new Set();
+  const out = [];
+  for (const item of Array.isArray(raw) ? raw : []) {
+    let url;
+    try { url = new URL(String(item?.url ?? '')); } catch { continue; }
+    if (url.protocol !== 'https:' || url.username || url.password) continue;
+    url.hash = '';
+    for (const key of [...url.searchParams.keys()]) if (/^utm_|^(?:fbclid|gclid|ref)$/i.test(key)) url.searchParams.delete(key);
+    if (url.href.length > 400 || seen.has(url.href)) continue;
+    seen.add(url.href);
+    out.push({ title: str(item.title, 120) || url.hostname, url: url.href });
+  }
+  return out.slice(0, 6);
+}
+
 /** Full check of a topic. Returns null when it is too thin to teach from. */
 export function cleanLesson(raw) {
   const beats = cleanBeats(raw?.beats);
-  const quiz = (Array.isArray(raw?.quiz) ? raw.quiz : []).map(cleanQuestion).filter(Boolean).slice(0, 4);
+  const pick = (items, clean, max) => (Array.isArray(items) ? items : []).map(clean).filter(Boolean).slice(0, max);
+  const quiz = pick(raw?.quiz, cleanQuestion, 5);
   if (beats.length < 3 || !quiz.length) return null;
   if (!beats.some((beat) => beat.show)) return null;
-  return { beats, quiz };
+  const warm = pick(raw?.warm, cleanQuestion, 3);
+  const write = pick(raw?.write, cleanWritten, 2);
+  const sources = cleanSources(raw?.sources);
+  return {
+    ...(warm.length ? { warm } : {}), beats, quiz,
+    ...(write.length ? { write } : {}), ...(sources.length ? { sources } : {}),
+  };
+}
+
+/** Every multiple-choice question of a lesson with its reference: w0, c4 (after line 4), q1. */
+export const lessonQuestions = (lesson) => [
+  ...(lesson.warm ?? []).map((item, i) => ({ ref: `w${i}`, item })),
+  ...lesson.beats.flatMap((beat, i) => (beat.check ? [{ ref: `c${i}`, item: beat.check }] : [])),
+  ...lesson.quiz.map((item, i) => ({ ref: `q${i}`, item })),
+];
+export const questionAt = (lesson, ref) => {
+  const [, kind, n] = /^([wcq])(\d{1,2})$/.exec(String(ref)) ?? [];
+  const i = Number(n);
+  return (kind === 'w' ? lesson?.warm?.[i] : kind === 'c' ? lesson?.beats?.[i]?.check : kind === 'q' ? lesson?.quiz?.[i] : null) ?? null;
+};
+/** Changes every board item of a lesson: on the lines and in the second explanations. */
+export function mapShows(lesson, change) {
+  const swap = (part, ref) => {
+    if (!part.show) return part;
+    const { show, ...rest } = part;
+    const next = change(show, ref);
+    return next ? { ...rest, show: next } : rest;
+  };
+  const ask = (item, ref) => ({ ...item, wrong: swap(item.wrong, ref) });
+  return {
+    ...lesson,
+    ...(lesson.warm ? { warm: lesson.warm.map((item, i) => ask(item, `w${i}`)) } : {}),
+    beats: lesson.beats.map((beat, i) => {
+      const next = swap(beat, `b${i}`);
+      return next.check ? { ...next, check: ask(next.check, `c${i}`) } : next;
+    }),
+    quiz: lesson.quiz.map((item, i) => ask(item, `q${i}`)),
+  };
 }
 
 /** Lines that never change, so each one is voiced exactly once for the whole site. */
@@ -140,6 +242,14 @@ export const FIXED_LINES = {
   perfect: 'Full marks. Actually insane. Somebody frame this student.',
   passed: 'Okay, we got there, and that is what counts. Proud of you.',
   back: 'Back to the lesson. Where were we?',
+  warm: 'Before I teach you anything, guess. Wrong answers are welcome, your brain remembers the topic better after a guess.',
+  start: 'Cute. Now let me show you what is really going on.',
+  check: 'Hold up. Quick check before we move on.',
+  write: 'Last one. No options this time. Write it in your own words, like the exam.',
+  marking: 'Red pen is out. Give me a second to read this.',
+  great: 'Okay, that is an exam answer. The examiner is going to smile for once.',
+  almost: 'Good bones. Look at the board, a few lines more and it is full marks.',
+  learn: 'That is fine, this is where you learn it. Look at the board, then try it once more.',
   chapter: 'Chapter finished! You just did what half your batch is still planning to do.',
 };
 
@@ -148,16 +258,24 @@ export const FIXED_LINES = {
  * so nobody can use the voice to say something else.
  */
 export function lineText(content, ref) {
-  const [, kind, n, part] = /^([bqd])(\d{1,2})([rw])?$/.exec(String(ref)) ?? [];
+  const [, kind, n, part] = /^([bqdwcs])(\d{1,2})([rw])?$/.exec(String(ref)) ?? [];
   if (!kind) return null;
   const i = Number(n);
   if (kind === 'b' || kind === 'd') return part ? null : (content?.beats?.[i]?.say ?? null);
-  const item = content?.quiz?.[i];
+  if (kind === 's') return part ? null : (content?.write?.[i]?.q ?? null);
+  const item = questionAt(content, `${kind}${n}`);
   if (!item) return null;
   if (part === 'r') return item.right;
   if (part === 'w') return item.wrong.say;
   return item.q;
 }
+
+/** Everything a lesson says out loud. */
+export const lessonLines = (lesson) => [
+  ...lesson.beats.map((beat) => beat.say),
+  ...lessonQuestions(lesson).flatMap(({ item }) => [item.q, item.right, item.wrong.say]),
+  ...(lesson.write ?? []).map((item) => item.q),
+];
 
 const SPOKEN = [
   [/₹\s?([\d,.]*\d)\s*(crore|lakh|k|thousand)?/gi, (_, n, unit) => `${n} ${unit ? `${unit === 'k' ? 'thousand' : unit} ` : ''}rupees`],

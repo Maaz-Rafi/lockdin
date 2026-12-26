@@ -36,6 +36,24 @@
 .exam { position: relative; padding: 20px 24px; }
 .exam strong { font-size: 21px; color: var(--success-text); }
 .examBox { position: absolute; inset: 0; z-index: -1; border: 3px solid var(--success); border-radius: 22px 14px 26px 12px / 14px 24px 12px 22px; background: var(--success-soft); }
+.trick { position: relative; padding: 16px 22px 18px; }
+.trickBox { position: absolute; inset: 0; z-index: -1; border: 3px dashed var(--accent); border-radius: 18px 26px 16px 24px / 24px 16px 26px 18px; background: var(--accent-soft); }
+.trickHead { display: flex; align-items: center; gap: 10px; }
+.trickHead .drawing { margin: 0; flex: none; }
+.trickHead strong { font-size: 21px; color: var(--accent-text); }
+.trickLine { font-size: 32px; font-weight: 700; line-height: 1.2; margin: 4px 0 8px !important; }
+.trick ul { list-style: none; display: grid; gap: 4px; }
+.trick ul + p { margin-top: 8px !important; font-size: 22px; }
+.tree { text-align: center; }
+.treeRoot { position: relative; width: fit-content; max-width: 92%; margin: 0 auto; padding: 7px 24px; font-size: 29px; font-weight: 700; }
+.treeStem { display: block; width: 3px; height: 20px; margin: 0 auto; background: var(--blue); }
+.treeBranches { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); font-size: 21px; line-height: 1.24; }
+.treeBranches > div { position: relative; padding: 24px 7px 0; }
+.treeTop { position: absolute; left: 0; right: 0; top: 0; height: 20px; background: linear-gradient(var(--blue), var(--blue)) 50% 0 / 3px 100% no-repeat, linear-gradient(var(--blue), var(--blue)) 0 0 / 100% 3px no-repeat; }
+.treeBranches > div:first-child .treeTop { left: 50%; background: linear-gradient(var(--blue), var(--blue)) 0 0 / 3px 100% no-repeat, linear-gradient(var(--blue), var(--blue)) 0 0 / 100% 3px no-repeat; }
+.treeBranches > div:last-child .treeTop { right: 50%; background: linear-gradient(var(--blue), var(--blue)) 100% 0 / 3px 100% no-repeat, linear-gradient(var(--blue), var(--blue)) 0 0 / 100% 3px no-repeat; }
+.treeBranches strong { color: var(--accent-text); font-size: 23px; overflow-wrap: anywhere; }
+.treeBranches ul { list-style: none; display: grid; gap: 5px; margin-top: 5px !important; }
 .formula { text-align: center; }
 .formula strong { font-size: 33px; }
 .math { font-size: 28px; padding: 4px 0 10px; }
@@ -124,6 +142,15 @@
 .options [data-right] { border-color: var(--success); background: var(--success-soft); }
 .options [data-right] b { background: var(--success); color: #10261d; }
 .options [data-wrong] { opacity: 0.62; border-color: var(--danger); }
+.quiz textarea { width: 100%; min-height: 108px; max-height: 32vh; resize: vertical; padding: 11px 13px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--text); font: 16px/1.5 var(--font-body, inherit); }
+.quiz textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.result { display: grid; gap: 9px; max-height: 40vh; overflow-y: auto; font-size: 14.5px; line-height: 1.5; }
+.result p, .result ul { margin: 0; }
+.result ul { padding-left: 18px; }
+.result details { border: 1px solid var(--line); border-radius: 12px; padding: 9px 13px; }
+.result summary { cursor: pointer; font-weight: 600; }
+.result details p { margin-top: 8px; white-space: pre-wrap; }
+.marks { font: 700 21px/1.2 var(--font-display); color: var(--accent-text); }
 .praise { margin: 0; font-weight: 700; color: var(--success-text); }
 .doneCard { display: grid; gap: 8px; }
 .doneCard p { margin: 0; color: var(--text-2); }
@@ -181,6 +208,10 @@
   .note { font-size: 22px; }
   .heading { font-size: 24px; }
   .define strong { font-size: 28px; }
+  .treeBranches { font-size: 17px; }
+  .treeBranches strong { font-size: 18.5px; }
+  .treeRoot { font-size: 25px; }
+  .trickLine { font-size: 27px; }
   .table { font-size: 17px; }
   .table strong { font-size: 18px; }
   .table > div { gap: 0 10px; }

@@ -3,6 +3,7 @@ import { SHORT_VOICE } from './lockie-voice.mjs';
 import OpenAI from 'openai';
 import { sha256 } from '@/lib/hub/server';
 import { aiOperation, getStudentAIAvailability } from '@/lib/ai/gateway';
+import { adminOpenAI } from '@/lib/ai/admin-charge';
 import { budgetedOpenAI } from '@/lib/ai/budgeted-openai';
 import { openAIModels, openAIRequest, openAITaskLimits } from '@/lib/ai/openai-responses.mjs';
 import { logActivity } from '@/lib/learning/activity-log';
@@ -999,7 +1000,11 @@ export async function advanceDocumentExplainJob(
   try {
     const client = job.user_id
       ? budgetedOpenAI({ db, studentId: job.user_id, task: 'source-guide' })
-      : new OpenAI({ apiKey });
+      : new OpenAI({ apiKey, maxRetries: 0 });
+    // A student's calls are booked by their own client. Shared ones are booked for LOCKD.IN.
+    const booked = <T,>(prompt: string, output: number, run: () => Promise<T>) => (job.user_id
+      ? run()
+      : adminOpenAI(db, { owner: 'explain', task: 'explain-document', model: openAIModels[0], prompt, output }, run));
     if (nextIdx < batches.length) {
       const batch = batches[nextIdx];
       const batchText = batch.map((b) => `[Page/Slide ${b.page}]\n${b.text}`).join('\n\n');
@@ -1034,7 +1039,7 @@ export async function advanceDocumentExplainJob(
         if (hybridBatch?.data) parsed = hybridBatch.data;
       }
       if (!parsed) {
-        const resp = await client.responses.create(
+        const resp = await booked(batchPrompt, 2800, () => client.responses.create(
           {
             ...openAIRequest({
               model: openAIModels[0],
@@ -1049,7 +1054,7 @@ export async function advanceDocumentExplainJob(
               ? AbortSignal.any([signal, AbortSignal.timeout(42000)])
               : AbortSignal.timeout(42000),
           },
-        );
+        ));
         const raw = String((resp as { output_text?: string }).output_text ?? '').trim();
         if (!raw) throw new LearningError(502, 'Empty batch response.', 'AI_EMPTY_RESPONSE');
         parsed = JSON.parse(raw) as { batchSummary?: string } & Partial<FullDocSections>;
@@ -1161,7 +1166,7 @@ export async function advanceDocumentExplainJob(
           if (hybridRed?.data) reduced = hybridRed.data;
         }
         if (!reduced) {
-          const reduceResp = await client.responses.create(
+          const reduceResp = await booked(reducePrompt, 1200, () => client.responses.create(
             {
               ...openAIRequest({
                 model: openAIModels[0],
@@ -1172,7 +1177,7 @@ export async function advanceDocumentExplainJob(
               }),
             } as Parameters<typeof client.responses.create>[0],
             { signal: AbortSignal.timeout(25000) },
-          );
+          ));
           const reduceRaw = String((reduceResp as { output_text?: string }).output_text ?? '').trim();
           if (reduceRaw) reduced = JSON.parse(reduceRaw) as { overview?: string; examFocus?: string[] };
         }
@@ -1935,12 +1940,15 @@ export async function generateAdminDocumentExplanation({
     },
   };
 
-  const client = new OpenAI({ apiKey });
+  const client = new OpenAI({ apiKey, maxRetries: 0 });
   const timeoutSignal = AbortSignal.timeout(120000);
   const effectiveSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
   const targetModel = openAIModels.includes(model) ? model : 'gpt-6.1-terra';
 
-  const response = await client.responses.create(
+  const response = await adminOpenAI(
+    db,
+    { owner: 'explain', task: 'explain-document', model: targetModel, prompt: terraPrompt + JSON.stringify(docSchema), output: 12000 },
+    () => client.responses.create(
     {
       ...openAIRequest({
         model: targetModel,
@@ -1951,6 +1959,7 @@ export async function generateAdminDocumentExplanation({
       }),
     } as Parameters<typeof client.responses.create>[0],
     { signal: effectiveSignal },
+  ),
   );
 
   const rawText = String((response as { output_text?: string }).output_text ?? '').trim();

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { LoaderCircle, PenLine, Sparkles } from 'lucide-react';
+import { useAdminSemester } from '@/components/admin/AdminSemesterContext';
 import { ChapterEditor } from './ChapterEditor';
 import { VoiceBox } from './VoiceBox';
 import { adminTutor, box, button, FILE_NAMES, primary, problem, rupees, type ChapterRow, type Overview } from './api';
@@ -11,6 +12,7 @@ export function AdminTutor({ fontClass }: { fontClass: string }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
   const [open, setOpen] = useState<string | null>(null);
+  const { matchesSubject, semesters, assignments, selectedSemester } = useAdminSemester();
 
   const load = useCallback(async () => {
     try {
@@ -45,6 +47,14 @@ export function AdminTutor({ fontClass }: { fontClass: string }) {
     }
   };
 
+  // The semester picked at the top decides which subjects are here, like on every other Admin page.
+  const shown = (data?.subjects ?? []).filter((subject) => subject.chapters.length && matchesSubject(subject.id, subject.semester));
+  const semesterName = semesters.find((item) => item.id === selectedSemester)?.name ?? '';
+  const semesterOf = (subject: Overview['subjects'][number]) => {
+    const names = semesters.filter((item) => assignments.some((link) => link.semester_id === item.id && link.subject_id === subject.id)).map((item) => item.name);
+    return names.join(', ') || (subject.semester ? `Semester ${subject.semester}` : 'No semester');
+  };
+
   if (open) return <ChapterEditor unitId={open} fontClass={fontClass} onBack={() => { setOpen(null); void load(); }} />;
 
   return (
@@ -52,16 +62,22 @@ export function AdminTutor({ fontClass }: { fontClass: string }) {
       <header className="space-y-1">
         <h1 className="text-2xl font-bold">AI Tutor lessons</h1>
         <p className="text-sm text-[var(--text-2)]">
-          One click writes a whole chapter from its uploaded files. Check it, change what you like, then publish. Premium students get every lesson. Everyone else gets one free topic.
+          One click writes a whole chapter. Lockie reads every page of its files, your Explain the PPT text and the syllabus, looks up the web where they say too little, and then lists what is covered. Check it, change what you like, then publish.
         </p>
+        <p className="text-sm text-[var(--text-2)]">A chapter costs about ₹10 to ₹40 once and takes 15 to 40 minutes. You can close this page meanwhile. Premium students get every lesson, everyone else gets one free topic.</p>
       </header>
       {error && <p role="alert" className="rounded-lg bg-[var(--danger-soft)] p-3 text-sm text-[var(--danger-text)]">{error}</p>}
       {!data && !error && <p className="flex items-center gap-2 text-sm text-[var(--text-2)]"><LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> Loading chapters…</p>}
       {data && !data.writer && <p className={`${box} text-sm`}>OpenAI is not switched on for this server, so new lessons cannot be written yet.</p>}
       {data && <VoiceBox voices={data.voices} />}
-      {data?.subjects.filter((subject) => subject.chapters.length).map((subject) => (
+      {data && !shown.length && (
+        <p className={`${box} text-sm`}>
+          {semesterName ? `No chapters in ${semesterName} yet. Link its subjects in Semesters, then add chapters in Subjects.` : 'No chapters match the semester picked at the top.'}
+        </p>
+      )}
+      {shown.map((subject) => (
         <section key={subject.id} className={box}>
-          <h2 className="mb-2 text-lg font-semibold">{subject.name} {subject.semester ? <span className="text-sm font-normal text-[var(--text-2)]">Semester {subject.semester}</span> : null}</h2>
+          <h2 className="mb-2 text-lg font-semibold">{subject.name} <span className="text-sm font-normal text-[var(--text-2)]">{semesterOf(subject)}</span></h2>
           <ul className="divide-y divide-[var(--line)]">
             {subject.chapters.map((chapter) => {
               const running = chapter.status === 'running';
@@ -91,6 +107,7 @@ export function AdminTutor({ fontClass }: { fontClass: string }) {
                     )}
                     {chapter.voiceNote && <p className="mt-1 text-sm text-[var(--danger-text)]">Voice: {chapter.voiceNote}</p>}
                     {chapter.status === 'failed' && <p className="mt-1 text-sm text-[var(--danger-text)]">{chapter.error}</p>}
+                    {!running && written && chapter.old && !chapter.recording && <p className="mt-1 text-sm text-[var(--accent-text)]">Short, older lesson. Open it and press Write whole chapter again to get the deeper kind.</p>}
                     {!running && written && (
                       <p className="mt-1 text-sm">
                         {chapter.live ? <span className="text-[var(--success-text)]">Live, {chapter.liveTopics} topics{chapter.voice ? `, ${chapter.voice === 'google' ? 'Google' : 'DeepInfra'} voice` : ''}</span> : null}
@@ -107,7 +124,7 @@ export function AdminTutor({ fontClass }: { fontClass: string }) {
                       </button>
                     )}
                     {!running && !chapter.recording && (chapter.status === 'failed' || !written) && (
-                      <button type="button" className={primary} disabled={Boolean(busy) || !chapter.files.length || !data.writer} onClick={() => void write(chapter)}>
+                      <button type="button" className={primary} disabled={Boolean(busy) || !chapter.files.length || !data?.writer} onClick={() => void write(chapter)}>
                         {busy === chapter.id ? <LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> : <Sparkles size={16} aria-hidden="true" />}
                         {chapter.status === 'failed' ? 'Continue' : 'Write lessons'}
                       </button>

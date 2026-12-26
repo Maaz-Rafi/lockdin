@@ -69,6 +69,7 @@ export async function POST(request: Request) {
 
       const { subject, chapter } = await resolveScope(db, subjectId, chapterId);
       const parsed = await parseUploadedQuestionFile(
+        db,
         file,
         {
           subjectName: subject.name,
