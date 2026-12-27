@@ -1,21 +1,26 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { googleReminder, nextDue, reminder } from '@/lib/billing/reminders.mjs';
+import { FROM_START, googleReminder, nextDue, reminder, sum } from '@/lib/billing/reminders.mjs';
 import { adminContext, audit, body, failure, json, LearningError } from '@/lib/learning/server';
 import { voiceReady } from '@/lib/tutor/voice';
 
-type Bill = { id: string; name: string; service: 'openai' | 'deepinfra' | null; dueOn: string | null; repeats: string };
+type Bill = { id: string; name: string; service: 'openai' | 'deepinfra' | null; dueOn: string | null; repeats: string; balanceUsd: number | null };
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const wrong = (message: string) => new LearningError(400, message);
 const failed = () => new LearningError(503, 'That could not be saved. Please try again.');
 
 async function list(db: SupabaseClient) {
-  const [bills, voice] = await Promise.all([db.rpc('admin_bill_list'), db.rpc('tutor_voice_usage')]);
+  const [bills, voice, config] = await Promise.all([
+    db.rpc('admin_bill_list'), db.rpc('tutor_voice_usage'),
+    db.from('ai_gateway_config').select('settings').eq('singleton', true).maybeSingle(),
+  ]);
   if (bills.error) throw new LearningError(503, 'Bills could not be loaded. Run the newest database file in Supabase, then refresh.');
   const rows = (bills.data ?? []) as Bill[];
+  const fx = Number(config.data?.settings?.fx) || 90;
   const google = voiceReady('google') && !voice.error ? googleReminder(voice.data, voiceReady('puck')) : null;
   return {
-    bills: rows,
+    fx,
+    bills: rows.map((bill) => ({ ...bill, ...sum(bill, fx) })),
     alerts: [...rows.map((bill) => reminder(bill)), google]
       .filter((item) => item !== null)
       .sort((a, b) => Number(b.level === 'urgent') - Number(a.level === 'urgent')),
@@ -48,13 +53,23 @@ export async function POST(request: Request) {
     let result: { error: unknown; data?: unknown[] | null };
     switch (input.action) {
       case 'balance':
-        // The clock starts now: only what the site spends from here on is taken off.
+        // "start": all the money ever put in, less all AI use. Otherwise it is what the company shows now, less AI use from now on.
         result = await table.update({
-          balance_usd: amount(input.balanceUsd, 100000, 'Type the balance in dollars, for example 5.'),
-          balance_at: new Date().toISOString(),
+          balance_usd: amount(input.balanceUsd, 100000, 'Type the money in dollars, for example 5.'),
+          balance_at: input.from === 'start' ? FROM_START : new Date().toISOString(),
           warn_inr: amount(input.warnInr, 1000000, 'Type a rupee amount for the early warning, for example 200.'),
         }).eq('id', id!).not('service', 'is', null).select('id');
         break;
+      case 'topup': {
+        const added = amount(input.addUsd, 100000, 'Type the money you added in dollars, for example 5.');
+        if (!added) throw wrong('Type the money you added in dollars, for example 5.');
+        const bill = (await list(db)).bills.find((item) => item.id === id && item.service && item.balanceUsd !== null);
+        if (!bill) throw wrong('Set the money you have put in first.');
+        // Matching the old amount means two people adding at once cannot lose one of the two.
+        result = await table.update({ balance_usd: Math.round((Number(bill.balanceUsd) + added) * 100) / 100 })
+          .eq('id', id!).eq('balance_usd', bill.balanceUsd!).select('id');
+        break;
+      }
       case 'save': {
         const name = String(input.name ?? '').replace(/\s+/g, ' ').trim();
         if (!name || name.length > 80) throw wrong('Give the bill a name of up to 80 letters.');

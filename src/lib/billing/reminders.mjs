@@ -8,6 +8,23 @@ export const indiaToday = (now = new Date()) => new Intl.DateTimeFormat('en-CA',
 const rupees = (value) => `₹${Math.max(0, value).toFixed(value < 100 ? 2 : 0)}`;
 const readable = (date) => new Date(`${date}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 
+/** "Count everything": before the first AI call the site ever made. */
+export const FROM_START = '2026-01-01T00:00:00.000Z';
+
+/**
+ * Money put in, less what the AI used, is what is left.
+ * @param {any} bill one row of admin_bill_list() @param {number} fx rupees in a dollar
+ */
+export function sum(bill, fx) {
+  if (!bill.service || bill.balanceUsd == null || bill.leftInr == null) return { putInInr: null, usedInr: null, fromStart: false };
+  const putInInr = Math.round(Number(bill.balanceUsd) * fx * 100) / 100;
+  return {
+    putInInr,
+    usedInr: Math.max(0, Math.round((putInInr - Number(bill.leftInr)) * 100) / 100),
+    fromStart: Date.parse(bill.balanceAt) === Date.parse(FROM_START),
+  };
+}
+
 /**
  * @param {any} bill one row of admin_bill_list()
  * @param {string} [today] YYYY-MM-DD in India

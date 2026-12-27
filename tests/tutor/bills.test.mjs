@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { googleReminder, nextDue, reminder } from '../../src/lib/billing/reminders.mjs';
+import { FROM_START, googleReminder, nextDue, reminder, sum } from '../../src/lib/billing/reminders.mjs';
 
 const openai = { name: 'OpenAI', service: 'openai', balanceUsd: 5, leftInr: 450, warnInr: 200, perDayInr: 10, refused: false };
 const domain = { name: 'Domain', service: null, dueOn: '2027-01-20', remindDays: 30, repeats: 'yearly', amountInr: 800 };
@@ -41,4 +41,13 @@ test('Google’s free voice reminds from 70%', () => {
   assert.equal(googleReminder(at(600000), true), null);
   assert.equal(googleReminder(at(700000), true).level, 'soon');
   assert.equal(googleReminder(at(940000), false).level, 'urgent');
+});
+
+test('money put in, less AI usage, is what is left', () => {
+  const bill = { service: 'openai', balanceUsd: 10, balanceAt: FROM_START, leftInr: 712.35 };
+  assert.deepEqual(sum(bill, 90), { putInInr: 900, usedInr: 187.65, fromStart: true });
+  assert.equal(sum({ ...bill, balanceAt: '2026-12-28T00:00:00Z' }, 90).fromStart, false);
+  assert.equal(sum({ ...bill, balanceAt: '2026-01-01T00:00:00+00:00' }, 90).fromStart, true, 'the database writes the date its own way');
+  assert.equal(sum({ ...bill, balanceUsd: null, leftInr: null }, 90).putInInr, null);
+  assert.equal(sum(domain, 90).usedInr, null);
 });

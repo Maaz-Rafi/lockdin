@@ -1,14 +1,11 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import { ExternalLink, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { adminBills, type Bill, type Bills } from '@/components/admin/bills';
+import { Prepaid } from '@/components/admin/Prepaid';
 import { box, button, field, primary, problem } from '@/components/tutor/admin/api';
 
-const PAGES = {
-  openai: ['https://platform.openai.com/settings/organization/billing/overview', 'Runs lesson writing, pictures and most student AI.'],
-  deepinfra: ['https://deepinfra.com/dash/billing', 'Runs Lockie’s backup voice when Google’s free limit is used up.'],
-} as const;
 const day = (value: string) => new Date(value.length === 10 ? `${value}T00:00:00Z` : value).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: value.length === 10 ? 'UTC' : 'Asia/Kolkata' });
 const rupees = (value: number) => `₹${Math.max(0, value).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 const REPEATS = { once: 'One time', monthly: 'Every month', yearly: 'Every year' } as const;
@@ -43,11 +40,6 @@ export default function BillsPage() {
     }
   };
 
-  const saveBalance = (event: FormEvent<HTMLFormElement>, bill: Bill) => {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    void send({ action: 'balance', id: bill.id, balanceUsd: Number(form.get('balance')), warnInr: Number(form.get('warn')) }, `${bill.name} balance saved.`);
-  };
   const saveBill = async (event: FormEvent<HTMLFormElement>, id?: string) => {
     event.preventDefault();
     const target = event.currentTarget;
@@ -87,29 +79,7 @@ export default function BillsPage() {
       {data && (
         <>
           <section className="grid gap-4 lg:grid-cols-2" aria-label="Prepaid balances">
-            {data.bills.filter((bill) => bill.service).map((bill) => {
-              const [url, about] = PAGES[bill.service!];
-              const known = bill.leftInr !== null;
-              return (
-                <article key={bill.id} className={`${box} space-y-3`}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div><h2 className="text-lg font-semibold">{bill.name}</h2><p className="text-sm text-[var(--text-2)]">{about}</p></div>
-                    <a href={url} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-[var(--accent-text)] underline">Top up <ExternalLink size={14} aria-hidden="true" /></a>
-                  </div>
-                  <p className="text-2xl font-bold tabular-nums">{known ? `About ${rupees(bill.leftInr!)} left` : 'No balance typed in yet'}</p>
-                  <p className="text-sm text-[var(--text-2)]">
-                    {known ? `You typed $${bill.balanceUsd} on ${day(bill.balanceAt!)}. The site has taken off what it used since then.` : 'Reminders start once you type in the balance below.'}
-                    {bill.perDayInr > 0 && ` Using about ${rupees(bill.perDayInr)} a day this week.`}
-                  </p>
-                  <form key={bill.balanceAt} className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]" onSubmit={(event) => saveBalance(event, bill)}>
-                    <label className="grid gap-1 text-sm">Balance {bill.name} shows now ($)<input className={field} name="balance" type="number" min={0} step="0.01" required placeholder="5.00" /></label>
-                    <label className="grid gap-1 text-sm">First warning at (₹)<input className={field} name="warn" type="number" min={0} step="1" required defaultValue={bill.warnInr} /></label>
-                    <button className={primary} disabled={busy}>Save</button>
-                  </form>
-                  <p className="text-sm text-[var(--text-2)]">You also get a red warning at ₹10. Type the new balance after every top-up.</p>
-                </article>
-              );
-            })}
+            {data.bills.filter((bill) => bill.service).map((bill) => <Prepaid key={bill.id} bill={bill} fx={data.fx} busy={busy} send={send} />)}
           </section>
 
           <section className={`${box} space-y-4`} aria-labelledby="dated">

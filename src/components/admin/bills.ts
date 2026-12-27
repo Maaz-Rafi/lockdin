@@ -1,10 +1,11 @@
 export type Bill = {
   id: string; name: string; service: 'openai' | 'deepinfra' | null;
   balanceUsd: number | null; balanceAt: string | null; warnInr: number; leftInr: number | null; perDayInr: number;
+  putInInr: number | null; usedInr: number | null; fromStart: boolean;
   amountInr: number | null; dueOn: string | null; repeats: 'once' | 'monthly' | 'yearly'; remindDays: number;
 };
 export type Alert = { level: 'urgent' | 'soon'; text: string };
-export type Bills = { bills: Bill[]; alerts: Alert[] };
+export type Bills = { fx: number; bills: Bill[]; alerts: Alert[] };
 
 /** Tells the reminder bar on the page to use the newest list. */
 export const BILLS_EVENT = 'lockdin-bills';
