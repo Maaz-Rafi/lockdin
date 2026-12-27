@@ -4,7 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import Script from 'next/script';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Archive, CircleQuestionMark, FileText, MessageCircle, Presentation, Receipt, Sparkles, Swords, WandSparkles, X } from 'lucide-react';
+import { Archive, CircleQuestionMark, Compass, FileText, MessageCircle, Presentation, Receipt, Sparkles, Swords, WandSparkles, X } from 'lucide-react';
 import { AIUsage } from '@/components/ai/AIUsage';
 import { poster } from '@/components/arena/poster';
 import { useStudent } from '@/components/auth/StudentProvider';
@@ -19,7 +19,7 @@ type Choice = Offer & { label: string; perMonth: number; saving: number };
 type Compared = { free: string; plus: string };
 type Data = {
   offers: Offer[]; purchases: Purchase[]; membership: Membership;
-  compare: { lockie: Compared; explain: Compared; papers: Compared };
+  compare: { guide: Compared; lockie: Compared; explain: Compared; papers: Compared };
   checkoutReady?: boolean; testCheckout: boolean; asOf: number;
 };
 type Checkout = { order: string; key: string };
@@ -358,6 +358,7 @@ export function MembershipPage({ account = false }: { account?: boolean }) {
 
 function Compare({ compare }: { compare: Data['compare'] }) {
   const rows = [
+    { icon: Compass, name: 'Guide Home', ...compare.guide },
     { icon: Presentation, name: 'AI Tutor', free: '1 topic', plus: 'Every chapter' },
     { icon: Archive, name: 'The Vault', free: 'Class notes', plus: '+ LOCKD+ notes' },
     { icon: MessageCircle, name: 'Lockie on any page', ...compare.lockie },

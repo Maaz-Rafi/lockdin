@@ -1,4 +1,5 @@
 import 'server-only';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getStudentAIAvailability } from '@/lib/ai/gateway';
@@ -13,7 +14,7 @@ import { getCanonicalChapterProgress } from '@/lib/learning/progress-server';
 import { recordLastActivityBestEffort } from '@/lib/learning/last-activity';
 import { LearningError, rateLimit } from '@/lib/learning/server';
 import { readRescueKitWindowState } from './content-server';
-import { checkEntitlement, consumeEntitlement } from './entitlements-server';
+import { checkEntitlement, consumeEntitlement, refundEntitlement } from './entitlements-server';
 import { istDateKey } from './entitlements.mjs';
 import {
   BITE_FORMAT,
@@ -92,6 +93,7 @@ import {
 } from './teaching-context';
 import { formatGuideSectionsAsKnowledge, type FullDocSections } from './explain-server';
 import { isSafeInlineSvg } from './safe-diagram';
+import { chapterChips, isFreeOnly, leavesChapter } from './trial-session.mjs';
 import { fingerprintQuestion, validateQuestionScopeAndHints } from './question-quality';
 
 export type SessionStage =
@@ -262,6 +264,12 @@ async function readSessionSettings(db: SupabaseClient): Promise<GuideSessionSett
   };
 }
 
+/**
+ * Set while a free session runs. Everything below that lists chapters, reads notes or offers a next step
+ * looks here, so no path can lead out of the one chapter the student picked.
+ */
+const freeChapter = new AsyncLocalStorage<{ id: string; name: string }>();
+
 async function loadSubjectLearningCatalog(
   db: SupabaseClient,
   subjectId: string,
@@ -383,13 +391,15 @@ async function loadSubjectLearningCatalog(
   const inExam = scoped ? items.filter((i) => scope.topicIds.has(i.id)) : items;
   const outsideTitles = scoped ? items.filter((i) => !scope.topicIds.has(i.id)).map((i) => cleanTitle(i.title)) : [];
   const usedUnits = new Set(inExam.map((i) => i.unitId));
+  const free = freeChapter.getStore();
 
   return {
     isLiveFallback,
     graph,
-    units: scoped ? units.filter((u) => usedUnits.has(u.id)) : units,
-    resources,
-    items: inExam,
+    units: free ? units.filter((u) => u.id === free.id) : scoped ? units.filter((u) => usedUnits.has(u.id)) : units,
+    resources: free ? resources.filter((r) => r.unit_id === free.id) : resources,
+    items: free ? inExam.filter((i) => i.unitId === free.id) : inExam,
+    otherChapters: free ? units.filter((u) => u.id !== free.id).map((u) => u.name) : [],
     scopeStatus: scope.status,
     scopeNotes: scope.notes,
     availableExams,
@@ -408,13 +418,17 @@ const loadSessionCatalog = (db: SupabaseClient, studentId: string, session: Lock
 /** Where this session's teaching has to stop: its subject, its semester and the syllabus of its exam. */
 function sessionScope(session: LockieSessionRecord, catalog: LearningCatalog, topic?: { id: string; unitId: string | null } | null) {
   const notes = [topic && catalog.scopeNotes.get(topic.id), topic?.unitId && catalog.scopeNotes.get(topic.unitId)];
+  const free = freeChapter.getStore();
+  const oneChapter = free
+    ? `\nONE CHAPTER ONLY: this is a free session on "${free.name}". Never teach or test another chapter (${catalog.otherChapters.slice(0, 25).join('; ')}). If the student asks about one, say in two short sentences that this free session is only for "${free.name}" and LOCKD+ opens the rest.`
+    : '';
   return scopeRules({
     examType: catalog.scopeStatus === 'scoped' ? session.exam_type : null,
     subjectName: String(session.state?.subjectName || 'this subject'),
     semesterName: typeof session.state?.semesterName === 'string' ? session.state.semesterName : null,
     outside: catalog.outsideTitles,
     note: notes.filter(Boolean).join(' '),
-  });
+  }) + oneChapter;
 }
 
 /** Says plainly that an exam has no syllabus yet, instead of quietly teaching the whole subject. */
@@ -456,6 +470,9 @@ async function gatherSubjectCitationsAndPassages(
   queryHint: string,
   onlyUnitIds: string[] = [],
 ) {
+  // A free session is taught from the class notes of its one chapter, never from LOCKD+ material.
+  const free = freeChapter.getStore();
+  if (free) return gatherUploadedNotes(db, subjectId, free.id, unitId === free.id ? topicId : null, queryHint, [], true);
   const [board, uploaded] = await Promise.all([
     boardNotes(db, isUuid(unitId) ? { units: [unitId] } : onlyUnitIds.length ? { units: onlyUnitIds } : { subjects: [subjectId] }, queryHint),
     gatherUploadedNotes(db, subjectId, unitId, topicId, queryHint, onlyUnitIds),
@@ -471,6 +488,7 @@ async function gatherUploadedNotes(
   queryHint: string,
   /** For a quiz over several chapters: the only chapters whose notes may be used. */
   onlyUnitIds: string[] = [],
+  classNotesOnly = false,
 ) {
   let resourceIds: string[] = [];
   if (isUuid(topicId)) {
@@ -489,7 +507,8 @@ async function gatherUploadedNotes(
     .eq('status', 'published')
     .eq('is_ai_enabled', true);
 
-  if (resourceIds.length > 0) {
+  if (classNotesOnly) resQuery = resQuery.eq('requires_subscription', false).eq('unit_id', unitId ?? '');
+  if (resourceIds.length > 0 && !classNotesOnly) {
     resQuery = resQuery.in('id', resourceIds);
   } else if (isUuid(unitId)) {
     resQuery = resQuery.eq('unit_id', unitId);
@@ -1301,6 +1320,8 @@ async function appendTurn(
     .maybeSingle();
 
   const nextIdx = latest ? Number(latest.turn_index) + 1 : 0;
+  const free = freeChapter.getStore();
+  const chips = free ? (chapterChips(turn.chips ?? [], free.id) as LockieSessionChip[]) : turn.chips ?? [];
 
   const { data, error } = await db
     .from('guide_session_turns')
@@ -1312,7 +1333,7 @@ async function appendTurn(
       content: String(turn.content || '').slice(0, 12000),
       cards: turn.cards ?? [],
       citations: turn.citations ?? [],
-      chips: turn.chips ?? [],
+      chips,
       lockie_state: turn.lockieState || (turn.speaker === 'lockie' ? 'talking' : 'focused'),
       turn_index: nextIdx,
       request_id: turn.requestId ? turn.requestId.slice(0, 120) : null,
@@ -1486,6 +1507,7 @@ export async function bootstrapLockieSession(
     foundSession && (requestedSessionId || !foundSession.subject_id || subjectIds.includes(foundSession.subject_id))
       ? foundSession
       : null;
+  const freeSession = isFreeOnly(sessionEntitlement) ? await findFreeSession(db, profile.id) : null;
   const chosenSubject =
     subjects.find((s) => s.id === (requestedSubjectId || activeSession?.subject_id)) ??
     subjects[0] ??
@@ -1530,6 +1552,8 @@ export async function bootstrapLockieSession(
     persona: normalizePersona(personaRes.data),
     ai: aiAvailability,
     entitlement: sessionEntitlement,
+    /** Only for students without LOCKD+: can they still pick a chapter, and which one did they pick? */
+    free: freeSession && { canPick: sessionEntitlement.allowed, sessionId: freeSession.sessionId, chapterName: freeSession.chapterName },
     settings,
     subjects,
     chaptersBySubject,
@@ -1666,18 +1690,100 @@ async function scopeView(session: LockieSessionRecord, catalog: LearningCatalog)
   };
 }
 
+type StartInput = {
+  examId?: string | null;
+  subjectId?: string | null;
+  chapterId?: string | null;
+  topicId?: string | null;
+  examType?: 'mid_sem' | 'end_sem' | 'general';
+  forceNew?: boolean;
+  /** The student said yes to spending their one free session on this chapter. */
+  confirmFree?: boolean;
+  requestId?: string | null;
+};
+
+type FreeSession = { sessionId: string | null; chapterId: string | null; chapterName: string };
+
+/** The free session this student already has: the one on the asked chapter, else the latest. */
+async function findFreeSession(db: SupabaseClient, studentId: string, chapterId?: string | null): Promise<FreeSession> {
+  const { data, error } = await db
+    .from('guide_sessions')
+    .select('id, state')
+    .eq('user_id', studentId)
+    .not('state->>freeChapterId', 'is', null)
+    .gt('expires_at', new Date().toISOString())
+    .order('created_at', { ascending: false })
+    .limit(20);
+  if (error) throw new LearningError(503, 'I could not open your sessions just now. Try again in a second.');
+  const row = data?.find((r) => r.state?.freeChapterId === chapterId) ?? data?.[0];
+  return {
+    sessionId: row ? String(row.id) : null,
+    chapterId: row ? String(row.state.freeChapterId) : null,
+    chapterName: row ? String(row.state.freeChapterName || 'your chapter') : '',
+  };
+}
+
+const inFreeChapter = <T,>(chapter: { chapterId: string | null; chapterName: string }, step: () => Promise<T>) =>
+  freeChapter.run({ id: String(chapter.chapterId), name: chapter.chapterName }, step);
+
+/** Every step of a saved session goes through here. Members pass; a free student stays in the chapter they picked. */
+export async function withSessionAccess<T>(db: SupabaseClient, studentId: string, sessionId: string, step: () => Promise<T>) {
+  const access = await checkEntitlement(db, studentId, 'guide_session');
+  if (!isFreeOnly(access)) return step();
+  const { session, turns } = await getLockieSession(db, studentId, sessionId);
+  const chapterId = session.state?.freeChapterId;
+  if (typeof chapterId === 'string')
+    return inFreeChapter({ chapterId, chapterName: String(session.state.freeChapterName || 'this chapter') }, step);
+  const wall = freeWall(session, access.allowed);
+  return { ...wall, turns: [...turns, wall.turn] };
+}
+
+/** Lockie's answer to a step the free session does not cover. It is shown, not saved. */
+function freeWall(session: LockieSessionRecord, canPick = false) {
+  const chapter = freeChapter.getStore();
+  const turn = {
+    id: randomUUID(),
+    session_id: session.id,
+    speaker: 'lockie',
+    stage: session.current_stage,
+    content: chapter ? `This free session is only for **${chapter.name}** 🔒` : 'This chat is saved, but it needs LOCKD+ to go on 🔒',
+    cards: [
+      {
+        type: 'upgrade',
+        title: 'LOCKD+ opens every chapter',
+        body: chapter
+          ? `All subjects, all chapters, as many sessions as you want. You can keep studying **${chapter.name}** here for free.`
+          : 'All subjects, all chapters, as many sessions as you want. You can still read this chat any time.',
+        data: { ctaHref: '/premium', ctaLabel: 'See LOCKD+' },
+      },
+    ],
+    citations: [],
+    chips: chapter
+      ? [{ id: 'free-back', label: `Back to ${chapter.name}`.slice(0, 60), action: 'go_learn', variant: 'secondary' }]
+      : [{ id: 'free-home', label: canPick ? 'Pick my free chapter' : 'Go to Guide Home', action: 'new_session', variant: 'secondary' }],
+    lockie_state: 'pointing',
+    turn_index: 1_000_000,
+  } as unknown as LockieSessionTurnRecord;
+  return { session, turn, lockieTurn: turn };
+}
+
+function freeBlocked(entitlement: unknown, free: FreeSession) {
+  return {
+    blocked: true,
+    entitlement,
+    card: {
+      type: 'upgrade',
+      title: 'Your free session is taken',
+      body: `${free.sessionId ? `You picked **${free.chapterName}**, and you can keep studying it. ` : ''}LOCKD+ opens every chapter, as many sessions as you want.`,
+      data: { ctaHref: '/premium', ctaLabel: 'See LOCKD+' },
+    } satisfies LockieSessionCard,
+  };
+}
+
 export async function startLockieSession(
   db: SupabaseClient,
   profile: { id: string; full_name?: string | null; nickname?: string | null; semester: number },
-  input: {
-    examId?: string | null;
-    subjectId?: string | null;
-    chapterId?: string | null;
-    topicId?: string | null;
-    examType?: 'mid_sem' | 'end_sem' | 'general';
-    forceNew?: boolean;
-    requestId?: string | null;
-  },
+  input: StartInput,
 ) {
   await rateLimit(db, `guide-session-start:${profile.id}`, 10);
 
@@ -1704,6 +1810,36 @@ export async function startLockieSession(
       `That subject is not in ${effectiveSem.semesterName || 'your semester'}, so I am not opening it 🙅 Pick one from your list, or change My Semester in your profile.`,
     );
   }
+  const access = await checkEntitlement(db, profile.id, 'guide_session');
+  const free = isFreeOnly(access) ? await findFreeSession(db, profile.id, input.chapterId) : null;
+  if (free) {
+    if (free.chapterId && (!input.chapterId || input.chapterId === free.chapterId || !access.allowed)) {
+      if (input.chapterId && input.chapterId !== free.chapterId) return freeBlocked(access, free);
+      return inFreeChapter(free, () => resumeLockieSession(db, profile.id, free.sessionId!));
+    }
+    if (!access.allowed) return freeBlocked(access, free);
+    // The chapter can only be picked once, so it is never spent by a link or an old tab: the student says yes first.
+    const { data: chapter } = input.chapterId && isUuid(input.chapterId)
+      ? await db.from('units').select('id, name, subject_id').eq('id', input.chapterId).eq('status', 'published').maybeSingle()
+      : { data: null };
+    if (!chapter || !subjects.some((s) => s.id === chapter.subject_id) || (input.subjectId && input.subjectId !== chapter.subject_id))
+      throw new LearningError(409, 'You have one free session, on one chapter. Pick the chapter first.', 'PICK_CHAPTER');
+    if (input.confirmFree !== true)
+      throw new LearningError(409, `This uses your one free session on ${chapter.name}. Confirm it first.`, 'CONFIRM_CHAPTER');
+    return inFreeChapter({ chapterId: String(chapter.id), chapterName: String(chapter.name) }, async () => {
+      const [{ graph }, notes] = await Promise.all([
+        loadSubjectLearningCatalog(db, String(chapter.subject_id), profile.id, [], 'general'),
+        db.from('resources').select('id').eq('unit_id', chapter.id).eq('status', 'published').eq('is_ai_enabled', true).eq('requires_subscription', false).limit(1),
+      ]);
+      // Every chapter has a "whole chapter" topic, even one with nothing in it yet.
+      if (!notes.error && !notes.data.length && !graph.topics.some((t) => t.unit_id === chapter.id && !t.chapter_coverage))
+        throw new LearningError(409, `${chapter.name} has no class notes yet, so I am not using your free session on it. Pick another chapter.`, 'PICK_CHAPTER');
+      return openNewSession({ ...input, subjectId: String(chapter.subject_id), topicId: null, examType: 'general', forceNew: true });
+    });
+  }
+  return openNewSession(input);
+
+  async function openNewSession(input: StartInput) {
   const requestedExam = input.examType === 'mid_sem' || input.examType === 'end_sem' || input.examType === 'general' ? input.examType : null;
 
   if (input.forceNew) {
@@ -1753,6 +1889,9 @@ export async function startLockieSession(
 
   // Starting a brand-new session uses canonical guide_session entitlement once
   const ent = await consumeEntitlement(db, profile.id, 'guide_session', `start:${requestId}`);
+  // Two taps at once count as one session, on the first chapter.
+  if (freeChapter.getStore() && ent.deduplicated) throw new LearningError(409, 'I am already opening it. Refresh the page in a second.');
+  if (!ent.allowed && isFreeOnly(ent)) return freeBlocked(ent, await findFreeSession(db, profile.id));
   if (!ent.allowed) {
     return {
       blocked: true,
@@ -1831,6 +1970,7 @@ export async function startLockieSession(
       ? 'scope_select'
       : 'exam_select';
 
+  const freeNow = freeChapter.getStore();
   const { data: sessionRow, error: createErr } = await db
     .from('guide_sessions')
     .insert({
@@ -1856,6 +1996,7 @@ export async function startLockieSession(
         liveCompletedIds: [],
         selectedChapterIds: targetedChapterIds,
         activeChapterId: targetedChapter?.id ?? null,
+        ...(freeNow ? { freeChapterId: freeNow.id, freeChapterName: freeNow.name } : {}),
         ...(targetedChapter
           ? { plannedTopicIds: catalog.items.filter((t) => t.unitId === targetedChapter.id).map((t) => t.id) }
           : {}),
@@ -1872,6 +2013,8 @@ export async function startLockieSession(
     .single();
 
   if (createErr || !sessionRow) {
+    // The one free session must not be lost to an error on our side.
+    if (freeNow) await refundEntitlement(db, profile.id, 'guide_session', `start:${requestId}`);
     throw new LearningError(500, 'Could not start Lockie session cleanly.');
   }
 
@@ -1944,6 +2087,7 @@ export async function startLockieSession(
     turns: [welcomeTurn],
     resumed: false,
   };
+  }
 }
 
 export async function getLockieSession(db: SupabaseClient, studentId: string, sessionId: string) {
@@ -2130,6 +2274,7 @@ export async function transitionLockieSession(
 
   if (!session) throw new LearningError(404, 'Study session not found.');
   const typedSession = session as LockieSessionRecord;
+  if (freeChapter.getStore() && ['exam_select', 'scope_select'].includes(input.toStage)) return freeWall(typedSession);
 
   let safeRequestedStage: SessionStage = input.toStage;
   if (!isValidSessionTransition(typedSession.current_stage, input.toStage)) {
@@ -3073,7 +3218,7 @@ export async function respondLockieSession(
         : 'One more round and this is yours 💪',
       badge: outcome.locked ? `${outcome.scorePct}%${xpEarned ? ` · +${xpEarned} XP` : ''}` : `${outcome.scorePct}%`,
       body: outcome.locked
-        ? `You scored ${formatMarks(updatedCorrect)}/${updatedAnswered}. ${catalog.scopeStatus === 'scoped' ? `${examLabel(session.exam_type)} syllabus` : 'Whole subject'}: **${doneCount}/${catalog.items.length} topics passed**.`
+        ? `You scored ${formatMarks(updatedCorrect)}/${updatedAnswered}. ${freeChapter.getStore()?.name ?? (catalog.scopeStatus === 'scoped' ? `${examLabel(session.exam_type)} syllabus` : 'Whole subject')}: **${doneCount}/${catalog.items.length} topics passed**.`
         : `You got ${formatMarks(updatedCorrect)}/${updatedAnswered}. You need ${settings.mastery_threshold}% to lock it in.`,
       data: {
         locked: outcome.locked,
@@ -3360,6 +3505,12 @@ export async function actionLockieSession(
 ) {
   const action = String(input.action || '').trim();
   const payload = input.payload ?? {};
+  const free = freeChapter.getStore();
+  if (free && leavesChapter(action, payload, free.id)) {
+    // "New chat" also closes the chat it leaves. The free session stays open so it can be continued.
+    if (action === 'switch_subject' || action === 'new_session') return { abandoned: false };
+    return freeWall((await getLockieSession(db, profile.id, sessionId)).session);
+  }
 
   // Per-student rate limit (never global) so rapid retries from one student never affect others
   try {
@@ -4222,7 +4373,7 @@ export async function actionLockieSession(
     const turn = await appendTurn(db, sessionId, profile.id, {
       speaker: 'lockie',
       stage: session.current_stage,
-      content: `The damage report for **${String(session.state?.subjectName || 'this subject')}** 📊`,
+      content: `The damage report for **${freeChapter.getStore()?.name ?? String(session.state?.subjectName || 'this subject')}** 📊`,
       cards: [
         {
           type: 'progress',
@@ -4508,7 +4659,7 @@ export async function completeLockieSession(
   const catalog = session.subject_id
     ? await loadSubjectLearningCatalog(db, session.subject_id, studentId, liveCompletedIds, session.exam_type)
     : null;
-  const covered = catalog?.scopeStatus === 'scoped' ? `${subjectName} ${examLabel(session.exam_type)}` : subjectName;
+  const covered = freeChapter.getStore()?.name ?? (catalog?.scopeStatus === 'scoped' ? `${subjectName} ${examLabel(session.exam_type)}` : subjectName);
   const scopeIds = Array.isArray(session.state?.examScopeChapterIds)
     ? (session.state.examScopeChapterIds as string[])
     : [];

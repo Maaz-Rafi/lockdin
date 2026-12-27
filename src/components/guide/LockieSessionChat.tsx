@@ -158,6 +158,8 @@ interface BootstrapState {
   persona: { lockie_name: string; tone_dial: string };
   ai: { enabled: boolean; message: string | null };
   entitlement: { allowed: boolean; remainingDaily?: number | null; reason?: string };
+  /** Set only for a student without LOCKD+: one session, on one chapter they pick once. */
+  free?: { canPick: boolean; sessionId: string | null; chapterName: string } | null;
   subjects: SubjectSummary[];
   chaptersBySubject?: Record<string, ChapterSummary[]>;
   resumeChapterName?: string | null;
@@ -308,8 +310,9 @@ export function LockieSessionChat({
   const [selectedChapters, setSelectedChapters] = useState<string[]>([]);
   const [speakingTurnId, setSpeakingTurnId] = useState<string | null>(null);
   const [storyStep, setStoryStep] = useState<
-    'resume_check' | 'pick_subject' | 'pick_exam' | null
+    'resume_check' | 'pick_subject' | 'pick_exam' | 'pick_chapter' | 'confirm_chapter' | null
   >('pick_subject');
+  const [freeChapterId, setFreeChapterId] = useState('');
   const [storySubjectId, setStorySubjectId] = useState<string>('');
 
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -396,7 +399,15 @@ export function LockieSessionChat({
         if (!active) return;
         if (!res.ok) throw new Error(data.error || 'Could not load Lockie Session.');
         applyBootstrapPayload(data);
-        if (initialChapterId && !data.activeSession) {
+        if (data.free && initialChapterId && !data.activeSession) {
+          // The one free chapter is never spent by a link. The student says yes first.
+          const subjectId = Object.entries(data.chaptersBySubject ?? {}).find(([, list]) => list.some((c) => c.id === initialChapterId))?.[0];
+          if (data.free.canPick && subjectId) {
+            setStorySubjectId(subjectId);
+            setFreeChapterId(initialChapterId);
+            setStoryStep('confirm_chapter');
+          }
+        } else if (initialChapterId && !data.activeSession) {
           void fetch('/api/guide/session/start', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -516,17 +527,23 @@ export function LockieSessionChat({
     }
   }, [busy]);
 
+  /** Deleting the free chat does not give the free session back. */
+  const forgetFree = useCallback((deletedId: string) => {
+    setBoot((prev) => (prev?.free?.sessionId === deletedId ? { ...prev, free: { ...prev.free, sessionId: null } } : prev));
+  }, []);
+
   const deleteHistoryItem = useCallback(async (targetId: string) => {
     const res = await fetch(`/api/guide/session/${encodeURIComponent(targetId)}`, { method: 'DELETE' });
     if (res.ok) {
       setSessionHistory((prev) => prev.filter((item) => item.id !== targetId));
+      forgetFree(targetId);
       if (session?.id === targetId) {
         setSession(null);
         setTurns([]);
         setStoryStep('pick_subject');
       }
     }
-  }, [session?.id]);
+  }, [session?.id, forgetFree]);
 
   const startSession = useCallback(
     async (
@@ -535,6 +552,7 @@ export function LockieSessionChat({
         subjectId?: string | null;
         chapterId?: string | null;
         examType?: 'mid_sem' | 'end_sem' | 'general';
+        confirmFree?: boolean;
       } = {},
     ) => {
       if (busy) return;
@@ -550,6 +568,7 @@ export function LockieSessionChat({
             subjectId: opts.subjectId ?? selectedSubjectId ?? null,
             chapterId: opts.chapterId ?? null,
             examType: opts.examType,
+            confirmFree: opts.confirmFree,
             forceNew: true,
             requestId: makeRequestId('start'),
           }),
@@ -576,6 +595,11 @@ export function LockieSessionChat({
         setSession(json.session);
         setTurns(json.turns ?? []);
         setStoryStep(null);
+        if (json.session.state?.freeChapterId) {
+          const free = { canPick: false, sessionId: String(json.session.id), chapterName: String(json.session.state.freeChapterName) };
+          setBoot((prev) => (prev?.free ? { ...prev, free } : prev));
+          window.history.replaceState(null, '', '/guide');
+        }
         const last = json.turns?.[json.turns.length - 1];
         setLockieState((last?.lockie_state as LockieState) || 'greeting');
         return json.session.id as string;
@@ -769,7 +793,7 @@ export function LockieSessionChat({
       if (json.session) setSession(json.session);
       setTurns((prev) => [
         ...prev,
-        ...(json.studentTurn ? [json.studentTurn] : []),
+        json.studentTurn ?? { id: makeRequestId('mine'), speaker: 'student', stage: '', content: message, turn_index: prev.length },
         ...(json.lockieTurn ? [json.lockieTurn] : []),
       ]);
       setLockieState((json.lockieTurn?.lockie_state as LockieState) || 'talking');
@@ -790,8 +814,10 @@ export function LockieSessionChat({
         method: 'DELETE',
       });
       if (res.ok) {
+        forgetFree(session.id);
         setSession(null);
         setTurns([]);
+        setStoryStep('pick_subject');
         setDrawerOpen(false);
         setLockieState('greeting');
       }
@@ -877,6 +903,16 @@ export function LockieSessionChat({
 
   // A refused start has no session, only Lockie's card saying why, and that card must be shown.
   const isStoryView = Boolean(!loading && (turns.length === 0 || storyStep !== null));
+  const free = boot?.free ?? null;
+  // The free session is used: Guide Home offers that one chapter again, and LOCKD+ for the rest.
+  const freeUsed = Boolean(free && !free.canPick && storyStep !== 'resume_check');
+  const freeChapters = storySubject ? boot?.chaptersBySubject?.[storySubject.id] ?? [] : [];
+  const freeChapter = freeChapters.find((c) => c.id === freeChapterId) ?? null;
+  const pickSubject = useCallback((subjectId: string) => {
+    setStorySubjectId(subjectId);
+    setSelectedSubjectId(subjectId);
+    setStoryStep(free ? 'pick_chapter' : 'pick_exam');
+  }, [free]);
 
   const storyActions = useMemo<Array<{ key: string; label: string; note?: string; primary?: boolean; run: () => void }>>(() => {
     if (!isStoryView || busy || !boot) return [];
@@ -902,16 +938,41 @@ export function LockieSessionChat({
       ];
     }
 
+    if (freeUsed) {
+      return free?.sessionId
+        ? [{ key: '1', label: `Continue ${free.chapterName}`, primary: true, run: () => void startSession({ subjectId: null }) }]
+        : [];
+    }
+
+    if (storyStep === 'pick_chapter') {
+      return freeChapters.slice(0, 4).map((chapter, idx) => ({
+        key: String(idx + 1),
+        label: chapter.name,
+        run: () => {
+          setFreeChapterId(chapter.id);
+          setStoryStep('confirm_chapter');
+        },
+      }));
+    }
+
+    if (storyStep === 'confirm_chapter' && freeChapter && storySubject) {
+      return [
+        {
+          key: '1',
+          label: 'Yes, start this one 🚀',
+          primary: true,
+          run: () => void startSession({ subjectId: storySubject.id, chapterId: freeChapter.id, confirmFree: true }),
+        },
+        { key: '2', label: 'Pick another chapter', run: () => setStoryStep('pick_chapter') },
+      ];
+    }
+
     if (storyStep === 'pick_subject') {
       const topSubjects = orderedSubjects.slice(0, 4).map((entry, idx) => ({
         key: String(idx + 1),
         label: `${entry.subject.code} · ${entry.subject.name}`,
         primary: idx === 0,
-        run: () => {
-          setStorySubjectId(entry.subject.id);
-          setSelectedSubjectId(entry.subject.id);
-          setStoryStep('pick_exam');
-        },
+        run: () => pickSubject(entry.subject.id),
       }));
       return topSubjects;
     }
@@ -964,6 +1025,11 @@ export function LockieSessionChat({
     storySubjectExam,
     runAction,
     startSession,
+    free,
+    freeUsed,
+    freeChapters,
+    freeChapter,
+    pickSubject,
   ]);
 
   useEffect(() => {
@@ -1028,7 +1094,7 @@ export function LockieSessionChat({
           </div>
 
           <div className="flex w-full items-center gap-2 sm:w-auto">
-            {boot && boot.subjects.length > 0 && (
+            {boot && boot.subjects.length > 0 && !free && (
               <select
                 aria-label="Choose subject"
                 value={session?.subject_id || selectedSubjectId}
@@ -1158,22 +1224,67 @@ export function LockieSessionChat({
                   </p>
                   <p className="mt-2 font-display text-xl sm:text-2xl font-bold text-[var(--text)] leading-snug">
                     <TypewriterText
-                      key={`${storyStep ?? 'home'}-${storySubject?.id ?? 'none'}`}
+                      key={`${freeUsed ? 'used' : storyStep ?? 'home'}-${storySubject?.id ?? 'none'}`}
                       text={
+                        freeUsed && free
+                          ? free.sessionId
+                            ? `Your free session is on ${free.chapterName}. Shall we continue? 👀`
+                            : 'You have used your free session. LOCKD+ opens every chapter 🔓'
+                          : storyStep === 'pick_chapter'
+                            ? `Which chapter of ${storySubject?.name}? You get one, so pick the scary one 😈`
+                            : storyStep === 'confirm_chapter' && freeChapter
+                              ? `${freeChapter.name}? This is your one free chapter. You cannot change it later 🔒`
+                              :
                         storyStep === 'resume_check'
                           ? `Welcome back, ${boot?.student?.firstName || 'there'}. Continue ${
                               boot?.resumeChapterName || activeSubject?.name || 'where we saved'
                             }?`
                           : storyStep === 'pick_exam' && storySubject
                             ? `${storySubject.name}, solid pick 😤 Mid-Sem or End-Sem? I only teach what is in that syllabus.`
-                            : `Heyyy ${boot?.student?.firstName || 'there'} 👋 what do you want to study today?`
+                            : free
+                              ? `Heyyy ${boot?.student?.firstName || 'there'} 👋 you get one free session, on one chapter. Which subject?`
+                              : `Heyyy ${boot?.student?.firstName || 'there'} 👋 what do you want to study today?`
                       }
                     />
                   </p>
                 </div>
 
                 {/* Story Choices / Subject Cards / Chapter Cards */}
-                {storyStep === 'pick_subject' ? (
+                {storyStep === 'pick_chapter' && !freeUsed ? (
+                  <div className="mt-5 w-full space-y-3 text-left">
+                    {freeChapters.length > 0 ? (
+                      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                        {freeChapters.map((chapter) => (
+                          <button
+                            key={chapter.id}
+                            type="button"
+                            onClick={() => {
+                              setFreeChapterId(chapter.id);
+                              setStoryStep('confirm_chapter');
+                            }}
+                            className="flex min-h-14 flex-col rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-4 text-left transition hover:border-[var(--accent)]"
+                          >
+                            <span className="text-xs font-bold uppercase tracking-wide text-[var(--accent-text)]">Chapter {chapter.unitNumber}</span>
+                            <span className="mt-1 font-display text-base font-bold text-[var(--text)]">{chapter.name}</span>
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="rounded-2xl border border-dashed border-[var(--border)] bg-[var(--surface-2)] p-4 text-center text-sm text-[var(--text-2)]">
+                        No chapters here yet. Pick another subject.
+                      </p>
+                    )}
+                    <div className="flex justify-center">
+                      <button
+                        type="button"
+                        onClick={() => setStoryStep('pick_subject')}
+                        className="inline-flex min-h-11 items-center rounded-xl px-3 text-xs text-[var(--text-2)] hover:text-[var(--text)]"
+                      >
+                        ← Choose another subject
+                      </button>
+                    </div>
+                  </div>
+                ) : storyStep === 'pick_subject' && !freeUsed ? (
                   <div className="mt-5 w-full space-y-3 text-left">
                     {orderedSubjects.length > 0 ? (
                       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -1182,11 +1293,7 @@ export function LockieSessionChat({
                             key={sub.id}
                             type="button"
                             disabled={busy}
-                            onClick={() => {
-                              setStorySubjectId(sub.id);
-                              setSelectedSubjectId(sub.id);
-                              setStoryStep('pick_exam');
-                            }}
+                            onClick={() => pickSubject(sub.id)}
                             className={`flex min-h-14 flex-col justify-between rounded-2xl border p-4 text-left transition ${
                               idx === 0
                                 ? 'border-[var(--accent)] bg-[var(--accent-soft)]/45 hover:bg-[var(--accent-soft)]'
@@ -1221,7 +1328,7 @@ export function LockieSessionChat({
                         No published subjects in your active semester yet — check Profile Settings if you need another semester.
                       </div>
                     )}
-                    <div className="flex justify-center pt-1">
+                    {!free && <div className="flex justify-center pt-1">
                       <button
                         type="button"
                         disabled={busy || !storySubject}
@@ -1235,7 +1342,7 @@ export function LockieSessionChat({
                       >
                         You decide 🫡
                       </button>
-                    </div>
+                    </div>}
                   </div>
                 ) : (
                   <div className="mt-5 flex w-full flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:justify-center">
@@ -1260,7 +1367,19 @@ export function LockieSessionChat({
                         </span>
                       </button>
                     ))}
-                    {storyStep !== 'resume_check' && (
+                    {freeUsed && (
+                      <Link
+                        href="/premium"
+                        className={`inline-flex min-h-11 items-center justify-center rounded-xl px-5 py-2.5 text-sm font-bold ${
+                          free?.sessionId
+                            ? 'border border-[var(--border)] bg-[var(--surface-2)] text-[var(--text)] hover:border-[var(--accent)]'
+                            : 'bg-[var(--accent)] text-[var(--on-accent)] hover:bg-[var(--accent-hover)]'
+                        }`}
+                      >
+                        See LOCKD+
+                      </Link>
+                    )}
+                    {storyStep !== 'resume_check' && storyStep !== 'confirm_chapter' && !freeUsed && (
                       <button
                         type="button"
                         onClick={() => setStoryStep('pick_subject')}
@@ -1576,9 +1695,11 @@ export function LockieSessionChat({
               type="text"
               value={composer}
               onChange={(e) => setComposer(e.target.value)}
-              disabled={busy || loading}
+              disabled={busy || loading || Boolean(free && isStoryView)}
               placeholder={
-                session
+                free && isStoryView
+                  ? freeUsed ? 'Open your chapter to chat' : 'Pick your chapter first 👆'
+                  : session
                   ? 'Ask me anything, no question is too silly 🫶'
                   : 'Or just type a topic or subject…'
               }
@@ -1724,7 +1845,7 @@ export function LockieSessionChat({
                       </p>
                       {confirmDeleteId === 'current' ? (
                         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-                          <span className="text-[var(--text)]">Delete this chat for good? Your XP and progress stay.</span>
+                          <span className="text-[var(--text)]">{free?.sessionId === session.id ? 'This is your one free session. If you delete it, you do not get another.' : 'Delete this chat for good? Your XP and progress stay.'}</span>
                           <button
                             type="button"
                             onClick={() => void handleDeleteSession()}
@@ -1935,7 +2056,7 @@ export function LockieSessionChat({
                               {item.chapter_title || item.subject_name}
                             </div>
                             <div className="text-[11px] text-[var(--text-2)]">
-                              Updated {new Date(item.last_activity_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                              {free?.sessionId === item.id && 'Your one free session. '}Updated {new Date(item.last_activity_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
                             </div>
                           </div>
                           <div className="flex shrink-0 items-center gap-1.5">

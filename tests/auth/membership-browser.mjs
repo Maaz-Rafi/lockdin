@@ -87,7 +87,7 @@ try {
     await context.route('**/api/student/membership/state', route => route.fulfill({ json: { trial } }));
     await context.route('**/api/student/membership', async route => {
       if (route.request().method() === 'GET') return route.fulfill({
-        json: { offers: plans, purchases: [], ...shown, compare: { lockie: tries, explain: tries, papers: tries }, testCheckout: false, asOf: Date.now() },
+        json: { offers: plans, purchases: [], ...shown, compare: { guide: { free: '1 chapter', plus: 'Every chapter' }, lockie: tries, explain: tries, papers: tries }, testCheckout: false, asOf: Date.now() },
       });
       const input = route.request().postDataJSON();
       assert.equal(input.action, 'quote');

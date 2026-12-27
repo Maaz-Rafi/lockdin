@@ -12,6 +12,14 @@ export function freeTries(gate) {
   return tries > 0 ? `${tries} ${tries === 1 ? 'try' : 'tries'}` : 'No';
 }
 
+/** Guide Home is counted in chapters: one free session teaches one chapter. */
+export function freeSessions(gate) {
+  if (!gate || gate.enabled === false || gate.tier === 'free') return freeTries(gate);
+  const monthly = Number(gate.monthly_free_limit ?? 0);
+  const count = monthly || Number(gate.free_trial_credits ?? 0);
+  return count ? `${count} ${count === 1 ? 'chapter' : 'chapters'}${monthly ? ' a month' : ''}` : 'No';
+}
+
 /** What a member gets of the same tool. */
 export function memberUse(gate, all = 'All month') {
   if (!gate || gate.enabled === false) return 'Off';

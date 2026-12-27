@@ -4,6 +4,7 @@ import {
   transitionLockieSession,
   type ConfidencePath,
   type SessionStage,
+  withSessionAccess,
 } from '@/lib/guide/session-engine';
 import { publicSessionPayload } from '@/lib/guide/session-public.mjs';
 
@@ -26,14 +27,14 @@ export async function POST(
       requestId?: string | null;
     };
 
-    return json(publicSessionPayload(await transitionLockieSession(ctx.db, ctx.profile, id, {
+    return json(publicSessionPayload(await withSessionAccess(ctx.db, ctx.profile.id, id, () => transitionLockieSession(ctx.db, ctx.profile, id, {
       toStage: body.toStage,
       confidencePath: body.confidencePath,
       topicId: body.topicId,
       chapterIds: body.chapterIds,
       scopeMode: body.scopeMode,
       requestId: body.requestId,
-    })));
+    }))));
   } catch (error) {
     return failure(error);
   }

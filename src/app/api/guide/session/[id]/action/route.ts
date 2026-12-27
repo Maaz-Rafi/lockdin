@@ -2,6 +2,7 @@ import { failure, json, mutationOrigin } from '@/lib/learning/server';
 import {
   actionLockieSession,
   requireGuideSessionContext,
+  withSessionAccess,
 } from '@/lib/guide/session-engine';
 import { publicSessionPayload } from '@/lib/guide/session-public.mjs';
 
@@ -29,7 +30,7 @@ export async function POST(
 
     const wantsStream = (request.headers.get('accept') || '').includes('text/event-stream');
     if (!wantsStream) {
-      return json(publicSessionPayload(await actionLockieSession(ctx.db, ctx.profile, id, body)));
+      return json(publicSessionPayload(await withSessionAccess(ctx.db, ctx.profile.id, id, () => actionLockieSession(ctx.db, ctx.profile, id, body))));
     }
 
     const encoder = new TextEncoder();
@@ -52,7 +53,7 @@ export async function POST(
 
           try {
             send('status', { phase: 'retrieving_notes', message: 'Raiding your chapter notes 📚' });
-            const result = await actionLockieSession(ctx.db, ctx.profile, id, body);
+            const result = await withSessionAccess(ctx.db, ctx.profile.id, id, () => actionLockieSession(ctx.db, ctx.profile, id, body));
             if (!request.signal.aborted) {
               send('final', publicSessionPayload(result));
             }

@@ -15,6 +15,7 @@ export async function POST(request: Request) {
       topicId?: string | null;
       examType?: 'mid_sem' | 'end_sem' | 'general';
       forceNew?: boolean;
+      confirmFree?: boolean;
       requestId?: string | null;
     };
 

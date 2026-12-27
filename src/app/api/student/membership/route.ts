@@ -3,7 +3,7 @@ import { body, failure, json, LearningError, mutationOrigin, rateLimit, studentC
 import { attachOrder, billingGateway, checkoutEnabled, cleanPurchase, getPurchase, purchasesFor, reconcilePurchase } from '@/lib/billing/server';
 import { readAllFeatureGates } from '@/lib/guide/entitlements-server';
 import { createOrder, verifySignature } from '../../../../../supabase/functions/_shared/membership-payments';
-import { freeTries, memberUse } from '@/lib/billing/plans.mjs';
+import { freeSessions, freeTries, memberUse } from '@/lib/billing/plans.mjs';
 import type { Plan, Quote } from '@/lib/billing/types';
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -34,7 +34,7 @@ export async function GET() {
     // The comparison on the plans page always shows the limits the admin really set.
     const gate = (key: string) => gates.find((entry) => entry.feature_key === key);
     const row = (key: string, all?: string) => ({ free: freeTries(gate(key)), plus: memberUse(gate(key), all) });
-    const compare = { lockie: row('site_assistant'), explain: row('explain_this'), papers: row('sample_paper', 'All of them') };
+    const compare = { guide: { free: freeSessions(gate('guide_session')), plus: memberUse(gate('guide_session'), 'Every chapter') }, lockie: row('site_assistant'), explain: row('explain_this'), papers: row('sample_paper', 'All of them') };
     const ready = !membership.trial && checkoutEnabled(profile.id);
     const isTestMode = ready && (process.env.RAZORPAY_KEY_ID ?? '').trim().startsWith('rzp_test_');
     return json({ membership, purchases, offers, compare,

@@ -2,6 +2,7 @@ import { failure, json, mutationOrigin } from '@/lib/learning/server';
 import {
   requireGuideSessionContext,
   respondLockieSession,
+  withSessionAccess,
 } from '@/lib/guide/session-engine';
 import { publicSessionPayload } from '@/lib/guide/session-public.mjs';
 
@@ -24,7 +25,7 @@ export async function POST(
       requestId?: string | null;
     };
 
-    return json(publicSessionPayload(await respondLockieSession(ctx.db, ctx.profile, id, body)));
+    return json(publicSessionPayload(await withSessionAccess(ctx.db, ctx.profile.id, id, () => respondLockieSession(ctx.db, ctx.profile, id, body))));
   } catch (error) {
     return failure(error);
   }
