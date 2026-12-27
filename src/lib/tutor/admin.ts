@@ -4,7 +4,7 @@ import { LearningError } from '@/lib/learning/server';
 import { lunaReady } from './ai';
 import { drawPicture, REWRITING } from './generate';
 import { cleanLesson, lessonLines } from './lesson.mjs';
-import type { Point } from './generate-helpers.mjs';
+import { MAX_TOPICS, type Point } from './generate-helpers.mjs';
 import { allRows, isId } from './server';
 import type { Lesson } from './types';
 import { claimRecording, type Recording } from './record';
@@ -71,12 +71,15 @@ export async function adminOverview(db: SupabaseClient) {
       chapters: (units.data ?? []).filter((unit) => unit.subject_id === subject.id).map((unit) => {
         const row = byUnit.get(unit.id);
         const count = (version: number | null | undefined) => topics.data.filter((topic) => topic.unit_id === unit.id && topic.version === version).length;
+        const newest = Math.max(row?.draft_version ?? 0, row?.live_version ?? 0);
         return {
           id: unit.id, name: unit.name, number: unit.unit_number,
           files: ['P', 'E', 'L', 'S'].filter((letter) => files.data.some((file) =>
             file.unit_id === unit.id && kind[file.category] && (letter === 'E' ? versions.has(file.active_version_id) : kind[file.category] === letter))),
           // Written before lessons had a checklist: shorter, with 3-option questions and no written answer.
-          old: topics.data.some((topic) => topic.unit_id === unit.id && topic.version === Math.max(row?.draft_version ?? 0, row?.live_version ?? 0) && !topic.first),
+          old: topics.data.some((topic) => topic.unit_id === unit.id && topic.version === newest && !topic.first),
+          // Written before a chapter was limited to a few topics.
+          tooMany: count(newest) > MAX_TOPICS ? count(newest) : 0,
           status: row ? jobState(row) : 'idle',
           step: row?.job_step ?? '', done: row?.job_done ?? 0, total: row?.job_total ?? 0,
           error: row ? (row.job_error || (row.job_status === 'running' && jobState(row) === 'failed' ? 'The server restarted while writing. Press Continue to pick up from there.' : '')) : '',
@@ -120,7 +123,7 @@ export async function adminChapter(db: SupabaseClient, unitId: string) {
     topics: (topics ?? []).map(({ brief, ...topic }) => ({
       ...topic,
       points: ((brief as { points?: Point[] } | null)?.points ?? []).map((point) => ({
-        text: point.text, taught: point.taught ?? null, syllabus: point.syllabus === true, web: !point.from.length,
+        text: point.text, parts: point.parts ?? [], taught: point.taught ?? null, syllabus: point.syllabus === true, web: Boolean(point.gaps) || !point.from.length,
       })),
     })),
     doubts: doubts ?? [],

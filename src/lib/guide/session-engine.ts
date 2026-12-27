@@ -6,6 +6,9 @@ import { runHybridGuideJson, runHybridGuideText, type HybridTier } from './hybri
 import { checkMinorPromptSafety } from '@/lib/ai/safety.mjs';
 import { logActivity } from '@/lib/learning/activity-log';
 import { getEffectiveStudentSemester } from '@/lib/learning/semester-scope';
+import { BOARD_NOTES } from '@/lib/tutor/as-notes.mjs';
+import { boardNotes } from '@/lib/tutor/board-notes';
+import { stableUuid } from '@/lib/learning/stable-uuid';
 import { getCanonicalChapterProgress } from '@/lib/learning/progress-server';
 import { recordLastActivityBestEffort } from '@/lib/learning/last-activity';
 import { LearningError, rateLimit } from '@/lib/learning/server';
@@ -444,7 +447,23 @@ function missingSyllabus(subjectName: string, examType: string, available: strin
   };
 }
 
+/** Everything Lockie may teach from: the way it already teaches this in AI Tutor, then the uploaded notes. */
 async function gatherSubjectCitationsAndPassages(
+  db: SupabaseClient,
+  subjectId: string,
+  unitId: string | null,
+  topicId: string | null,
+  queryHint: string,
+  onlyUnitIds: string[] = [],
+) {
+  const [board, uploaded] = await Promise.all([
+    boardNotes(db, isUuid(unitId) ? { units: [unitId] } : onlyUnitIds.length ? { units: onlyUnitIds } : { subjects: [subjectId] }, queryHint),
+    gatherUploadedNotes(db, subjectId, unitId, topicId, queryHint, onlyUnitIds),
+  ]);
+  return { passages: [...board, ...uploaded.passages], citations: uploaded.citations };
+}
+
+async function gatherUploadedNotes(
   db: SupabaseClient,
   subjectId: string,
   unitId: string | null,
@@ -713,12 +732,6 @@ const readCheck = (state: Record<string, unknown>) => {
 const isCalm = (state: Record<string, unknown>) => Number(state.calmTurns || 0) > 0;
 const cleanTitle = (title: string) => title.replace(/^Chapter\s*\d+\s*:\s*/i, '').trim() || title;
 
-/** XP rows are keyed by a UUID, so derive a stable one from any text key. */
-function stableUuid(value: string) {
-  const h = createHash('sha256').update(value).digest('hex');
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
-}
-
 async function loadPersona(db: SupabaseClient) {
   const { data } = await db
     .from('guide_persona_versions')
@@ -984,6 +997,9 @@ async function generateGroundedTutorText(params: {
     `- ANSWER THE EXACT THING ASKED. The first sentence names it and says what it is. Never explain the chapter, the subject or a neighbouring idea instead. Any comparison comes after that, and says which part of it stands for which part of the real thing.`,
     `- SPECIFIC BEATS VAGUE: give the real definition, how it works, its main features and one real example, in simple words. A reply that would fit any other topic is a failed reply.`,
     `- For caste, religion, gender, race, tribe, poverty or violence: be accurate and respectful, use a real example, and keep jokes away from the people affected.`,
+    ...(params.passages.some((passage) => passage.startsWith(`[${BOARD_NOTES}`))
+      ? [`- The part marked "${BOARD_NOTES}" is how YOU already teach this on the whiteboard in AI Tutor. Teach it that same way: same order, same everyday comparisons, same memory tricks and exam lines, so the student always hears one teacher. Say it in fresh words and never read it out line by line. If it disagrees with the other notes, the other notes win.`]
+      : []),
     `- PERSONA (FIRST PRINCIPLES): Teach as if the student knows nothing about the topic. Spoon-feed unfamiliar terms before relying on them. Patient, pampering, never condescending.`,
     `- RETURN CLEAN MARKDOWN ONLY. Never return JSON.`,
     `- Teach in your own words. NEVER copy raw PDF headers, prefaces, filenames (like "TLM_S11_Section A"), or bracketed tags like "[File - page 1]".`,

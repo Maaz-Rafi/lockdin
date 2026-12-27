@@ -1,4 +1,5 @@
 import 'server-only';
+import { boardNotes } from '@/lib/tutor/board-notes';
 import { SHORT_VOICE } from './lockie-voice.mjs';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { aiOperation, getStudentAIAvailability } from '@/lib/ai/gateway';
@@ -75,7 +76,9 @@ async function loadTopicAndSources(db: SupabaseClient, topicId: string) {
     }
   }
 
-  return { topic, passages: passages.slice(0, 8), refs: refs.slice(0, 6) };
+  // What Lockie taught on the whiteboard is what the student is most likely to teach back.
+  const board = topic.unit_id ? await boardNotes(db, { units: [topic.unit_id] }, topic.name, 2500) : [];
+  return { topic, passages: [...board, ...passages.slice(0, 8)], refs: refs.slice(0, 6) };
 }
 
 export async function startTeachBackSession(context: StudentContext, topicId: string) {

@@ -5,8 +5,10 @@ import {
 } from '../../src/lib/tutor/lesson.mjs';
 import { SKETCH_NAMES } from '../../src/lib/tutor/icons.mjs';
 import {
-  addQuestions, applyFixes, applyPunch, explanationPages, insertBeats, isMaths, mergePoints, notesForTopic, parsePoints, parseTopics, sliceNotes, slideFacts, tagSources, topicTarget, unusedPages, webNeed,
+  addQuestions, applyFixes, applyPunch, explanationPages, insertBeats, isMaths, lessonLength, MAX_TOPICS, mergePoints, notesForTopic, parsePoints, parseTopics, sliceNotes, slideFacts, tagSources, topicTarget, unusedPages, webNeed,
 } from '../../src/lib/tutor/generate-helpers.mjs';
+import { BOARD_NOTES, lessonNotes, pickTopics, showText } from '../../src/lib/tutor/as-notes.mjs';
+import { bitesFromNotes } from '../../src/lib/guide/lesson-bites.mjs';
 import { readFileSync } from 'node:fs';
 
 const beat = (say, show) => ({ say, mood: 'talking', ...(show ? { show } : {}) });
@@ -113,26 +115,34 @@ test('no point is ever lost between reading and topics', () => {
   assert.equal(points.length, 41, 'the same words count once');
   assert.deepEqual(points[0].from, ['P1', 'L1']);
   const topics = parseTopics({
-    // 30 to 41 are forgotten, 1 to 20 are far too many for one lesson, and 21 repeats 22.
-    topics: [{ title: 'First', points: Array.from({ length: 20 }, (_, i) => i + 1) }, { title: 'Second', points: [20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 999] }],
-    same: [[22, 21]],
+    // 30 to 41 are forgotten, 21 and 22 are taught together, and 20 is listed twice.
+    topics: [
+      { title: 'First', ideas: Array.from({ length: 20 }, (_, i) => ({ text: `idea ${i}`, points: [i + 1] })) },
+      { title: 'Second', ideas: [{ text: 'Both of them', points: [21, 22] }, { text: 'Rest', points: [20, 23, 24, 25, 26, 27, 28, 29, 999] }] },
+    ],
   }, points);
-  const taught = topics.flatMap((topic) => topic.points.map((point) => point.text));
-  assert.equal(taught.length, 40);
-  assert.equal(new Set(taught).size, 40);
-  assert.ok(taught.includes('Only the syllabus names this'));
-  assert.ok(topics.every((topic) => topic.points.length <= 8));
-  assert.ok(topics.flatMap((topic) => topic.points).find((point) => point.text === points[21].text).from.includes('P21'), 'the repeat hands over its page');
+  const parts = topics.flatMap((topic) => topic.points.flatMap((point) => point.parts ?? [point.text]));
+  assert.equal(parts.length, points.length);
+  assert.equal(new Set(parts).size, points.length);
+  assert.ok(parts.includes('Only the syllabus names this'));
+  const both = topics[1].points[0];
+  assert.equal(both.text, 'Both of them');
+  assert.ok(both.from.includes('P21') && both.from.includes('P22'), 'joined points keep all their pages');
+  assert.ok(webNeed(topics[1].points, 'x'.repeat(50000)) > 1, 'a joined point that no page explains still asks for the web');
+  assert.ok(topics[1].points[1].syllabus, 'a forgotten syllabus point still counts as syllabus');
   assert.equal(parseTopics({ topics: [{ title: 'A', points: [1] }, { title: 'B', points: [2] }] }, points), null, 'a plan that forgot most points is refused');
-  assert.equal(parseTopics({ topics: [{ title: 'Only one', points: [1] }] }, points), null);
+  assert.equal(parseTopics({ topics: [{ title: 'Only one', points: points.map((_, i) => i + 1) }] }, points), null);
 });
 
-test('a huge chapter still fits the 40 topics the database holds, with nothing dropped', () => {
+test('a chapter never gets more than 7 topics, whatever the planner sends, and nothing is dropped', () => {
   const points = Array.from({ length: 290 }, (_, i) => ({ text: `p${i}`, from: [] }));
-  const topics = parseTopics({ topics: Array.from({ length: 58 }, (_, i) => ({ title: `T${i}`, points: [1, 2, 3, 4, 5].map((n) => i * 5 + n) })) }, points);
-  assert.ok(topics.length <= 40);
+  const topics = parseTopics({ topics: Array.from({ length: 58 }, (_, i) => ({ title: `A rather long topic title ${i}`, points: [1, 2, 3, 4, 5].map((n) => i * 5 + n) })) }, points);
+  assert.equal(topics.length, MAX_TOPICS);
+  assert.equal(MAX_TOPICS, 7);
   assert.equal(topics.flatMap((topic) => topic.points).length, 290);
-  assert.ok(topicTarget(60) >= 10 && topicTarget(5) === 4 && topicTarget(1000) === 32);
+  assert.ok(topics.every((topic) => topic.title.length <= 120 && !/and more and/.test(topic.title)));
+  assert.ok(topicTarget(5) === 2 && topicTarget(60) === 7 && topicTarget(1000) === 7);
+  for (let ideas = 1; ideas < 40; ideas++) assert.ok(lessonLength(ideas).most <= 22 && lessonLength(ideas).least >= 10);
 });
 
 test('a topic gets every page its points came from', () => {
@@ -213,4 +223,44 @@ test('web pages are plain https links without tracking', () => {
 test('every drawing the writer may name exists in the browser', () => {
   const drawn = readFileSync(new URL('../../src/components/tutor/sketches.ts', import.meta.url), 'utf8');
   for (const name of SKETCH_NAMES) assert.match(drawn, new RegExp(`\\b${name}: [A-Z]`), name);
+});
+
+test('a friend chat and a myth are kept, broken ones are dropped', () => {
+  assert.equal(cleanShow({ t: 'chat', lines: [{ who: 'Riya', text: 'Rent is a cost?' }, { who: 'Kabir', text: 'Yes' }] }).lines.length, 2);
+  assert.equal(cleanShow({ t: 'chat', lines: [{ who: 'Riya', text: 'Alone' }] }), null);
+  assert.equal(cleanShow({ t: 'myth', myth: 'Only cash is an asset' }), null);
+  assert.ok(cleanShow({ t: 'myth', myth: 'Only cash is an asset', fact: 'Machines count too' }));
+});
+
+test('Lockie reuses a lesson as notes, without its questions or marking points', () => {
+  const full = {
+    warm: [{ q: 'SECRET warm', options: ['a', 'b'], answer: 0, right: 'r', wrong: { say: 'w' } }],
+    beats: [
+      { say: 'Hook about hostels.', show: { t: 'title', text: 'Determinants' } },
+      { say: 'A determinant is one number made from a square matrix.', show: { t: 'define', term: 'Determinant', meaning: 'a **single number**' }, check: { q: 'SECRET check', options: ['a', 'b'], answer: 0, right: 'r', wrong: { say: 'w' } } },
+      { say: 'Cross multiply and subtract.', show: { t: 'trick', text: 'Down minus up', items: [], meaning: '' } },
+    ],
+    quiz: [{ q: 'SECRET quiz', options: ['a', 'b'], answer: 0, right: 'r', wrong: { say: 'w' } }],
+    write: [{ q: 'Define it', marks: 2, points: ['SECRET point'], model: 'SECRET model' }],
+  };
+  const text = lessonNotes('Determinants', full, 'what is a determinant', 3000);
+  assert.ok(text.startsWith(`[${BOARD_NOTES}: Determinants]`) && text.includes('single number') && text.includes('Down minus up'));
+  assert.ok(!text.includes('SECRET') && !text.includes('**'));
+  const short = lessonNotes('Determinants', full, 'what is a determinant', 170);
+  assert.ok(short.length <= 170 && short.includes('one number made'), 'the line that answers it stays when room is short');
+  assert.ok(!bitesFromNotes({ topicTitle: 'Determinants', passages: [text] }).some((bite) => bite.body.includes('[Lockie')));
+});
+
+test('only lessons about the question are used, a single chapter may be used as a whole', () => {
+  const topics = [{ title: 'Types of matrices', brief: { points: [{ text: 'Row and column', parts: ['diagonal matrix'] }] } }, { title: 'Inverse of a matrix', brief: null }];
+  assert.deepEqual(pickTopics(topics, 'diagonal', false).map((topic) => topic.title), ['Types of matrices']);
+  assert.equal(pickTopics(topics, 'photosynthesis', false).length, 0);
+  assert.equal(pickTopics(topics, 'photosynthesis', true).length, 2);
+});
+
+test('every board form the writer may use can be read as notes', () => {
+  const src = readFileSync(new URL('../../src/lib/tutor/lesson.mjs', import.meta.url), 'utf8');
+  const forms = [...src.slice(src.indexOf('function cleanShow'), src.indexOf('function cleanBeat')).matchAll(/case '(\w+)'/g)].map((match) => match[1]);
+  const all = { text: 'x', term: 't', meaning: 'm', title: 'h', items: ['i', { label: 'l' }], head: ['a', 'b'], rows: [['1', '2']], root: 'r', branches: [{ label: 'b', items: [] }], lines: [{ who: 'A', text: 'x' }], myth: 'x', fact: 'y' };
+  for (const t of forms) if (!['title', 'picture', 'slide'].includes(t)) assert.ok(showText({ ...all, t }), t);
 });

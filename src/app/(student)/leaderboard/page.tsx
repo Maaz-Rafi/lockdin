@@ -71,7 +71,7 @@ export default function LeaderboardPage() {
               Global XP Leaderboard
             </h1>
             <p className="mt-1 text-sm text-[var(--text-2)]">
-              All-time cohort XP across every batch · Quizzes, 1v1 Battles, Group Quiz Rooms &amp; Doubt Drop
+              All-time cohort XP across every batch · AI Tutor topics, Quizzes, 1v1 Battles, Group Quiz Rooms &amp; Doubt Drop
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">

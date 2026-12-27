@@ -5,13 +5,13 @@ import { SKETCH_NAMES } from '@/lib/tutor/icons.mjs';
 import { button, field } from './api';
 
 const KINDS: Array<[string, string]> = [
-  ['none', 'Nothing on the board'], ['title', 'Big heading'], ['note', 'Sentence'], ['exam', 'Exam line (green box)'], ['trick', 'Memory trick'], ['tree', 'Tree (types and parts)'], ['define', 'Word and meaning'],
+  ['none', 'Nothing on the board'], ['title', 'Big heading'], ['note', 'Sentence'], ['exam', 'Exam line (green box)'], ['trick', 'Memory trick'], ['tree', 'Tree (types and parts)'], ['chat', 'Chat between two friends'], ['myth', 'Cap or no cap (mistake and truth)'], ['define', 'Word and meaning'],
   ['list', 'Bullet points'], ['steps', 'Numbered steps'], ['formula', 'Formula'], ['table', 'Table'], ['sketch', 'Hand sketch'], ['picture', 'AI picture'],
 ];
 
 /** Starts the new kind with the words that are already there, so nothing typed is thrown away. */
 const blank = (kind: string, old?: Show): Show | undefined => {
-  const words = !old ? '' : 'text' in old ? old.text : 'meaning' in old ? old.meaning : 'title' in old ? old.title : 'root' in old ? old.root : old.caption;
+  const words = !old ? '' : 'text' in old ? old.text : 'meaning' in old ? old.meaning : 'title' in old ? old.title : 'root' in old ? old.root : 'fact' in old ? old.fact : old.caption;
   const items = old && 'items' in old ? old.items.map((item) => (typeof item === 'string' ? item : item.label)) : [words || 'First point'];
   switch (kind) {
     case 'title': case 'note': case 'exam': return { t: kind, text: words || 'Write here' };
@@ -19,6 +19,8 @@ const blank = (kind: string, old?: Show): Show | undefined => {
     case 'list': case 'steps': return { t: kind, title: '', items };
     case 'trick': return { t: 'trick', text: words || 'The trick', items, meaning: '' };
     case 'tree': return { t: 'tree', root: words || 'Main idea', branches: [{ label: 'First type', items: [] }, { label: 'Second type', items: [] }] };
+    case 'chat': return { t: 'chat', title: '', lines: [{ who: 'Riya', text: words || 'Wait, what is this?' }, { who: 'Kabir', text: 'Let me explain.' }] };
+    case 'myth': return { t: 'myth', myth: 'What people get wrong', fact: words || 'What is really true' };
     case 'formula': return { t: 'formula', text: words || 'A = B + C', meaning: '' };
     case 'table': return { t: 'table', title: '', head: ['First', 'Second'], rows: [['', '']] };
     case 'sketch': return { t: 'sketch', title: '', items: items.slice(0, 4).map((label) => ({ icon: 'idea', label })), link: 'arrow' };
@@ -61,6 +63,19 @@ export function ShowEditor({ show, onChange, onRedraw, redrawing }: {
           {text('The trick, in one line', show.text, (value) => ({ ...show, text: value }))}
           {text('What each part stands for, one per line', show.items.join('\n'), (value) => ({ ...show, items: lines(value) }), true)}
           {text('Extra line (optional)', show.meaning, (meaning) => ({ ...show, meaning }))}
+        </>
+      )}
+      {show?.t === 'myth' && <>{text('Cap: the common mistake', show.myth, (myth) => ({ ...show, myth }))}{text('No cap: what is true', show.fact, (fact) => ({ ...show, fact }), true)}</>}
+      {show?.t === 'chat' && (
+        <>
+          {text('Heading (optional)', show.title, (title) => ({ ...show, title }))}
+          {text('One message per line, like: Riya: message', show.lines.map((item) => (item.who ? `${item.who}: ${item.text}` : item.text)).join('\n'), (value) => ({
+            ...show,
+            lines: lines(value).map((row) => {
+              const cut = row.indexOf(':');
+              return cut < 0 ? { who: '', text: row } : { who: row.slice(0, cut), text: row.slice(cut + 1).replace(/^ /, '') };
+            }),
+          }), true)}
         </>
       )}
       {show?.t === 'tree' && (

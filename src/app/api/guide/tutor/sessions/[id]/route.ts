@@ -20,8 +20,8 @@ export async function PATCH(request: Request, { params }: Params) {
     mutationOrigin(request);
     const context = await guideContext();
     const input = await body(request, 60000);
-    await saveSession(context.db, context.profile.id, (await params).id, input.state);
-    return json({ saved: true });
+    const earned = await saveSession(context.db, context.profile.id, (await params).id, input.state, () => tutorAccess(context.db, context.profile.id, context.paid));
+    return json({ saved: true, earned });
   } catch (error) {
     return failure(error);
   }

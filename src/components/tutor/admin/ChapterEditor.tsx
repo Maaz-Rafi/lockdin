@@ -152,7 +152,7 @@ export function ChapterEditor({ unitId, fontClass, onBack }: { unitId: string; f
           </div>
           {confirm === 'chapter' && (
             <div className="flex w-full flex-wrap items-center gap-3 rounded-lg bg-[var(--accent-soft)] p-3 text-sm text-[var(--on-accent-soft)]">
-              <p className="flex-1 basis-60">This writes a new version and costs about the same again. {data.live ? 'The live one stays up until you publish the new one.' : 'Your edits to this version will be left behind.'}</p>
+              <p className="flex-1 basis-60">This writes a new version with at most 7 topics. It costs roughly ₹5 to ₹15 and takes about 5 to 15 minutes. {data.live ? 'The live one stays up until you publish the new one.' : 'Your edits to this version will be left behind.'}</p>
               <button type="button" className={primary} onClick={() => void run('again', async () => { await adminTutor(unitId, { action: 'write' }); onBack(); return ''; })}>Yes, write it again</button>
             </div>
           )}
@@ -210,7 +210,8 @@ export function ChapterEditor({ unitId, fontClass, onBack }: { unitId: string; f
                         <span aria-hidden="true">{point.taught === false ? '✗' : point.taught ? '✓' : '•'}</span>
                         <span className={point.taught === false ? 'text-[var(--danger-text)]' : ''}>
                           {point.text}
-                          <span className="text-[var(--text-2)]">{point.syllabus ? ' · in the syllabus' : ''}{point.web ? ' · not in your files' : ''}{point.taught === false ? ' · not taught yet' : ''}</span>
+                          {point.parts.length > 0 && <span className="text-[var(--text-2)]">: {point.parts.join(' · ')}</span>}
+                          <span className="text-[var(--text-2)]">{point.syllabus ? ' · in the syllabus' : ''}{point.web ? (point.parts.length ? ' · partly not in your files' : ' · not in your files') : ''}{point.taught === false ? ' · not taught yet' : ''}</span>
                         </span>
                       </li>
                     ))}

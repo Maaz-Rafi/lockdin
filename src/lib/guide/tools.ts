@@ -1,4 +1,5 @@
 import 'server-only';
+import { boardNotes } from '@/lib/tutor/board-notes';
 import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type OpenAI from 'openai';
@@ -301,7 +302,9 @@ export async function executeGuideTool(
 
       const allowed = (resources ?? []).filter((r) => canPreview(r, ctx.paid) && r.active_version_id);
       const versionIds = allowed.map((r) => r.active_version_id as string);
-      if (versionIds.length === 0) return { ok: true, passages: [] };
+      const whiteboard = await boardNotes(ctx.db, { subjects: subjectId ? [subjectId] : [...effectiveSem.allowedSubjectIds] }, query, 2500);
+      const taught = whiteboard.length ? { howYouTeachThisOnTheWhiteboard: whiteboard } : {};
+      if (versionIds.length === 0) return { ok: true, passages: [], ...taught };
 
       const { data: passages } = await ctx.db.rpc('study_passages', {
         p_versions: versionIds.slice(0, 12),
@@ -329,7 +332,7 @@ export async function executeGuideTool(
         });
       }
 
-      return { ok: true, passages: results };
+      return { ok: true, passages: results, ...taught };
     }
 
     case 'create_plan': {

@@ -153,6 +153,29 @@ export function BoardItem({ show, picture }: { show: Show; picture: string | nul
           </div>
         </div>
       );
+    case 'chat': {
+      const first = show.lines[0].who;
+      return (
+        <div>
+          {show.title && <h3 className={styles.heading}><Hand text={show.title} /></h3>}
+          <ul className={styles.chat}>
+            {show.lines.map((line, i) => (
+              <li key={i} data-mine={line.who !== first || undefined}>
+                <small><Hand text={line.who} /></small>
+                <p><i data-ink="x" data-n="6" aria-hidden="true" className={styles.bubble} /><Hand text={line.text} /></p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      );
+    }
+    case 'myth':
+      return (
+        <div className={styles.myth}>
+          <div><i data-ink="x" data-n="6" aria-hidden="true" className={styles.mythBox} /><strong><Hand text="CAP" /></strong><p><Hand text={show.myth} /></p></div>
+          <div data-true=""><i data-ink="x" data-n="6" aria-hidden="true" className={styles.mythBox} /><strong><Hand text="NO CAP" /></strong><p><Hand text={show.fact} /></p></div>
+        </div>
+      );
     case 'trick':
       return (
         <div className={styles.trick}>

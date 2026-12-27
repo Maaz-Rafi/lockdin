@@ -1,8 +1,8 @@
 import { hubFetch } from '@/components/hub/ui';
 import type { Marking } from '@/lib/guide/answer-marking.mjs';
-import type { Beat, SessionState, Show, TutorSession } from '@/lib/tutor/types';
+import type { Beat, Earned, SessionState, Show, TutorSession } from '@/lib/tutor/types';
 
-export type CatalogChapter = { id: string; number: number; name: string; topics: string[] };
+export type CatalogChapter = { id: string; number: number; name: string; topics: string[]; /** Topics finished on any board. */ done: number; /** Ticked off on the whole site. */ complete: boolean };
 export type CatalogSubject = { id: string; name: string; chapters: CatalogChapter[] };
 export type PastBoard = { id: string; title: string; subject: string; topics: number; done: number; updatedAt: string };
 export type Catalog = { subjects: CatalogSubject[]; sessions: PastBoard[]; /** Boards of other semesters, kept but not listed. */ otherSemester?: number; access: { premium: boolean; freeUnit: string | null } };
@@ -30,11 +30,17 @@ export const askDoubt = (input: { topicId: string; after: number; question?: str
 export const markAnswer = (input: { topicId: string; n: number; answer: string; preview?: boolean }) =>
   send<{ marking?: Marking; help?: Beat }>('/api/guide/tutor/write', 'POST', input, 58000);
 
-/** Also works while the page is closing. */
-export const saveBoard = (id: string, state: SessionState) =>
-  fetch(`/api/guide/tutor/sessions/${id}`, {
+/** Also works while the page is closing. Tells the rest of the site when it earned XP or finished a chapter. */
+export async function saveBoard(id: string, state: SessionState): Promise<Earned | null> {
+  const response = await fetch(`/api/guide/tutor/sessions/${id}`, {
     method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state }), keepalive: true,
   }).catch(() => null);
+  if (!response?.ok) return null;
+  const { earned } = (await response.json().catch(() => ({}))) as { earned?: Earned };
+  if (earned?.xp) window.dispatchEvent(new Event('student-xp-changed'));
+  if (earned?.chapters.length) window.dispatchEvent(new Event('chapter-progress-saved'));
+  return earned ?? null;
+}
 
 /** Changes when the words change, or the voice does, so the browser's cache never plays an old recording. */
 const stamp = (text: string) => {

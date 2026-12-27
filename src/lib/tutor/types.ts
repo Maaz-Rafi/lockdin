@@ -7,6 +7,8 @@ export type Show =
   | { t: 'sketch'; title: string; items: Array<{ icon: string; label: string }>; link: 'arrow' | 'vs' | 'plus' | 'none' }
   | { t: 'trick'; text: string; items: string[]; meaning: string }
   | { t: 'tree'; root: string; branches: Array<{ label: string; items: string[] }> }
+  | { t: 'chat'; title: string; lines: Array<{ who: string; text: string }> }
+  | { t: 'myth'; myth: string; fact: string }
   | { t: 'picture'; prompt: string; caption: string; icon: string; id?: string }
   | { t: 'slide'; page: number; caption: string; icon: string; version?: string };
 
@@ -22,7 +24,13 @@ export type Lesson = { warm?: Question[]; beats: Beat[]; quiz: Question[]; write
 
 export type TutorDoubt = { id: string; after: number; question: string; beats: Beat[] };
 export type TopicProgress = { beat: number; done?: boolean; right?: number; total?: number; /** The guesses before the lesson were answered or skipped. */ warm?: boolean; marks?: number; outOf?: number; doubts?: Array<{ id: string; after: number; q: string }> };
-export type SessionState = { current?: string; topics?: Record<string, TopicProgress> };
+export type SessionState = {
+  current?: string; topics?: Record<string, TopicProgress>;
+  /** Finished topics whose XP is dealt with. Written by the server only. */
+  credited?: string[];
+};
+/** What finishing a topic gave: XP, and chapters that are now complete on the whole site. */
+export type Earned = { xp: number; topics: string[]; chapters: string[] };
 
 /** What a student sees of a written question. The marking points stay on the server until they answer. */
 export type StudentLesson = Omit<Lesson, 'write'> & { write?: Array<{ q: string; marks: number }> };

@@ -1,4 +1,5 @@
 import 'server-only';
+import { boardNotes } from '@/lib/tutor/board-notes';
 import { budgetedOpenAI } from '@/lib/ai/budgeted-openai';
 import { SHORT_VOICE } from './lockie-voice.mjs';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -120,7 +121,7 @@ async function getAssistantContextData(context: StudentContext, query: string, c
   const subjectNames = new Map(course.subjects.map((s) => [s.id, s]));
   const chapterOutline = getCompleteChapterOutline(course, query);
 
-  const [knowledgeMatches, examsRes, canonical, materialExcerpts, followUpChips] = await Promise.all([
+  const [knowledgeMatches, examsRes, canonical, materialExcerpts, followUpChips, whiteboard] = await Promise.all([
     searchSiteKnowledge(context.db, query),
     context.db
       .from('exam_events')
@@ -133,6 +134,7 @@ async function getAssistantContextData(context: StudentContext, query: string, c
     getCanonicalChapterProgress(context.db, context.profile.id),
     retrieveSemesterScopedMaterials(context.db, course, query, 10),
     buildContextualSuggestionChips(context.db, currentPath, chapterOutline?.subjectName),
+    boardNotes(context.db, { units: course.chapters.map((chapter) => chapter.id) }, query, 3500),
   ]);
 
   const progressRows = course.subjects.slice(0, 8).map((sub) => {
@@ -182,6 +184,7 @@ async function getAssistantContextData(context: StudentContext, query: string, c
     matchingResources,
     materialExcerpts,
     followUpChips,
+    whiteboard,
   };
 }
 
@@ -357,6 +360,9 @@ export async function runSiteAssistant(
     `Complete Chapter Outline (if matched):\n${JSON.stringify(ctxData.chapterOutline)}`,
     `Upcoming Semester Exams:\n${JSON.stringify(ctxData.semesterExams)}`,
     `Student Subject Progress:\n${JSON.stringify(ctxData.progressRows)}`,
+    ...(ctxData.whiteboard.length
+      ? [`How you already teach this on the whiteboard in AI Tutor. Teach it the same way (same comparisons, same tricks) in fresh words, and never read it out:\n${ctxData.whiteboard.join('\n\n')}`]
+      : []),
     `Accessible Course Excerpts:\n${JSON.stringify(ctxData.materialExcerpts)}`,
     `Accessible Resources:\n${JSON.stringify(ctxData.matchingResources.map((r) => ({ id: r.id, title: r.title, category: r.category })))}`,
     ...(memoryCap?.ok && Number(memoryCap.count || 0) > 0

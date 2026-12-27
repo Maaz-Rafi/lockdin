@@ -64,7 +64,7 @@ export function AdminTutor({ fontClass }: { fontClass: string }) {
         <p className="text-sm text-[var(--text-2)]">
           One click writes a whole chapter. Lockie reads every page of its files, your Explain the PPT text and the syllabus, looks up the web where they say too little, and then lists what is covered. Check it, change what you like, then publish.
         </p>
-        <p className="text-sm text-[var(--text-2)]">A chapter costs about ₹10 to ₹40 once and takes 15 to 40 minutes. You can close this page meanwhile. Premium students get every lesson, everyone else gets one free topic.</p>
+        <p className="text-sm text-[var(--text-2)]">A chapter gets at most 7 topics of 5 to 7 minutes, with everything from your files and the syllabus inside them. Writing it costs roughly ₹5 to ₹15 once and takes about 5 to 15 minutes. You can close this page meanwhile. Premium students get every lesson, everyone else gets one free topic.</p>
       </header>
       {error && <p role="alert" className="rounded-lg bg-[var(--danger-soft)] p-3 text-sm text-[var(--danger-text)]">{error}</p>}
       {!data && !error && <p className="flex items-center gap-2 text-sm text-[var(--text-2)]"><LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> Loading chapters…</p>}
@@ -107,7 +107,8 @@ export function AdminTutor({ fontClass }: { fontClass: string }) {
                     )}
                     {chapter.voiceNote && <p className="mt-1 text-sm text-[var(--danger-text)]">Voice: {chapter.voiceNote}</p>}
                     {chapter.status === 'failed' && <p className="mt-1 text-sm text-[var(--danger-text)]">{chapter.error}</p>}
-                    {!running && written && chapter.old && !chapter.recording && <p className="mt-1 text-sm text-[var(--accent-text)]">Short, older lesson. Open it and press Write whole chapter again to get the deeper kind.</p>}
+                    {!running && written && chapter.tooMany > 0 && !chapter.recording && <p className="mt-1 text-sm text-[var(--accent-text)]">{chapter.tooMany} topics is too much for one chapter. Open it and press Write whole chapter again: you get at most 7 topics with the same content.</p>}
+                    {!running && written && chapter.old && !chapter.tooMany && !chapter.recording && <p className="mt-1 text-sm text-[var(--accent-text)]">Short, older lesson. Open it and press Write whole chapter again to get the deeper kind.</p>}
                     {!running && written && (
                       <p className="mt-1 text-sm">
                         {chapter.live ? <span className="text-[var(--success-text)]">Live, {chapter.liveTopics} topics{chapter.voice ? `, ${chapter.voice === 'google' ? 'Google' : 'DeepInfra'} voice` : ''}</span> : null}

@@ -84,6 +84,18 @@ export function cleanShow(raw) {
         .filter((branch) => branch.label);
       return root && branches.length > 1 ? { t: 'tree', root, branches } : null;
     }
+    case 'chat': {
+      const lines = (Array.isArray(raw.lines) ? raw.lines : [])
+        .slice(0, 4)
+        .map((item) => ({ who: str(item?.who, 16), text: str(item?.text, 90) }))
+        .filter((item) => item.who && item.text);
+      return lines.length > 1 ? { t: 'chat', title: str(raw.title, 70), lines } : null;
+    }
+    case 'myth': {
+      const myth = str(raw.myth, 120);
+      const fact = str(raw.fact, 160);
+      return myth && fact ? { t: 'myth', myth, fact } : null;
+    }
     case 'picture': {
       const prompt = str(raw.prompt, 500);
       const caption = str(raw.caption, 90);

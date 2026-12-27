@@ -124,6 +124,8 @@ export function Player({ session, resumed, preview = false, onExit }: {
   const [question, setQuestion] = useState('');
   const [essay, setEssay] = useState('');
   const [finished, setFinished] = useState(() => new Set(Object.entries(session.state.topics ?? {}).filter(([, value]) => value.done).map(([id]) => id)));
+  /** Topics that paid XP and chapters that got ticked off while this board was open. */
+  const [earned, setEarned] = useState<{ topics: string[]; chapters: string[] }>({ topics: [], chapters: [] });
   const [bottom, setBottom] = useState(150);
 
   /** Every new action raises this, and whatever was running notices and stops. */
@@ -149,9 +151,12 @@ export function Player({ session, resumed, preview = false, onExit }: {
     const id = topicNow.current.id;
     progress.current[id] = { ...(progress.current[id] ?? { beat: 0 }), ...patch };
     if (saver.current) clearTimeout(saver.current);
-    const save = () => void saveBoard(session.id, { current: topicNow.current.id, topics: progress.current } satisfies SessionState);
-    if (now) save();
-    else saver.current = setTimeout(save, 1200);
+    const save = async () => {
+      const got = await saveBoard(session.id, { current: topicNow.current.id, topics: progress.current } satisfies SessionState);
+      if (got?.topics.length || got?.chapters.length) setEarned((before) => ({ topics: [...before.topics, ...got.topics], chapters: [...before.chapters, ...got.chapters] }));
+    };
+    if (now) void save();
+    else saver.current = setTimeout(() => void save(), 1200);
   }, [preview, session.id]);
 
   useEffect(() => {
@@ -663,6 +668,10 @@ export function Player({ session, resumed, preview = false, onExit }: {
           <div className={styles.doneCard}>
             <h2>{next < 0 && finished.size >= session.topics.length ? 'Board cleared. You actually did it! 🎉' : 'Topic done! 🎉'}</h2>
             <p>{phase.right} of {phase.total} right on the first try{phase.outOf ? `, and ${points(phase.marks ?? 0)} of ${phase.outOf} marks for your written answer` : ''}.</p>
+            <div role="status">
+              {earned.topics.includes(topic.id) && <p className={styles.xp}>+20 XP</p>}
+              {earned.chapters.includes(topic.chapterId) && <p><b>{topic.chapter}</b> is now marked complete across your whole LOCKD.IN.</p>}
+            </div>
             {topic.lesson.sources?.length ? (
               <details className={styles.hint}><summary>Some of this came from the web</summary>{topic.lesson.sources.map((source) => <a key={source.url} href={source.url} target="_blank" rel="noopener noreferrer nofollow" style={{ display: 'block' }}>{source.title}</a>)}</details>
             ) : null}

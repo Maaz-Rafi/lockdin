@@ -70,9 +70,9 @@ export function bitesFromNotes({ topicTitle, description = '', passages = [] }) 
   const seen = new Set();
   const scored = [];
   passages.forEach((passage, order) => {
-    const source = String(passage).match(/^(?:Source \((.+?)\):|\[Approved Official Guide — (.+?)\])/);
+    const source = String(passage).match(/^(?:Source \((.+?)\):|\[Approved Official Guide — (.+?)\]|\[(Lockie's whiteboard lesson: .+?)\])/);
     const clean = String(passage)
-      .replace(/^(?:Source \(.+?\):|\[Approved Official Guide — .+?\])\s*/, '')
+      .replace(/^(?:Source \(.+?\):|\[Approved Official Guide — .+?\]|\[Lockie's whiteboard lesson: .+?\])\s*/, '')
       .replace(/\s*\n\s*(?=[a-z(])/g, ' ');
     for (const part of clean.split(/\n+/)) {
       const text = part.trim();
@@ -80,7 +80,7 @@ export function bitesFromNotes({ topicTitle, description = '', passages = [] }) 
       seen.add(text);
       const lower = text.toLowerCase();
       const hits = terms.filter((t) => lower.includes(t)).length;
-      scored.push({ text, hits, order, label: source?.[1] || source?.[2] || '' });
+      scored.push({ text, hits, order, label: source?.[1] || source?.[2] || source?.[3] || '' });
     }
   });
   const best = scored.sort((a, b) => b.hits - a.hits || a.order - b.order).slice(0, 6);

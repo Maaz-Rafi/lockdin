@@ -115,7 +115,7 @@ export function TutorHome({ fontClass }: { fontClass: string }) {
         {chosen && (
           <>
             <h1>{chosen.name}. Bet.</h1>
-            <p className={styles.hint}>{!free ? 'Tick one chapter or a few. No judgement if it is all of them.' : freeUnit ? 'You have used your one free lesson. Premium opens the rest.' : 'You get the first topic of one chapter free. Just one, so choose wisely.'}</p>
+            <p className={styles.hint}>{!free ? 'Tick one chapter or a few. Every topic you finish is 20 XP.' : freeUnit ? 'You have used your one free lesson. Premium opens the rest.' : 'You get the first topic of one chapter free. Just one, so choose wisely.'}</p>
             <div className={styles.chapters} role="group" aria-label="Chapters">
               {chosen.chapters.map((chapter) => {
                 const on = picked.includes(chapter.id);
@@ -124,14 +124,14 @@ export function TutorHome({ fontClass }: { fontClass: string }) {
                   return (
                     <Link key={chapter.id} href="/premium" className={styles.lockedRow}>
                       <i aria-hidden="true"><Lock size={14} /></i>
-                      <span><b>{chapter.number}. {chapter.name}</b><small>{chapter.topics.length} small topics with Premium</small></span>
+                      <span><b>{chapter.number}. {chapter.name}</b><small>{chapter.topics.length} topics with Premium</small></span>
                     </Link>
                   );
                 return (
                   <button key={chapter.id} type="button" role="checkbox" aria-checked={on} disabled={!ready}
                     onClick={() => setPicked(on ? picked.filter((id) => id !== chapter.id) : free ? [chapter.id] : [...picked, chapter.id])}>
                     <i aria-hidden="true">{on && <Check size={15} />}</i>
-                    <span><b>{chapter.number}. {chapter.name}</b><small>{!ready ? 'Lockie is still preparing this one' : free ? `Free: ${chapter.topics[0]}` : `${chapter.topics.length} small topics`}</small></span>
+                    <span><b>{chapter.number}. {chapter.name}</b><small>{!ready ? 'Lockie is still preparing this one' : free ? `Free: ${chapter.topics[0]}` : `${chapter.topics.length} topics${chapter.done === chapter.topics.length ? ', all done' : chapter.done ? `, ${chapter.done} done` : ''}`}{chapter.complete ? ' · Chapter complete ✓' : ''}</small></span>
                   </button>
                 );
               })}
@@ -140,7 +140,7 @@ export function TutorHome({ fontClass }: { fontClass: string }) {
               <button type="button" className={styles.chip} onClick={() => setSubject(null)}>Change subject</button>
               <button type="button" className={styles.primary} disabled={!picked.length || busy === 'start'} onClick={() => void run('start', () => startBoard(picked), false)} data-testid="tutor-start">
                 {busy === 'start' ? <LoaderCircle size={18} className={styles.spin} aria-hidden="true" /> : null}
-                {free ? (freeUnit ? 'Open my free lesson' : 'Start my free lesson') : picked.length ? `Continue with ${count} topics` : 'Continue'} <ArrowRight size={18} aria-hidden="true" />
+                {free ? (freeUnit ? 'Open my free lesson' : 'Start my free lesson') : picked.length ? `Continue with ${count} ${count === 1 ? 'topic' : 'topics'}` : 'Continue'} <ArrowRight size={18} aria-hidden="true" />
               </button>
             </div>
             {free && <p className={styles.hint}><Link href="/premium">Get Premium</Link> to open every topic of every chapter.</p>}

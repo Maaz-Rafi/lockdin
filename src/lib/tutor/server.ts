@@ -13,7 +13,8 @@ import { readCached, writeCached } from './cache';
 import { cleanBeats, doubtKey, doubtOverlap, FIXED_LINES, lineText, looksPersonal, mapShows, MAX_WRITTEN, questionAt, QUICK_ASKS, speakable } from './lesson.mjs';
 import { DOUBT_PROMPT, DOUBT_WEB } from './prompts.mjs';
 import { doubtVoice, voiceFor, type Voice } from './voice';
-import type { Beat, Lesson, SessionState, Show, StudentLesson, TutorDoubt, TutorSession, TutorTopic } from './types';
+import { creditTopics, finishedTopics } from './progress';
+import type { Beat, Earned, Lesson, SessionState, Show, StudentLesson, TutorDoubt, TutorSession, TutorTopic } from './types';
 
 type Profile = StudentContext['profile'];
 
@@ -36,19 +37,22 @@ export async function allRows<T>(page: (from: number, to: number) => PromiseLike
 
 /** Subjects of the student's semester that have at least one published AI Tutor chapter. */
 export async function tutorCatalog(db: SupabaseClient, profile: Profile, access: TutorAccess) {
-  const [subjects, units, chapters, semester, sessions] = await Promise.all([
+  const [subjects, units, chapters, semester, sessions, completed] = await Promise.all([
     db.from('subjects').select('id, name, sort_order').eq('status', 'published').order('sort_order'),
     db.from('units').select('id, name, unit_number, subject_id, sort_order').eq('status', 'published').order('sort_order').order('unit_number'),
     db.from('tutor_chapters').select('unit_id, live_version').not('live_version', 'is', null),
     getEffectiveStudentSemester(db, profile),
     listSessions(db, profile.id),
+    db.from('student_chapter_progress').select('chapter_id').eq('student_id', profile.id).eq('manually_completed', true),
   ]);
+  const finished = finishedTopics(sessions.map((session) => session.state));
+  const complete = new Set((completed.data ?? []).map((row) => row.chapter_id as string));
   const past = sessions.filter((session) => !session.subjectId || semester.allowedSubjectIds.has(session.subjectId));
   if (subjects.error || units.error || chapters.error) throw retry();
   const live = new Map((chapters.data ?? []).map((row) => [row.unit_id as string, Number(row.live_version)]));
   const topics = live.size
-    ? await allRows<{ unit_id: string; version: number; title: string }>((from, to) =>
-        db.from('tutor_topics').select('unit_id, version, title').in('unit_id', [...live.keys()]).order('position').order('id').range(from, to))
+    ? await allRows<{ id: string; unit_id: string; version: number; title: string }>((from, to) =>
+        db.from('tutor_topics').select('id, unit_id, version, title').in('unit_id', [...live.keys()]).order('position').order('id').range(from, to))
     : { data: [], error: null };
   if (topics.error) throw retry();
   // Only the student's own semester. An empty semester shows nothing, never another semester's subjects.
@@ -59,14 +63,17 @@ export async function tutorCatalog(db: SupabaseClient, profile: Profile, access:
       name: subject.name as string,
       chapters: (units.data ?? [])
         .filter((unit) => unit.subject_id === subject.id)
-        .map((unit) => ({
-          id: unit.id as string,
-          number: Number(unit.unit_number),
-          name: unit.name as string,
-          topics: (topics.data ?? [])
-            .filter((topic) => topic.unit_id === unit.id && topic.version === live.get(unit.id))
-            .map((topic) => topic.title as string),
-        })),
+        .map((unit) => {
+          const own = (topics.data ?? []).filter((topic) => topic.unit_id === unit.id && topic.version === live.get(unit.id));
+          return {
+            id: unit.id as string,
+            number: Number(unit.unit_number),
+            name: unit.name as string,
+            topics: own.map((topic) => topic.title),
+            done: own.filter((topic) => finished.has(topic.id)).length,
+            complete: complete.has(unit.id),
+          };
+        }),
     })),
     sessions: past.map(({ id, title, subject, topics, done, updatedAt }) => ({ id, title, subject, topics, done, updatedAt })),
     otherSemester: sessions.length - past.length,
@@ -86,6 +93,7 @@ export async function listSessions(db: SupabaseClient, studentId: string) {
     subjectId: (row.subject_id as string | null) ?? '',
     subject: String((row.subjects as unknown as { name?: string } | null)?.name ?? ''),
     topics: (row.topic_ids as string[]).length,
+    state: row.state as SessionState,
     done: Object.values((row.state as SessionState).topics ?? {}).filter((topic) => topic.done).length,
     updatedAt: row.updated_at as string,
   }));
@@ -200,17 +208,20 @@ export function cleanState(raw: unknown, topicIds: string[]): SessionState {
   return { current: topicIds.includes(String(input.current)) ? input.current : topicIds[0], topics };
 }
 
-export async function saveSession(db: SupabaseClient, studentId: string, sessionId: string, state: unknown) {
+export async function saveSession(db: SupabaseClient, studentId: string, sessionId: string, raw: unknown, access: () => Promise<TutorAccess>): Promise<Earned> {
   if (!isId(sessionId)) throw new LearningError(404, 'That board is not in your history any more.');
-  const { data: session } = await db.from('tutor_sessions').select('topic_ids').eq('id', sessionId).eq('student_id', studentId).maybeSingle();
+  const { data: session } = await db.from('tutor_sessions').select('topic_ids, state, created_at').eq('id', sessionId).eq('student_id', studentId).maybeSingle();
   if (!session) throw new LearningError(404, 'That board is not in your history any more.');
   const now = Date.now();
+  const state = cleanState(raw, session.topic_ids);
+  const { earned, credited } = await creditTopics(db, studentId, session.created_at, state, (session.state as SessionState).credited ?? [], access);
   const { error } = await db.from('tutor_sessions').update({
-    state: cleanState(state, session.topic_ids),
+    state: { ...state, ...(credited.length ? { credited } : {}) },
     updated_at: new Date(now).toISOString(),
     expires_at: new Date(now + KEEP_DAYS * 86400000).toISOString(),
   }).eq('id', sessionId).eq('student_id', studentId);
   if (error) throw retry('Your progress could not be saved.');
+  return earned;
 }
 
 type TopicRow = { id: string; unit_id: string; position: number; version: number; title: string; notes: string; lesson: Lesson | null; voice: Voice | null };

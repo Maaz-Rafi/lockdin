@@ -8,7 +8,7 @@ import { askTutorAI, FLASH_LITE, geminiReady, LUNA, lunaReady, searchWeb } from 
 import { openCharge } from './ledger';
 import { cleanBeats, cleanLesson, cleanShow, cleanSources, mapShows } from './lesson.mjs';
 import {
-  addQuestions, applyFixes, applyPunch, insertBeats, isMaths, mergePoints, notesForTopic, parsePoints, parseTopics, sliceNotes, slideFacts, topicTarget,
+  addQuestions, applyFixes, applyPunch, insertBeats, isMaths, mergePoints, notesForTopic, lessonLength, MAX_TOPICS, parsePoints, parseTopics, sliceNotes, slideFacts, topicTarget,
   unusedPages, webNeed, type NoteSource, type Point,
 } from './generate-helpers.mjs';
 import {
@@ -18,9 +18,9 @@ import { chapterSources, chapterSyllabus } from './sources';
 import type { Beat, Lesson, Show, WebSource } from './types';
 
 export const chapterPayer = (unitId: string) => ({ shared: `admin:tutor:${unitId}` });
-const MAX_PICTURES = 8;
+const MAX_PICTURES = 4;
 /** Web searches cost money each time, so only the topics with the thinnest notes get one. */
-const MAX_WEB_TOPICS = 8;
+const MAX_WEB_TOPICS = 3;
 /** Lines at a time: quick enough, and gentle on a small server. */
 const WORKERS = 3;
 const pictureModel = () => process.env.TUTOR_PICTURE_MODEL?.trim() || 'gpt-image-2.5-flare';
@@ -48,7 +48,8 @@ type TopicRow = { id: string; position: number; title: string; brief: Brief; not
 type Chapter = { subject: string; name: string; titles: string[]; visualPages: number[]; professorVersion: string | null };
 
 const pointsOf = (brief: Brief): Point[] => brief.points ?? (brief.covers ?? []).map((text) => ({ text, from: brief.pages ?? [] }));
-const numbered = (points: Point[]) => points.map((point, i) => `${i + 1}. ${point.text}${point.syllabus ? ' (in the exam syllabus)' : ''}`).join('\n');
+const numbered = (points: Point[]) => points.map((point, i) =>
+  [`${i + 1}. ${point.text}${point.syllabus ? ' (in the exam syllabus)' : ''}`, ...(point.parts ?? []).map((part) => `   - ${part}`)].join('\n')).join('\n');
 const outline = (lesson: Lesson) => lesson.beats.map((beat, n) => `${n}: ${beat.say}${beat.show ? ` | board: ${JSON.stringify(beat.show)}` : ''}`).join('\n');
 
 /** Looks up what the uploaded notes do not explain and keeps it with the topic, so doubts can use it too. */
@@ -73,14 +74,15 @@ async function writeTopic(
   const points = pointsOf(topic.brief);
   const others = chapter.titles.filter((title) => title !== topic.title);
   const about = [`SUBJECT: ${chapter.subject}`, `CHAPTER: ${chapter.name}`, `TOPIC ${topic.position}: ${topic.title}`].join('\n');
-  const mustTeach = `POINTS TO TEACH, every one of them:\n${numbered(points)}`;
+  const mustTeach = `POINTS TO TEACH, every one of them, with everything listed under it:\n${numbered(points)}`;
+  const { least, most } = lessonLength(points.length);
   const notes = `NOTES:\n${topic.notes || '(The uploaded material does not explain this. Use what every standard BBA textbook agrees on.)'}`;
 
   const draft = await askTutorAI<Lesson>(
     {
       db, payer, task: 'tutor-write', instructions: WRITE_PROMPT, maxOutput: 15000, timeoutMs: 170000, effort: 'medium',
       input: [
-        about, mustTeach,
+        about, mustTeach, `LENGTH: ${least} to ${most} beats.`,
         others.length ? `Taught in other lessons, so only mention these if you must: ${others.join('; ')}` : '',
         chapter.visualPages.length
           ? `The professor's slides ${chapter.visualPages.join(', ')} are mostly pictures. If one fits this topic you may show it: {"t":"slide","page":number,"caption"}.`
@@ -89,10 +91,10 @@ async function writeTopic(
       ].filter(Boolean).join('\n\n'),
     },
     [LUNA, LUNA, FLASH_LITE],
-    // At least two lines a point: anything shorter only names things instead of teaching them.
+    // Much shorter than asked means points were only named instead of taught.
     (data) => {
       const beats = cleanBeats((data as { beats?: unknown })?.beats) as Beat[];
-      return beats.length >= Math.max(8, Math.min(20, points.length * 2)) && beats.filter((beat) => beat.show).length >= 5 ? { beats, quiz: [] } : null;
+      return beats.length >= Math.max(8, least - 4) && beats.filter((beat) => beat.show).length >= 5 ? { beats, quiz: [] } : null;
     },
   );
   if (!draft) return null;
@@ -143,7 +145,7 @@ async function writeTopic(
     const more = await askTutorAI<{ lesson: Lesson; taught: number[] }>(
       {
         db, payer, task: 'tutor-more', instructions: MORE_PROMPT, maxOutput: 7000, timeoutMs: 100000, effort: 'medium',
-        input: `${about}\n\nMISSING POINTS:\n${[...left].map((n) => `${n}. ${points[n - 1].text}`).join('\n')}\n\nTHE LESSON:\n${outline(lesson)}\n\n${notes}`,
+        input: `${about}\n\nMISSING POINTS:\n${[...left].map((n) => `${n}. ${[points[n - 1].text, ...(points[n - 1].parts ?? [])].join(' | ')}`).join('\n')}\n\nTHE LESSON:\n${outline(lesson)}\n\n${notes}`,
       },
       [LUNA, FLASH_LITE],
       (data) => {
@@ -212,7 +214,7 @@ export const sketchInstead = (show: Extract<Show, { t: 'picture' }>): Show =>
   cleanShow({ t: 'sketch', title: '', items: [{ icon: show.icon, label: show.caption || 'Picture this' }], link: 'none' }) as Show;
 
 async function drawPictures(job: Job, topics: Array<{ id: string; lesson: Lesson }>) {
-  let left = Math.min(MAX_PICTURES, Math.max(4, Math.ceil(topics.length / 2)));
+  let left = MAX_PICTURES;
   for (const topic of topics) {
     let changed = false;
     const beats: Beat[] = [];
@@ -272,7 +274,8 @@ export async function startChapterJob(db: SupabaseClient, unitId: string): Promi
   let resume = false;
   if (draft > live) {
     const { data: rows } = await db.from('tutor_topics').select('id, lesson').eq('unit_id', unitId).eq('version', draft);
-    resume = Boolean(rows?.length && rows.some((row) => !row.lesson));
+    // A plan with too many topics is left behind: planning again costs less than finishing it.
+    resume = Boolean(rows?.length && rows.length <= MAX_TOPICS && rows.some((row) => !row.lesson));
   }
   const version = resume ? draft : Math.max(live, draft) + 1;
   await db.from('tutor_chapters').update({
@@ -346,7 +349,7 @@ async function planChapter(job: Job, info: { subject: string; subjectId: string;
 
   await report(job, { job_step: `Sorting ${points.length} points into topics` });
   const topics = await askTutorAI(
-    { db, payer, task: 'tutor-plan', instructions: planPrompt(topicTarget(points.length)), effort: 'medium', input: `${head}\n\nPOINTS:\n${numbered(points)}`, maxOutput: 9000, timeoutMs: 120000 },
+    { db, payer, task: 'tutor-plan', instructions: planPrompt(topicTarget(points.length), MAX_TOPICS), effort: 'medium', input: `${head}\n\nPOINTS:\n${numbered(points)}`, maxOutput: 9000, timeoutMs: 120000 },
     [LUNA, LUNA, FLASH_LITE],
     (data) => parseTopics(data, points),
   );

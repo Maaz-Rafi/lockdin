@@ -4,12 +4,13 @@ import { cleanBeats, cleanShow, doubtKey, freshQuestion, MAX_BEATS, MAX_SAY, que
  * Where a chapter is taught from. P professor's file, L premium notes, S short notes, E the Explain-the-PPT text.
  * @typedef {{ page: number, text: string, about?: string }} NotePage
  * @typedef {{ letter: 'P'|'L'|'S'|'E', title: string, category: string, version: string, tag?: string, pages: NotePage[] }} NoteSource
- * @typedef {{ text: string, from: string[], syllabus?: boolean, taught?: boolean }} Point
+ * @typedef {{ text: string, from: string[], syllabus?: boolean, taught?: boolean, parts?: string[], gaps?: number }} Point
  */
 
 const ORDER = ['P', 'E', 'L', 'S'];
 const TAG = /^[PELS][a-z]?\d{1,3}$/i;
-const TOPIC_BUDGET = 16000;
+/** A topic is a seventh of a chapter, so its notes need room. Reading is the cheap part. */
+const TOPIC_BUDGET = 30000;
 const line = (value, max) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 
 /** Every page gets its own name, also when a chapter has two files of the same kind: P3, then Pb3. */
@@ -80,8 +81,8 @@ export function parsePoints(data) {
   if (!Array.isArray(data?.points)) return null;
   return data.points
     .map((raw) => ({
-      text: line(raw?.text, 260),
-      from: [...new Set((Array.isArray(raw?.from) ? raw.from : [raw?.from]).map((tag) => String(tag ?? '').replace(/[[\]\s]/g, '')).filter((tag) => TAG.test(tag)))].slice(0, 8),
+      text: line(raw?.text, 360),
+      from: [...new Set((Array.isArray(raw?.from) ? raw.from : [raw?.from]).map((tag) => String(tag ?? '').replace(/[[\]\s]/g, '')).filter((tag) => TAG.test(tag)))].slice(0, 15),
     }))
     .filter((point) => point.text.length > 3);
 }
@@ -111,64 +112,81 @@ export function unusedPages(sources, points) {
     .filter((source) => source.pages.length);
 }
 
-export const topicTarget = (points) => Math.min(32, Math.max(4, Math.round(points / 5)));
+/** Students stop reading a chapter that has more topics than this. Fewer is fine. */
+export const MAX_TOPICS = 7;
+export const topicTarget = (points) => Math.min(MAX_TOPICS, Math.max(2, Math.round(points / 8)));
 
-const MAX_POINTS = 8;
+/** How many lines a topic gets, so that it stays a lesson of 5 to 7 minutes. */
+export function lessonLength(ideas) {
+  const most = Math.min(22, Math.max(14, 6 + ideas * 2));
+  return { least: most - 4, most };
+}
+
+const partsOf = (point) => point.parts ?? [point.text];
+
 /**
- * Turns the planner's answer into topics that together hold every single point. Points the planner forgot
- * go to the topic that holds their neighbours, so a point can never be lost here.
+ * Turns the planner's answer into at most 7 topics that together hold every single point. Points that belong
+ * together share one idea and stay listed under it. Points the planner forgot join the idea that holds
+ * their neighbour, so a point can never be lost here.
  */
 export function parseTopics(data, points) {
   const home = new Map();
-  for (const group of Array.isArray(data?.same) ? data.same : []) {
-    const [keep, ...rest] = (Array.isArray(group) ? group : []).map((n) => Number(n) - 1).filter((n) => points[n]);
-    for (const n of rest) if (keep !== undefined && n !== keep && !home.has(n) && !home.has(keep)) home.set(n, keep);
-  }
-  const merged = points.map((point) => ({ ...point }));
-  for (const [n, keep] of home) {
-    merged[keep].from = [...new Set([...merged[keep].from, ...merged[n].from])].slice(0, 12);
-    if (merged[n].syllabus) merged[keep].syllabus = true;
-  }
-  const topics = [];
-  const where = new Map();
+  let topics = [];
   for (const raw of Array.isArray(data?.topics) ? data.topics : []) {
     const title = line(raw?.title, 120);
-    const own = [...new Set((Array.isArray(raw?.points) ? raw.points : []).map((n) => Number(n) - 1))].filter((n) => points[n] && !home.has(n) && !where.has(n));
-    if (!title || !own.length || topics.some((topic) => topic.title.toLowerCase() === title.toLowerCase())) continue;
-    for (const n of own) where.set(n, topics.length);
-    topics.push({ title, points: own });
+    if (!title) continue;
+    const old = topics.find((topic) => topic.title.toLowerCase() === title.toLowerCase());
+    const topic = old ?? { title, ideas: [] };
+    const ideas = Array.isArray(raw?.ideas) ? raw.ideas : (Array.isArray(raw?.points) ? raw.points : []).map((n) => ({ points: [n] }));
+    for (const item of ideas) {
+      const idea = { text: line(item?.text, 200), own: [] };
+      for (const n of (Array.isArray(item?.points) ? item.points : []).map((n) => Number(n) - 1)) {
+        if (!points[n] || home.has(n)) continue;
+        home.set(n, idea);
+        idea.own.push(n);
+      }
+      if (idea.own.length) topic.ideas.push(idea);
+    }
+    if (!old && topic.ideas.length) topics.push(topic);
   }
-  if (topics.length < 2) return null;
+  if (!topics.length || (topics.length < 2 && points.length > 10)) return null;
   // A plan that forgot most of the chapter is not a plan. Ask again.
-  const wanted = points.length - home.size;
-  if (where.size < wanted * 0.6) return null;
+  if (home.size < points.length * 0.6) return null;
+  const known = [...home];
   points.forEach((_, n) => {
-    if (home.has(n) || where.has(n)) return;
-    let best = 0;
-    let gap = Infinity;
-    for (const [m, topic] of where) if (Math.abs(m - n) < gap) [best, gap] = [topic, Math.abs(m - n)];
-    topics[best].points.push(n);
+    if (home.has(n)) return;
+    const [, idea] = known.reduce((best, item) => (Math.abs(item[0] - n) < Math.abs(best[0] - n) ? item : best));
+    idea.own.push(n);
   });
-  const out = [];
-  for (const topic of topics) {
-    const own = topic.points.map((n) => merged[n]);
-    const parts = topics.length + out.length > 60 ? 1 : Math.ceil(own.length / MAX_POINTS);
-    const size = Math.ceil(own.length / parts);
-    for (let i = 0; i < parts; i++) out.push({ title: i ? `${topic.title}, part ${i + 1}` : topic.title, points: own.slice(i * size, (i + 1) * size) });
-  }
-  // The database holds 40 topics a chapter. Past that the smallest neighbours share one.
-  while (out.length > 40) {
+  // One topic too many: the two smallest neighbours share one.
+  while (topics.length > MAX_TOPICS) {
+    const size = (i) => topics[i].ideas.length + topics[i + 1].ideas.length;
     let at = 0;
-    for (let i = 1; i < out.length - 1; i++) if (out[i].points.length + out[i + 1].points.length < out[at].points.length + out[at + 1].points.length) at = i;
-    out.splice(at, 2, { title: `${out[at].title} and more`.slice(0, 120), points: [...out[at].points, ...out[at + 1].points] });
+    for (let i = 1; i < topics.length - 1; i++) if (size(i) < size(at)) at = i;
+    const [a, b] = topics.slice(at, at + 2);
+    const both = `${a.title} and ${b.title}`;
+    const title = both.length <= 70 ? both : a.title.endsWith(' and more') ? a.title : `${a.title.slice(0, 110)} and more`;
+    topics = [...topics.slice(0, at), { title, ideas: [...a.ideas, ...b.ideas] }, ...topics.slice(at + 2)];
   }
-  return out;
+  return topics.map((topic) => ({
+    title: topic.title,
+    points: topic.ideas.map(({ text, own }) => {
+      const all = own.map((n) => points[n]);
+      return {
+        text: all.length > 1 && text ? text : all[0].text,
+        from: [...new Set(all.flatMap((point) => point.from))].slice(0, 30),
+        ...(all.some((point) => point.syllabus) ? { syllabus: true } : {}),
+        // gaps: how many of the joined points no uploaded page explains.
+        ...(all.length > 1 ? { parts: all.map((point) => point.text), gaps: all.filter((point) => !point.from.length).length } : {}),
+      };
+    }),
+  }));
 }
 
 /** The pages a topic needs. Pages its points came from always get in, then others that talk about the same thing. */
 export function notesForTopic(sources, topic) {
   const wanted = new Set((topic.points ?? []).flatMap((point) => point.from).concat(topic.pages ?? []).map((tag) => tag.toLowerCase()));
-  const covers = topic.points?.map((point) => point.text) ?? topic.covers ?? [];
+  const covers = topic.points?.flatMap(partsOf) ?? topic.covers ?? [];
   const words = [...new Set(`${topic.title} ${covers.join(' ')}`.toLowerCase().match(/[a-z]{4,}/g) ?? [])];
   const pieces = sources.flatMap((source, order) =>
     source.pages.map((page, i) => {
@@ -197,9 +215,9 @@ export function notesForTopic(sources, topic) {
 /** How badly a topic needs the web. 0 means the uploaded material explains it well enough. */
 export function webNeed(points, notes) {
   if (!points.length) return 0;
-  const alone = points.filter((point) => !point.from.length).length;
-  const thin = 1 - notes.length / (points.length * 650);
-  return Math.max(alone ? 1 + alone : 0, thin > 0 ? thin : 0);
+  const alone = points.reduce((sum, point) => sum + (point.gaps ?? (point.from.length ? 0 : 1)), 0);
+  const thin = 1 - notes.length / (points.flatMap(partsOf).length * 450);
+  return Math.max(alone ? 1 + alone : 0, thin > 0.3 ? thin : 0);
 }
 
 /** Subjects where a written answer is a calculation, so typing it out in words makes no sense. */
