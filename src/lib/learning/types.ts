@@ -54,6 +54,7 @@ export interface LearningResource {
   accessible?: boolean;
   downloadable?: boolean;
   download_enabled?: boolean;
+  page_count?: number | null;
 }
 export interface Entitlement {
   student_id: string;
@@ -175,4 +176,6 @@ export interface Catalog {
   chapterProgress: string[];
   paid: boolean;
   entitlement: Entitlement | null;
+  /** Where the student stopped reading (the Vault only). */
+  lastStop?: { resourceId: string; page: number } | null;
 }

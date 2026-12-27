@@ -1,26 +1,32 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import Script from 'next/script';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Archive, CircleQuestionMark, FileText, MessageCircle, Presentation, Receipt, Sparkles, Swords, WandSparkles, X } from 'lucide-react';
 import { AIUsage } from '@/components/ai/AIUsage';
+import { poster } from '@/components/arena/poster';
 import { useStudent } from '@/components/auth/StudentProvider';
 import { studentDisplayName } from '@/lib/auth/display-name';
-import { MembershipCard } from './MembershipCard';
-import { formatDate, formatPrice, type Membership, type Plan, type Purchase, type Quote } from '@/lib/billing/types';
+import { bestPlan, monthsLater, planChoices } from '@/lib/billing/plans.mjs';
+import { formatDate, formatDay, formatPrice, type Membership, type Plan, type Purchase, type Quote } from '@/lib/billing/types';
+import { PassTicket, PriceTicket } from './PlanTicket';
+import styles from './plans.module.css';
 
 type Offer = Plan & { id: string; quote: Quote };
-type BenefitGroup = { title: string; items: string[] };
-type Data = { offers: Offer[]; purchases: Purchase[]; membership: Membership; benefits?: string[]; benefitGroups?: BenefitGroup[]; checkoutReady?: boolean; testCheckout: boolean; asOf: number };
+type Choice = Offer & { label: string; perMonth: number; saving: number };
+type Compared = { free: string; plus: string };
+type Data = {
+  offers: Offer[]; purchases: Purchase[]; membership: Membership;
+  compare: { lockie: Compared; explain: Compared; papers: Compared };
+  checkoutReady?: boolean; testCheckout: boolean; asOf: number;
+};
 type Checkout = { order: string; key: string };
 type CheckoutResponse = { razorpay_payment_id: string; razorpay_signature: string };
 type Update = { purchase: Purchase; checkout?: Checkout | null };
 
-const button =
-  'inline-flex min-h-11 items-center justify-center rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-[var(--on-accent)] hover:opacity-90 disabled:opacity-50';
-const secondary =
-  'inline-flex min-h-11 items-center justify-center rounded-xl border border-[var(--line-strong)] bg-[var(--surface-2)] px-3.5 py-2 text-sm font-medium text-[var(--text)] hover:border-[var(--accent)] hover:bg-[var(--surface-3)] disabled:opacity-50';
-const panel = 'rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5';
+const secondsLeft = (purchase: Purchase) => Math.max(1, Math.floor((Date.parse(purchase.reserved_until) - Date.now()) / 1000));
 const pending = (purchase: Purchase) => ['creating', 'pending'].includes(purchase.state);
 const states: Record<Purchase['state'], string> = {
   creating: 'Preparing checkout',
@@ -44,16 +50,6 @@ async function membershipRequest<T>(input?: object): Promise<T> {
   return result;
 }
 
-function status(membership: Membership) {
-  if (!membership.approved) return 'Access suspended';
-  if (membership.paidUntil) return 'Paid · Active';
-  if (membership.trial) return 'Launch Pass';
-  if (membership.grantUntil) return 'Temporary Premium access';
-  if (membership.scheduledAt) return 'Paid · Scheduled';
-  if (membership.pending) return 'Payment pending';
-  return membership.expiredAt ? 'Paid · Expired' : 'Free';
-}
-
 export function MembershipPage({ account = false }: { account?: boolean }) {
   const { profile } = useStudent();
   const [data, setData] = useState<Data | null>(null);
@@ -61,12 +57,12 @@ export function MembershipPage({ account = false }: { account?: boolean }) {
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
-  const [selected, setSelected] = useState('');
+  const [picked, setPicked] = useState('');
+  const [sheet, setSheet] = useState<{ plan: string; coupon: boolean } | null>(null);
   const [coupon, setCoupon] = useState('');
   const [applied, setApplied] = useState('');
   const [quote, setQuote] = useState<Quote | null>(null);
   const request = useRef('');
-  const reviewRef = useRef<HTMLElement>(null);
 
   const refresh = useCallback(() => membershipRequest<Data>().then(setData), []);
   useEffect(() => {
@@ -84,7 +80,7 @@ export function MembershipPage({ account = false }: { account?: boolean }) {
       name: 'LOCKD.IN',
       description: purchase.snapshot.name + (data?.testCheckout ? ' (Test Mode)' : ''),
       theme: { color: '#4F7391' },
-      timeout: Math.max(1, Math.floor((Date.parse(purchase.reserved_until) - Date.now()) / 1000)),
+      timeout: secondsLeft(purchase),
       modal: {
         ondismiss: () => {
           setBusy(false);
@@ -100,7 +96,6 @@ export function MembershipPage({ account = false }: { account?: boolean }) {
             signature: result.razorpay_signature,
           });
           setNotice(states[update.purchase.state]);
-          setSelected('');
           await refresh();
         } catch (reason) {
           setError(reason instanceof Error ? reason.message : 'Check your saved purchase shortly.');
@@ -126,496 +121,307 @@ export function MembershipPage({ account = false }: { account?: boolean }) {
     }
   }
 
-  const plan = data?.offers.find((item) => item.id === selected);
   const now = data?.asOf ?? 0;
-  const current = data?.purchases.find(
-    (p) =>
-      p.starts_at &&
-      p.expires_at &&
-      Date.parse(p.starts_at) <= now &&
-      Date.parse(p.expires_at) > now &&
-      ['captured', 'disputed'].includes(p.state),
-  );
-  const monthly = data?.offers.find((item) => item.months === 1)?.amount;
+  const membership = data?.membership;
+  const choices: Choice[] = data ? planChoices(data.offers) : [];
+  const plan = choices.find((item) => item.id === picked) ?? choices.find((item) => item.id === bestPlan(choices)?.id);
+  const checkoutPlan = choices.find((item) => item.id === sheet?.plan);
   const canPurchase = Boolean(data && (data.checkoutReady ?? data.testCheckout) === true && !data.membership.trial);
-  const activeTier: 'free' | 'launch' | 'premium' =
-    data?.membership.paidUntil || data?.membership.grantUntil || (data?.membership.premium && !data?.membership.trial)
-      ? 'premium'
-      : data?.membership.trial
-        ? 'launch'
-        : 'free';
-  const validTo = data?.membership.paidUntil
-    ? formatDate(data.membership.paidUntil)
-    : data?.membership.grantUntil
-      ? formatDate(data.membership.grantUntil)
-      : data?.membership.trial?.expiresAt
-        ? formatDate(data.membership.trial.expiresAt)
-        : '';
-  const launchEnded = Boolean(data && !data.membership.trial && !data.membership.premium && data.membership.expiredAt);
+  const waiting = Boolean(membership?.pending || data?.purchases.some(pending));
+
+  // The pass on screen: paid time first, then access from the admin, then the free launch.
+  const paid = data?.purchases.filter((p) => p.starts_at && p.expires_at && ['captured', 'disputed'].includes(p.state)) ?? [];
+  const running = paid.find((p) => Date.parse(p.starts_at!) <= now && Date.parse(p.expires_at!) > now);
+  const lastPaid = paid.map((p) => p.expires_at!).filter((end) => Date.parse(end) > now).sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+  const pass = !membership?.premium ? null
+    : membership.paidUntil ? { title: 'LOCKD+', from: running?.starts_at ?? null, until: membership.paidUntil }
+    : membership.grantUntil ? { title: 'LOCKD+', from: null, until: membership.grantUntil }
+    : membership.trial ? { title: 'Launch Pass', from: membership.trial.startsAt, until: membership.trial.expiresAt } : null;
+
+  function start(id: string, withCoupon = false) {
+    const offer = data?.offers.find((item) => item.id === id);
+    if (!offer) return;
+    setCoupon('');
+    setApplied('');
+    setQuote(offer.quote);
+    setError('');
+    setNotice('');
+    request.current = crypto.randomUUID();
+    setSheet({ plan: id, coupon: withCoupon });
+  }
+
+  function applyCoupon(event: FormEvent) {
+    event.preventDefault();
+    if (!checkoutPlan) return;
+    if (applied) {
+      setCoupon('');
+      setApplied('');
+      setQuote(checkoutPlan.quote);
+      request.current = crypto.randomUUID();
+      return;
+    }
+    void run(async () => {
+      const result = await membershipRequest<{ quote: Quote }>({ action: 'quote', plan: checkoutPlan.id, coupon });
+      setQuote(result.quote);
+      setApplied(coupon.trim().toUpperCase());
+      request.current = crypto.randomUUID();
+    });
+  }
+
+  const pay = () => void run(async () => {
+    if (!checkoutPlan || !quote) return;
+    const update = await membershipRequest<Update>({ action: 'reserve', plan: checkoutPlan.id, coupon: applied, request: request.current, quote });
+    // Our sheet closes first: the payment window cannot be used underneath it.
+    setSheet(null);
+    if (update.checkout) {
+      openCheckout(update.checkout, update.purchase);
+      return true;
+    }
+    setNotice(states[update.purchase.state]);
+    await refresh();
+  });
+
+  const messages = (
+    <>
+      {notice && <p role="status" className={`${styles.say} ${styles.good}`}>{notice}</p>}
+      {error && !sheet && (
+        <div role="alert" className={`${styles.say} ${styles.bad}`}>
+          <span>{error}</span>
+          {!data && <button type="button" onClick={() => void run(refresh)}>Try again</button>}
+        </div>
+      )}
+      {waiting && !account && (
+        <p className={styles.say}>Your last payment is still being checked. Do not pay twice. <Link href="/my-subscription#payments">Check my payment</Link></p>
+      )}
+      {membership && !membership.approved && <p className={styles.say}>Your account is paused, so LOCKD+ is off for now. <Link href="/feedback">Ask for help</Link></p>}
+    </>
+  );
+  const firstName = studentDisplayName(profile).split(' ')[0];
+  const ticket = pass && (
+    <PassTicket profile={profile} name={firstName} title={pass.title} from={pass.from} until={pass.until} now={now} />
+  );
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className={`${styles.page} ${poster.variable}`}>
       {canPurchase && (
         <Script
           src="https://checkout.razorpay.com/v1/checkout.js"
           strategy="afterInteractive"
           onReady={() => setReady(true)}
-          onError={() => setError('Razorpay checkout could not load.')}
+          onError={() => setError('The payment window could not load. Check your internet and reload.')}
         />
       )}
 
-      <header className="space-y-2">
-        <h1 className="type-page-title text-[var(--text)]">
-          {account ? 'My Subscription' : 'Level up your semester.'}
-        </h1>
-        <p className="text-base text-[var(--text-2)]">
-          {data?.membership.trial
-            ? 'Premium access is included during Launch Pass. No payment or renewal is required.'
-            : 'One prepaid membership. Renew only when you choose.'}
-        </p>
-        <Link
-          className="inline-flex min-h-11 items-center text-sm font-semibold text-[var(--accent-text)] hover:underline"
-          href={account ? '/premium' : '/my-subscription'}
-        >
-          {account ? 'Explore Premium plans' : 'My Subscription'}
-        </Link>
-      </header>
+      {account && <h1 className="mb-5">My Subscription</h1>}
+      {!data && messages}
+      {!data && !error && <p role="status" className="text-[var(--text-2)]">One second…</p>}
 
-      {notice && (
-        <p role="status" className="text-sm font-medium text-[var(--success)]">
-          {notice}
-        </p>
-      )}
-      {error && (
-        <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-[var(--danger)]">
-          <span>{error}</span>
-          {!data && (
-            <button className={secondary} onClick={() => void run(refresh)}>
-              Try again
-            </button>
-          )}
-        </div>
-      )}
-      {!data && !error && (
-        <p role="status" className="text-sm text-[var(--text-2)]">
-          Loading memberships…
-        </p>
-      )}
-
-      {data && activeTier !== 'free' && validTo && (
-        <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
-          <MembershipCard
-            tier={activeTier}
-            studentName={studentDisplayName(profile)}
-            semester={profile.semester}
-            validTo={validTo}
-          />
-          <section className={`${panel} flex-1 space-y-2`}>
-            <h2 className="type-card-title text-[var(--text)]">{status(data.membership)}</h2>
-            {data.membership.trial && (
-              <p className="text-sm text-[var(--text-2)]">
-                {data.membership.trial.title} · {data.membership.trial.description} Ends{' '}
-                {formatDate(data.membership.trial.expiresAt)}.
-              </p>
-            )}
-            {current && (
-              <p className="text-sm text-[var(--text-2)]">
-                {current.snapshot.name} · {formatPrice(current.amount)} · Began {formatDate(current.starts_at!)}
-              </p>
-            )}
-            {data.membership.paidUntil && (
-              <p className="text-sm text-[var(--text-2)]">Available until {formatDate(data.membership.paidUntil)}.</p>
-            )}
-            {data.membership.grantUntil && (
-              <p className="text-sm text-[var(--text-2)]">Manual access until {formatDate(data.membership.grantUntil)}.</p>
-            )}
-            {data.membership.scheduledAt && (
-              <p className="text-sm text-[var(--text-2)]">
-                Next paid period starts {formatDate(data.membership.scheduledAt)}.
-              </p>
-            )}
-          </section>
-        </div>
-      )}
-
-      {data && activeTier === 'free' && (
-        <section className={`${panel} space-y-2`}>
-          <h2 className="type-card-title text-[var(--text)]">
-            {launchEnded ? "Your Launch Pass ended. Here's what's still yours." : status(data.membership)}
-          </h2>
-          <p className="text-sm text-[var(--text-2)]">
-            {launchEnded
-              ? 'Free course materials, your saved progress, and your account history remain active.'
-              : 'Free access is active on your account.'}
-          </p>
-        </section>
-      )}
-
-      {!account && data && !data.membership.trial && (
+      {data && account && (
         <>
-          {data.offers.length === 0 && (
-            <p className="text-sm text-[var(--text-2)]">No plans are currently available.</p>
-          )}
-          <div className="grid min-w-0 gap-4 md:grid-cols-3">
-            {data.offers.map((item) => {
-              const saving = monthly && item.months > 1 ? monthly * item.months - item.quote.amount : 0;
-              const isSelected = selected === item.id;
-              return (
-                <section
-                  key={item.id}
-                  className={`${panel} flex flex-col justify-between gap-4 ${
-                    isSelected
-                      ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-                      : item.featured
-                        ? 'border-[var(--line-strong)]'
-                        : ''
-                  }`}
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <h2 className="type-card-title text-[var(--text)]">{item.name}</h2>
-                      {item.featured && (
-                        <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent-text)]">
-                          Popular
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-sm text-[var(--text-2)]">{item.description}</p>
-                    <p className="font-mono text-2xl font-medium tabular-nums text-[var(--text)]">
-                      {formatPrice(item.quote.amount)}
-                    </p>
-                    <p className="text-xs text-[var(--text-2)] tabular-nums">
-                      Upfront for {item.months} {item.months === 1 ? 'month' : 'months'} ·{' '}
-                      {formatPrice(Math.round(item.quote.amount / item.months))}/month
-                    </p>
-                    {item.quote.discounts.map((discount) => (
-                      <p key={discount.name} className="text-xs font-medium text-[var(--success)]">
-                        {discount.name} · {formatPrice(discount.amount)} off
-                      </p>
-                    ))}
-                    {!!saving && saving > 0 && (
-                      <p className="text-xs text-[var(--text-2)]">
-                        Save {formatPrice(saving)} compared with monthly pricing.
-                      </p>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    className={isSelected ? button : secondary}
-                    disabled={busy}
-                    onClick={() => {
-                      setSelected(item.id);
-                      setCoupon('');
-                      setApplied('');
-                      setQuote(item.quote);
-                      setError('');
-                      request.current = crypto.randomUUID();
-                      window.setTimeout(() => reviewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50);
-                    }}
-                  >
-                    {isSelected ? 'Selected' : `Review ${item.name}`}
-                  </button>
+          {messages}
+          <div className={styles.columns}>
+            <div>
+              {ticket ?? (
+                <section className={styles.panel}>
+                  <h2>You are on Free</h2>
+                  <p>{membership?.expiredAt ? `LOCKD+ ended on ${formatDay(membership.expiredAt)}. Your notes, XP and progress are all still here.` : 'Your notes, XP and progress are saved.'}</p>
                 </section>
-              );
-            })}
-          </div>
-
-          {plan && quote && (
-            <section ref={reviewRef} className={`${panel} space-y-4`}>
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="type-card-title text-[var(--text)]">Review {plan.name}</h2>
-                <button
-                  type="button"
-                  className={secondary}
-                  onClick={() => {
-                    setSelected('');
-                    setQuote(null);
-                    setCoupon('');
-                    setApplied('');
-                  }}
-                >
-                  Cancel
-                </button>
-              </div>
-              <form
-                className="flex flex-wrap items-end gap-2"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void run(async () => {
-                    const result = await membershipRequest<{ quote: Quote }>({
-                      action: 'quote',
-                      plan: plan.id,
-                      coupon,
-                    });
-                    setQuote(result.quote);
-                    setApplied(coupon);
-                    request.current = crypto.randomUUID();
-                  });
-                }}
-              >
-                <label className="grid gap-1 text-xs font-medium text-[var(--text-2)]">
-                  Coupon code
-                  <input
-                    className="min-h-11 w-52 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)]"
-                    value={coupon}
-                    maxLength={32}
-                    onChange={(e) => setCoupon(e.target.value)}
-                  />
-                </label>
-                <button className={secondary} disabled={busy || !coupon.trim()}>
-                  Apply
-                </button>
-                {applied && (
-                  <button
-                    type="button"
-                    className={secondary}
-                    disabled={busy}
-                    onClick={() => {
-                      setCoupon('');
-                      setApplied('');
-                      setQuote(plan.quote);
-                      request.current = crypto.randomUUID();
-                    }}
-                  >
-                    Remove coupon
-                  </button>
-                )}
-              </form>
-              {applied && (
-                <p className="text-sm font-medium text-[var(--success)]">
-                  Coupon applied: {applied.trim().toUpperCase()}
-                </p>
               )}
-              <p className="text-sm tabular-nums text-[var(--text)]">
-                Listed {formatPrice(quote.listed)} · Discount {formatPrice(quote.listed - quote.amount)} · Pay{' '}
-                <span className="font-mono font-semibold">{formatPrice(quote.amount)}</span>
-              </p>
-              {quote.campaignEnd && (
-                <p className="text-sm text-[var(--text-2)]">
-                  Paid access starts after the trial ends on {formatDate(quote.campaignEnd)}, or after any later prepaid period.
-                </p>
-              )}
-              <p className="text-xs text-[var(--text-2)]">
-                One-time prepaid access. For payment issues or applicable refund or dispute rights, contact the LOCKD.IN administrator.
-              </p>
-              <div className="flex flex-wrap items-center gap-3">
-                {canPurchase ? (
-                  <button
-                    className={button}
-                    disabled={!ready || busy || coupon.trim().toUpperCase() !== applied.trim().toUpperCase()}
-                    onClick={() =>
-                      void run(async () => {
-                        const update = await membershipRequest<Update>({
-                          action: 'reserve',
-                          plan: plan.id,
-                          coupon: applied,
-                          request: request.current,
-                          quote,
-                        });
+              {!membership?.trial && <Link href="/premium" className={`${styles.small} ${styles.hot} mt-4`}>{pass ? 'Add more time' : 'See LOCKD+'}</Link>}
+            </div>
+            <div className="grid gap-5">
+              <div id="ai"><AIUsage open /></div>
+              <section id="payments" className={styles.panel}>
+                <h2>My payments</h2>
+                {!data.purchases.length && <p>Nothing yet.</p>}
+                {data.purchases.map((purchase) => (
+                  <Payment key={purchase.id} purchase={purchase} busy={busy}
+                    onCheck={() => void run(async () => {
+                      const update = await membershipRequest<Update>({ action: 'reconcile', id: purchase.id });
+                      setNotice(states[update.purchase.state]);
+                      await refresh();
+                    })}
+                    onResume={canPurchase && ready && purchase.state === 'pending' && Date.parse(purchase.reserved_until) > now
+                      ? () => void run(async () => {
+                        const update = await membershipRequest<Update>({ action: 'resume', id: purchase.id });
                         if (update.checkout) {
                           openCheckout(update.checkout, update.purchase);
                           return true;
                         }
                         setNotice(states[update.purchase.state]);
                         await refresh();
-                      })
-                    }
-                  >
-                    {busy ? 'Preparing checkout…' : 'Continue to checkout'}
-                  </button>
-                ) : (
-                  <div className="space-y-1 text-sm text-[var(--text-2)]">
-                    <p className="font-medium text-[var(--text)]">Premium subscriptions are coming soon.</p>
-                    <p className="text-xs">Free access continues. No payment is taken from this page.</p>
-                  </div>
-                )}
-                <Link href="/my-subscription" className={secondary}>
-                  Check payment status
-                </Link>
-              </div>
-            </section>
-          )}
-
-          <section className={`${panel} motion-enter space-y-5`}>
-            <div className="space-y-1">
-              <h2 className="type-card-title text-[var(--text)]">Everything included in LOCKD+</h2>
-              <p className="text-sm text-[var(--text-2)]">
-                Built specifically around your TAPMI BBA semester, syllabus, and uploaded course materials.
-              </p>
-            </div>
-
-            {Array.isArray(data.benefitGroups) && data.benefitGroups.length > 0 ? (
-              <div className="motion-stagger grid gap-3.5 sm:grid-cols-2">
-                {data.benefitGroups.map((group) => (
-                  <div
-                    key={group.title}
-                    className="motion-lift rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-4 space-y-2"
-                  >
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--accent-text)]">
-                      {group.title}
-                    </h3>
-                    <ul className="space-y-1.5 text-sm text-[var(--text-2)]">
-                      {group.items.map((item) => (
-                        <li key={item} className="flex items-start gap-2">
-                          <span aria-hidden="true" className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]" />
-                          <span>{item}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
+                      }) : undefined} />
                 ))}
-              </div>
-            ) : (
-              <ul className="space-y-1.5 text-sm text-[var(--text-2)]">
-                {(data.benefits ?? ['Premium Notes Vault']).map((benefit) => (
-                  <li key={benefit}>· {benefit}</li>
-                ))}
-              </ul>
-            )}
-
-            <div className="pt-2 space-y-1">
-              <h3 className="text-sm font-semibold text-[var(--text)]">Frequently Asked Questions</h3>
-              <details className="border-t border-[var(--line)] pt-3">
-                <summary className="cursor-pointer text-sm font-medium text-[var(--text)]">
-                  What is the difference between Free access and LOCKD+?
-                </summary>
-                <p className="mt-2 text-sm text-[var(--text-2)]">
-                  Free gives you core navigation, limited monthly previews, one AI Tutor lesson, and your saved notes. LOCKD+ unlocks every AI Tutor lesson, the full Premium Notes Vault, unlimited Explain This slide and PDF breakdowns, Lockie Session guided teaching, Memory Lab, Watch It Instead, Solo &amp; Group Quiz Rooms, Rescue Kit windows, and your full monthly AI study allowance.
-                </p>
-              </details>
-              <details className="border-t border-[var(--line)] pt-3">
-                <summary className="cursor-pointer text-sm font-medium text-[var(--text)]">
-                  How does the AI study allowance work?
-                </summary>
-                <p className="mt-2 text-sm text-[var(--text-2)]">
-                  LOCKD+ routes explanations across our fast 4-model Hybrid Gemini cascade first and automatically falls back to OpenAI when needed for harder problems or JSON grading. Lockie sessions are unlimited until your monthly AI allowance is used up, and you can see how much is left inside My Subscription and Settings.
-                </p>
-              </details>
-              <details className="border-t border-[var(--line)] pt-3">
-                <summary className="cursor-pointer text-sm font-medium text-[var(--text)]">
-                  Does Explain This work on large 40+ page PDFs and PPTs?
-                </summary>
-                <p className="mt-2 text-sm text-[var(--text-2)]">
-                  Yes. Single slides explain immediately in ELI5, Exam Answer, or TAPMI Case Style, while long decks run in progressive batches so you get a detailed, well-formatted overview, walkthrough, formulas, worked examples, and exam traps without timeouts.
-                </p>
-              </details>
-              <details className="border-t border-[var(--line)] pt-3">
-                <summary className="cursor-pointer text-sm font-medium text-[var(--text)]">
-                  Are Group Quiz Rooms, Memory Lab, and Watch It Instead included?
-                </summary>
-                <p className="mt-2 text-sm text-[var(--text-2)]">
-                  Yes. Host or join live group quiz rooms with up to 50 classmates using a 6-character code, explore curated Memory Lab mnemonics, and watch vetted topic walkthroughs right inside Watch It Instead.
-                </p>
-              </details>
-              <details className="border-t border-[var(--line)] pt-3">
-                <summary className="cursor-pointer text-sm font-medium text-[var(--text)]">
-                  What happens when my membership ends?
-                </summary>
-                <p className="mt-2 text-sm text-[var(--text-2)]">
-                  Free access continues automatically and all of your saved progress, XP, tasks, avatars, and study history remain safely in your account.
-                </p>
-              </details>
-              <details className="border-t border-[var(--line)] pt-3">
-                <summary className="cursor-pointer text-sm font-medium text-[var(--text)]">
-                  Does LOCKD+ auto-renew?
-                </summary>
-                <p className="mt-2 text-sm text-[var(--text-2)]">
-                  No. Every LOCKD+ plan is a one-time prepaid pass with zero automatic recurring charges. You only renew when you choose.
-                </p>
-              </details>
-              <details className="border-t border-[var(--line)] pt-3">
-                <summary className="cursor-pointer text-sm font-medium text-[var(--text)]">
-                  How do I check a payment or Launch Pass status?
-                </summary>
-                <p className="mt-2 text-sm text-[var(--text-2)]">
-                  Open My Subscription to view active passes, expiry dates, and receipts. If a payment is still pending, use &ldquo;Check payment status&rdquo; there before trying to pay again.
-                </p>
-              </details>
+              </section>
             </div>
-          </section>
+          </div>
         </>
       )}
 
-      {account && <AIUsage />}
+      {data && !account && !pass && (
+        <>
+          {messages}
+          <div className={styles.columns}>
+            <div>
+              <h1>Unlock the whole semester</h1>
+              <p className={styles.lead}>Pay once. It never renews by itself.</p>
+              {plan ? (
+                <>
+                  <PriceTicket amount={plan.quote.amount} months={plan.months} saving={plan.saving} />
+                  <div className={styles.pick} role="group" aria-label="How long">
+                    {choices.map((item) => (
+                      <button key={item.id} type="button" aria-pressed={item.id === plan.id} onClick={() => setPicked(item.id)}>
+                        {item.label}<small>{formatPrice(item.perMonth)} a month</small>
+                      </button>
+                    ))}
+                  </div>
+                  <button type="button" className={styles.main} disabled={!canPurchase || busy} onClick={() => start(plan.id)}>
+                    {canPurchase ? `Get ${plan.label} for ${formatPrice(plan.quote.amount)}` : 'Coming soon'}
+                  </button>
+                  {canPurchase
+                    ? <button type="button" className={styles.coupon} onClick={() => start(plan.id, true)}>I have a coupon</button>
+                    : <p className={styles.soon}>Payments open soon. Everything free stays free.</p>}
+                </>
+              ) : <p className={styles.say}>No plans are open right now. Everything free stays free.</p>}
+            </div>
+            <Compare compare={data.compare} />
+          </div>
+          <Answers />
+        </>
+      )}
 
-      {data && account && (
-        <section className={`${panel} space-y-3`}>
-          <h2 className="type-card-title text-[var(--text)]">Purchase history</h2>
-          {!data.purchases.length && <p className="text-sm text-[var(--text-2)]">No purchases yet.</p>}
-          {data.purchases.map((purchase) => (
-            <article
-              key={purchase.id}
-              className="flex flex-wrap items-start justify-between gap-3 border-t border-[var(--line)] py-3"
-            >
-              <div className="space-y-1">
-                <p className="font-medium text-[var(--text)]">
-                  {purchase.snapshot.name} · {formatPrice(purchase.amount)}
+      {data && !account && pass && (
+        <>
+          <h1>You’re in. Everything is unlocked.</h1>
+          <div className="mt-5 empty:hidden">{messages}</div>
+          <div className={styles.member}>
+            <div>
+              {ticket}
+              <div className={styles.calm}>
+                <Image src="/lockie/lockie-happy.webp" alt="" width={184} height={184} />
+                <p>
+                  <b>{formatDay(pass.until, false)} is not a trap.</b>
+                  <span>{membership?.trial && pass.title === 'Launch Pass' ? 'The Launch Pass is free. No card, no bill, nothing to cancel.' : 'Nothing renews by itself. You decide if and when to add more.'}</span>
                 </p>
-                <p className="text-sm text-[var(--text-2)]">
-                  {states[purchase.state]} · {formatDate(purchase.created_at)}
-                </p>
-                {purchase.snapshot.discounts.map((discount) => (
-                  <p key={discount.name} className="text-sm text-[var(--success)]">
-                    {discount.name}: {formatPrice(discount.amount)} off
-                  </p>
-                ))}
-                {purchase.starts_at && purchase.expires_at && (
-                  <p className="text-sm text-[var(--text-2)]">
-                    {formatDate(purchase.starts_at)} through {formatDate(purchase.expires_at)}
-                  </p>
-                )}
-                {purchase.refunded_amount > 0 && (
-                  <p className="text-sm text-[var(--text-2)]">
-                    Refund recorded: {formatPrice(purchase.refunded_amount)}
-                  </p>
-                )}
               </div>
-              <div className="flex flex-wrap gap-2">
-                {(pending(purchase) || purchase.state === 'expired') && (
-                  <button
-                    className={secondary}
-                    disabled={busy}
-                    onClick={() =>
-                      void run(async () => {
-                        const update = await membershipRequest<Update>({
-                          action: 'reconcile',
-                          id: purchase.id,
-                        });
-                        setNotice(states[update.purchase.state]);
-                        await refresh();
-                      })
-                    }
-                  >
-                    Check payment
-                  </button>
-                )}
-                {canPurchase && purchase.state === 'pending' && Date.parse(purchase.reserved_until) > now && (
-                  <button
-                    className={secondary}
-                    disabled={busy || !ready}
-                    onClick={() =>
-                      void run(async () => {
-                        const update = await membershipRequest<Update>({
-                          action: 'resume',
-                          id: purchase.id,
-                        });
-                        if (update.checkout) {
-                          openCheckout(update.checkout, update.purchase);
-                          return true;
-                        }
-                        setNotice(states[update.purchase.state]);
-                        await refresh();
-                      })
-                    }
-                  >
-                    Resume checkout
-                  </button>
-                )}
-              </div>
-            </article>
+            </div>
+            {membership?.trial ? <Compare compare={data.compare} /> : choices.length > 0 && (
+              <section className={`${styles.panel} ${styles.add}`}>
+                <h2>Add more time</h2>
+                <p>{!canPurchase ? 'Payments open soon.' : lastPaid ? `It starts after ${formatDay(lastPaid, false)}. You lose no days.` : 'It starts the day you pay.'}</p>
+                <ul>
+                  {choices.map((item) => (
+                    <li key={item.id}>
+                      <div><b>{item.label}</b><small>{formatPrice(item.perMonth)} a month</small></div>
+                      <button type="button" className={`${styles.small} ${canPurchase && item.id === bestPlan(choices)?.id ? styles.hot : ''}`}
+                        aria-label={`Add ${item.label} for ${formatPrice(item.quote.amount)}`} disabled={!canPurchase || busy} onClick={() => start(item.id)}>
+                        {formatPrice(item.quote.amount)}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+          <nav className={styles.links} aria-label="Membership">
+            <Link href="/my-subscription#ai"><Sparkles size={18} aria-hidden /> AI left this month</Link>
+            <Link href="/my-subscription#payments"><Receipt size={18} aria-hidden /> My payments</Link>
+            <Link href="/feedback"><CircleQuestionMark size={18} aria-hidden /> Need help?</Link>
+          </nav>
+        </>
+      )}
+
+      {sheet && checkoutPlan && quote && (
+        <Sheet title={`${checkoutPlan.label} of LOCKD+`} onClose={() => setSheet(null)}>
+          <form onSubmit={applyCoupon}>
+            <input aria-label="Coupon code" placeholder="Coupon code" value={coupon} maxLength={32} readOnly={Boolean(applied)} data-first={sheet.coupon || undefined}
+              autoCapitalize="characters" autoComplete="off" onChange={(event) => setCoupon(event.target.value)} />
+            <button className={styles.small} disabled={busy || !coupon.trim()}>{applied ? 'Remove' : 'Apply'}</button>
+          </form>
+          {error && <p role="alert" className={styles.bad}>{error}</p>}
+          <p className={styles.line}><span>{checkoutPlan.label}</span><span>{formatPrice(quote.listed)}</span></p>
+          {quote.discounts.map((discount) => (
+            <p key={discount.name} className={`${styles.line} ${styles.good}`}><span>{discount.name}</span><span>− {formatPrice(discount.amount)}</span></p>
           ))}
-        </section>
+          <p className={styles.pay}><span>You pay</span><span>{formatPrice(quote.amount)}</span></p>
+          <button type="button" className={styles.main} disabled={!canPurchase || !ready || busy || coupon.trim().toUpperCase() !== applied} onClick={pay}>
+            {!canPurchase ? 'Coming soon' : busy ? 'One second…' : `Pay ${formatPrice(quote.amount)}`}
+          </button>
+          <p className={styles.fine}>One payment. {lastPaid || quote.campaignEnd
+            ? `Your ${checkoutPlan.label} start${checkoutPlan.months === 1 ? 's' : ''} after ${formatDay([lastPaid, quote.campaignEnd].filter(Boolean).sort((a, b) => Date.parse(b!) - Date.parse(a!))[0]!)}.`
+            : `Works until ${formatDay(monthsLater(now, checkoutPlan.months))}.`}</p>
+        </Sheet>
       )}
     </div>
+  );
+}
+
+function Compare({ compare }: { compare: Data['compare'] }) {
+  const rows = [
+    { icon: Presentation, name: 'AI Tutor', free: '1 topic', plus: 'Every chapter' },
+    { icon: Archive, name: 'The Vault', free: 'Class notes', plus: '+ LOCKD+ notes' },
+    { icon: MessageCircle, name: 'Lockie on any page', ...compare.lockie },
+    { icon: WandSparkles, name: 'Explain this slide', ...compare.explain },
+    { icon: Swords, name: 'Battles', free: 'Join rooms', plus: '1v1 and hosting' },
+    { icon: FileText, name: 'Sample papers', ...compare.papers },
+  ];
+  return (
+    <section className={styles.table} aria-label="Free or LOCKD+">
+      <table>
+        <thead><tr><td /><th scope="col">Free</th><th scope="col">LOCKD+</th></tr></thead>
+        <tbody>
+          {rows.map(({ icon: Icon, name, free, plus }) => (
+            <tr key={name}><th scope="row"><span><Icon size={20} aria-hidden />{name}</span></th><td>{free}</td><td>{plus}</td></tr>
+          ))}
+        </tbody>
+      </table>
+      <p className={styles.also}>Also: Rescue Kit, Memory Lab, Watch It Instead</p>
+    </section>
+  );
+}
+
+function Answers() {
+  return (
+    <dl className={styles.answers}>
+      <div><dt>What if it ends?</dt><dd>You go back to Free. Your notes, XP and progress stay.</dd></div>
+      <div><dt>Is there a limit?</dt><dd>Only on AI, every month. You can always see what is left.</dd></div>
+      <div><dt>Paid but still locked?</dt><dd>Tap <Link href="/my-subscription#payments">Check my payment</Link>. Do not pay twice.</dd></div>
+    </dl>
+  );
+}
+
+function Payment({ purchase, busy, onCheck, onResume }: { purchase: Purchase; busy: boolean; onCheck: () => void; onResume?: () => void }) {
+  return (
+    <article className={styles.paid}>
+      <div>
+        <b>{purchase.snapshot.name}, {formatPrice(purchase.amount)}</b>
+        <p>{states[purchase.state]}, {formatDate(purchase.created_at)}</p>
+        {purchase.snapshot.discounts.map((discount) => <p key={discount.name}>{discount.name}: {formatPrice(discount.amount)} off</p>)}
+        {purchase.starts_at && purchase.expires_at && <p>{formatDay(purchase.starts_at)} to {formatDay(purchase.expires_at)}</p>}
+        {purchase.refunded_amount > 0 && <p>Refunded: {formatPrice(purchase.refunded_amount)}</p>}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {(pending(purchase) || purchase.state === 'expired') && <button type="button" className={styles.small} disabled={busy} onClick={onCheck}>Check my payment</button>}
+        {onResume && <button type="button" className={`${styles.small} ${styles.hot}`} disabled={busy} onClick={onResume}>Finish paying</button>}
+      </div>
+    </article>
+  );
+}
+
+function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    // Opening a dialog focuses its first button, so the coupon box is picked after that.
+    dialog?.querySelector<HTMLElement>('[data-first]')?.focus();
+    return () => dialog?.close();
+  }, []);
+  return (
+    <dialog ref={ref} aria-label={title} className={styles.sheet} onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onClick={(event) => { if (event.target === ref.current) onClose(); }}>
+      <div className={styles.sheetTop}><h2>{title}</h2><button type="button" aria-label="Close" className={styles.close} onClick={onClose}><X size={21} aria-hidden /></button></div>
+      {children}
+    </dialog>
   );
 }

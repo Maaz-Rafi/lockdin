@@ -1,8 +1,9 @@
 
 import { body, failure, json, LearningError, mutationOrigin, rateLimit, studentContext } from '@/lib/learning/server';
 import { attachOrder, billingGateway, checkoutEnabled, cleanPurchase, getPurchase, purchasesFor, reconcilePurchase } from '@/lib/billing/server';
+import { readAllFeatureGates } from '@/lib/guide/entitlements-server';
 import { createOrder, verifySignature } from '../../../../../supabase/functions/_shared/membership-payments';
-import { sourceOnlyAI, syntheticAI } from '@/lib/billing/ai';
+import { freeTries, memberUse } from '@/lib/billing/plans.mjs';
 import type { Plan, Quote } from '@/lib/billing/types';
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -18,10 +19,8 @@ const quoteMessages: Record<string, string> = {
 export async function GET() {
   try {
     const { db, profile, membership } = await studentContext();
-    const [planResult, purchases, hub, rescue] = await Promise.all([
-      db.from('membership_plans').select('id,published'), purchasesFor(db, profile.id),
-      db.from('hub_settings').select('enabled').maybeSingle(),
-      db.from('rescue_settings').select('enabled,override').maybeSingle(),
+    const [planResult, purchases, gates] = await Promise.all([
+      db.from('membership_plans').select('id,published'), purchasesFor(db, profile.id), readAllFeatureGates(db),
     ]);
     if (planResult.error) throw planResult.error;
     const plans = (planResult.data as { id: string; published: Plan | null }[])
@@ -32,53 +31,13 @@ export async function GET() {
       if (result.error) throw result.error;
       return { id: plan.id, ...plan.published, quote: result.data as Quote };
     }));
-    const benefitGroups = [
-      {
-        title: 'Lockie & AI Teaching',
-        items: [
-          'AI Tutor: every topic of every chapter taught on a whiteboard, with voice, doubts and quizzes',
-          'Lockie Session step-by-step guided tutoring with syllabus-ordered concepts & adaptive follow-ups',
-          'Site-wide floating Lockie assistant across every page',
-          'AI Study Companion & Studio with 4-model Hybrid Gemini + OpenAI fallback',
-          'Dynamic monthly AI study allowance scaled cleanly inside your profile settings',
-        ],
-      },
-      {
-        title: 'Notes & Document Tools',
-        items: [
-          'Full Premium Notes Vault with clean previews and brand-only downloads',
-          'Explain This slide-by-slide & full-document PDF/PPT breakdowns (ELI5, Exam Answer, TAPMI Case Style)',
-          'KaTeX math rendering, worked examples, and collapsible source citations',
-        ],
-      },
-      {
-        title: 'Arenas & Exam Revision',
-        items: [
-          ...(rescue.data?.enabled && rescue.data.override !== 'closed'
-            ? ['Last-Night Rescue Kit during its opening window']
-            : ['Last-Night Rescue Kit (when opened for exams)']),
-          'Solo Quiz Arena with adaptive Medium/Hard balance and zero question repeats',
-          'Live 1v1 duels & Host-code Group Quiz Rooms (2–50 players) with real-time leaderboard XP',
-          'Mistake Notebook spaced repetition, Teach-it-to-Lockie & timed Sample Papers',
-        ],
-      },
-      {
-        title: 'Memory, Community & Extras',
-        items: [
-          'Memory Lab curated mnemonics & custom on-demand recall hooks',
-          'Watch It Instead vetted YouTube topic walkthroughs scoped to your semester',
-          ...(hub.data?.enabled ? ['Community Feed, Doubt Drop & Study Rooms'] : []),
-          'All 60 LOCKD.IN profile avatar badges plus custom photo uploads & 90-day session history',
-        ],
-      },
-    ];
-    const benefits = benefitGroups.flatMap((group) => group.items);
-    if (sourceOnlyAI()) benefits.push('AI Studio and Battle Arena with eligible course material');
-    else if (syntheticAI() && (process.env.MEMBERSHIP_AI_STAGING_USERS || '').split(',').map(id => id.trim()).includes(profile.id))
-      benefits.push('Synthetic staging tests for AI study tools and Battle Arena');
+    // The comparison on the plans page always shows the limits the admin really set.
+    const gate = (key: string) => gates.find((entry) => entry.feature_key === key);
+    const row = (key: string, all?: string) => ({ free: freeTries(gate(key)), plus: memberUse(gate(key), all) });
+    const compare = { lockie: row('site_assistant'), explain: row('explain_this'), papers: row('sample_paper', 'All of them') };
     const ready = !membership.trial && checkoutEnabled(profile.id);
     const isTestMode = ready && (process.env.RAZORPAY_KEY_ID ?? '').trim().startsWith('rzp_test_');
-    return json({ membership, purchases, offers, benefits, benefitGroups,
+    return json({ membership, purchases, offers, compare,
       checkoutReady: ready, testCheckout: isTestMode, asOf: Date.now() });
   } catch (error) { return failure(error); }
 }

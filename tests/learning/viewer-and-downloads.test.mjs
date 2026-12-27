@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 
-test('DocumentViewer supports 10%-1000% zoom, thumbnail strip, last-page restore, and accurate downloadable labels', () => {
+test('DocumentViewer supports 10%-1000% zoom, thumbnail strip, last-page restore, and a download button only when allowed', () => {
   const viewer = readFileSync('src/components/learning/DocumentViewer.tsx', 'utf8');
   assert.match(viewer, /MIN_ZOOM = 10/);
   assert.match(viewer, /MAX_ZOOM = 1000/);
@@ -11,7 +11,7 @@ test('DocumentViewer supports 10%-1000% zoom, thumbnail strip, last-page restore
   assert.match(viewer, /Fit Width/);
   assert.match(viewer, /onWheel=\{\(e\)/);
   assert.match(viewer, /student_document_progress|\/progress/);
-  assert.match(viewer, /manifest\?\.downloadable \? 'Download available' : 'Preview'/);
+  assert.match(viewer, /manifest\?\.downloadable && canExplain && \(/);
   assert.doesNotMatch(viewer, /View only/);
 
   const studyComp = readFileSync('src/app/(student)/study-companion/page.tsx', 'utf8');

@@ -1,9 +1,13 @@
 'use client';
 import Image from 'next/image';
-import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
+  Bookmark,
+  Brain,
   ChevronLeft,
   ChevronRight,
+  Download,
   LayoutGrid,
   Maximize,
   Minimize,
@@ -14,7 +18,10 @@ import {
   X,
 } from 'lucide-react';
 import { ExplainSlidePanel } from '@/components/guide/ExplainSlidePanel';
+import { ReportIssue } from '@/components/experience/ReportIssue';
+import { SlideStack } from './SlideStack';
 import { learningRequest } from './use-learning';
+import { pageWord } from '@/lib/learning/vault.mjs';
 
 type Manifest = {
   id: string;
@@ -115,6 +122,13 @@ function preload(
   return entry.promise;
 }
 
+const phone = '(max-width: 767px)';
+const watchPhone = (change: () => void) => {
+  const media = window.matchMedia(phone);
+  media.addEventListener('change', change);
+  return () => media.removeEventListener('change', change);
+};
+
 export function DocumentViewer({
   resourceId,
   admin = false,
@@ -122,6 +136,9 @@ export function DocumentViewer({
   initialPage = 1,
   expectedVersion,
   activeVersion,
+  quizHref,
+  saved,
+  onSave,
   onClose,
 }: {
   resourceId: string;
@@ -130,8 +147,14 @@ export function DocumentViewer({
   initialPage?: number;
   expectedVersion?: string;
   activeVersion?: string;
+  /** Where "Quiz me" goes. Without it there is no quiz button. */
+  quizHref?: string;
+  saved?: boolean;
+  /** Without it there is no bookmark button. */
+  onSave?: () => void;
   onClose: () => void;
 }) {
+  const stack = useSyncExternalStore(watchPhone, () => window.matchMedia(phone).matches, () => false);
   const [versionHint] = useState(activeVersion);
   const dialog = useRef<HTMLDialogElement>(null);
   const area = useRef<HTMLDivElement>(null);
@@ -153,7 +176,7 @@ export function DocumentViewer({
   const [error, setError] = useState('');
   const [fullscreen, setFullscreen] = useState(false);
   const [reload, setReload] = useState(0);
-  const [explainOpen, setExplainOpen] = useState(false);
+  const [explain, setExplain] = useState<{ page: number; id: string } | null>(null);
   const [thumbsOpen, setThumbsOpen] = useState(false);
 
   const canExplain = !admin && !privateDocument;
@@ -175,6 +198,9 @@ export function DocumentViewer({
   };
 
   const images = useRef(new Map<number, Slide>());
+  const version = manifest?.version;
+  const loadSlide = useCallback((number: number, again: boolean) =>
+    preload(images.current, base, version ?? '', number, false, again), [base, version]);
 
   useEffect(() => {
     dialog.current?.showModal();
@@ -280,6 +306,27 @@ export function DocumentViewer({
     }
   };
 
+  const word = pageWord(manifest?.kind);
+  const Word = word === 'slide' ? 'Slide' : 'Page';
+  const icon = 'grid min-h-11 min-w-11 shrink-0 place-items-center rounded-lg hover:bg-[var(--surface-3)]';
+  const action = 'inline-flex min-h-[50px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-3 text-[15px] font-bold md:min-h-10 md:flex-none md:px-4 md:text-sm';
+  const actions = canExplain && (
+    <>
+      <button
+        type="button"
+        aria-controls="doc-viewer-explain-panel"
+        onClick={() => setExplain({ page, id: crypto.randomUUID() })}
+        className={`${action} bg-[var(--accent)] text-[var(--on-accent)] hover:bg-[var(--accent-hover)]`}
+      >
+        <Sparkles size={17} aria-hidden /> Explain this {word}
+      </button>
+      {quizHref && (
+        <Link href={quizHref} className={`${action} border-[1.5px] border-[var(--line)] font-semibold hover:border-[var(--accent)]`}>
+          <Brain size={17} aria-hidden /> Quiz me
+        </Link>
+      )}
+    </>
+  );
   const control =
     'grid min-h-10 min-w-10 place-items-center rounded-lg px-2 py-1 hover:bg-[var(--surface-3)] disabled:opacity-30 disabled:cursor-not-allowed';
 
@@ -289,7 +336,7 @@ export function DocumentViewer({
       aria-label="Document preview"
       onCancel={onClose}
       onClose={onClose}
-      className="m-auto h-[92dvh] w-[calc(100%-12px)] max-w-6xl rounded-xl border border-[var(--line-strong)] bg-[var(--bg)] p-0 text-[var(--text)] backdrop:bg-black/80"
+      className="m-0 h-dvh max-h-none w-full max-w-none border-[var(--line-strong)] bg-[var(--bg)] p-0 text-[var(--text)] backdrop:bg-black/80 md:m-auto md:h-[94dvh] md:w-[calc(100%-24px)] md:max-w-7xl md:rounded-xl md:border"
     >
       <div
         ref={area}
@@ -321,23 +368,26 @@ export function DocumentViewer({
           }
         }}
       >
-        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] p-3">
-          <div className="min-w-0">
-            <h2 className="truncate text-sm font-semibold">
-              {manifest?.title || 'Document preview'}
-            </h2>
-            <p className="text-xs text-[var(--text-2)]">
-              {manifest?.downloadable ? 'Download available' : 'Preview'}
-              {manifest?.attribution ? ` · ${manifest.attribution}` : ''}
-            </p>
-          </div>
-          <button
-            aria-label="Close document preview"
-            onClick={onClose}
-            className={control}
-          >
-            <X size={18} />
+        <header className="flex shrink-0 items-center gap-2 border-b border-[var(--line)] bg-[var(--surface)] px-2 py-2 sm:px-3">
+          <button aria-label="Close document preview" onClick={onClose} className={icon}>
+            <X size={21} />
           </button>
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-[15px] font-bold leading-tight">{manifest?.title || 'Document preview'}</h2>
+            <button type="button" aria-expanded={thumbsOpen} disabled={!manifest || manifest.pageCount < 2}
+              onClick={() => setThumbsOpen((open) => !open)} className="text-[13px] text-[var(--text-2)] md:pointer-events-none">
+              {manifest ? `${Word} ${page} of ${manifest.pageCount}` : 'Opening…'}
+            </button>
+          </div>
+          {canExplain && <ReportIssue icon context={{ page: '/vault', category: 'material', reference: resourceId }} />}
+          {onSave && (
+            <button type="button" aria-label="Save in this browser" title="Save in this browser" aria-pressed={saved} onClick={onSave} className={icon}>
+              <Bookmark size={20} className={saved ? 'fill-[var(--accent)] text-[var(--accent)]' : ''} />
+            </button>
+          )}
+          {manifest?.downloadable && canExplain && (
+            <a href={`${base}/download`} aria-label="Download" title="Download" className={icon}><Download size={20} /></a>
+          )}
         </header>
 
         {manifest && expectedVersion && manifest.version !== expectedVersion && (
@@ -346,17 +396,17 @@ export function DocumentViewer({
           </p>
         )}
 
-        <div className="flex shrink-0 flex-wrap items-center justify-center gap-1 border-b border-[var(--line)] px-2 py-1.5 text-xs">
+        <div className="hidden shrink-0 flex-wrap items-center justify-center gap-1 border-b border-[var(--line)] px-2 py-1.5 text-xs md:flex">
           {manifest && manifest.pageCount > 1 && (
             <button
               type="button"
               aria-pressed={thumbsOpen}
               onClick={() => setThumbsOpen((v) => !v)}
-              className={`${control} gap-1 flex`}
-              title="Toggle slide/page list"
+              className={`${control} !flex items-center gap-1.5`}
+              title={`All ${word}s`}
             >
               <LayoutGrid size={15} />
-              <span className="hidden sm:inline">Pages</span>
+              <span>{Word}s</span>
             </button>
           )}
           <button
@@ -368,7 +418,7 @@ export function DocumentViewer({
             <ChevronLeft size={17} />
           </button>
           <label className="inline-flex items-center gap-1">
-            <span>Page</span>
+            <span>{Word}</span>
             <input
               aria-label="Page number"
               type="number"
@@ -446,14 +496,6 @@ export function DocumentViewer({
             Fit Width
           </button>
           <button
-            type="button"
-            onClick={() => applyZoom(100, 'custom')}
-            className="hidden sm:inline-flex min-h-9 items-center rounded-lg px-2 text-xs hover:bg-[var(--surface-3)]"
-          >
-            100%
-          </button>
-
-          <button
             aria-label={fullscreen ? 'Exit fullscreen' : 'Fullscreen reading'}
             onClick={() => void full()}
             className={control}
@@ -461,22 +503,7 @@ export function DocumentViewer({
             {fullscreen ? <Minimize size={16} /> : <Maximize size={16} />}
           </button>
 
-          {canExplain && (
-            <button
-              type="button"
-              aria-expanded={explainOpen}
-              aria-controls="doc-viewer-explain-panel"
-              onClick={() => setExplainOpen((v) => !v)}
-              className={`ml-1 inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                explainOpen
-                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text)]'
-                  : 'border-[var(--line)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--line-strong)]'
-              }`}
-            >
-              <Sparkles size={14} />
-              <span>{manifest?.kind?.toLowerCase().includes('ppt') ? 'Explain this PPT' : 'Explain this document'}</span>
-            </button>
-          )}
+          <span className="ml-auto flex items-center gap-2">{actions}</span>
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
@@ -496,7 +523,7 @@ export function DocumentViewer({
                       : 'border-[var(--line)] bg-[var(--bg)] text-[var(--text-2)] hover:text-[var(--text)]'
                   }`}
                 >
-                  {manifest.kind?.includes('ppt') ? `Slide ${pNum}` : `Page ${pNum}`}
+                  {Word} {pNum}
                 </button>
               ))}
             </nav>
@@ -560,6 +587,7 @@ export function DocumentViewer({
                 touchState.current.dist === 0 &&
                 e.changedTouches.length === 1 &&
                 manifest &&
+                !stack &&
                 zoom <= 105
               ) {
                 const dx = e.changedTouches[0].clientX - touchState.current.swipeX;
@@ -570,7 +598,11 @@ export function DocumentViewer({
             }}
             onDoubleClick={() => applyZoom(zoom >= 150 ? 100 : 200, zoom >= 150 ? 'page' : 'custom')}
           >
-            {loading && (
+            {stack && manifest && (
+              <SlideStack viewport={viewportRef} count={manifest.pageCount} page={page} zoom={zoom}
+                wide={word === 'slide'} label={`${Word} %n of ${manifest.title}`} load={loadSlide} onPage={setPage} />
+            )}
+            {loading && !(stack && manifest) && (
               <p
                 role="status"
                 className={`${displayed ? 'p-1' : 'p-10'} text-center text-sm text-[var(--text-2)]`}
@@ -578,7 +610,7 @@ export function DocumentViewer({
                 Loading preview…
               </p>
             )}
-            {error && (
+            {error && !(stack && manifest) && (
               <div
                 role="alert"
                 className="mx-auto max-w-md space-y-3 p-6 text-center text-sm"
@@ -596,7 +628,7 @@ export function DocumentViewer({
                 </button>
               </div>
             )}
-            {displayed && !error && (
+            {displayed && !error && !stack && (
               <div
                 className={zoom <= 100 && fitMode === 'page' ? 'flex h-full items-start justify-center' : undefined}
                 style={{
@@ -636,12 +668,16 @@ export function DocumentViewer({
               resourceId={resourceId}
               pageNumber={page}
               kindLabel={manifest?.kind}
-              open={explainOpen}
-              onClose={() => setExplainOpen(false)}
+              open={Boolean(explain)}
+              asked={explain}
+              onClose={() => setExplain(null)}
               onJumpToPage={(p) => navigate(p)}
             />
           )}
         </div>
+        {canExplain && !explain && (
+          <div className="flex shrink-0 gap-2 border-t border-[var(--line)] bg-[var(--surface)] px-3.5 pb-[calc(12px+env(safe-area-inset-bottom))] pt-3 md:hidden">{actions}</div>
+        )}
       </div>
     </dialog>
   );

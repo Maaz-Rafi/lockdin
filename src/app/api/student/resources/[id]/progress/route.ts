@@ -31,12 +31,12 @@ export async function POST(
 
     const { data: resRow } = await context.db
       .from('resources')
-      .select('id, title, subject_id, unit_id, page_count')
+      .select('id, title, subject_id, unit_id, active_version:resource_versions!resource_active_version(page_count)')
       .eq('id', id)
       .maybeSingle();
 
     if (resRow) {
-      const totalPages = Number(resRow.page_count ?? 0);
+      const totalPages = Number((resRow.active_version as unknown as { page_count: number | null } | null)?.page_count ?? 0);
       await recordLastActivityBestEffort(context.db, context.profile.id, {
         activityType: 'document',
         resourceId: String(resRow.id),

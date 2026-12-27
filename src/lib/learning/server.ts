@@ -9,6 +9,7 @@ import { getStudentAccess } from '@/lib/auth/student';
 import { sameOrigin } from '@/lib/auth/password.mjs';
 import { canPreview } from './policy.mjs';
 import { canDownloadResource } from './materials.mjs';
+import { lastStop } from './vault.mjs';
 import { getCanonicalChapterProgress } from './progress-server';
 import { getViewingSemester } from './semester-scope';
 import { isMissingSemesterTableError, sortSemesters } from './semesters.mjs';
@@ -400,7 +401,7 @@ export async function dashboardCatalog(context: StudentContext, viewingSemester?
   if (docRows.length > 0 && scopedSubjectIds.size > 0) {
     const { data: resRows } = await context.db
       .from('resources')
-      .select('id, title, subject_id, unit_id, page_count')
+      .select('id, title, subject_id, unit_id, active_version:resource_versions!resource_active_version(page_count)')
       .in('id', docRows.map((d) => d.resource_id))
       .in('subject_id', [...scopedSubjectIds]);
     const resMap = new Map((resRows ?? []).map((r) => [String(r.id), r]));
@@ -411,7 +412,7 @@ export async function dashboardCatalog(context: StudentContext, viewingSemester?
       if (!resource) continue;
       const subj = subMap.get(String(resource.subject_id));
       const chap = resource.unit_id ? chapMap.get(String(resource.unit_id)) : undefined;
-      const totalPages = Number(resource.page_count ?? 0);
+      const totalPages = Number((resource.active_version as unknown as { page_count: number | null } | null)?.page_count ?? 0);
       const lastPage = Number(d.last_page ?? 1);
       const pct = totalPages > 0 ? Math.min(100, Math.max(5, Math.round((lastPage * 100) / totalPages))) : null;
       continueItem = {
@@ -494,12 +495,14 @@ export async function vaultCatalog(context: StudentContext, viewingSemester?: st
   const contentRequest = readCatalogRevision(db).then((revision) => revision
     ? cachedMetadata('published-chapters', revision, publishedChapters)
     : publishedChapters(db));
-  const [content, effectiveSem, { data, error }] = await Promise.all([
+  const [content, effectiveSem, { data, error }, reading] = await Promise.all([
     contentRequest,
     getViewingSemester(db, context.profile, viewingSemester),
     db.from('resources')
-      .select('id,subject_id,unit_id,title,description,category,file_kind,reference_url,source_attribution,distribution_approved,distribution_permission,preview_enabled,requires_subscription,is_ai_enabled,download_enabled,status,active_version_id,pending_version_id,active_version:resource_versions!resource_active_version(id,status,permission)')
+      .select('id,subject_id,unit_id,title,description,category,file_kind,reference_url,source_attribution,distribution_approved,distribution_permission,preview_enabled,requires_subscription,is_ai_enabled,download_enabled,status,active_version_id,pending_version_id,active_version:resource_versions!resource_active_version(id,status,permission,page_count)')
       .eq('status', 'published').limit(5000),
+    db.from('student_document_progress').select('resource_id,last_page').eq('user_id', context.profile.id)
+      .order('updated_at', { ascending: false }).limit(20),
   ]);
   if (error) throw new LearningError(503, 'Learning content could not be loaded.');
   const scopedSubjects = content.subjects.filter((s) => effectiveSem.allowedSubjectIds.has(s.id));
@@ -509,10 +512,12 @@ export async function vaultCatalog(context: StudentContext, viewingSemester?: st
   const resources = data
     .filter((resource) => subjectIds.has(resource.subject_id) && (!resource.unit_id || chapterIds.has(resource.unit_id)))
     .map(({ active_version, ...resource }) => {
-      void active_version;
-      return catalogResource(resource as LearningResource, paid);
+      const version = active_version as unknown as { page_count: number | null } | null;
+      return { ...catalogResource(resource as LearningResource, paid), page_count: version?.page_count ?? null };
     });
   return {
+    // Reading progress is a nicety: without it the Vault still opens.
+    lastStop: reading.error ? null : lastStop(reading.data ?? [], resources),
     semesters: effectiveSem.publishedSemesters as unknown as AcademicSemester[],
     semesterSubjects: content.semesterSubjects,
     effectiveSemester: {

@@ -43,6 +43,10 @@ test('FloatingLockieAssistant and ExplainSlidePanel meet UX, accessibility, and 
   assert.match(explainPanel, /followUpQuestion/);
 
   const viewer = readFileSync('src/components/learning/DocumentViewer.tsx', 'utf8');
-  assert.match(viewer, /Explain this PPT/);
-  assert.match(viewer, /Explain this document/);
+  assert.match(viewer, /Explain this \{word\}/);
+  assert.match(viewer, /Quiz me/);
+
+  // Turning the page must never spend a free try: only a press on the button writes an answer.
+  const slide = readFileSync('src/components/guide/SlideExplanation.tsx', 'utf8');
+  assert.match(slide, /!reply\.content && reply\.readable && wanted/);
 });

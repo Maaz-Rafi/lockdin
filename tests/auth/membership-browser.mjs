@@ -79,13 +79,15 @@ try {
   const membership = { premium: true, approved: true, trial, paidUntil: null, scheduledAt: null, grantUntil: null, pending: false };
 
   browser = await chromium.launch({ channel: 'msedge', headless: true });
+  const tries = { free: '3 tries', plus: 'All month' };
   for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+    let shown = { membership, checkoutReady: false };
     const context = await browser.newContext({ viewport });
     await context.addCookies([studentCookie]);
     await context.route('**/api/student/membership/state', route => route.fulfill({ json: { trial } }));
     await context.route('**/api/student/membership', async route => {
       if (route.request().method() === 'GET') return route.fulfill({
-        json: { offers: plans, purchases: [], membership, testCheckout: false, asOf: Date.now() },
+        json: { offers: plans, purchases: [], ...shown, compare: { lockie: tries, explain: tries, papers: tries }, testCheckout: false, asOf: Date.now() },
       });
       const input = route.request().postDataJSON();
       assert.equal(input.action, 'quote');
@@ -95,17 +97,24 @@ try {
     });
     const page = await context.newPage();
     await page.goto(origin + '/premium');
-    await expect(page.getByRole('heading', { name: 'Level up your semester' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Six Months' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Yearly' })).toBeVisible();
-    await expect(page.getByText('Founding Batch Access').first()).toBeVisible();
-    await page.getByRole('button', { name: 'Review Monthly' }).click();
+    await expect(page.getByRole('heading', { name: /Everything is unlocked/ })).toBeVisible();
+    await expect(page.getByRole('group', { name: /^Launch Pass until/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Add more time' })).toHaveCount(0);
+    shown = { membership: { ...membership, premium: false, trial: null }, checkoutReady: false };
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Unlock the whole semester' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Coming soon' })).toBeDisabled();
+    shown = { ...shown, checkoutReady: true };
+    await page.reload();
+    await page.getByRole('button', { name: /^1 month/ }).click();
+    await expect(page.getByRole('group', { name: 'LOCKD+ for 1 month: ₹129' })).toBeVisible();
+    await page.getByRole('button', { name: 'I have a coupon' }).click();
     await page.getByLabel('Coupon code').fill('DEMO');
     await page.getByRole('button', { name: 'Apply', exact: true }).click();
-    await expect(page.getByText(/Pay ₹90/)).toBeVisible();
-    await expect(page.getByText('Checkout is currently unavailable.')).toBeVisible();
-    await page.getByRole('link', { name: 'My Subscription', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Purchase history' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Pay ₹90' })).toBeVisible();
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await page.getByRole('link', { name: 'Check my payment' }).click();
+    await expect(page.getByRole('heading', { name: 'My payments' })).toBeVisible();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     const denied = await context.request.get(origin + '/api/admin/membership');
     assert.equal(denied.status(), 403);

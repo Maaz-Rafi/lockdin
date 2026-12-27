@@ -35,16 +35,18 @@ test('Explain This avoids partial-index upsert (42P10) and activity_log handles 
   assert.match(actLog, /23505/);
 });
 
-test('Premium access shows categorized benefits & expanded FAQs, and Guide Home exposes New chat button', () => {
+test('The plans page compares Free with LOCKD+ from the real gates and keeps answers short, and Guide Home exposes New chat button', () => {
   const membershipApi = fs.readFileSync(path.join(ROOT, 'src/app/api/student/membership/route.ts'), 'utf8');
-  assert.match(membershipApi, /benefitGroups/);
-  assert.match(membershipApi, /Memory Lab/);
-  assert.match(membershipApi, /Watch It Instead/);
-  assert.match(membershipApi, /Group Quiz Rooms/);
+  assert.match(membershipApi, /readAllFeatureGates/);
+  assert.match(membershipApi, /site_assistant/);
+  assert.match(membershipApi, /explain_this/);
+  assert.match(membershipApi, /sample_paper/);
 
   const membershipUi = fs.readFileSync(path.join(ROOT, 'src/components/billing/MembershipPage.tsx'), 'utf8');
-  const faqCount = (membershipUi.match(/<details\b/g) ?? []).length;
-  assert.ok(faqCount >= 7, `Expected >=7 FAQ items, got ${faqCount}`);
+  assert.match(membershipUi, /Memory Lab, Watch It Instead/);
+  assert.equal((membershipUi.match(/<dt>/g) ?? []).length, 3);
+  assert.doesNotMatch(membershipUi, /<details\b/);
+  assert.match(membershipUi, /Coming soon/);
 
   const chatUi = fs.readFileSync(path.join(ROOT, 'src/components/guide/LockieSessionChat.tsx'), 'utf8');
   assert.match(chatUi, /Start a brand new Lockie chat/);

@@ -695,12 +695,11 @@ process(job)
     await subjectPage.reload();
     await expect(chapterRow).toContainText('Completed');
     await subjectPage.goto(origin + '/vault');
-    await subjectPage.getByRole('combobox', { name: 'Subject', exact: true }).selectOption(subject.id);
-    await expect(subjectPage.getByRole('option', { name: /Chapter 6 & 7/ })).toHaveCount(1);
-    await subjectPage.getByRole('combobox', { name: 'Chapter', exact: true }).selectOption(chapter.id);
-    await expect(subjectPage.getByText(title, { exact: true })).toBeVisible();
-    await subjectPage.getByRole('combobox', { name: 'Resource type' }).selectOption('premium_lockdin');
-    await expect(subjectPage.getByText(title, { exact: true })).toHaveCount(0);
+    await subjectPage.getByRole('tab', { name: subject.name }).click();
+    await expect(subjectPage.getByText('6 & 7', { exact: true })).toHaveCount(1);
+    await expect(subjectPage.getByTitle(title, { exact: true })).toHaveCount(1);
+    await subjectPage.getByRole('searchbox', { name: 'Search any PPT or PDF' }).fill(title);
+    await expect(subjectPage.getByRole('button', { name: `Open ${title}`, exact: true })).toBeVisible();
     for (const width of [1440, 390]) {
       const context = await browser.newContext({ viewport: { width, height: 850 } });
       await context.addCookies(owner.cookies);
@@ -713,7 +712,7 @@ process(job)
       await expect(page.getByRole('textbox', { name: 'Ask about your sources' })).toBeEnabled();
       await context.close();
     }
-    console.log('PASS chapter progress, combined labels, Vault filters, signed private upload, real worker and preview, second-account denial, deletion, and desktop/mobile chat history.');
+    console.log('PASS chapter progress, combined labels, Vault tabs and search, signed private upload, real worker and preview, second-account denial, deletion, and desktop/mobile chat history.');
     break launchRun;
   }
 

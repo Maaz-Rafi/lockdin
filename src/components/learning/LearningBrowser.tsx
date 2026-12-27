@@ -4,35 +4,22 @@ import Link from 'next/link';
 import {
   Archive,
   ArrowLeft,
-  Bookmark,
   CheckCircle2,
   FileText,
-  LockKeyhole,
   Sparkles,
   Swords,
 } from 'lucide-react';
-import { useStudent } from '@/components/auth/StudentProvider';
-import { useMembershipTier } from '@/components/billing/MembershipIdentity';
-import { useLayoutPreference } from '@/components/layout/use-layout-preference';
 import { PageShell } from '@/components/layout/PageShell';
 import { DocumentViewer } from './LazyDocumentViewer';
 import { MaterialGroups, SubjectLibrary } from './SubjectLibrary';
 import { learningRequest, invalidateLearningCache, useLearningCatalog } from './use-learning';
-import { materialGroup, materialLabels } from '@/lib/learning/materials.mjs';
 import {
   buildSemesterFilterOptions,
   filterSubjectsBySemester,
   subjectSemesterLabel,
 } from '@/lib/learning/semesters.mjs';
-import type { LearningResource, LearningTopic } from '@/lib/learning/types';
+import type { LearningTopic } from '@/lib/learning/types';
 
-import { ReportIssue } from '@/components/experience/ReportIssue';
-
-const emptySaved: string[] = [];
-const validSaved = (value: unknown): value is string[] =>
-  Array.isArray(value) &&
-  value.length <= 5000 &&
-  value.every((id) => typeof id === 'string');
 const box = 'rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5';
 const link =
   'inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-3 py-2 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--accent)] hover:bg-[var(--surface-3)]';
@@ -40,38 +27,18 @@ export function LearningBrowser({
   mode,
   slug,
   chapterId,
-  initialResource,
-  initialItem,
 }: {
-  mode: 'subjects' | 'subject' | 'chapter' | 'vault' | 'syllabus';
+  mode: 'subjects' | 'subject' | 'chapter' | 'syllabus';
   slug?: string;
   chapterId?: string;
-  initialResource?: string;
-  initialItem?: string;
 }) {
   const [viewingSemesterId, setViewingSemesterId] = useState<string | null>(null);
-  const { data, error, loading, refresh } = useLearningCatalog(
-    mode === 'vault' ? 'vault' : undefined,
-    viewingSemesterId,
-  );
-  useEffect(() => {
-    if (data && initialItem) document.getElementById(`resource-${initialItem}`)?.scrollIntoView({ block: 'center' });
-  }, [data, initialItem]);
-  const { profile } = useStudent();
-  const { tier } = useMembershipTier();
-  const [saved, setSaved] = useLayoutPreference(
-    `lockdin.resource-bookmarks.v1.${profile.id}`,
-    emptySaved,
-    validSaved,
-  );
-  const [savedOnly, setSavedOnly] = useState(false),
-    [kind, setKind] = useState('all');
-  const [vaultChapter, setVaultChapter] = useState('all');
+  const { data, error, loading, refresh } = useLearningCatalog(undefined, viewingSemesterId);
   const [semester, setSemester] = useState('all'),
     [subjectFilter, setSubjectFilter] = useState<string | null>(null),
     [search, setSearch] = useState(''),
     [examOverride, setExamOverride] = useState<string | null>(null),
-    [viewer, setViewer] = useState<string | null>(initialResource || null),
+    [viewer, setViewer] = useState<string | null>(null),
     [saving, setSaving] = useState<string | null>(null),
     [saveError, setSaveError] = useState(''),
     [crossSemester, setCrossSemester] = useState<{
@@ -102,11 +69,7 @@ export function LearningBrowser({
     return () => ctrl.abort();
   }, [loading, data, slug, mode, subject]);
   const activeCrossSemester = !subject && slug && crossSemester?.slug === slug ? crossSemester : null;
-  const effectiveSubject =
-    subjectFilter ??
-    (mode === 'vault' && slug
-      ? data?.subjects.find((s) => s.slug === slug)?.id || 'all'
-      : 'all');
+  const effectiveSubject = subjectFilter ?? 'all';
   const managedSemesters = data?.semesters || [];
   const semesterLinks = data?.semesterSubjects || [];
   const semesterMenu = buildSemesterFilterOptions(data?.subjects || [], managedSemesters, semesterLinks);
@@ -135,8 +98,6 @@ export function LearningBrowser({
     (!hasMidSemSyllabus && hasEndSemSyllabus ? 'end_sem' : 'mid_sem');
   const progress = new Set(data?.progress || []);
   const completedChapters = new Set(data?.chapterProgress || []);
-  const vaultChapters = (data?.chapters || []).filter((c) => subjectIds.has(c.subject_id));
-  const effectiveChapter = vaultChapters.some((c) => c.id === vaultChapter) ? vaultChapter : 'all';
   async function saveProgress(id: string, kind: 'chapter' | 'topic', completed: boolean) {
     setSaving(id);
     setSaveError('');
@@ -192,125 +153,7 @@ export function LearningBrowser({
       )}
     </div>
   );
-  const resources = (items: LearningResource[]) => (
-    items.length ? (
-      <div className="divide-y divide-[var(--line)] rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
-        {items.map((r) => (
-          <article
-            key={r.id}
-            id={`resource-${r.id}`}
-            className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
-          >
-            <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[var(--accent-text)]">
-                <FileText size={14} strokeWidth={1.5} aria-hidden="true" />
-                <span>{r.file_kind.toUpperCase()}</span>
-                <span className="text-[var(--text-3)]">·</span>
-                <span className="text-[var(--text-2)]">{r.downloadable ? 'Download available' : 'View only'}</span>
-                {tier !== 'free' && r.accessible && r.category === 'premium_lockdin' && (
-                  <span
-                    aria-label="Unlocked LOCKD+ material"
-                    title="Unlocked LOCKD+ material"
-                    style={{ backgroundColor: 'var(--gold)' }}
-                    className="inline-block h-2 w-2 rounded-full"
-                  />
-                )}
-              </div>
-              <h3 className="break-words text-base font-semibold text-[var(--text)]">{r.title}</h3>
-              {r.description && (
-                <p className={`line-clamp-3 text-sm text-[var(--text-2)] ${!r.accessible ? 'blur-[5px] opacity-70 select-none' : ''}`}>
-                  {r.description}
-                </p>
-              )}
-              {r.source_attribution && (
-                <p className="text-xs text-[var(--text-3)]">{r.source_attribution}</p>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {mode === 'vault' && (
-                <button
-                  type="button"
-                  aria-label={`Save ${r.title}`}
-                  aria-pressed={saved.includes(r.id)}
-                  title="Save in this browser"
-                  className={link}
-                  onClick={() =>
-                    setSaved((previous) =>
-                      previous.includes(r.id)
-                        ? previous.filter((id) => id !== r.id)
-                        : [...previous, r.id],
-                    )
-                  }
-                >
-                  <Bookmark
-                    size={14}
-                    strokeWidth={1.5}
-                    className={saved.includes(r.id) ? 'fill-[var(--accent)] text-[var(--accent)]' : ''}
-                  />
-                </button>
-              )}
-              {r.accessible ? (
-                r.file_kind === 'link' ? (
-                  <a
-                    className={link}
-                    href={r.reference_url || '#'}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Open study link
-                  </a>
-                ) : (
-                  <button type="button" onClick={() => setViewer(r.id)} className={link}>
-                    Preview
-                  </button>
-                )
-              ) : (
-                <Link className={link} href="/premium">
-                  <LockKeyhole size={14} strokeWidth={1.5} aria-hidden="true" />
-                  <span>{!data?.paid ? 'Unlock' : 'Preview unavailable'}</span>
-                </Link>
-              )}
-              {r.downloadable && (
-                <a
-                  className={link}
-                  href={`/api/student/resources/${encodeURIComponent(r.id)}/download`}
-                >
-                  Download
-                </a>
-              )}
-              {mode === 'vault' && r.accessible && (
-                <details className="relative">
-                  <summary className={`${link} cursor-pointer list-none`}>More</summary>
-                  <div className="mt-1 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-2 shadow-lg">
-                    <ReportIssue context={{ page: '/vault', category: 'material', reference: r.id }} />
-                  </div>
-                </details>
-              )}
-            </div>
-          </article>
-        ))}
-      </div>
-    ) : (
-      <div className={box}>
-        <p className="text-sm text-[var(--text-2)]">
-          {savedOnly
-            ? 'No saved notes yet. Use the bookmark button on a note to save it here.'
-            : 'No materials have been published in this section yet.'}
-        </p>
-      </div>
-    )
-  );
-  const savedIds = new Set(saved);
-  const vaultResources = (data?.resources || []).filter(
-    (r) =>
-      savedOnly
-        ? savedIds.has(r.id)
-        : subjectIds.has(r.subject_id) &&
-          (kind === 'all' || materialGroup(r.category) === kind) &&
-          (effectiveChapter === 'all' || r.unit_id === effectiveChapter) &&
-          (!search || r.title.toLowerCase().includes(search.toLowerCase())),
-  );
+  const viewed = data?.resources.find((resource) => resource.id === viewer);
   return (
     <PageShell>
       <div className="space-y-5">
@@ -329,9 +172,7 @@ export function LearningBrowser({
               Curriculum hub
             </p>
             <h1 className="text-2xl font-semibold">
-              {mode === 'vault'
-                ? 'Notes Vault'
-                : mode === 'syllabus'
+              {mode === 'syllabus'
                   ? 'Examination syllabus'
                   : mode === 'chapter'
                     ? chapter?.name || 'Chapter'
@@ -342,8 +183,6 @@ export function LearningBrowser({
             <p className="mt-2 text-xs text-[var(--text-2)]">
               {subject
                 ? `${subject.code} · Semester ${subject.semester}`
-                : mode === 'vault'
-                  ? 'Authorised course materials, organised by subject and chapter.'
                   : 'Your subjects, chapters, official syllabus, and personal progress.'}
             </p>
           </div>
@@ -351,22 +190,10 @@ export function LearningBrowser({
             <Link href="/subjects/syllabus" className={link}>
               Syllabus
             </Link>
-            {mode === 'vault' ? (
-              <button
-                type="button"
-                aria-pressed={savedOnly}
-                className={`${link} ${savedOnly ? 'text-[var(--accent)]' : ''}`}
-                onClick={() => setSavedOnly(value => !value)}
-              >
-                <Bookmark size={14} aria-hidden="true" className={savedOnly ? 'fill-current' : ''} />
-                Saved Notes
-              </button>
-            ) : (
-              <Link href="/vault" className={link}>
-                <Archive size={13} />
-                Vault
-              </Link>
-            )}
+            <Link href="/vault" className={link}>
+              <Archive size={13} />
+              Vault
+            </Link>
             {subject && (
               <>
                 <Link
@@ -422,7 +249,7 @@ export function LearningBrowser({
             </button>
           </div>
         )}
-        {data && !savedOnly && ['subjects', 'vault', 'syllabus'].includes(mode) && (
+        {data && ['subjects', 'syllabus'].includes(mode) && (
           <div className="flex flex-wrap gap-3">
             <select
               aria-label="Viewing semester"
@@ -432,7 +259,6 @@ export function LearningBrowser({
                 setViewingSemesterId(next === 'my' ? null : next);
                 setSemester('all');
                 setSubjectFilter('all');
-                setVaultChapter('all');
               }}
               className={link}
             >
@@ -459,7 +285,6 @@ export function LearningBrowser({
                     semesterLinks,
                   );
                   if (!compatible.some((s) => s.id === effectiveSubject)) setSubjectFilter('all');
-                  if (!vaultChapters.some((c) => c.id === vaultChapter && compatible.some((s) => s.id === c.subject_id))) setVaultChapter('all');
                 }}
                 className={link}
               >
@@ -479,7 +304,6 @@ export function LearningBrowser({
                 onChange={(e) => {
                   const next = e.target.value;
                   setSubjectFilter(next);
-                  if (next !== 'all' && !data.chapters.some((c) => c.id === vaultChapter && c.subject_id === next)) setVaultChapter('all');
                 }}
               >
                 <option value="all">All subjects</option>
@@ -510,26 +334,6 @@ export function LearningBrowser({
                 onChange={(e) => setSearch(e.target.value)}
               />
             )}
-          </div>
-        )}
-        {data && mode === 'vault' && !savedOnly && (
-          <div className="flex flex-wrap items-center gap-3 text-xs">
-            <select
-              aria-label="Resource type"
-              value={kind}
-              onChange={(e) => setKind(e.target.value)}
-              className={link}
-            >
-              <option value="all">All document types</option>
-              {Object.entries(materialLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
-            <select aria-label="Chapter" value={effectiveChapter} onChange={(e) => setVaultChapter(e.target.value)} className={`${link} max-w-full`}>
-              <option value="all">All chapters</option>
-              {vaultChapters.map((c) => <option key={c.id} value={c.id}>
-                {effectiveSubject === 'all' ? `${data.subjects.find((s) => s.id === c.subject_id)?.code} · ` : ''}
-                Chapter {c.display_label?.trim() || c.unit_number} · {c.name}
-              </option>)}
-            </select>
           </div>
         )}
         {data && mode === 'subjects' && (
@@ -670,12 +474,6 @@ export function LearningBrowser({
           ) : (
             <p>Chapter not found or not published.</p>
           ))}
-        {data && mode === 'vault' && (
-          <section aria-label={savedOnly ? 'Saved notes' : 'Vault notes'}>
-            {savedOnly && <h2 className="mb-3 text-lg font-semibold">Saved in this browser</h2>}
-            {resources(vaultResources)}
-          </section>
-        )}
         {data && mode === 'syllabus' && (
           <>
             {data.syllabi
@@ -794,7 +592,8 @@ export function LearningBrowser({
           <DocumentViewer
             key={viewer}
             resourceId={viewer}
-            activeVersion={data?.resources.find(resource => resource.id === viewer && resource.file_kind !== 'link')?.active_version_id ?? undefined}
+            activeVersion={viewed && viewed.file_kind !== 'link' ? viewed.active_version_id ?? undefined : undefined}
+            quizHref={subject ? `/quiz?subject=${encodeURIComponent(subject.slug)}${viewed?.unit_id ? `&chapter=${viewed.unit_id}` : ''}` : undefined}
             onClose={() => setViewer(null)}
           />
         )}

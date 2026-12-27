@@ -6,6 +6,7 @@ import { BookOpen, RefreshCw, Send, Sparkles, X } from 'lucide-react';
 import { Lockie } from '@/components/guide/Lockie';
 import { GuideMarkdown } from '@/components/guide/GuideMarkdown';
 import { AcademicPaperCard } from '@/components/guide/AcademicPaperCard';
+import { SlideExplanation } from '@/components/guide/SlideExplanation';
 import { SourcesExpander } from '@/components/guide/SourcesExpander';
 import { learningRequest } from '@/components/learning/use-learning';
 import { hasMathContent } from '@/lib/markdown/math-normalize';
@@ -53,6 +54,7 @@ export function ExplainSlidePanel({
   pageNumber,
   kindLabel,
   open,
+  asked,
   onClose,
   onJumpToPage,
 }: {
@@ -60,9 +62,12 @@ export function ExplainSlidePanel({
   pageNumber: number;
   kindLabel?: string;
   open: boolean;
+  /** The page the student pressed "Explain this slide" on. */
+  asked: { page: number; id: string } | null;
   onClose: () => void;
   onJumpToPage?: (page: number) => void;
 }) {
+  const [wholeFor, setWholeFor] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState('');
@@ -75,9 +80,13 @@ export function ExplainSlidePanel({
 
   const isPpt = (kindLabel || data?.fileKind || '').toLowerCase().includes('ppt');
   const noun = isPpt ? 'PPT' : 'document';
+  const word = isPpt ? 'slide' : 'page';
+  // Pressing "Explain this slide" again always comes back to the slide.
+  const whole = wholeFor !== null && wholeFor === (asked?.id ?? '');
+  const setWhole = (value: boolean) => setWholeFor(value ? asked?.id ?? '' : null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !whole) return;
     const hit = cacheRef.current.get(resourceId);
     if (hit) {
       const t = window.setTimeout(() => {
@@ -119,10 +128,10 @@ export function ExplainSlidePanel({
       window.clearTimeout(startTimer);
       controller.abort();
     };
-  }, [open, resourceId]);
+  }, [open, whole, resourceId]);
 
   useEffect(() => {
-    if (!open || !data || (data.status !== 'processing' && data.status !== 'queued')) return;
+    if (!open || !whole || !data || (data.status !== 'processing' && data.status !== 'queued')) return;
     let active = true;
     const timer = window.setInterval(() => {
       void learningRequest(`/api/guide/documents/${encodeURIComponent(resourceId)}/explain/status`)
@@ -139,7 +148,7 @@ export function ExplainSlidePanel({
       active = false;
       window.clearInterval(timer);
     };
-  }, [open, resourceId, data]);
+  }, [open, whole, resourceId, data]);
 
   const handleGenerate = async (followUpQuestion?: string) => {
     if (generating) return;
@@ -184,7 +193,9 @@ export function ExplainSlidePanel({
   if (!open) return null;
 
   const lockieState =
-    generating || loading
+    !whole
+      ? 'pointing'
+      : generating || loading
       ? 'thinking'
       : error || upgradePrompt || data?.status === 'insufficient_text'
         ? 'concerned'
@@ -208,18 +219,15 @@ export function ExplainSlidePanel({
     <aside
       id="doc-viewer-explain-panel"
       aria-label={`Lockie ${noun} guide`}
-      className="flex max-h-[54dvh] w-full shrink-0 flex-col border-t border-[var(--line)] bg-[var(--surface)] md:max-h-none md:w-96 md:border-l md:border-t-0 lg:w-[26rem]"
+      className="flex max-h-[62dvh] w-full shrink-0 flex-col border-t border-[var(--line)] bg-[var(--surface)] md:max-h-none md:w-96 md:border-l md:border-t-0 lg:w-[26rem]"
     >
       <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-3 py-2.5">
         <div className="flex min-w-0 items-center gap-2">
           <Lockie state={lockieState} size={44} />
           <div className="min-w-0">
-            <h3 className="truncate text-sm font-semibold text-[var(--text)]">
-              Explain this {noun}
+            <h3 className="truncate font-display text-base font-bold text-[var(--text)]">
+              {whole ? <>Explain this {noun}</> : <>{word === 'slide' ? 'Slide' : 'Page'} {pageNumber}</>}
             </h3>
-            <p className="text-xs text-[var(--text-2)]">
-              {data?.pageCount ? `Full ${data.pageCount}-page breakdown · Viewing p.${pageNumber}` : `Viewing page ${pageNumber}`}
-            </p>
           </div>
         </div>
         <button
@@ -232,7 +240,22 @@ export function ExplainSlidePanel({
         </button>
       </div>
 
-      {data?.overview && (
+      <div className="grid grid-cols-2 gap-1 border-b border-[var(--line)] p-2" role="group" aria-label="What to explain">
+        {[false, true].map((value) => (
+          <button key={String(value)} type="button" aria-pressed={whole === value} onClick={() => setWhole(value)}
+            className={`min-h-10 rounded-lg text-sm font-semibold ${whole === value ? 'bg-[var(--surface-3)] text-[var(--text)]' : 'text-[var(--text-2)] hover:text-[var(--text)]'}`}>
+            {value ? `Whole ${noun}` : `This ${word}`}
+          </button>
+        ))}
+      </div>
+
+      {!whole && (
+        <div aria-live="polite" className="min-h-0 flex-1 overflow-y-auto p-4">
+          <SlideExplanation resourceId={resourceId} page={pageNumber} word={word} asked={asked} onWholeFile={() => setWhole(true)} />
+        </div>
+      )}
+
+      {whole && data?.overview && (
         <div className="flex flex-wrap gap-1 border-b border-[var(--line)] bg-[var(--surface-2)] p-2">
           {(
             [
@@ -259,7 +282,7 @@ export function ExplainSlidePanel({
         </div>
       )}
 
-      <div aria-live="polite" className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3.5">
+      {whole && <div aria-live="polite" className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3.5">
         {(loading || generating) && (
           <div className="space-y-2 py-2">
             <p className="text-sm text-[var(--text-2)]">
@@ -518,9 +541,9 @@ export function ExplainSlidePanel({
             )}
           </div>
         )}
-      </div>
+      </div>}
 
-      {data?.overview && (
+      {whole && data?.overview && (
         <form
           onSubmit={(e) => {
             e.preventDefault();

@@ -48,3 +48,8 @@ export const formatPrice = (paise: number) => new Intl.NumberFormat('en-IN', {
 export const formatDate = (value: string) => new Intl.DateTimeFormat('en-IN', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata',
 }).format(new Date(value)) + ' IST';
+
+/** Just the day: 26 January 2027. */
+export const formatDay = (value: string, year = true) => new Intl.DateTimeFormat('en-IN', {
+  day: 'numeric', month: 'long', ...(year ? { year: 'numeric' as const } : {}), timeZone: 'Asia/Kolkata',
+}).format(new Date(value));

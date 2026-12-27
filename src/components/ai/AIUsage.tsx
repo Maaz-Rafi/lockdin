@@ -9,7 +9,7 @@ type Usage = {
   allowanceUsedPct?: number;
 };
 
-export function AIUsage() {
+export function AIUsage({ open = false }: { open?: boolean }) {
   const [data, setData] = useState<Usage | null>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -29,7 +29,7 @@ export function AIUsage() {
   if (!data) return null;
   const pct = Math.max(0, Math.min(100, data.allowanceUsedPct ?? 0));
   return (
-    <details className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3 text-sm">
+    <details open={open} className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3 text-sm">
       <summary className="cursor-pointer font-semibold">My AI study allowance</summary>
       {data.mode === 'unavailable' ? (
         <p className="mt-2 text-[var(--text-2)]">Upgrade to LOCKD+ to unlock the AI tutor and quiz generation.</p>
