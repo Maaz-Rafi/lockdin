@@ -1,7 +1,7 @@
 import { body,failure,json,mutationOrigin,rateLimit,studentContext } from '@/lib/learning/server';
-import {uuid,value} from '@/lib/hub/server';
+import {uuid} from '@/lib/hub/server';
 import { recordQuizOrBattleMasteryFeedback } from '@/lib/guide/content-server';
-import {battleChange,battleState} from '@/lib/learning/battles';
+import {battleChange,battleListing,battleState} from '@/lib/learning/battles';
 
 async function syncBattleMastery(
   context: Awaited<ReturnType<typeof studentContext>>,
@@ -38,14 +38,14 @@ export const maxDuration=165;
 export async function GET(request:Request){
   try{
     const context=await studentContext();
-    const {db,profile,paid}=context;
+    const {profile,paid}=context;
     const id=new URL(request.url).searchParams.get('room');
     if(id){
       const state=await battleState(context,uuid(id,'battle'));
       await syncBattleMastery(context,state as Record<string,unknown>);
       return json(state);
     }
-    const listing=value(await db.rpc('battle_list',{p_student:profile.id}));
+    const listing=await battleListing(context);
     return json({...listing,paid,studentId:profile.id});
   }catch(error){return failure(error);}
 }

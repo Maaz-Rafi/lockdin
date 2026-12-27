@@ -19,9 +19,11 @@ interface PageShellProps {
   workspace?: boolean;
   /** One screen, edge to edge: the page itself never scrolls, its content does. */
   fill?: boolean;
+  /** Scrolls normally, but the page draws right up to the edges. */
+  bleed?: boolean;
 }
 
-function PageShellInner({ children, workspace = false, fill = false }: PageShellProps) {
+function PageShellInner({ children, workspace = false, fill = false, bleed = false }: PageShellProps) {
   const pathname = usePathname();
   const [drawerPath, setDrawerPath] = useState<string>();
   const mobileMenuOpen = drawerPath === pathname;
@@ -50,6 +52,8 @@ function PageShellInner({ children, workspace = false, fill = false }: PageShell
           className={
             fill
               ? 'flex min-h-0 flex-1 flex-col'
+              : bleed
+              ? 'min-w-0 flex-1'
               : workspace
               ? 'flex-1 min-h-0 w-full p-3 md:p-4'
               : 'flex-1 p-4 md:p-6 lg:p-8 max-w-7xl w-full mx-auto'

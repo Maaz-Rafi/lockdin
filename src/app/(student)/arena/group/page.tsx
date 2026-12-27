@@ -3,7 +3,7 @@ import { CreateOrJoinGroupBattle } from '@/components/battles/GroupBattles';
 
 export default function GroupBattleHubPage() {
   return (
-    <PageShell>
+    <PageShell bleed>
       <CreateOrJoinGroupBattle />
     </PageShell>
   );

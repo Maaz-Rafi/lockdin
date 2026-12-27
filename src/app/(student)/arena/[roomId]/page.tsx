@@ -3,5 +3,5 @@ import {BattleRoom} from '@/components/battles/Battles';
 
 export default async function BattlePage({params}:{params:Promise<{roomId:string}>}){
   const {roomId}=await params;
-  return <PageShell><BattleRoom id={roomId}/></PageShell>;
+  return <PageShell bleed><BattleRoom id={roomId}/></PageShell>;
 }

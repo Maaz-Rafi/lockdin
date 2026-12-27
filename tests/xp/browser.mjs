@@ -57,13 +57,13 @@ export async function runXpBrowser({ origin, startingBalance = 0, cookies = [] }
   }
 
   async function complete(page, choices) {
-    await page.getByRole('button', { name: 'Start Practice Session' }).click();
+    await page.getByRole('button', { name: 'Ring the bell' }).click();
     for (const [index, choice] of choices.entries()) {
       await page.getByTestId(`quiz-option-${choice}`).click();
-      await page.getByRole('button', { name: 'Check Answer' }).click();
-      await page.getByRole('button', { name: index === choices.length - 1 ? 'Finish Quiz' : 'Next Question', exact: true }).click();
+      await page.getByRole('button', { name: 'Lock it in' }).click();
+      await page.getByRole('button', { name: index === choices.length - 1 ? 'See who won' : 'Next round', exact: true }).click();
     }
-    await expect(page.getByText('Practice Complete!', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('quiz-xp-award')).toBeVisible();
   }
 
   try {
@@ -82,13 +82,13 @@ export async function runXpBrowser({ origin, startingBalance = 0, cookies = [] }
     await profile.goto(origin + '/dashboard');
     await expect(profile.getByTestId('dashboard-total-xp')).toHaveText(`${startingBalance + 30} XP`);
 
-    await quiz.getByRole('button', { name: 'Practice Again' }).click();
+    await quiz.getByRole('button', { name: 'Run it back' }).click();
     await complete(quiz, [0, 1, 0, 1, 0]);
     await expect(quiz.getByTestId('quiz-xp-award')).toHaveText('+0');
-    await quiz.getByRole('button', { name: 'Practice Again' }).click();
-    await quiz.getByRole('button', { name: 'Start Practice Session' }).click();
+    await quiz.getByRole('button', { name: 'Run it back' }).click();
+    await quiz.getByRole('button', { name: 'Ring the bell' }).click();
     await quiz.getByTestId('quiz-option-1').click();
-    await quiz.getByRole('button', { name: 'Check Answer' }).click();
+    await quiz.getByRole('button', { name: 'Lock it in' }).click();
     await quiz.goto(origin + '/profile');
     await expect(quiz.getByTestId('profile-total-xp')).toHaveText(String(startingBalance + 30));
     assert.deepEqual(errors, []);

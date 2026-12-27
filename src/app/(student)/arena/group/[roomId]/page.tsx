@@ -8,7 +8,7 @@ export default async function GroupBattleRoomPage({
 }) {
   const { roomId } = await params;
   return (
-    <PageShell>
+    <PageShell bleed>
       <GroupBattleRoom roomId={roomId} />
     </PageShell>
   );

@@ -14,7 +14,8 @@ test('group battles permit solo-host start and replace window.confirm with inlin
   const ui = readFileSync('src/components/battles/GroupBattles.tsx', 'utf8');
   assert.match(server, /playingCount \?\? 0\) < 1/);
   assert.match(ui, /Start Solo Quiz \(1 player\)/);
-  assert.match(ui, /role="alertdialog"/);
+  assert.match(ui, /<SureButton label="Close room"/);
+  assert.match(readFileSync('src/components/arena/FightNight.tsx', 'utf8'), /role="alertdialog"/);
   assert.doesNotMatch(ui, /window\.confirm/);
 });
 

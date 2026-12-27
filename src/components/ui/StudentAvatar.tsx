@@ -27,6 +27,7 @@ export function StudentAvatar({
   avatarStatus,
   size = 'md',
   goldRing = false,
+  square = false,
   className = '',
 }: {
   name?: string | null;
@@ -36,6 +37,8 @@ export function StudentAvatar({
   avatarStatus?: string | null;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   goldRing?: boolean;
+  /** Fills its parent as a rounded square instead of a circle. */
+  square?: boolean;
   className?: string;
 }) {
   const [imgBroken, setImgBroken] = useState(false);
@@ -69,6 +72,19 @@ export function StudentAvatar({
       <PresetBadgeImg preset={preset} />
     </div>
   );
+
+  if (square) {
+    return (
+      <span className={cn('block h-full w-full overflow-hidden bg-[var(--surface-2)]', className)}>
+        {showCustomPhoto ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={avatarUrl!} alt={`${name || 'Student'} avatar`} onError={() => setImgBroken(true)} className="h-full w-full object-cover" />
+        ) : (
+          <PresetBadgeImg preset={preset} className="scale-[1.07]" />
+        )}
+      </span>
+    );
+  }
 
   if (goldRing) {
     return (

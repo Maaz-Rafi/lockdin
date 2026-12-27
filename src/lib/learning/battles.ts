@@ -11,6 +11,7 @@ import {LearningError,rateLimit,type StudentContext} from './server';
 import { getEffectiveStudentSemester } from './semester-scope';
 import { logActivity } from './activity-log';
 import type {Catalog,LearningResource} from './types';
+import type {BattleSummary} from '@/lib/battle-types';
 
 export const battleFields='id,subject_id,chapter_id,topic_id,difficulty,question,options,correct,explanation,source,evidence_excerpt,status,reviewed_at,created_at';
 function exact<T extends number>(input:unknown,allowed:readonly T[],label:string):T {
@@ -132,6 +133,41 @@ async function createBattle(context: StudentContext, input: Record<string, unkno
     return {id:roomId};
   }
   throw new LearningError(503, 'Could not allocate a room code. Please retry.');
+}
+
+const publicName = (row?: { nickname?: string | null; full_name?: string | null; email?: string | null }) => {
+  const nickname = row?.nickname?.trim(), full = row?.full_name?.trim();
+  if (nickname && !nickname.includes('@')) return nickname.slice(0, 80);
+  if (full && !full.includes('@') && full.toLowerCase() !== row?.email?.split('@')[0].toLowerCase()) return full.slice(0, 80);
+  return 'Classmate';
+};
+
+/** The lobby and your own fights, with the faces and the opponent's score the lists show. */
+export async function battleListing({db, profile}: StudentContext) {
+  const listing = value(await db.rpc('battle_list', {p_student: profile.id})) as {lobby: BattleSummary[]; history: BattleSummary[]};
+  const ids = [...new Set([...listing.lobby, ...listing.history].map((item) => item.id))];
+  if (!ids.length) return listing;
+  // Extra dressing only: if either lookup fails the plain list still shows.
+  const {data: rooms} = await db.from('ranked_battles').select('id,host,guest,host_score,guest_score').in('id', ids);
+  const people = [...new Set((rooms ?? []).flatMap((room) => [room.host, room.guest]).filter(Boolean))];
+  const {data: profiles} = people.length
+    ? await db.from('profiles').select('id,nickname,full_name,email,avatar_key,avatar_url,avatar_status').in('id', people) : {data: []};
+  const room = new Map((rooms ?? []).map((row) => [String(row.id), row]));
+  const person = new Map((profiles ?? []).map((row) => [String(row.id), row]));
+  return {
+    lobby: listing.lobby.map((item) => {
+      const saved = room.get(item.id), host = saved && person.get(String(saved.host));
+      return {...item, own: Boolean(saved && [saved.host, saved.guest].includes(profile.id)), creatorSeed: saved ? String(saved.host) : undefined,
+        creatorAvatar: host ? {avatarKey: host.avatar_key, avatarUrl: host.avatar_status === 'approved' ? host.avatar_url : null, avatarStatus: host.avatar_status} : null};
+    }),
+    history: listing.history.map((item) => {
+      const saved = room.get(item.id);
+      if (!saved?.guest) return item;
+      const hosting = saved.host === profile.id;
+      return {...item, opponent: publicName(person.get(String(hosting ? saved.guest : saved.host))),
+        opponentScore: hosting ? saved.guest_score : saved.host_score};
+    }),
+  };
 }
 
 export async function battleState(context: StudentContext, room: string) {

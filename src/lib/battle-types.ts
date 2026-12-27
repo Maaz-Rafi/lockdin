@@ -1,5 +1,6 @@
 export type BattleSummary={id:string;subject:string;creator?:string;status:string;difficulty:string;question_count:number;timer:number;
-  visibility?:string;score?:number|null;won?:boolean|null;created_at:string};
+  visibility?:string;score?:number|null;won?:boolean|null;created_at:string;
+  own?:boolean;creatorSeed?:string;creatorAvatar?:BattleAvatar|null;opponent?:string|null;opponentScore?:number|null};
 export type BattleListing={paid:boolean;studentId:string;lobby:BattleSummary[];history:BattleSummary[]};
 export type BattleQuestion={question:string;options:string[];correct?:number;explanation?:string};
 export type BattleResult=Required<BattleQuestion>&{round:number;choice:number|null;reported:boolean;
