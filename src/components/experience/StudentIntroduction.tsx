@@ -3,49 +3,39 @@
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { type IntroductionStep } from '@/lib/experience/shared';
-import { buttonClass, ErrorMessage, jsonRequest, requestData } from './ui';
+import { useStudent } from '@/components/auth/StudentProvider';
+import { buttonClass, jsonRequest, requestData } from './ui';
 
 const IntroductionDialog = dynamic(() => import('./IntroductionDialog'));
-type Introduction = { available: boolean; steps: IntroductionStep[] };
 
-export function DashboardIntroduction() {
+/** Opens the picture tour by itself on a student's first visit. */
+export function FirstVisitTour() {
   const router = useRouter();
-  const [steps, setSteps] = useState<IntroductionStep[]>();
+  const { guideEnabled } = useStudent();
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
-    requestData<Introduction>('/api/student/introduction', { signal: controller.signal })
-      .then(data => { if (data.available && !controller.signal.aborted) setSteps(data.steps); }).catch(() => {});
+    requestData<{ available: boolean }>('/api/student/introduction', { signal: controller.signal })
+      .then((data) => { if (data.available && !controller.signal.aborted) setOpen(true); }).catch(() => {});
     return () => controller.abort();
   }, []);
 
-  return steps ? <IntroductionDialog steps={steps} onFinish={async (outcome, vault) => {
+  return open ? <IntroductionDialog guide={guideEnabled} onFinish={async (outcome, to) => {
     await requestData('/api/student/introduction', jsonRequest('POST', { outcome }));
-    setSteps(undefined);
-    if (vault) router.push('/vault');
+    setOpen(false);
+    if (to) router.push(to);
   }} /> : null;
 }
 
 export function ReplayIntroduction() {
   const router = useRouter();
-  const [steps, setSteps] = useState<IntroductionStep[]>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  async function replay() {
-    setBusy(true);
-    setError('');
-    try { setSteps((await requestData<Introduction>('/api/student/introduction?replay=1')).steps); }
-    catch (reason) { setError((reason as Error).message); }
-    finally { setBusy(false); }
-  }
-
+  const { guideEnabled } = useStudent();
+  const [open, setOpen] = useState(false);
   return <>
-    <button className={buttonClass} disabled={busy} onClick={() => void replay()}>{busy ? 'Opening…' : 'Replay Introduction'}</button>
-    <ErrorMessage text={error} />
-    {steps && <IntroductionDialog steps={steps} onFinish={(_, vault) => {
-      setSteps(undefined);
-      if (vault) router.push('/vault');
+    <button type="button" className={buttonClass} onClick={() => setOpen(true)}>Replay the tour</button>
+    {open && <IntroductionDialog guide={guideEnabled} onFinish={(_, to) => {
+      setOpen(false);
+      if (to) router.push(to);
     }} />}
   </>;
 }

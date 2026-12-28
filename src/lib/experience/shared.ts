@@ -52,10 +52,3 @@ export type FeedbackChange = {
   response: string | null;
   created_at: string;
 };
-
-export const defaultIntroduction = [
-  { heading: 'Your academic comeback starts here.', description: 'Find your course materials, revision tools, and quizzes in one place.' },
-  { heading: 'Find your study resources', description: 'Open Notes Vault for professor PowerPoints, chapter-by-chapter notes, and revision materials.' },
-  { heading: 'Study smarter', description: 'Ask AI Study Companion about your sources, practise in Quiz Arena, and revise with Last-Night Rescue Kit. Some features require Premium.' },
-];
-export type IntroductionStep = typeof defaultIntroduction[number];

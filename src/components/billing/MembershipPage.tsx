@@ -10,8 +10,10 @@ import { AIUsage } from '@/components/ai/AIUsage';
 import { poster } from '@/components/arena/poster';
 import { useStudent } from '@/components/auth/StudentProvider';
 import { studentDisplayName } from '@/lib/auth/display-name';
-import { bestPlan, monthsLater, planChoices } from '@/lib/billing/plans.mjs';
+import { bestPlan, monthsLater, planChoices, untilTomorrow } from '@/lib/billing/plans.mjs';
 import { formatDate, formatDay, formatPrice, type Membership, type Plan, type Purchase, type Quote } from '@/lib/billing/types';
+import { openLockie } from '@/components/guide/FloatingLockieAssistant';
+import { PartyPopper } from './PartyPopper';
 import { PassTicket, PriceTicket } from './PlanTicket';
 import styles from './plans.module.css';
 
@@ -40,6 +42,16 @@ const states: Record<Purchase['state'], string> = {
   charged_back: 'Payment reversed',
 };
 
+/** True once for every payment that went through in the last day, however it was confirmed. */
+function newlyPaid({ purchases, asOf }: Data) {
+  const fresh = purchases.filter((p) => p.state === 'captured' && asOf - Date.parse(p.created_at) < 86_400_000);
+  try {
+    const unseen = fresh.filter((p) => !localStorage.getItem(`lockdin-party:${p.id}`));
+    unseen.forEach((p) => localStorage.setItem(`lockdin-party:${p.id}`, '1'));
+    return unseen.length > 0;
+  } catch { return false; }
+}
+
 async function membershipRequest<T>(input?: object): Promise<T> {
   const response = await fetch('/api/student/membership', {
     cache: 'no-store',
@@ -64,11 +76,28 @@ export function MembershipPage({ account = false }: { account?: boolean }) {
   const [applied, setApplied] = useState('');
   const [quote, setQuote] = useState<Quote | null>(null);
   const request = useRef('');
+  const [party, setParty] = useState(false);
+  const endParty = useCallback(() => setParty(false), []);
 
-  const refresh = useCallback(() => membershipRequest<Data>().then(setData), []);
+  const refresh = useCallback(() => membershipRequest<Data>().then((next) => {
+    setData(next);
+    if (newlyPaid(next)) setParty(true);
+  }), []);
   useEffect(() => {
     void refresh().catch((reason) => setError(reason.message));
   }, [refresh]);
+
+  // A page that stays open over midnight, or comes back from the background, shows the new number of days.
+  const asOf = data?.asOf;
+  useEffect(() => {
+    if (!asOf) return;
+    const loaded = Date.now();
+    const update = () => void refresh().catch(() => {});
+    const timer = window.setTimeout(update, untilTomorrow(asOf) + 2000);
+    const onShow = () => { if (document.visibilityState === 'visible' && Date.now() - loaded > 60_000) update(); };
+    document.addEventListener('visibilitychange', onShow);
+    return () => { window.clearTimeout(timer); document.removeEventListener('visibilitychange', onShow); };
+  }, [asOf, refresh]);
 
   function openCheckout(checkout: Checkout, purchase: Purchase) {
     const gateway = (window as Window & { Razorpay?: new (options: object) => { open: () => void } }).Razorpay;
@@ -213,6 +242,7 @@ export function MembershipPage({ account = false }: { account?: boolean }) {
         />
       )}
 
+      {party && <PartyPopper onDone={endParty} />}
       {account && <h1 className="mb-5">My Subscription</h1>}
       {!data && messages}
       {!data && !error && <Shimmer label="One second…" kind="page" />}
@@ -327,7 +357,7 @@ export function MembershipPage({ account = false }: { account?: boolean }) {
           <nav className={styles.links} aria-label="Membership">
             <Link href="/my-subscription#ai"><Sparkles size={18} aria-hidden /> AI left this month</Link>
             <Link href="/my-subscription#payments"><Receipt size={18} aria-hidden /> My payments</Link>
-            <Link href="/feedback"><CircleQuestionMark size={18} aria-hidden /> Need help?</Link>
+            <button type="button" onClick={openLockie}><CircleQuestionMark size={18} aria-hidden /> Need help?</button>
           </nav>
         </>
       )}

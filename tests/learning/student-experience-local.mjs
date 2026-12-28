@@ -85,14 +85,13 @@ try {
   assert.equal(value(await db.from('student_introduction').select('outcome').eq('student_id', a.id).single()).outcome,'skipped');
   const second = await other.newPage();
   await second.goto(origin + '/dashboard');
-  await second.getByRole('button', { name: 'Next', exact: true }).click();
-  await second.getByRole('button', { name: 'Next', exact: true }).click();
-  await second.getByRole('button', { name: 'Start Studying', exact: true }).click();
+  for (let scene = 0; scene < 5; scene++) await second.getByRole('button', { name: 'Next', exact: true }).click();
+  await second.getByRole('button', { name: 'Let’s lock in', exact: true }).click();
   await expect(second.getByRole('dialog')).toBeHidden();
   assert.equal(value(await db.from('student_introduction').select('outcome').eq('student_id', b.id).single()).outcome,'completed');
 
   await page.goto(origin + '/settings');
-  await page.getByRole('button', { name: 'Replay Introduction' }).click();
+  await page.getByRole('button', { name: 'Replay the tour' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toBeHidden();
@@ -151,7 +150,7 @@ try {
   assert.equal((await other.request.get(origin + '/api/student/notifications')).status(),200);
   assert.doesNotMatch(await (await other.request.get(origin + '/api/student/notifications')).text(),/feedback has a response/);
   await adminPage.goto(origin + '/admin/settings');
-  await adminPage.getByRole('button', { name: 'Preview introduction' }).click();
+  await adminPage.getByRole('button', { name: 'Preview the tour' }).click();
   await expect(adminPage.getByRole('dialog', { name: 'Introduction preview' })).toBeVisible();
   await adminPage.keyboard.press('Escape');
   await page.goto(origin + '/dashboard');

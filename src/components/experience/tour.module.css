@@ -1,0 +1,123 @@
+/* A day at LOCKD.IN. The sky, the ground and the sun change with the hour. */
+.tour { --ink: #202b36; --sun: #ff9f1c; --sky: #ffeccb; --ground: #ff9f1c; --on-sky: #202b36; --on-ground: #202b36; --orb: #ff9f1c; --floor: 194px; --sticker: drop-shadow(2.5px 0 #fff3dc) drop-shadow(-2.5px 0 #fff3dc) drop-shadow(0 2.5px #fff3dc) drop-shadow(0 -2.5px #fff3dc);
+  --poster: var(--font-poster), 'Arial Narrow', Impact, sans-serif;
+  position: fixed; inset: 0; margin: auto; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: min(1080px, 100% - 40px); height: min(690px, 100dvh - 40px); max-width: none; max-height: none; padding: 0; overflow: hidden;
+  border: 0; border-radius: 28px; background: linear-gradient(var(--sky) calc(100% - var(--floor)), var(--ground) 0); color: var(--on-sky); }
+.tour::backdrop { background: rgb(8 13 18 / 0.78); }
+.tour[data-sky='noon'] { --sky: #c3dcea; --ground: #4f7391; --on-ground: #fff; }
+.tour[data-sky='lunch'] { --sky: #ffb84d; --ground: #202b36; --on-ground: #fff; --orb: #fff3dc; }
+.tour[data-sky='evening'] { --sky: #e2632f; --ground: #202b36; --on-sky: #fff; --on-ground: #fff; --orb: #ffd08a; }
+.tour[data-sky='night'] { --sky: #1c3145; --ground: #0f161d; --on-sky: #fff; --on-ground: #fff; --orb: #fff3dc; }
+.tour[data-sky='late'] { --sky: #101a24; --ground: #ff9f1c; --on-sky: #fff; --orb: #fff3dc; --floor: 96px; }
+.tour :is(h2, p, ul) { margin: 0; padding: 0; list-style: none; }
+.tour button { cursor: pointer; }
+.tour button:disabled { cursor: default; }
+.tour button:focus-visible { outline: 3px solid var(--on-sky); outline-offset: 3px; }
+.foot button:focus-visible, .places button:focus-visible { outline-color: var(--on-ground); }
+
+/* The sun comes up behind Lockie, climbs, sets behind the arenas and comes back as the moon */
+.sky { --x: 3%; --y: 52%; --size: 2.3; position: absolute; inset: 0 0 var(--floor); overflow: hidden; }
+.sky i { position: absolute; left: var(--x); top: var(--y); width: 108px; aspect-ratio: 1; border-radius: 50%; background: var(--orb); transform: scale(var(--size)); transition: left 0.9s cubic-bezier(0.4, 0, 0.2, 1), top 0.9s cubic-bezier(0.4, 0, 0.2, 1), transform 0.9s, background 0.6s; }
+.sky::after { content: ''; position: absolute; inset: 0; opacity: 0; transition: opacity 0.6s; background:
+  radial-gradient(circle 2px at 12% 46%, #fff 98%, #0000), radial-gradient(circle 1.5px at 27% 56%, #fff 98%, #0000), radial-gradient(circle 2px at 44% 50%, #fff 98%, #0000), radial-gradient(circle 1.5px at 58% 58%, #fff 98%, #0000),
+  radial-gradient(circle 2px at 74% 44%, #fff 98%, #0000), radial-gradient(circle 1.5px at 81% 16%, #fff 98%, #0000), radial-gradient(circle 2px at 95% 52%, #fff 98%, #0000), radial-gradient(circle 1.5px at 35% 68%, #fff 98%, #0000); }
+[data-sky='noon'] .sky { --x: 82%; --y: 23%; --size: 1; }
+[data-sky='lunch'] .sky { --x: 68%; --y: 20%; --size: 1; }
+[data-sky='evening'] .sky { --x: 57%; --y: 62%; --size: 2.5; }
+[data-sky='night'] .sky { --x: 85%; --y: 21%; --size: 0.9; }
+[data-sky='late'] .sky { --x: 60%; --y: 20%; --size: 0.9; }
+.tour:is([data-sky='night'], [data-sky='late']) .sky::after { opacity: 0.8; }
+.tour:is([data-sky='night'], [data-sky='late']) .clock { background: var(--sun); color: var(--ink); }
+.tour:is([data-sky='night'], [data-sky='late']) .places svg { filter: var(--sticker); }
+
+.top { position: relative; z-index: 2; display: flex; align-items: center; gap: 18px; min-height: 60px; padding: 16px 24px 0 28px; }
+.steps { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.steps button { height: 28px; background: linear-gradient(currentColor, currentColor) center/100% 6px no-repeat; opacity: 0.25; transition: opacity 0.2s; }
+.steps button[data-done] { opacity: 1; }
+.skip { min-height: 44px; padding: 0 10px; font-size: 16px; font-weight: 650; text-decoration: underline; text-underline-offset: 4px; }
+
+.scene { position: relative; min-height: 0; }
+.title { position: absolute; z-index: 1; left: 30px; top: 6px; max-width: 78%; animation: slide 0.35s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+.clock { display: inline-block; padding: 3px 13px 5px; border-radius: 9px; background: var(--ink); color: var(--sun); font: 900 25px/1.15 var(--poster); font-variant-numeric: tabular-nums; }
+.title h2 { margin-top: 9px; font: 900 82px/0.88 var(--poster); letter-spacing: -0.012em; text-transform: uppercase; text-wrap: balance; }
+.title p { max-width: 30ch; margin-top: 16px; font-size: 19px; line-height: 1.45; font-weight: 550; }
+.lockie { position: absolute; left: 22px; bottom: calc(var(--floor) - 97px); width: 262px; height: clamp(110px, 33dvh, 280px); object-fit: contain; object-position: bottom left; animation: rise 0.45s cubic-bezier(0.2, 1.1, 0.4, 1) both; }
+
+/* Things on the ground. The top half is the drawing, the bottom half its sign. */
+.tour .places { position: absolute; inset: auto 26px 0 296px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 14px; }
+.places li { animation: rise 0.45s calc(0.1s + var(--i) * 0.09s) cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+.places button { display: grid; grid-template-rows: auto 102px; width: 100%; color: var(--on-ground); text-align: center; }
+.places svg { display: block; height: clamp(104px, 26dvh, 204px); width: 100%; overflow: visible; transform-origin: 50% 100%; transition: transform 0.25s cubic-bezier(0.2, 1.6, 0.4, 1); }
+.places button:hover:not(:disabled) svg { transform: scale(1.07) rotate(-2deg); }
+.places span { display: block; padding-top: 14px; }
+.places b { display: block; font: 900 29px/1 var(--poster); text-transform: uppercase; }
+.places small { display: block; margin-top: 6px; font-size: 16px; line-height: 1.3; font-weight: 500; text-wrap: balance; }
+
+/* 3 AM: just Lockie and the chat button */
+.scene[data-last] .lockie { left: 50%; width: 340px; height: clamp(110px, 48dvh, 380px); object-position: bottom; }
+.anywhere { position: absolute; right: 34px; bottom: 30px; display: grid; justify-items: end; gap: 12px; }
+.bubble { max-width: 270px; padding: 12px 17px; border-radius: 18px 18px 5px 18px; background: #fff; color: var(--ink); font-size: 17px; font-weight: 600; animation: pop 0.3s 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.face { display: grid; place-items: center; width: 104px; height: 104px; overflow: hidden; border: 5px solid var(--sun); border-radius: 50%; background: #fff3dc; animation: pulse 1.8s 0.8s ease-out 3; }
+.face img { width: 82px; height: auto; transform: translateY(6px); }
+
+.foot { position: relative; z-index: 2; display: flex; align-items: center; gap: 14px; height: 92px; padding: 0 26px 6px; color: var(--on-ground); }
+.foot p { flex: 1; font-size: 16px; font-weight: 550; }
+.back { display: grid; place-items: center; width: 56px; height: 56px; border: 2px solid; border-radius: 16px; }
+.next { display: inline-flex; align-items: center; gap: 10px; min-height: 58px; padding: 0 26px 3px; border-radius: 16px; background: var(--sun); color: var(--ink); font: 900 29px/1 var(--poster); text-transform: uppercase; }
+.tour:is([data-sky='morning'], [data-sky='late']) .next { background: var(--ink); color: #fff; }
+.next:active { transform: scale(0.97); }
+
+@keyframes slide { from { opacity: 0; transform: translateX(-26px); } }
+@keyframes rise { from { opacity: 0; transform: translateY(44px); } }
+@keyframes pop { from { opacity: 0; transform: scale(0.7); } }
+@keyframes pulse { from { box-shadow: 0 0 0 0 rgb(255 159 28 / 0.7); } to { box-shadow: 0 0 0 34px rgb(255 159 28 / 0); } }
+
+@media (max-width: 900px) {
+  .tour { --floor: 174px; }
+  .title h2 { font-size: 64px; }
+  .lockie { width: 170px; }
+  .tour .places { inset: auto 14px 0 196px; gap: 8px; }
+  .places svg { height: clamp(100px, 20dvh, 136px); }
+  .places button { grid-template-rows: auto 82px; }
+  .places b { font-size: 23px; }
+  .places small { font-size: 14px; }
+}
+/* Phone: the sky on top with Lockie, then one row per place */
+@media (max-width: 680px) {
+  .tour { --floor: 62%; width: 100%; height: 100dvh; border-radius: 0; }
+  .sky { --x: 58%; --y: 66%; --size: 1.9; }
+  .sky i { width: 72px; }
+  [data-sky='noon'] .sky { --x: 12%; --y: 64%; }
+  [data-sky='lunch'] .sky { --x: 24%; --y: 62%; }
+  [data-sky='evening'] .sky { --x: 16%; --y: 86%; }
+  [data-sky='night'] .sky { --x: 16%; --y: 68%; }
+  [data-sky='late'] .sky { --x: 70%; --y: 33%; }
+  .places svg { filter: var(--sticker); }
+  .top { min-height: 54px; padding: 10px 12px 0 16px; }
+  .title { left: 18px; right: 18px; top: 2px; max-width: none; }
+  .clock { font-size: 19px; }
+  .title h2 { max-width: 7.4em; margin-top: 6px; font-size: min(48px, 13vw); }
+  .title p { max-width: none; font-size: 17px; }
+  .scene { display: grid; grid-template-rows: calc(38dvh - 54px) minmax(0, 1fr); }
+  .lockie { inset: auto 6px auto auto; top: calc(38dvh - 54px - 168px); width: 164px; height: 168px; object-position: bottom right; }
+  .tour .places { position: static; grid-row: 2; grid-auto-flow: row; grid-auto-rows: minmax(0, 1fr); gap: 0; padding: 8px 18px 0 22px; }
+  .places button { grid-template: minmax(0, 1fr) / 100px minmax(0, 1fr); align-items: center; gap: 20px; height: 100%; text-align: left; }
+  .places svg { height: 100%; max-height: 100px; }
+  .places span { padding: 0; }
+  .places b { font-size: 29px; }
+  .places small { font-size: 16.5px; }
+  .foot { height: calc(82px + env(safe-area-inset-bottom)); padding: 0 16px calc(8px + env(safe-area-inset-bottom)); }
+  .foot p { font-size: 14.5px; }
+  .tour[data-sky='late'] { --floor: calc(118px + env(safe-area-inset-bottom)); }
+  .foot[data-last] { flex-wrap: wrap; justify-content: space-between; height: calc(118px + env(safe-area-inset-bottom)); align-content: center; gap: 8px; }
+  .foot[data-last] p { order: -1; flex: 1 0 100%; text-align: center; }
+  .scene[data-last] { display: block; }
+  .scene[data-last] .lockie { inset: auto auto 0 -6px; top: auto; width: 250px; height: 280px; object-position: bottom left; }
+  .anywhere { right: 18px; bottom: 24px; }
+  .bubble { max-width: 160px; font-size: 16px; }
+  .face { width: 88px; height: 88px; }
+}
+@media (max-height: 640px) and (min-width: 681px) {
+  .title h2 { font-size: 56px; }
+}
+@media (prefers-reduced-motion: reduce) { .tour, .tour * { animation: none !important; transition: none !important; } }

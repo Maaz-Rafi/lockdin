@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { ExternalLink, RefreshCw, Send, X } from 'lucide-react';
 import { Lockie } from '@/components/guide/Lockie';
@@ -26,6 +26,10 @@ interface AssistantReply {
   followUpChips?: Array<{ label: string; prompt: string }>;
 }
 
+/** Any button on the site can open this chat with `openLockie()`. */
+const OPEN_EVENT = 'lockdin:open-lockie';
+export const openLockie = () => window.dispatchEvent(new Event(OPEN_EVENT));
+
 const TOOLTIP_STORAGE_KEY = 'lockdin.assistant-tip.v1';
 
 const DEFAULT_CHIPS: Array<{ label: string; prompt: string }> = [
@@ -39,6 +43,7 @@ export function FloatingLockieAssistant() {
   const pathname = usePathname() || '/';
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
   const [showTooltip, setShowTooltip] = useState(false);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -102,8 +107,16 @@ export function FloatingLockieAssistant() {
         setOpen((prev) => !prev);
       }
     };
+    const onOpen = () => {
+      setOpen(true);
+      requestAnimationFrame(() => inputRef.current?.focus());
+    };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener(OPEN_EVENT, onOpen);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener(OPEN_EVENT, onOpen);
+    };
   }, [hidden]);
 
   if (hidden) return null;
@@ -308,6 +321,7 @@ export function FloatingLockieAssistant() {
             className="flex items-center gap-2 border-t border-[var(--border)] bg-[var(--surface-2)] p-3"
           >
             <input
+              ref={inputRef}
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}

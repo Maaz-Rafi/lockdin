@@ -47,16 +47,23 @@ export function planChoices(offers) {
 export const bestPlan = (offers) =>
   [...offers].sort((a, b) => a.quote.amount / a.months - b.quote.amount / b.months)[0] ?? null;
 
+/** The number of the day in Indian time, so a new day starts at midnight in Bengaluru and not at the hour somebody paid. */
+const dayOf = (time) => Math.floor((time + 330 * 60_000) / DAY);
+
 /** One dot per day for a short pass, one per week for a long one. Used ones are hollow. */
 export function passDots(from, until, now) {
-  const total = Math.max(1, Math.ceil((until - from) / DAY));
+  const total = Math.max(1, dayOf(until) - dayOf(from));
   const step = total <= 31 ? 1 : 7;
   const dots = Math.min(60, Math.ceil(total / step));
-  const used = Math.floor(Math.max(0, now - from) / DAY / step);
+  const used = Math.floor(Math.max(0, dayOf(now) - dayOf(from)) / step);
   return Array.from({ length: dots }, (_, i) => i >= Math.min(used, dots - 1));
 }
 
-export const daysLeft = (until, now) => Math.max(0, Math.ceil((until - now) / DAY));
+/** Midnights left until the last day. It goes down by one every day and is 0 on the last day itself. */
+export const daysLeft = (until, now) => Math.max(0, dayOf(until) - dayOf(now));
+
+/** Milliseconds until the next day starts in India. */
+export const untilTomorrow = (now) => (dayOf(now) + 1) * DAY - 330 * 60_000 - now;
 
 /** The same day some months later, or the last day of that month. */
 export function monthsLater(now, months) {

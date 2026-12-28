@@ -17,7 +17,7 @@ import {
 import { studentDisplayName } from '@/lib/auth/display-name';
 import { Announcements } from '@/components/updates/Announcements';
 import { LivePresencePill } from '@/components/updates/StudentPresence';
-import { DashboardIntroduction } from '@/components/experience/StudentIntroduction';
+import { FirstVisitTour } from '@/components/experience/StudentIntroduction';
 import { Tasks } from '@/components/updates/Tasks';
 import { ExamCountdown } from '@/components/learning/ExamCountdown';
 import { examCountdown } from '@/lib/learning/policy.mjs';
@@ -182,7 +182,7 @@ export default function DashboardPage() {
 
   return (
     <PageShell>
-      <DashboardIntroduction />
+      <FirstVisitTour />
       <div className="space-y-5">
         {/* Top Hero + Daily Focus Grid */}
         <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">

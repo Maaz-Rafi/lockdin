@@ -1,3 +1,4 @@
+import { planHelp } from '@/lib/billing/help.mjs';
 import 'server-only';
 import { boardNotes } from '@/lib/tutor/board-notes';
 import { budgetedOpenAI } from '@/lib/ai/budgeted-openai';
@@ -224,6 +225,21 @@ export async function runSiteAssistant(
       followUpChips: [],
       entitlement: ent,
       toolsUsed: ['report_problem'],
+    };
+  }
+
+  // Plan and payment questions have one right answer, so they never go to the AI.
+  const help = planHelp(cleanMessage, input.currentPath);
+  if (help) {
+    return {
+      answer: help.answer,
+      actions: help.actions as AssistantActionLink[],
+      citations: [],
+      usedBeyondNotes: false,
+      usedWebSearch: false,
+      followUpChips: [],
+      entitlement: await checkEntitlement(context.db, context.profile.id, 'site_assistant'),
+      toolsUsed: ['plan_help'],
     };
   }
 

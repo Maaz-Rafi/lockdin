@@ -1,17 +1,14 @@
 import { body, failure, json, LearningError, mutationOrigin, studentContext } from '@/lib/learning/server';
-import { defaultIntroduction } from '@/lib/experience/shared';
 
-export async function GET(request: Request) {
+export async function GET() {
   try {
     const { db, profile } = await studentContext();
-    const replay = new URL(request.url).searchParams.has('replay');
     const [config, outcome] = await Promise.all([
-      db.from('student_introduction_settings').select('enabled,steps').eq('singleton', true).single(),
-      replay ? Promise.resolve({ data: null, error: null }) :
-        db.from('student_introduction').select('outcome').eq('student_id', profile.id).maybeSingle(),
+      db.from('student_introduction_settings').select('enabled').eq('singleton', true).single(),
+      db.from('student_introduction').select('outcome').eq('student_id', profile.id).maybeSingle(),
     ]);
     if (config.error || outcome.error) throw config.error ?? outcome.error;
-    return json({ available: replay || (config.data.enabled && !outcome.data), steps: config.data.steps ?? defaultIntroduction });
+    return json({ available: config.data.enabled && !outcome.data });
   } catch (error) { return failure(error); }
 }
 

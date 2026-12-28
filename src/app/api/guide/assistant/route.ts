@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { body, failure, json, mutationOrigin, rateLimit, studentContext } from '@/lib/learning/server';
 import { checkEntitlement } from '@/lib/guide/entitlements-server';
 import { buildContextualSuggestionChips } from '@/lib/guide/answer-engine';
+import { planChips } from '@/lib/billing/help.mjs';
 import { runSiteAssistant } from '@/lib/guide/site-assistant';
 
 export const maxDuration = 60;
@@ -17,7 +18,7 @@ export async function GET(request: Request) {
     ]);
     return json({
       entitlement,
-      quickChips: chips.length
+      quickChips: planChips(currentPath).length ? planChips(currentPath) : chips.length
         ? chips
         : [
             { label: 'Where do I find past papers?', prompt: 'Where do I find past papers?' },

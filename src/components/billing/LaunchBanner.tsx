@@ -4,6 +4,7 @@
 import Link from 'next/link';
 import { X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { daysLeft } from '@/lib/billing/plans.mjs';
 import { formatDate, type Membership } from '@/lib/billing/types';
 
 function dismissKey(trial: Membership['trial'], ended: boolean) {
@@ -89,6 +90,7 @@ export function LaunchBanner() {
   }, []);
   if ((!trial && !ended) || dismissed) return null;
   const minutes = trial ? Math.ceil((Date.parse(trial.expiresAt) - now) / 60_000) : 0;
+  const left = trial ? daysLeft(Date.parse(trial.expiresAt), now) : 0;
   function dismiss() {
     setDismissed(true);
     const key = dismissKey(trial, ended);
@@ -98,7 +100,7 @@ export function LaunchBanner() {
   return <div className="relative border-b border-[var(--line)] bg-[var(--surface)] px-4 py-2.5 pr-12 text-sm text-[var(--text)]">
     {trial && minutes > 0 ? <>
       <span className="font-semibold text-[var(--accent-text)]">{trial.title}</span>
-      <span> · {trial.description} Ends {formatDate(trial.expiresAt)} ({minutes >= 1440 ? Math.ceil(minutes / 1440) + ' days left'
+      <span> · {trial.description} Ends {formatDate(trial.expiresAt)} ({minutes >= 1440 ? `${left} ${left === 1 ? 'day' : 'days'} left`
         : minutes >= 60 ? Math.ceil(minutes / 60) + ' hours left' : minutes + ' min left'}).</span>
     </> : <span>Launch Trial has ended. Explore prepaid Premium access.</span>}
     {' '}<Link className="font-semibold text-[var(--accent)] hover:underline" href="/premium">Subscription Plans</Link>
