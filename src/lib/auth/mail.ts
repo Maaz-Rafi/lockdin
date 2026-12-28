@@ -28,7 +28,7 @@ function mailKey() {
 }
 export const mailReady = () => Boolean(mailKey());
 
-type Answer = { ok: boolean; note: string; data: Record<string, unknown> };
+type Answer = { ok: boolean; status: number; note: string; data: Record<string, unknown> };
 async function brevo(route: string, key: string, input?: object): Promise<Answer> {
   try {
     const response = await fetch(API + route, {
@@ -38,9 +38,9 @@ async function brevo(route: string, key: string, input?: object): Promise<Answer
       cache: 'no-store', signal: AbortSignal.timeout(12000),
     });
     const data = await response.json().catch(() => ({}));
-    return { ok: response.ok, note: response.ok ? '' : mailProblem(response.status, data), data };
+    return { ok: response.ok, status: response.status, note: response.ok ? '' : mailProblem(response.status, data), data };
   } catch {
-    return { ok: false, note: mailProblem(0, null), data: {} };
+    return { ok: false, status: 0, note: mailProblem(0, null), data: {} };
   }
 }
 
@@ -51,6 +51,12 @@ export async function sendMail(from: string, to: { email: string; name: string }
     sender: { name: 'LOCKD.IN', email: from }, to: [{ email: to.email, name: to.name.slice(0, 70) }],
     subject: mail.subject, htmlContent: mail.html, textContent: mail.text, tags: ['login'],
   });
+  if (answer.status === 403) {
+    // Brevo's account answer says if sending is switched on, which tells a new account from a wrong key.
+    const account = await brevo('/account', key);
+    const relay = account.data.relay as { enabled?: unknown } | undefined;
+    if (typeof relay?.enabled === 'boolean') answer.note = mailProblem(403, answer.data, relay.enabled);
+  }
   // The address is left out on purpose.
   if (!answer.ok) console.warn('Login mail was not sent', { note: answer.note });
   return { ok: answer.ok, note: answer.note };

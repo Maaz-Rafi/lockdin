@@ -59,5 +59,8 @@ test('Brevo problems come with the next step', () => {
   assert.match(mailProblem(402, { code: 'not_enough_credits' }), /tomorrow/);
   assert.match(mailProblem(400, { message: 'Sender is not valid' }), /Authenticated/);
   assert.match(mailProblem(403, { code: 'permission_denied' }), /restricted access.*Transactional emails/);
+  assert.match(mailProblem(403, { code: 'permission_denied', message: 'Unable to send email. Your SMTP account is not yet activated.' }), /key is fine.*activate transactional/);
+  assert.match(mailProblem(403, { code: 'permission_denied' }, false), /key is fine.*activate transactional/);
+  assert.match(mailProblem(403, { code: 'permission_denied', message: 'No access' }, true), /No access.*it is the key/);
   assert.match(mailProblem(0, null), /did not answer/);
 });

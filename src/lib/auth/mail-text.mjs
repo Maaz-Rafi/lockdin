@@ -46,8 +46,8 @@ export function doorMail({ kind, name, link, code, from = '' }) {
   return { subject: words.subject, html, text };
 }
 
-/** Brevo's answer in plain words, with the next step. */
-export function mailProblem(status, answer) {
+/** Brevo's answer in plain words, with the next step. `sending` is Brevo's own switch for transactional mail, when it is known. */
+export function mailProblem(status, answer, sending = undefined) {
   const message = String(answer?.message ?? '').slice(0, 300);
   const code = String(answer?.code ?? '');
   if (/unrecogni[sz]ed IP/i.test(message)) {
@@ -56,7 +56,8 @@ export function mailProblem(status, answer) {
   }
   if (status === 401 || code === 'unauthorized') return 'Brevo does not know this key. Copy the whole API key again. It starts with xkeysib-.';
   if (status === 402 || code === 'not_enough_credits') return 'Today’s free Brevo mails are used up. They start again tomorrow.';
-  if (status === 403 || code === 'permission_denied' || /not (yet )?activated/i.test(message)) return 'Brevo did not allow this. If the key has restricted access, edit it in Brevo and allow Account (read) and Transactional emails (read and write). If it does already, ask Brevo support to activate transactional emails.';
+  if (/not (yet )?activated/i.test(message) || (status === 403 && sending === false)) return 'Your key is fine, but Brevo has not switched on sending for your account yet. In Brevo open a support ticket and ask them to activate transactional emails.';
+  if (status === 403 || code === 'permission_denied') return `Brevo did not allow this${message ? `. It said: "${message}"` : ''}. ${sending ? 'Sending is on for your account, so it is the key: edit it in Brevo' : 'If the key has restricted access, edit it in Brevo'} and allow Account (read) and Transactional emails (read and write).`;
   if (/sender/i.test(message)) return 'Brevo does not accept the "from" address yet. Finish the domain step in Brevo, so its status says Authenticated.';
   if (status === 429) return 'Brevo is busy. Please try again in a minute.';
   return message ? `Brevo said: ${message}` : 'Brevo did not answer. Please try again.';
