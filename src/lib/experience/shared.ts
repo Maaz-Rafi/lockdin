@@ -52,3 +52,6 @@ export type FeedbackChange = {
   response: string | null;
   created_at: string;
 };
+
+/** Raise this by one to show the tour once more to every student. */
+export const TOUR = 2;

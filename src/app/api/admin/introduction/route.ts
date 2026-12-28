@@ -1,12 +1,13 @@
 import { adminContext, body, failure, json, LearningError } from '@/lib/learning/server';
+import { TOUR } from '@/lib/experience/shared';
 
 export async function GET(request: Request) {
   try {
     const { db } = await adminContext(request);
     const [settings, completed, skipped] = await Promise.all([
       db.from('student_introduction_settings').select('enabled').eq('singleton', true).single(),
-      db.from('student_introduction').select('student_id', { count: 'exact', head: true }).eq('outcome', 'completed'),
-      db.from('student_introduction').select('student_id', { count: 'exact', head: true }).eq('outcome', 'skipped'),
+      db.from('student_introduction').select('student_id', { count: 'exact', head: true }).eq('outcome', 'completed').gte('tour', TOUR),
+      db.from('student_introduction').select('student_id', { count: 'exact', head: true }).eq('outcome', 'skipped').gte('tour', TOUR),
     ]);
     if (settings.error || completed.error || skipped.error) throw settings.error ?? completed.error ?? skipped.error;
     return json({ enabled: settings.data.enabled, completed: completed.count, skipped: skipped.count });
