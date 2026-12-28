@@ -4,6 +4,7 @@ import { Shimmer } from '@/components/ui/Shimmer';
 import { SubscriptionManager } from '@/components/learning/SubscriptionManager';
 import { useAdminSemester } from '@/components/admin/AdminSemesterContext';
 import { StudentAvatar } from '@/components/ui/StudentAvatar';
+import { CollegeLogin } from '@/components/admin/CollegeLogin';
 import type { Profile } from '@/types';
 
 async function fetchUsers(signal?: AbortSignal): Promise<Profile[]> {
@@ -76,7 +77,8 @@ export default function AdminUsersPage() {
   const restrictedCount = users.filter((u) => ['suspended', 'banned'].includes(u.status)).length;
   return <div className="space-y-6">
     <h1 className="text-2xl font-bold">Student Access</h1>
-    <p className="text-sm text-[var(--text-2)]">Verified Google accounts get free access immediately. Suspend an account to block access or restore a suspended account.</p>
+    <p className="text-sm text-[var(--text-2)]">Students get in with a verified TAPMI Bengaluru email. Suspend an account to block access or restore a suspended account.</p>
+    <CollegeLogin onChange={() => void load()} />
     {!loading && !error && (
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">

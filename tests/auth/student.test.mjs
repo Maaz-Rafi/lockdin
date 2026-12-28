@@ -11,6 +11,14 @@ test('only verified Google users with their own approved profile enter student r
   assert.equal(studentDecision(user, null, true).status, 503);
   assert.equal(studentDecision({ ...user, identities: [], user_metadata: { status: 'approved', role: 'admin' } }, { id: user.id, status: 'approved' }).authorized, false);
 });
+test('a proven college email is enough without Google, an unproven one is not', () => {
+  const plain = { id: 'student-id', email: 'aarav.tapmiblr2026@learner.manipal.edu', email_confirmed_at: '2026-11-09', identities: [{ provider: 'email', identity_data: { email: 'aarav.tapmiblr2026@learner.manipal.edu', email_verified: true } }] };
+  assert.equal(studentDecision(plain, { id: plain.id, status: 'approved', college_verified_at: '2027-01-03' }).authorized, true);
+  assert.equal(studentDecision(plain, { id: plain.id, status: 'approved', college_verified_at: null }).reason, 'identity');
+  assert.equal(studentDecision(plain, { id: 'other', status: 'approved', college_verified_at: '2027-01-03' }).authorized, false);
+  assert.equal(studentDecision(plain, { id: plain.id, status: 'suspended', college_verified_at: '2027-01-03' }).reason, 'suspended');
+  assert.equal(studentDecision(plain, null, true).status, 503);
+});
 test('Community invitations resume only at a valid local room URL', () => {
   const room = '15bcdab3-e967-4800-8a25-b139d9ba3026';
   const token = 'a'.repeat(43);

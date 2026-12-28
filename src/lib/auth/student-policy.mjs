@@ -17,10 +17,12 @@ export function communityInviteDestination(value) {
 
 export function studentDecision(user, profile, lookupFailed = false) {
   if (!user) return { authorized: false, status: 401, reason: 'session' };
-  const verified = typeof user.email === 'string' && user.email.length > 0 && user.email_confirmed_at && user.identities?.some(identity => identity.provider === 'google'
+  const google = typeof user.email === 'string' && user.email.length > 0 && user.email_confirmed_at && user.identities?.some(identity => identity.provider === 'google'
     && identity.identity_data?.email?.toLowerCase() === user.email?.toLowerCase()
     && identity.identity_data?.email_verified === true);
-  if (!verified) return { authorized: false, status: 403, reason: 'identity' };
+  // Set by the database only after a mail to the college address was opened.
+  const college = Boolean(profile && profile.id === user.id && profile.college_verified_at);
+  if (!google && !college && !lookupFailed) return { authorized: false, status: 403, reason: 'identity' };
   if (lookupFailed) return { authorized: false, status: 503, reason: 'unavailable' };
   if (!profile || profile.id !== user.id) return { authorized: false, status: 403, reason: 'profile' };
   if (profile.status !== 'approved') return { authorized: false, status: 403, reason: ['pending', 'suspended', 'banned'].includes(profile.status) ? profile.status : 'profile' };

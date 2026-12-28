@@ -28,7 +28,7 @@ export function GuideTeaser() {
             href="/login"
             className="motion-press inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--accent)] px-5 text-xs font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-hover)] transition-colors"
           >
-            <span>Sign in to try Guide Mode</span>
+            <span>Log in to try Guide Mode</span>
             <ArrowRight size={15} />
           </Link>
         </div>

@@ -59,14 +59,17 @@ export default function PrivacyPolicyPage() {
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">Privacy Policy</h1>
           <p className="text-sm text-[var(--text-2)]">
-            Last updated: December 15, 2026 · Applies to LOCKD.IN (<span className="text-[var(--text)]">tapmi-lockd.in</span>)
+            Last updated: December 28, 2026 · Applies to LOCKD.IN (<span className="text-[var(--text)]">tapmi-lockd.in</span>)
           </p>
         </div>
 
         <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 space-y-3 text-sm text-[var(--text-2)] leading-relaxed">
           <h2 className="text-base font-bold text-[var(--text)]">1. Information We Collect</h2>
           <p>
-            When you sign in with Google, LOCKD.IN stores your verified email address, display name, and profile avatar URL solely to authenticate your campus account, personalize your workspace, and verify access approvals.
+            LOCKD.IN is for TAPMI Bengaluru students. When you sign up, we store your name and your college email address to check that you are a student, log you in, and personalize your workspace. We send the verification and login emails through Brevo, our email provider, which receives your name and college email for that purpose. A password is optional and is stored only as a one-way hash. If you do not open the verification link, no account is created and the request is deleted.
+          </p>
+          <p>
+            If you used Google sign-in before, we also hold the email address, display name, and profile picture URL that Google shared, until you move your account to your college email. Your progress stays with you.
           </p>
           <p>
             Inside the platform, we also store your optional public nickname, semester selection, quiz/battle scores, XP progress, study tasks, saved AI conversations, and any private notes or PDFs you choose to upload.

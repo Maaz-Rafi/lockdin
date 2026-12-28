@@ -60,8 +60,8 @@ export function verifyPasswordSession(token, config, now = Date.now()) {
 }
 
 export function isAllowedGoogleUser(user, email) {
-  return Boolean(email && user?.email?.toLowerCase() === email.toLowerCase()
-    && user.email_confirmed_at && user.identities?.some(identity =>
+  // The Google identity decides. The account's own email changes once its owner verifies a college email.
+  return Boolean(email && user?.email_confirmed_at && user.identities?.some(identity =>
       identity.provider === 'google'
       && identity.identity_data?.email?.toLowerCase() === email.toLowerCase()
       && identity.identity_data?.email_verified === true));

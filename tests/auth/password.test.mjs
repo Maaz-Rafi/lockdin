@@ -44,6 +44,9 @@ test('only a verified Google identity for the owner is authorized', () => {
   assert.equal(isAllowedGoogleUser({ ...user, identities: [{ provider: 'email' }], user_metadata: { role: 'admin' } }, config.email), false);
   assert.equal(isAllowedGoogleUser({ ...user, identities: [{ provider: 'google', identity_data: { email: config.email, email_verified: false } }] }, config.email), false);
   assert.equal(isAllowedGoogleUser(null, config.email), false);
+  // The owner's own student account may have moved to a college email. The Google identity still counts, nothing else does.
+  assert.equal(isAllowedGoogleUser({ ...user, email: 'x.tapmiblr2026@learner.manipal.edu' }, config.email), true);
+  assert.equal(isAllowedGoogleUser({ ...user, identities: [{ provider: 'google', identity_data: { email: 'other@gmail.com', email_verified: true } }] }, config.email), false);
 });
 
 test('redirects stay inside canonical admin paths', () => {

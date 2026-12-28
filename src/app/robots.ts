@@ -13,6 +13,7 @@ export default function robots(): MetadataRoute.Robots {
           '/admin',
           '/admin-login',
           '/access-pending',
+          '/verify/',
           '/dashboard',
           '/subjects',
           '/vault',

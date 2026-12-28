@@ -126,16 +126,15 @@ export default async function LandingPage() {
             <ThemeToggle compact />
             <Link
               href="/login"
-              className="hidden sm:inline-flex min-h-11 items-center rounded-full px-3 text-sm font-medium text-[var(--text-2)] hover:text-[var(--text)] transition-colors"
+              className="inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-2 sm:px-3 text-xs sm:text-sm font-semibold text-[var(--text)] hover:text-[var(--accent-text)] transition-colors"
             >
-              Sign in
+              Log in
             </Link>
             <Link
-              href="/dashboard"
+              href="/signup"
               className="motion-press inline-flex min-h-10 sm:min-h-11 items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap"
             >
-              <span className="sm:hidden">Enter</span>
-              <span className="hidden sm:inline">Enter Study Zone</span>
+              <span>Sign up</span>
               <ArrowRight size={15} strokeWidth={1.75} aria-hidden="true" />
             </Link>
           </div>

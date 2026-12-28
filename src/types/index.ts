@@ -21,6 +21,8 @@ export interface Profile {
   academic_semester_id?: string | null;
   role: UserRole;
   status: UserStatus;
+  /** When the college email was proven by opening our mail. */
+  college_verified_at?: string | null;
   onboarding_completed: boolean;
   is_public: boolean;
   theme_preference?: 'light' | 'dark' | null;

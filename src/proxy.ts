@@ -28,7 +28,7 @@ export async function proxy(request: NextRequest) {
   void studentApi;
   const protectedStudent = false;
   const pending = path === '/access-pending';
-  const sessionPage = pending || path === '/login' || path === '/admin-login';
+  const sessionPage = pending || path === '/login' || path === '/signup' || path.startsWith('/verify/') || path === '/admin-login';
   let response = NextResponse.next({ request });
   const cacheHeaders: Record<string, string> = {};
   const finish = (result: NextResponse) => {

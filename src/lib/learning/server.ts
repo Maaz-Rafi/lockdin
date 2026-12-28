@@ -133,6 +133,11 @@ export async function adminContext(request?: Request) {
     throw new LearningError(403, 'Invalid request origin.');
   return { db: privilegedClient(), actor: access.email };
 }
+/** Only for the login door, where nobody is signed in yet. Its routes check every email, link and code themselves. */
+export function doorContext(request?: Request) {
+  if (request && !sameOrigin(request)) throw new LearningError(403, 'Invalid request origin.');
+  return { db: privilegedClient() };
+}
 export async function workerContext(request: Request) {
   const configured = process.env.LEARNING_WORKER_TOKEN_HASH || '';
   const supplied =

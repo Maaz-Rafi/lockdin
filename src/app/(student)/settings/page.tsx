@@ -15,6 +15,7 @@ import { PageShell } from '@/components/layout/PageShell';
 import { useStudent } from '@/components/auth/StudentProvider';
 import { invalidateLearningCache } from '@/components/learning/use-learning';
 import { formatSemesterLabel } from '@/lib/learning/semesters.mjs';
+import { PasswordBox } from '@/components/door/PasswordBox';
 import { AvatarCustomizer } from '@/components/ui/StudentAvatar';
 
 export default function SettingsPage() {
@@ -88,6 +89,14 @@ export default function SettingsPage() {
 
         <AvatarCustomizer />
 
+        {profile.college_verified_at ? <PasswordBox /> : (
+          <section className={panelClass}>
+            <h2 className="font-semibold">Add your college email</h2>
+            <p className="text-sm text-[var(--text-2)]">Gmail login ends soon. Verify your TAPMI email once and this account keeps everything: XP, notes and LOCKD+.</p>
+            <Link href="/access-pending?add=1" className={buttonClass}>Add college email</Link>
+          </section>
+        )}
+
         <div className="p-6 sm:p-8 rounded-2xl bg-[var(--surface)] border border-[var(--line)] shadow-2xl space-y-6">
           <div className="space-y-1">
             <h1 className="text-xl sm:text-2xl font-extrabold text-[var(--text)]">
@@ -109,7 +118,7 @@ export default function SettingsPage() {
           <form onSubmit={handleSave} className="space-y-5">
             <div>
               <label htmlFor="student-email" className="text-xs font-semibold text-[var(--text-2)] block mb-1.5">
-                Google Authenticated Email (Read-only)
+                {profile.college_verified_at ? 'Verified college email' : 'Sign-in email'} (Read-only)
               </label>
               <input
                 id="student-email"
