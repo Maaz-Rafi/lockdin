@@ -77,8 +77,10 @@ export async function scoreQuiz(context: Context, raw: Record<string, unknown>) 
     if (status) throw new LearningError(status, submitted.error.message);
     throw submitted.error;
   }
-  if (action === 'finish' && submitted.data?.completed) {
-    const score = Number(submitted.data.completed.score ?? 0);
+  // Finishing returns {score, total, xp, capped}. A repeated finish returns the same score again:
+  // the mastery event and the activity correlation id are unique, so each is still stored once.
+  if (action === 'finish' && typeof submitted.data?.score === 'number') {
+    const score = submitted.data.score;
     await recordQuizOrBattleMasteryFeedback(context.db, {
       userId: context.profile.id,
       sourceKind: 'quiz_arena',

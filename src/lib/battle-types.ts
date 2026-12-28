@@ -12,7 +12,7 @@ export type BattleAvatar = {
   avatarUrl?: string | null;
   avatarStatus?: 'preset' | 'approved' | 'rejected' | null;
 };
-export type BattleState={id:string;host:string;guest:string|null;subject:string;visibility:'private'|'public';status:string;
+export type BattleState={id:string;host:string;guest:string|null;subject:string;subject_id?:string;/** Null when the fight covers the whole subject. */chapter_id?:string|null;visibility:'private'|'public';status:string;
   host_ready:boolean;guest_ready:boolean;question_count:number;timer:number;difficulty:string;host_score:number;guest_score:number;
   starts_at:string|null;serverNow:string;round:number|null;deadline:string|null;revealsUntil:string|null;
   question:BattleQuestion|null;choice:number|null;results:BattleResult[]|null;winner:string|null;mine:boolean;opponent:string|null;invite?:string;

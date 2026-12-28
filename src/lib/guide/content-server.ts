@@ -485,7 +485,7 @@ export async function recordQuizOrBattleMasteryFeedback(
 ) {
   if (!total || total <= 0 || !chapterIds.length) return { recorded: false, replanned: false };
 
-  // Idempotency guard: only apply mastery & replan once per (user_id, source_kind, source_ref)
+  // Cheap early exit for repeats. The claim below is what guarantees once per (user_id, source_kind, source_ref).
   const { data: existingEvent } = await db
     .from('quiz_mastery_events')
     .select('id')
@@ -496,22 +496,24 @@ export async function recordQuizOrBattleMasteryFeedback(
 
   if (existingEvent) return { recorded: false, replanned: false };
 
-  const { data: topics } = await db
+  const { data: topics, error: topicsError } = await db
     .from('topics')
     .select('id, subject_id, unit_id')
     .in('unit_id', chapterIds)
     .in('status', ['approved', 'published']);
+  if (topicsError) throw topicsError;
 
   const topicIds = (topics ?? []).map((t) => t.id);
   const resolvedSubjectId = subjectId ?? topics?.[0]?.subject_id ?? null;
 
-  const { data: existingMastery } = topicIds.length
+  const { data: existingMastery, error: masteryError } = topicIds.length
     ? await db
         .from('topic_mastery')
         .select('topic_id, mastery_score')
         .eq('user_id', userId)
         .in('topic_id', topicIds)
-    : { data: [] };
+    : { data: [], error: null };
+  if (masteryError) throw masteryError;
 
   const prevMap = new Map(
     (existingMastery ?? []).map((m) => [m.topic_id, Number(m.mastery_score ?? 0)]),
@@ -543,8 +545,36 @@ export async function recordQuizOrBattleMasteryFeedback(
     };
   });
 
+  // Claim the event before touching mastery, so two finishes at the same moment cannot both apply it.
+  const { data: claimed, error: claimError } = await db
+    .from('quiz_mastery_events')
+    .upsert(
+      {
+        user_id: userId,
+        source_kind: sourceKind,
+        source_ref: sourceRef,
+        subject_id: resolvedSubjectId,
+        score,
+        total,
+        weak_topic_ids: weakTopicIds,
+        replanned: false,
+      },
+      { onConflict: 'user_id,source_kind,source_ref', ignoreDuplicates: true },
+    )
+    .select('id')
+    .maybeSingle();
+  if (claimError) throw claimError;
+  if (!claimed) return { recorded: false, replanned: false };
+
   if (upserts.length) {
-    await db.from('topic_mastery').upsert(upserts, { onConflict: 'user_id,topic_id' });
+    const { error: upsertError } = await db
+      .from('topic_mastery')
+      .upsert(upserts, { onConflict: 'user_id,topic_id' });
+    if (upsertError) {
+      // Give the claim back so a repeated finish can still record it.
+      await db.from('quiz_mastery_events').delete().eq('id', claimed.id);
+      throw upsertError;
+    }
   }
 
   let replanned = false;
@@ -564,16 +594,9 @@ export async function recordQuizOrBattleMasteryFeedback(
     }
   }
 
-  await db.from('quiz_mastery_events').insert({
-    user_id: userId,
-    source_kind: sourceKind,
-    source_ref: sourceRef,
-    subject_id: resolvedSubjectId,
-    score,
-    total,
-    weak_topic_ids: weakTopicIds,
-    replanned,
-  });
+  if (replanned) {
+    await db.from('quiz_mastery_events').update({ replanned }).eq('id', claimed.id);
+  }
 
   return { recorded: true, replanned, weakTopicIds };
 }
