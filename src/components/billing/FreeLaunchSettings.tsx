@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import { FREE_LAUNCH_PRESETS, freeLaunchExpiry, freeLaunchStatus } from '@/lib/billing/free-launch.mjs';
 
 type Campaign = {
@@ -111,7 +112,7 @@ export default function FreeLaunchSettings() {
     </div>
     {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
     {notice && <p role="status" className="text-sm text-[var(--accent-text)]">{notice}</p>}
-    {!data && !error && <p role="status" className="text-sm">Loading Free Launch settings…</p>}
+    {!data && !error && <Shimmer label="Loading Free Launch settings…" />}
     {data && <>
       <div className={panel + ' grid gap-2 sm:grid-cols-3'}>
         <div><p className="text-xs text-[var(--text-2)]">Status</p><p className="font-semibold">{status}</p></div>

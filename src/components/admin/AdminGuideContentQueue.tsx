@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import { Check, Pencil, Pin, RefreshCw, Sparkles, X } from 'lucide-react';
 
 interface DocSectionsDraft {
@@ -186,7 +187,7 @@ export function AdminGuideContentQueue({
         </div>
       </div>
 
-      {loading && <p className="text-sm text-[var(--text-2)]">Loading queues…</p>}
+      {loading && <Shimmer label="Loading queues…" />}
 
       {!loading && queue === 'docExplanations' && (
         <div className="space-y-4">

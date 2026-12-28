@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import Link from 'next/link';
 import {
   BookOpen,
@@ -1208,6 +1209,7 @@ export function LockieSessionChat({
                 <p className="mt-3 text-sm font-medium text-[var(--text-2)]">
                   Waking Lockie up, one sec ☕
                 </p>
+                <Shimmer kind="cards" label="Loading your subjects…" className="mt-6 max-w-6xl" />
               </div>
             ) : isStoryView ? (
               /* Calm Story-Game Guide Home */
@@ -2032,7 +2034,7 @@ export function LockieSessionChat({
                   </div>
 
                   {historyLoading ? (
-                    <p className="text-xs text-[var(--text-2)]">Loading saved sessions...</p>
+                    <Shimmer label="Loading saved sessions…" />
                   ) : sessionHistory.length === 0 ? (
                     <p className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-4 text-xs text-[var(--text-2)]">
                       No saved Lockie sessions yet. Start any topic to save your progress automatically.

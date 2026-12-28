@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import { AlertTriangle, Check, Play, RefreshCw, ShieldAlert, Trash2, X } from 'lucide-react';
 import { useAdminSemester } from './AdminSemesterContext';
 
@@ -390,7 +391,7 @@ export function AdminGuideSessionsPanel({
               </div>
             </div>
           ) : (
-            <p className="text-xs text-[var(--text-2)]">Loading session stats...</p>
+            <Shimmer label="Loading session stats…" />
           )}
           <button
             type="button"

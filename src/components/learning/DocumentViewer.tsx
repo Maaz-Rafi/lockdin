@@ -1,5 +1,6 @@
 'use client';
 import Image from 'next/image';
+import { Shimmer } from '@/components/ui/Shimmer';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
@@ -603,12 +604,9 @@ export function DocumentViewer({
                 wide={word === 'slide'} label={`${Word} %n of ${manifest.title}`} load={loadSlide} onPage={setPage} />
             )}
             {loading && !(stack && manifest) && (
-              <p
-                role="status"
-                className={`${displayed ? 'p-1' : 'p-10'} text-center text-sm text-[var(--text-2)]`}
-              >
-                Loading preview…
-              </p>
+              displayed
+                ? <p role="status" className="p-1 text-center text-sm text-[var(--text-2)]">Loading preview…</p>
+                : <Shimmer label="Loading preview…" kind="chat" className="p-6" />
             )}
             {error && !(stack && manifest) && (
               <div

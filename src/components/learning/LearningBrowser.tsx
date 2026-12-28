@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import Link from 'next/link';
 import {
   Archive,
@@ -218,9 +219,7 @@ export function LearningBrowser({
           </div>
         </header>
         {loading && (
-          <p role="status" className="text-sm text-[var(--text-2)]">
-            Loading learning content…
-          </p>
+          <Shimmer label="Loading learning content…" kind="cards" rows={6} />
         )}
         {error && (
           <p role="alert" className="text-sm text-[var(--danger)]">

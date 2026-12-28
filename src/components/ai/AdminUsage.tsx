@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import { usageLines } from './admin-usage.mjs';
 
 type Usage = {
@@ -77,7 +78,7 @@ export function AdminUsage() {
           </label>
         </div>
         {error && <p role="alert" className="rounded-lg bg-[var(--danger-soft)] p-3 text-sm text-[var(--danger-text)]">{error}</p>}
-        {!data && !error && <p role="status" className="text-sm text-[var(--text-2)]">Loading…</p>}
+        {!data && !error && <Shimmer label="Loading AI usage…" />}
         {data && lines && (
           <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             {[

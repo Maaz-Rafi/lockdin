@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import { CommunityMedia } from './Media';
 import { AdminActivitySection } from '@/components/admin/AdminActivitySection';
 import { asText, button, card, field, hubFetch, Label, primary } from './ui';
@@ -53,7 +54,7 @@ export function Management({admin}:{admin:boolean}) {
       <button className={button} disabled={busy} onClick={()=>{setError('');void refresh();}}>Refresh</button></div>
     {error&&<p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
     {status&&<p role="status" className="text-sm text-[var(--accent-text)]">{status}</p>}
-    {!info&&!error&&<p role="status">Loading Community Management…</p>}
+    {!info&&!error&&<Shimmer label="Loading Community Management…" />}
     {info&&<>
       {info.usage&&<dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
         {Object.entries({'Channels':info.usage.channels,'Study Rooms':info.usage.rooms,'Messages':info.usage.messages,
@@ -115,7 +116,7 @@ function ReportPanel({id,api,info,busy,save,onClose}:{id:string;api:string;info:
   return <article className={card+' min-w-0 space-y-3'}>
     <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{space?.name??'Reported item'}</h2><button className={button} onClick={onClose}>Close report</button></div>
     {error&&<p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
-    {!report&&!error&&<p>Loading report…</p>}
+    {!report&&!error&&<Shimmer label="Loading report…" kind="text" />}
     {report&&<>
       <p className="text-sm">{space?.kind==='room'?(space.visibility==='private'?'Private Study Room':'Public Study Room'):'Channel'} · {report.reason} · {report.status}</p>
       {report.details&&<p className="whitespace-pre-wrap break-words text-sm text-[var(--text-2)]">{report.details}</p>}
@@ -228,7 +229,7 @@ function ArchivedChannel({id,api}:{id:string;api:string}) {
   return <section className={card+' grid gap-2'}>
     <h2 className="font-semibold">Recent archived messages</h2>
     {error&&<p role="alert">{error}</p>}
-    {!messages&&!error&&<p role="status">Loading history…</p>}
+    {!messages&&!error&&<Shimmer label="Loading history…" />}
     {messages?.length===0&&<p>No messages in this channel.</p>}
     {messages?.map(message=><p key={message.id} className="whitespace-pre-wrap break-words text-sm">{message.body||'Attachment or Vault reference'}</p>)}
   </section>;

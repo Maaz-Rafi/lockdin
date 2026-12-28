@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import { Heart, MessageCircle, Plus, Trophy } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { PageShell } from '@/components/layout/PageShell';
@@ -178,7 +179,7 @@ function CommunityFeedView({ kind, linkedId }: { kind: 'topper' | 'doubt'; linke
           <button key={value} aria-pressed={filter === value} className={filter === value ? primary : action}
             onClick={() => { setFilter(value); setPage(0); setActive(null); }}>{label}</button>)}</div>
       </div>}
-      {loading && !posts.length && <p role="status">Loading {topper ? 'advice' : 'doubts'}…</p>}
+      {loading && !posts.length && <Shimmer label={topper ? 'Loading advice…' : 'Loading doubts…'} />}
       {!loading && !posts.length && !error && <p className="text-sm text-[var(--text-2)]">{topper ? 'No advice has been published.' : 'No doubts match this view.'}</p>}
       {posts.map(post => <article key={post.id} className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5">
         <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--accent-text)]">
@@ -226,7 +227,7 @@ function CommunityFeedView({ kind, linkedId }: { kind: 'topper' | 'doubt'; linke
           <button type="button" className={action + ' text-[var(--danger-text)]'} disabled={busy} onClick={() => void deleteDoubt(post)}>Delete doubt</button>
         </div>}
         {active === post.id && <div className="space-y-3 border-t border-[var(--line)] pt-4">
-          {loadedThread !== post.id ? <p role="status">Loading discussion…</p> :
+          {loadedThread !== post.id ? <Shimmer label="Loading discussion…" kind="text" /> :
             replies.filter(reply => !reply.parent_id).map(reply => <div className="space-y-2" key={reply.id}>
               {renderReply(post, reply)}
               {replies.filter(child => child.parent_id === reply.id).map(child => <div key={child.id} className="ml-5 border-l border-[var(--line)] pl-3">{renderReply(post, child)}</div>)}

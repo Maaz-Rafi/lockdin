@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import { learningRequest } from '@/components/learning/use-learning';
 
 type Advice = { id: string; title: string; content: string; display_name: string; status: string };
@@ -49,7 +50,7 @@ export default function AdminToppersPage() {
   return <section className="space-y-4">
     <h1 className="text-2xl font-bold">Topper’s Corner</h1>
     {error && <p role="alert" className="text-[var(--danger)]">{error}</p>}
-    {!posts && !error && <p role="status">Loading advice…</p>}
+    {!posts && !error && <Shimmer label="Loading advice…" />}
     {posts?.length === 0 && !nextCursor && <p>No advice posts to review.</p>}
     {posts?.map(post => <article key={post.id} className="space-y-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
       <h2 className="font-semibold">{post.title}</h2><p className="text-xs text-[var(--accent-text)]">{post.display_name} · {post.status}</p>

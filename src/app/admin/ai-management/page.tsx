@@ -1,6 +1,7 @@
 'use client';
 
 import { AcademicEvaluation } from '@/components/ai/AcademicEvaluation';
+import { Shimmer } from '@/components/ui/Shimmer';
 import { AdminUsage } from '@/components/ai/AdminUsage';
 import { AdminActivitySection } from '@/components/admin/AdminActivitySection';
 import { StudentAllowance, type Allowance } from '@/components/ai/StudentAllowance';
@@ -102,7 +103,7 @@ export default function AIManagement() {
       className={button+(tab===name?' text-[var(--accent-text)]':'')} aria-pressed={tab===name} onClick={()=>setTab(name)}>{name}</button>)}</nav>
     {error&&<p role="alert" className="text-red-300">{error}</p>}
     {message&&<p role="status" className="text-[var(--accent-text)]">{message}</p>}
-    {!data&&!error&&<p role="status">Loading AI controls…</p>}
+    {!data&&!error&&<Shimmer label="Loading AI controls…" kind="cards" />}
     {data&&draft&&<>
       {tab==='Overview'&&<div className="space-y-6">
         <AdminActivitySection

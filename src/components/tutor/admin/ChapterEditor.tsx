@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import { ArrowDown, ArrowLeft, ArrowUp, LoaderCircle, Play, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { MAX_BEATS, MOODS } from '@/lib/tutor/lesson.mjs';
 import type { Beat, Lesson, Question, TutorSession } from '@/lib/tutor/types';
@@ -127,7 +128,7 @@ export function ChapterEditor({ unitId, fontClass, onBack }: { unitId: string; f
   return (
     <main className="mx-auto w-full max-w-6xl space-y-4 p-4 md:p-6">
       <button type="button" className={button} disabled={Boolean(busy)} onClick={() => void run('back', async () => { await saveDraft(); onBack(); return ''; })}><ArrowLeft size={16} aria-hidden="true" /> All chapters</button>
-      {!data && !error && <p className="flex items-center gap-2 text-sm"><LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> Loading the chapter…</p>}
+      {!data && !error && <Shimmer label="Loading the chapter…" rows={5} />}
       {data && (
         <header className={`${box} flex flex-wrap items-center justify-between gap-3`}>
           <div>

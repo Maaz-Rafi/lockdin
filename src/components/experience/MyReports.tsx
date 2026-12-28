@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { Shimmer } from '@/components/ui/Shimmer';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { feedbackCategories, feedbackStatuses, type FeedbackReport } from '@/lib/experience/shared';
@@ -23,7 +24,7 @@ function Reports() {
   return <>
     {id && <Link className={buttonClass} href="/feedback">Back to My Reports</Link>}
     <ErrorMessage text={error} />
-    {!data && !error && <p role="status">Loading reports…</p>}
+    {!data && !error && <Shimmer label="Loading reports…" />}
     {data?.reports.length === 0 && <p>You haven’t submitted any reports.</p>}
     {data?.reports.map(report => <article className={panelClass} key={report.id}>
       <div className="flex flex-wrap items-start justify-between gap-2">

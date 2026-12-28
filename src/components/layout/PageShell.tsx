@@ -21,9 +21,11 @@ interface PageShellProps {
   fill?: boolean;
   /** Scrolls normally, but the page draws right up to the edges. */
   bleed?: boolean;
+  /** Only the frame, for while the page is on its way: no requests, no pop-ups. */
+  placeholder?: boolean;
 }
 
-function PageShellInner({ children, workspace = false, fill = false, bleed = false }: PageShellProps) {
+function PageShellInner({ children, workspace = false, fill = false, bleed = false, placeholder = false }: PageShellProps) {
   const pathname = usePathname();
   const [drawerPath, setDrawerPath] = useState<string>();
   const mobileMenuOpen = drawerPath === pathname;
@@ -45,8 +47,8 @@ function PageShellInner({ children, workspace = false, fill = false, bleed = fal
       {/* Main content column */}
       <div className="flex-1 flex flex-col min-w-0 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
         <Navbar key={pathname} onMobileMenuOpen={() => setMobileMenuOpen(true)} />
-        <SemesterRolloutNotice />
-        <LaunchBanner />
+        {!placeholder && <SemesterRolloutNotice />}
+        {!placeholder && <LaunchBanner />}
         <main
           id="main-content"
           className={
@@ -65,13 +67,14 @@ function PageShellInner({ children, workspace = false, fill = false, bleed = fal
 
       {/* Mobile bottom nav */}
       <MobileNav drawerOpen={mobileMenuOpen} setDrawerOpen={setMobileMenuOpen} />
-      <FloatingLockieAssistant />
-      <UnlockOverlay />
+      {!placeholder && <FloatingLockieAssistant />}
+      {!placeholder && <UnlockOverlay />}
     </div>
   );
 }
 
 export function PageShell(props: PageShellProps) {
+  if (props.placeholder) return <PageShellInner {...props} />;
   return (
     <MembershipIdentityProvider>
       <PageShellInner {...props} />

@@ -314,6 +314,25 @@ a {
   }
 }
 
+/* Loading shapes: a warm light sweeps across them. They wait a moment, so fast pages never flash. */
+.shimmer {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+.shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 25%, color-mix(in srgb, var(--accent) 26%, var(--surface-3)) 50%, transparent 75%);
+  transform: translateX(-100%);
+  animation: shimmerSweep 1.5s ease-in-out infinite;
+}
+.shimmer-in { animation: shimmerIn 180ms ease-out 120ms both; }
+@keyframes shimmerSweep { to { transform: translateX(100%); } }
+@keyframes shimmerIn { from { opacity: 0; } to { opacity: 1; } }
+
 @media (prefers-reduced-motion: no-preference) {
   .motion-press {
     transition: transform var(--dur-press) var(--ease-out-crisp);

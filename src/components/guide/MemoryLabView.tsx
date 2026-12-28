@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import { BrainCircuit, Search, Sparkles } from 'lucide-react';
 import { GuideMarkdown } from './GuideMarkdown';
 import { SaveCardsButton } from './LockieCards';
@@ -216,9 +217,7 @@ export function MemoryLabView() {
           </div>
 
           {loading ? (
-            <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-8 text-center text-sm text-[var(--text-muted)]">
-              Loading the good stuff…
-            </div>
+            <Shimmer label="Loading the good stuff…" kind="cards" rows={6} />
           ) : loadError ? (
             <div role="alert" className="rounded-2xl border border-[var(--danger)]/40 bg-[var(--danger-soft)] p-6 text-center space-y-3">
               <p className="text-sm text-[var(--text)]">{loadError}</p>

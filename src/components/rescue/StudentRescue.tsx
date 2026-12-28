@@ -1,5 +1,6 @@
 'use client';
 import { ReportIssue } from '@/components/experience/ReportIssue';
+import { Shimmer } from '@/components/ui/Shimmer';
 import { useCallback,useEffect,useRef,useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -166,7 +167,7 @@ export function RescueKit({preview=false}:{preview?:boolean}){
         onClick={()=>{if(s.id===subject)return;setSubject(s.id);setData({...data,content:undefined,chapters:undefined,notes:undefined,papers:undefined,checks:undefined,history:undefined});setAudio(false);setExam(undefined);setError('');
           if(!preview)history.replaceState(null,'','?subject='+s.id);}}>{s.name} ({s.code})</button>)}
     </nav>:null}
-    {loading&&<section className={card} role="status">Loading Rescue Kit…</section>}
+    {loading&&<Shimmer label="Loading Rescue Kit…" kind="cards" />}
     {!preview&&!loading&&!data?.subjects.length&&<section className={card+' space-y-2'}>
       <h2 className="type-card-title text-[var(--text)]">{state==='scheduled'?'Rescue Mode Activates Soon':state==='closed'?'The revision window has closed':state==='disabled'?'Rescue Kit is currently unavailable':'No Rescue subjects are available yet'}</h2>
       <p className="text-sm text-[var(--text-2)]">{state==='open'?'An administrator has not enabled any subjects with published revision content for this window.':'Rescue Kit brings revision materials and practice exams together during scheduled exam windows.'}</p>
@@ -436,7 +437,7 @@ export function WrittenExam({id,subject}:{id:string;subject:string}){
   return <main className="mx-auto max-w-6xl space-y-4 p-4 sm:p-6">
     <Link className={button} href={back}>Back to Rescue Kit</Link>
     {error&&<p role="alert" className="text-[var(--danger)]">{error} <button className={button} onClick={()=>{if(!unsaved.current||confirm('Reload the last saved answers? Unsaved changes in this tab will be lost.'))void load();}}>Reload</button></p>}
-    {!a||!p?<p role="status">{error?'Attempt unavailable.':'Loading exam…'}</p>:<>
+    {!a||!p?error?<p role="status">Attempt unavailable.</p>:<Shimmer label="Loading exam…" />:<>
       <header className={card+' sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3'}>
         <div><h1 className="text-xl font-bold">{p.title}</h1><p className="text-sm">{p.marks} marks · Attempt {a.attempt_no}</p></div>
         {a.state!=='submitted'&&<div className="flex flex-wrap items-center gap-2">

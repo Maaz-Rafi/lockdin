@@ -1,6 +1,7 @@
 'use client';
 
 import { Suspense, useEffect, useRef, useState } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowRight, Bell, Loader2, Lock } from 'lucide-react';
@@ -23,7 +24,7 @@ type Feedback = { choice: number; correctAnswer: number; explanation: string; so
 type Completion = { score: number; total: number; xp: number };
 
 export default function QuizArenaPage() {
-  return <Suspense fallback={<p>Loading Quiz Arena…</p>}><QuizArena /></Suspense>;
+  return <Suspense fallback={<Shimmer label="Loading Quiz Arena…" kind="cards" className="p-6" />}><QuizArena /></Suspense>;
 }
 
 function QuizArena() {

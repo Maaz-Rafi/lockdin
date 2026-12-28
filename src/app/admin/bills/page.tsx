@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import { Plus } from 'lucide-react';
 import { adminBills, type Bill, type Bills } from '@/components/admin/bills';
 import { Prepaid } from '@/components/admin/Prepaid';
@@ -74,7 +75,7 @@ export default function BillsPage() {
       </header>
       {error && <p role="alert" className="rounded-lg bg-[var(--danger-soft)] p-3 text-sm text-[var(--danger-text)]">{error}</p>}
       <p role="status" className="text-sm text-[var(--success-text)]">{note}</p>
-      {!data && !error && <p className="text-sm">Loading bills…</p>}
+      {!data && !error && <Shimmer label="Loading bills…" kind="cards" />}
 
       {data && (
         <>

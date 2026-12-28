@@ -58,7 +58,7 @@ export function SlideExplanation({ resourceId, page, word, asked, onWholeFile }:
   if (!current) return (
     <div role="status" className="space-y-2.5 py-2">
       <p className="text-[15px] text-[var(--text-2)]">{wanted ? `Reading ${word} ${page} for you…` : 'One second…'}</p>
-      {[80, 100, 65].map((width) => <div key={width} className="h-3 rounded bg-[var(--surface-3)] motion-safe:animate-pulse" style={{ width: `${width}%` }} />)}
+      {[80, 100, 65].map((width) => <div key={width} className="shimmer h-3" style={{ width: `${width}%` }} />)}
     </div>
   );
   if (current.error) {

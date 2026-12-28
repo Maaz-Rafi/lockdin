@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { Shimmer } from '@/components/ui/Shimmer';
 import {useEffect,useState} from 'react';
 import {button,card,hubFetch} from '@/components/hub/ui';
 import { AdminActivitySection } from '@/components/admin/AdminActivitySection';
@@ -30,7 +31,7 @@ export default function AdminBattles(){
       features={['battle_arena']}
       compact
     />
-    {rooms===null&&!error&&<p role="status" className="text-xs text-[var(--text-2)]">Loading saved battles…</p>}
+    {rooms===null&&!error&&<Shimmer label="Loading saved battles…" />}
     {rooms?.length===0&&<p className={card}>No saved battles yet.</p>}
     {rooms?.map(room=><article key={room.id} className={card+' grid gap-1'}>
       <h2 className="font-semibold">{room.subjects?.name??'Subject'}</h2>

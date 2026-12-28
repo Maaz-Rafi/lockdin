@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { Shimmer } from '@/components/ui/Shimmer';
 import { useEffect, useState, type FormEvent } from 'react';
 import { type IntroductionStep } from '@/lib/experience/shared';
 import { buttonClass, controlClass, ErrorMessage, Field, jsonRequest, panelClass, primaryClass, requestData } from './ui';
@@ -42,7 +43,7 @@ export default function IntroductionSettings() {
   return <section className={panelClass}>
     <h2 className="text-lg font-bold">Onboarding Settings</h2>
     <ErrorMessage text={error} />
-    {!settings && !error && <p role="status">Loading onboarding settings…</p>}
+    {!settings && !error && <Shimmer label="Loading onboarding settings…" />}
     {settings && <form onSubmit={submit} className="space-y-4">
       <label className="inline-flex min-h-11 items-center gap-3">
         <input type="checkbox" checked={settings.enabled} onChange={event => setSettings({ ...settings, enabled: event.target.checked })} />

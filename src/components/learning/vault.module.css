@@ -17,10 +17,6 @@
 .find input::-webkit-search-cancel-button { display: none; }
 .find button { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; }
 .note { margin-top: 16px; color: var(--danger-text); }
-.wait { display: grid; gap: 12px; margin-top: 40px; }
-.wait i { height: 66px; border-radius: 16px; background: var(--surface); animation: breathe 1.2s infinite alternate ease-in-out; }
-@keyframes breathe { to { opacity: 0.45; } }
-
 /* Lockie stands on the folder */
 .lockie { position: relative; z-index: 3; display: flex; align-items: flex-end; justify-content: flex-end; gap: 16px; height: 112px; padding-right: 20px; pointer-events: none; }
 .lockie img { flex: none; width: auto; height: 142px; margin-bottom: -54px; transform: scaleX(-1); }
@@ -133,4 +129,3 @@
   .slides button { padding: 13px 16px; font-size: 15px; }
   .slides small { color: var(--accent-text); font-size: 13.5px; font-weight: 600; }
 }
-@media (prefers-reduced-motion: reduce) { .wait i { animation: none; } }

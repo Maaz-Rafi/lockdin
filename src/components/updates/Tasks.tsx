@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import { ArrowDown, ArrowUp, CheckSquare } from 'lucide-react';
 import { asText, button, card, field, hubFetch, Label, primary } from '@/components/hub/ui';
 import { kolkataDate, type Task } from '@/lib/student-updates';
@@ -180,7 +181,7 @@ export function Tasks({ subjects, variant = 'full' }: { subjects: Subject[]; var
           {error}
         </p>
       )}
-      {!tasks && !error && <p className="text-sm text-[var(--text-2)]">Loading tasks...</p>}
+      {!tasks && !error && <Shimmer label="Loading tasks…" />}
       {tasks && !visible.length && <p className="text-sm text-[var(--text-2)]">Nothing due. Suspicious.</p>}
 
       {visible.length > 0 && (

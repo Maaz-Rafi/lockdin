@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import { SubscriptionManager } from '@/components/learning/SubscriptionManager';
 import { useAdminSemester } from '@/components/admin/AdminSemesterContext';
 import { StudentAvatar } from '@/components/ui/StudentAvatar';
@@ -94,7 +95,7 @@ export default function AdminUsersPage() {
     )}
     <button onClick={() => { setLoading(true); setError(''); void load(); }} disabled={loading || saving !== null} className="p-2 rounded border border-[var(--line)]">Refresh students</button>
     {error && <p role="alert" className="text-sm text-[var(--danger-text)]">{error}</p>}
-    {loading ? <p role="status">Loading students…</p> : !error && !users.length ? <p>No activity yet — no students have signed in.</p> : null}
+    {loading ? <Shimmer label="Loading students…" rows={6} /> : !error && !users.length ? <p>No activity yet — no students have signed in.</p> : null}
     {!!users.length && <div className="overflow-x-auto"><table className="w-full text-left text-sm">
       <thead><tr><th className="p-3">Student</th><th className="p-3">Batch</th><th className="p-3">Status</th><th className="p-3">Action</th></tr></thead>
       <tbody>{users.map(user => <tr key={user.id} className="border-t border-[var(--line)]">

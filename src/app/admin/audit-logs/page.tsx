@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import {
   ScrollText,
   ShieldCheck,
@@ -296,9 +297,7 @@ export default function AdminAuditLogsPage() {
       {/* Results Container */}
       <div className="p-4 sm:p-6 rounded-2xl bg-[var(--surface)] border border-[var(--line)] space-y-4 shadow-xl">
         {loading && (
-          <p role="status" className="text-xs text-[var(--text-2)] py-6 text-center">
-            Loading audit records…
-          </p>
+          <Shimmer label="Loading audit records…" rows={6} />
         )}
 
         {!loading && !error && data && data.items.length === 0 && (

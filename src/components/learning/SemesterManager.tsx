@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import Link from 'next/link';
 import {
   Archive,
@@ -429,7 +430,7 @@ export function SemesterManager() {
         </section>
       )}
 
-      {loading && <p role="status" className="text-sm text-[var(--text-2)]">Loading academic semesters…</p>}
+      {loading && <Shimmer label="Loading academic semesters…" />}
 
       {data && (
         <>

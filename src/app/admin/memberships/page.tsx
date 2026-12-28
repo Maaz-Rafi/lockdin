@@ -2,6 +2,7 @@
 'use client';
 
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import { formatDate, formatPrice, type Plan, type Purchase } from '@/lib/billing/types';
 
 const sections = ['Overview', 'Plans', 'Launch Campaign', 'Promotions', 'Coupon Codes', 'Subscribers', 'Payments', 'Access Management', 'Analytics', 'Audit History'] as const;
@@ -123,7 +124,7 @@ export default function MembershipAdmin() {
     </nav>
     {error && <p role="alert" className="text-red-300">{error}</p>}
     {notice && <p role="status" className="text-[var(--accent)]">{notice}</p>}
-    {!data && !error && <p role="status">Loading membership records…</p>}
+    {!data && !error && <Shimmer label="Loading membership records…" rows={5} />}
     {!data && error && <button className={button} onClick={() => {
       setError(''); void load(page, period).then(setData).catch(reason => setError(reason.message));
     }}>Try again</button>}

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import Link from 'next/link';
 import {
   CheckCircle2,
@@ -536,9 +537,7 @@ export function GuideWorkspace() {
 
         {/* Tab Panels */}
         {loading ? (
-          <div className="h-48 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-sm text-[var(--text-2)]">
-            Loading your study guide…
-          </div>
+          <Shimmer label="Loading your study guide…" />
         ) : tab === 'missions' ? (
           <section aria-label="Today's study missions" className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">

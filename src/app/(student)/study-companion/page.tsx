@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, Suspense } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -563,7 +564,7 @@ function StudyCompanionContent() {
           sources={<>
             {historyOpen && <section className="space-y-2 border-b border-[var(--line)] p-3" aria-label="Chat history">
               <h2 className="text-xs font-semibold">Chat history</h2>
-              {historyBusy && <p role="status" className="text-xs text-[var(--text-2)]">Loading conversations…</p>}
+              {historyBusy && <Shimmer label="Loading conversations…" kind="text" />}
               {!historyBusy && !historyRows.length && <p className="text-xs text-[var(--text-2)]">No saved conversations yet.</p>}
               <ul className="max-h-52 space-y-1 overflow-y-auto">
                 {historyRows.map(row => <li key={row.id}>
@@ -1160,7 +1161,7 @@ function StudyCompanionContent() {
 
 export default function StudyCompanionPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[var(--bg)]" />}>
+    <Suspense fallback={<Shimmer label="Opening the study companion…" kind="chat" className="p-6" />}>
       <StudyCompanionContent />
     </Suspense>
   );

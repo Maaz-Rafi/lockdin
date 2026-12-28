@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { Shimmer } from '@/components/ui/Shimmer';
 import { useEffect, useState, type FormEvent } from 'react';
 import { feedbackCategories, feedbackFeatures, feedbackStatuses, type FeedbackCategory, type FeedbackChange, type FeedbackReport } from '@/lib/experience/shared';
 import { studentDisplayName } from '@/lib/auth/display-name';
@@ -134,7 +135,7 @@ export default function StudentFeedbackAdmin() {
       {detail ? <UpdateReport key={detail.report.id + ':' + detail.report.revision} detail={detail} onSave={() => {
         setSaved(true);
         setRefresh(value => value + 1);
-      }} /> : !error && <p role="status">Loading report…</p>}
+      }} /> : !error && <Shimmer label="Loading report…" kind="text" />}
     </> : <>
       {counts && <section className={panelClass} aria-label="Feedback totals">
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -161,7 +162,7 @@ export default function StudentFeedbackAdmin() {
         </div>
         <button className={buttonClass}>Apply filters</button>
       </form>
-      {!listing && !error && <p role="status">Loading feedback…</p>}
+      {!listing && !error && <Shimmer label="Loading feedback…" />}
       {listing?.reports.length === 0 && <p>No reports match the selected filters.</p>}
       {!!listing?.reports.length && <div className="max-w-full overflow-x-auto rounded-xl border border-[var(--line)]" tabIndex={0} role="region" aria-label="Feedback reports">
         <table className="w-full min-w-[64rem] text-left text-sm">

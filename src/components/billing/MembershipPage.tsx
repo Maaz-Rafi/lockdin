@@ -1,6 +1,7 @@
 'use client';
 
 import Image from 'next/image';
+import { Shimmer } from '@/components/ui/Shimmer';
 import Link from 'next/link';
 import Script from 'next/script';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
@@ -214,7 +215,7 @@ export function MembershipPage({ account = false }: { account?: boolean }) {
 
       {account && <h1 className="mb-5">My Subscription</h1>}
       {!data && messages}
-      {!data && !error && <p role="status" className="text-[var(--text-2)]">One second…</p>}
+      {!data && !error && <Shimmer label="One second…" kind="page" />}
 
       {data && account && (
         <>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import { Plus, RefreshCw, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import {
@@ -770,9 +771,7 @@ export function MaterialManager() {
         </p>
       )}
       {!data && !error && (
-        <p role="status" className={muted}>
-          Loading materials…
-        </p>
+        <Shimmer label="Loading materials…" rows={5} />
       )}
       {target && data && (
         <section

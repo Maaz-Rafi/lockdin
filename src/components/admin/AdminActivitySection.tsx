@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import {
   Activity,
   AlertTriangle,
@@ -500,7 +501,7 @@ export function AdminActivitySection({
         </div>
 
         {loading && !data ? (
-          <p role="status" className="text-xs text-[var(--text-2)]">Loading activity records…</p>
+          <Shimmer label="Loading activity records…" />
         ) : featureScopeRows.length === 0 ? (
           <div className="rounded-xl border border-[var(--line)] bg-[var(--bg)] p-6 text-center text-xs text-[var(--text-2)]">
             No activity yet

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import { LoaderCircle, PenLine, Sparkles } from 'lucide-react';
 import { useAdminSemester } from '@/components/admin/AdminSemesterContext';
 import { ChapterEditor } from './ChapterEditor';
@@ -67,7 +68,7 @@ export function AdminTutor({ fontClass }: { fontClass: string }) {
         <p className="text-sm text-[var(--text-2)]">A chapter gets at most 7 topics of 5 to 7 minutes, with everything from your files and the syllabus inside them. Writing it costs roughly ₹5 to ₹15 once and takes about 5 to 15 minutes. You can close this page meanwhile. Premium students get every lesson, everyone else gets one free topic.</p>
       </header>
       {error && <p role="alert" className="rounded-lg bg-[var(--danger-soft)] p-3 text-sm text-[var(--danger-text)]">{error}</p>}
-      {!data && !error && <p className="flex items-center gap-2 text-sm text-[var(--text-2)]"><LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> Loading chapters…</p>}
+      {!data && !error && <Shimmer label="Loading chapters…" rows={5} />}
       {data && !data.writer && <p className={`${box} text-sm`}>OpenAI is not switched on for this server, so new lessons cannot be written yet.</p>}
       {data && <VoiceBox voices={data.voices} />}
       {data && !shown.length && (

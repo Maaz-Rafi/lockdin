@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback,useEffect,useState,type ReactNode } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import { button,card,field,hubFetch,primary } from '@/components/hub/ui';
 import { uploadBytes } from '@/components/hub/Media';
 import { RescueKit } from '@/components/rescue/StudentRescue';
@@ -292,7 +293,7 @@ export function RescueAdmin(){
     <h1 className="text-2xl font-bold">Last-Night Rescue Kit</h1>
     <nav className="flex flex-wrap gap-2" aria-label="Rescue Kit management">{tabs.map(name=><button key={name} className={tab===name?primary:button} onClick={()=>setTab(name)}>{name}</button>)}</nav>
     {status&&<p role="status">{status}</p>}
-    {tab==='Admin Preview'?<RescueKit preview/>:!info?<p>Loading Rescue Kit settings…</p>:<>
+    {tab==='Admin Preview'?<RescueKit preview/>:!info?<Shimmer label="Loading Rescue Kit settings…" />:<>
       {tab==='Overview'&&<div className="space-y-4">
         <section className={card+' space-y-2'}>
           <h2 className="font-bold">Portal · {portal}</h2>

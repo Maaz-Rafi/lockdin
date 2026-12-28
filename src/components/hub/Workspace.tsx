@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { Shimmer } from '@/components/ui/Shimmer';
 import { useSearchParams } from 'next/navigation';
 import { Bell, Hash, MessageSquare, PanelLeft, PanelRight, Search, Settings2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -108,7 +109,7 @@ export function Workspace() {
       <div className="mt-3 flex gap-2">{/subscri/i.test(blocked.message)&&<Link href="/subscription-required" className={primary}>View subscription access</Link>}
         <button className={button} onClick={()=>void refresh()}>Check access</button></div>
     </section>}
-    {!overview&&!blocked&&!error&&<p role="status" className="text-sm text-[var(--text-2)]">Loading Community…</p>}
+    {!overview&&!blocked&&!error&&<Shimmer label="Loading Community…" kind="chat" />}
     {overview&&<>
       <nav className="grid grid-cols-3 gap-1 xl:hidden" aria-label="Community panels">
         {views.map(([view,label,Icon])=><button className={button+' flex items-center justify-center gap-1'} key={view} aria-pressed={mobile===view} onClick={()=>setMobile(view)}><Icon size={14}/>{label}</button>)}
@@ -317,7 +318,7 @@ function DiscussionPanel({space,overview,change,refresh,markRead,activity,mobile
       {error&&<p className="px-3 pt-2 text-sm text-[var(--danger)]" role="alert">{error}</p>}
       <ul ref={list} className="min-h-[14rem] flex-1 space-y-1 overflow-y-auto p-3 max-xl:max-h-[58dvh]" aria-label="Messages">
         {(olderCursor??discussion?.cursor)&&<li><button className={button} disabled={loadingMore} onClick={()=>void more()}>{loadingMore?'Loading…':'Load earlier messages'}</button></li>}
-        {!discussion&&!error&&<li className="text-sm text-[var(--text-2)]">Loading messages…</li>}
+        {!discussion&&!error&&<li><Shimmer label="Loading messages…" kind="chat" /></li>}
         {discussion&&messages.length===0&&<li className="text-sm text-[var(--text-2)]">{query?'No messages match your search.':anchor?'This message is unavailable.':'No messages here yet.'}</li>}
         {messages.map(message=><ChatMessage key={message.id} space={space} message={message}
           reply={messages.find(item=>item.id===message.parent_id)} highlight={message.id===anchor} onReply={()=>setReply(message)}

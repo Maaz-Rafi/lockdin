@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import Link from 'next/link';
 import {
   Users,
@@ -300,7 +301,7 @@ export default function AdminOverviewPage() {
         </div>
 
         {loading ? (
-          <p role="status" className="text-xs text-[var(--text-2)]">Loading concurrent student snapshots…</p>
+          <Shimmer label="Loading live student numbers…" />
         ) : !data?.presence || !data.presence.available ? (
           <div className="rounded-xl border border-[var(--line)] bg-[var(--bg)] p-4 text-xs text-[var(--text-2)]">
             {data?.availability?.presence === 'missing_table'
@@ -463,7 +464,7 @@ export default function AdminOverviewPage() {
             </div>
 
             {loading ? (
-              <p role="status" className="text-xs text-[var(--text-2)]">Loading subject breakdown…</p>
+              <Shimmer label="Loading subject breakdown…" />
             ) : !data ? (
               <p className="text-xs text-[var(--text-2)]">Subject question counts unavailable.</p>
             ) : !data.questionBank.available ? (

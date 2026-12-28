@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import { History, RotateCcw, Upload } from 'lucide-react';
 import { Lockie, type LockieState } from '@/components/guide/Lockie';
 import { LOCKIE_CANONICAL_STATES } from '@/lib/guide/lockie.mjs';
@@ -115,7 +116,7 @@ export function AdminGuideAvatarPanel({
   };
 
   if (!config) {
-    return <p className="text-sm text-[var(--text-2)]">Loading Lockie avatar controls…</p>;
+    return <Shimmer label="Loading Lockie avatar controls…" />;
   }
 
   return (

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import Link from 'next/link';
 import { Crown, Medal, Swords, Users } from 'lucide-react';
 import { studentDisplayName } from '@/lib/auth/display-name';
@@ -107,9 +108,7 @@ export default function LeaderboardPage() {
             {error}
           </p>
         ) : rows === null ? (
-          <p role="status" className="text-sm text-[var(--text-2)]">
-            Loading leaderboard…
-          </p>
+          <Shimmer label="Loading leaderboard…" rows={6} />
         ) : !rows.length ? (
           <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 text-center space-y-2">
             <p className="text-sm text-[var(--text-2)]">No public XP scores yet — take a quiz or challenge friends!</p>

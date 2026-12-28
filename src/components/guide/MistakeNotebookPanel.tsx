@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import { BookOpen, CheckCircle2, RefreshCw, X } from 'lucide-react';
 
 interface MistakeItem {
@@ -141,7 +142,7 @@ export function MistakeNotebookPanel() {
       ) : null}
 
       {error && <p role="alert" className="text-sm text-[var(--danger-text)]">{error}</p>}
-      {loading && <p className="text-sm text-[var(--text-2)]">Loading mistakes…</p>}
+      {loading && <Shimmer label="Loading mistakes…" />}
 
       {!loading && items.length === 0 ? (
         <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 text-sm text-[var(--text-2)] flex items-center gap-2">

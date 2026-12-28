@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import { Archive, Edit2, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { learningRequest } from './use-learning';
 import { SyllabusDocumentEditor } from './SyllabusDocumentEditor';
@@ -745,7 +746,7 @@ export function LearningManager({
           </button>
         </form>
       )}
-      {loading && <p role="status">Loading records…</p>}
+      {loading && <Shimmer label="Loading records…" rows={5} />}
       {form && (
         <form
           onSubmit={save}

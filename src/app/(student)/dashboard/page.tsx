@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import Link from 'next/link';
 import {
   Archive,
@@ -531,11 +532,7 @@ export default function DashboardPage() {
           </div>
 
           {loading && !learning ? (
-            <div className="space-y-3" role="status">
-              <div className="h-12 w-full rounded-xl bg-[var(--surface-3)]" />
-              <div className="h-12 w-full rounded-xl bg-[var(--surface-3)]" />
-              <div className="h-12 w-full rounded-xl bg-[var(--surface-3)]" />
-            </div>
+            <Shimmer label="Loading your subjects…" />
           ) : error && !learning ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] p-4" role="alert">
               <p className="text-sm text-[var(--text-2)]">That didn&apos;t load. Try again?</p>

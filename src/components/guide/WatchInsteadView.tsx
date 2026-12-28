@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { Shimmer } from '@/components/ui/Shimmer';
 import { ExternalLink, PlayCircle, Search, Video } from 'lucide-react';
 
 interface VideoItem {
@@ -150,9 +151,7 @@ export function WatchInsteadView() {
         )}
 
         {loading ? (
-          <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-8 text-center text-sm text-[var(--text-muted)]">
-            Popping the popcorn…
-          </div>
+          <Shimmer label="Popping the popcorn…" kind="cards" rows={6} />
         ) : loadError ? (
           <div role="alert" className="rounded-2xl border border-[var(--danger)]/40 bg-[var(--danger-soft)] p-6 text-center space-y-3">
             <p className="text-sm text-[var(--text)]">{loadError}</p>

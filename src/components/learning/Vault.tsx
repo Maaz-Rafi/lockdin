@@ -1,6 +1,7 @@
 'use client';
 
 import Image from 'next/image';
+import { Shimmer } from '@/components/ui/Shimmer';
 import Link from 'next/link';
 import { useDeferredValue, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Bookmark, ChevronDown, Download, LockKeyhole, Search, X } from 'lucide-react';
@@ -84,7 +85,7 @@ export function Vault({ subject, open, page, item }: { subject?: string; open?: 
       </label>
 
       {error && <p role="alert" className={styles.note}>{error} <button type="button" className="underline" onClick={() => void refresh()}>Try again</button></p>}
-      {loading && !data && <div role="status" className={styles.wait}><span className="sr-only">Opening the Vault…</span><i /><i /><i /></div>}
+      {loading && !data && <Shimmer label="Opening the Vault…" className="mt-10" />}
 
       {data && words.length > 0 && <Results key="results" words={words} query={search} viewing={viewing} data={data} {...shared} />}
 
