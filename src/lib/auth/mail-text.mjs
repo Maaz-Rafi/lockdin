@@ -46,8 +46,12 @@ export function doorMail({ kind, name, link, code, from = '' }) {
   return { subject: words.subject, html, text };
 }
 
-/** Brevo's answer in plain words, with the next step. `sending` is Brevo's own switch for transactional mail, when it is known. */
-export function mailProblem(status, answer, sending = undefined) {
+/**
+ * Brevo's answer in plain words, with the next step.
+ * @param {number} status @param {{ message?: unknown, code?: unknown } | null} answer
+ * @param {boolean} [sending] Brevo's own switch for transactional mail, when it is known.
+ */
+export function mailProblem(status, answer, sending) {
   const message = String(answer?.message ?? '').slice(0, 300);
   const code = String(answer?.code ?? '');
   if (/unrecogni[sz]ed IP/i.test(message)) {
