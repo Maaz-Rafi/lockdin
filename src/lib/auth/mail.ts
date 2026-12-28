@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { envValue } from '@/lib/tutor/google-key.mjs';
-import { mailProblem } from './mail-text.mjs';
+import { mailProblem, mailStory } from './mail-text.mjs';
 
 /** The Brevo key is kept like the Google voice key: pasted in Admin, in a file only the server can read, never in the database. */
 const NAME = 'BREVO_API_KEY';
@@ -60,6 +60,15 @@ export async function sendMail(from: string, to: { email: string; name: string }
   // The address is left out on purpose.
   if (!answer.ok) console.warn('Login mail was not sent', { note: answer.note });
   return { ok: answer.ok, note: answer.note };
+}
+
+/** "Sent" only means Brevo took it. This reads Brevo's log to say where the last mail to this address went. */
+export async function traceMail(email: string) {
+  const key = mailKey();
+  if (!key) return { ok: false, note: 'There is no Brevo key yet.' };
+  const answer = await brevo(`/smtp/statistics/events?${new URLSearchParams({ email, days: '2', limit: '50', sort: 'desc' })}`, key);
+  if (!answer.ok) return { ok: false, note: answer.note };
+  return mailStory(Array.isArray(answer.data.events) ? answer.data.events : []);
 }
 
 /** How many mails are left today, or null when Brevo does not say. */

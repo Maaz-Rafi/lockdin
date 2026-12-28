@@ -66,3 +66,26 @@ export function mailProblem(status, answer, sending) {
   if (status === 429) return 'Brevo is busy. Please try again in a minute.';
   return message ? `Brevo said: ${message}` : 'Brevo did not answer. Please try again.';
 }
+
+const QUARANTINE = 'If it is not in Inbox, Junk or Other, open security.microsoft.com/quarantine with that college account: Microsoft may be holding it there.';
+
+/**
+ * What happened to the newest mail, from Brevo's own log.
+ * @param {Array<{ event?: string, reason?: string, messageId?: string, date?: string }>} events
+ */
+export function mailStory(events) {
+  const newest = [...events].sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')))[0];
+  if (!newest) return { ok: false, note: 'Brevo has nothing in its log for this address yet. It can take a few minutes, so try again shortly.' };
+  const mine = events.filter((item) => item.messageId === newest.messageId);
+  const find = (...names) => mine.find((item) => names.includes(String(item.event)));
+  const why = (item) => (item.reason ? ` Reason: "${String(item.reason).slice(0, 300)}"` : '');
+  if (find('opened', 'clicks', 'loadedByProxy')) return { ok: true, note: 'It arrived and was opened.' };
+  let hit = find('error', 'invalid');
+  if (hit) return { ok: false, note: `Brevo never sent it out.${why(hit)}` };
+  hit = find('blocked', 'hardBounces', 'bounces', 'spam');
+  if (hit) return { ok: false, note: `It was refused or stopped.${why(hit)} Brevo may now skip this address: look under Transactional, Settings, Blocked contacts.` };
+  if (find('delivered')) return { ok: true, note: `The college mail server took it. ${QUARANTINE}` };
+  hit = find('deferred', 'softBounces');
+  if (hit) return { ok: false, note: `The college mail server is making it wait. Brevo keeps trying on its own.${why(hit)}` };
+  return { ok: false, note: 'Brevo has it, but the college mail server has not answered yet. Try again in a few minutes.' };
+}

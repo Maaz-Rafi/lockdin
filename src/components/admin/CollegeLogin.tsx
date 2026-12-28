@@ -83,6 +83,7 @@ export function CollegeLogin({ onChange }: { onChange: () => void }) {
               <input className={field} type="text" inputMode="email" autoCapitalize="none" required value={to} onChange={(event) => setTo(event.target.value)} placeholder="name.tapmiblr2026@learner.manipal.edu" />
             </label>
             <button type="submit" className={button} disabled={Boolean(busy) || !state.key}>{spin('test')} Send test</button>
+            <button type="button" className={button} disabled={Boolean(busy) || !state.key || !to.trim()} onClick={() => void run('trace', { action: 'trace', to })}>{spin('trace')} Where is it?</button>
           </form>
         </details>
 

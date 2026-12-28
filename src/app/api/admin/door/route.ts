@@ -1,5 +1,5 @@
 import { doorSettings } from '@/lib/auth/door';
-import { mailReady, mailsLeft, saveMailKey, sendMail } from '@/lib/auth/mail';
+import { mailReady, mailsLeft, saveMailKey, sendMail, traceMail } from '@/lib/auth/mail';
 import { googleConfigured } from '@/lib/auth/admin';
 import { readCollegeEmail } from '@/lib/auth/college.mjs';
 import { adminContext, audit, body, failure, json, LearningError, rateLimit } from '@/lib/learning/server';
@@ -60,7 +60,13 @@ export async function POST(request: Request) {
         const { error } = await db.from('student_login_settings').update({ mail_from: from }).eq('id', true);
         if (error) throw new LearningError(503, 'The mail went out, but the address could not be saved.');
       }
-      return json({ ok: sent.ok, note: sent.ok ? `Sent to ${to.email}. Look in the inbox and in Junk.` : sent.note });
+      return json({ ok: sent.ok, note: sent.ok ? `Brevo took the mail for ${to.email}. Look in the inbox and in Junk. Not there after 2 minutes? Press "Where is it?".` : sent.note });
+    }
+    if (input.action === 'trace') {
+      const to = readCollegeEmail(input.to);
+      if (!to) throw new LearningError(400, 'Type the college email the mail went to.');
+      await rateLimit(db, 'door:admin-trace', 30, 3600);
+      return json(await traceMail(to.email));
     }
     if (input.action === 'college-only' && typeof input.on === 'boolean') {
       if (input.on && !mailReady()) throw new LearningError(409, 'Save the Brevo key first, or nobody could get in.');

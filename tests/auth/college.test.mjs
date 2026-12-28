@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { cleanName, codeFingerprint, fingerprint, hideEmail, isToken, nameFrom, newCode, newToken, passwordProblem, readCollegeEmail, seal, unseal } from '../../src/lib/auth/college.mjs';
-import { doorMail, mailProblem } from '../../src/lib/auth/mail-text.mjs';
+import { doorMail, mailProblem, mailStory } from '../../src/lib/auth/mail-text.mjs';
 
 test('only TAPMI Bengaluru student emails are read', () => {
   assert.deepEqual(readCollegeEmail(' Aarav.TAPMIBLR2026@Learner.Manipal.edu '), { email: 'aarav.tapmiblr2026@learner.manipal.edu', first: 'aarav', year: '2026' });
@@ -63,4 +63,16 @@ test('Brevo problems come with the next step', () => {
   assert.match(mailProblem(403, { code: 'permission_denied' }, false), /key is fine.*activate transactional/);
   assert.match(mailProblem(403, { code: 'permission_denied', message: 'No access' }, true), /No access.*it is the key/);
   assert.match(mailProblem(0, null), /did not answer/);
+});
+
+test('the log of a mail is told in plain words, newest mail first', () => {
+  const log = (...names) => names.map((event, i) => ({ event, messageId: 'new', date: `2026-12-28T10:0${i}:00`, reason: event === 'requests' || event === 'delivered' ? '' : 'the reason' }));
+  const old = { event: 'delivered', messageId: 'old', date: '2026-12-27T10:00:00' };
+  assert.match(mailStory([]).note, /nothing in its log/);
+  assert.match(mailStory([old, ...log('requests')]).note, /not answered yet/);
+  assert.match(mailStory([old, ...log('requests', 'error')]).note, /never sent it out.*the reason/);
+  assert.match(mailStory(log('requests', 'deferred')).note, /wait.*the reason/);
+  assert.match(mailStory(log('requests', 'deferred', 'hardBounces')).note, /refused.*the reason.*Blocked contacts/);
+  assert.match(mailStory(log('requests', 'deferred', 'delivered')).note, /took it.*quarantine/);
+  assert.equal(mailStory(log('requests', 'delivered', 'opened')).ok, true);
 });
