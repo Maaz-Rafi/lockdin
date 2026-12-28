@@ -101,6 +101,9 @@ export function CollegeLogin({ onChange }: { onChange: () => void }) {
           ) : state.collegeOnly
             ? <button type="button" className={button} disabled={Boolean(busy)} onClick={() => void run('switch', { action: 'college-only', on: false })}>{spin('switch')} Allow Gmail again</button>
             : <button type="button" className={primary} disabled={Boolean(busy) || !state.key || !state.verified} onClick={() => setSure(true)}>Switch on</button>}
+          {!state.collegeOnly && (!state.key || !state.verified) && <p className="text-sm font-medium text-[var(--danger-text)]">{!state.key
+            ? 'Locked: add the Brevo key in step 1 first.'
+            : 'Locked: no student account has a verified college email yet, and test mails do not count. Sign in on the website as a student, open Settings, press Add college email, and finish with the mail you get. Then reload this page.'}</p>}
         </div>
       </>}
       {note && <p role={note.ok ? 'status' : 'alert'} className={`text-sm font-medium ${note.ok ? 'text-[var(--success-text)]' : 'text-[var(--danger-text)]'}`}>{note.text}</p>}
