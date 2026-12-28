@@ -74,6 +74,8 @@ test('the log of a mail is told in plain words, newest mail first', () => {
   assert.match(mailStory(log('requests', 'deferred')).note, /wait.*the reason/);
   assert.match(mailStory(log('requests', 'deferred', 'hardBounces')).note, /refused.*the reason.*Blocked contacts/);
   assert.match(mailStory(log('requests', 'deferred', 'delivered')).note, /took it.*quarantine/);
+  assert.match(mailStory(log('requests', 'deferred', 'delivered')).note, /2 minutes after Brevo got it.*wait and try again/);
+  assert.match(mailStory(log('requests', 'delivered')).note, /60 seconds after/);
   assert.equal(mailStory(log('requests', 'delivered', 'opened')).ok, true);
 });
 

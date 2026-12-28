@@ -84,7 +84,13 @@ export function mailStory(events) {
   if (hit) return { ok: false, note: `Brevo never sent it out.${why(hit)}` };
   hit = find('blocked', 'hardBounces', 'bounces', 'spam');
   if (hit) return { ok: false, note: `It was refused or stopped.${why(hit)} Brevo may now skip this address: look under Transactional, Settings, Blocked contacts.` };
-  if (find('delivered')) return { ok: true, note: `The college mail server took it. ${QUARANTINE}` };
+  hit = find('delivered');
+  if (hit) {
+    const seconds = Math.round((Date.parse(String(hit.date)) - Date.parse(String(find('requests')?.date))) / 1000);
+    const after = seconds >= 0 ? ` ${seconds < 90 ? `${seconds} seconds` : `${Math.round(seconds / 60)} minutes`} after Brevo got it` : '';
+    const slow = find('deferred', 'softBounces') ? ' It made Brevo wait and try again first.' : '';
+    return { ok: true, note: `The college mail server took it${after}.${slow} ${QUARANTINE}` };
+  }
   hit = find('deferred', 'softBounces');
   if (hit) return { ok: false, note: `The college mail server is making it wait. Brevo keeps trying on its own.${why(hit)}` };
   return { ok: false, note: 'Brevo has it, but the college mail server has not answered yet. Try again in a few minutes.' };

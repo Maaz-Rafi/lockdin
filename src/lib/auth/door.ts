@@ -188,14 +188,17 @@ export async function enterCode(request: Request, input: Record<string, unknown>
   const browser = await browserKey();
   if (!/^\d{6}$/.test(code)) throw new LearningError(400, 'The code has 6 digits.', 'CODE');
   if (!browser) throw new LearningError(410, 'This code is too old. Ask for a new mail.', 'LINK');
-  // Only the newest mail counts, so asking for many mails never makes a code easier to guess.
+  // Mails can be minutes late, so the code of an earlier mail to the same address still works. At most three count, and
+  // tries are counted together, so asking for many mails does not make a code easy to guess.
   const { data, error } = await db.from('student_login_links').select(LINK_FIELDS).eq('browser_hash', fingerprint(browser))
-    .is('used_at', null).gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }).limit(1).maybeSingle();
+    .is('used_at', null).gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }).limit(3);
   if (error) throw new LearningError(503, BROKEN);
-  const link = data as Link | null;
-  if (!link) throw new LearningError(410, 'This code is too old. Ask for a new mail.', 'LINK');
-  await limit(db, `code:${link.token_hash.slice(0, 40)}`, 6, LINK_HOURS * 3600, 'Too many wrong codes. Ask for a new mail.');
-  if (link.code_hash !== codeFingerprint(code, browser)) throw new LearningError(400, 'That is not the code. Check the newest mail.', 'CODE');
+  const [newest, ...older] = data as Link[];
+  if (!newest) throw new LearningError(410, 'This code is too old. Ask for a new mail.', 'LINK');
+  await limit(db, `code:${newest.token_hash.slice(0, 40)}`, 6, LINK_HOURS * 3600, 'Too many wrong codes. Ask for a new mail.');
+  const link = [newest, ...older].find((item) => item.email === newest.email && item.kind === newest.kind && item.user_id === newest.user_id
+    && item.code_hash === codeFingerprint(code, browser));
+  if (!link) throw new LearningError(400, 'That is not the code. Check the mail again.', 'CODE');
   return walkIn(db, link, link.sealed_password ? unseal(link.sealed_password, browser) : null);
 }
 

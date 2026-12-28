@@ -98,7 +98,7 @@ export function Door({ start, college, collegeOnly, googleEnabled, error }: {
               </label>
             )}
             <EmailField value={email} onChange={setEmail} wrong={Boolean(note) && !mine} />
-            {mode === 'signup' && <PasswordField value={password} onChange={setPassword} note="Optional" isNew hint="At least 8 characters. Skip it and we mail you a link each time you log in." />}
+            {mode === 'signup' && <PasswordField value={password} onChange={setPassword} note="Optional" isNew hint="At least 8 characters. Set one and you never wait for a login mail. Skip it and every login needs one." />}
             {mode === 'login' && !byLink && <PasswordField value={password} onChange={setPassword} />}
             <Go busy={busy || stamped}>{mode === 'signup' ? 'Let me in' : byLink ? 'Mail me a link' : 'Log in'}</Go>
           </form>

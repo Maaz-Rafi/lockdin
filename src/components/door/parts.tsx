@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { readCollegeEmail } from '@/lib/auth/college-email.mjs';
 import { DoorError, knock, problem } from './api';
@@ -42,12 +42,22 @@ export function PasswordField({ value, onChange, label = 'Password', note, hint,
   );
 }
 
+/** Seconds before another mail can be asked for. The college mail server is often a few minutes slow. */
+const PATIENCE = 120;
+
 /** After the mail went out: open it, or type the code that is in it. */
 export function CheckOutlook({ email, onIn, onBack, again }: { email: string; onIn: (to: string) => void; onBack: () => void; again: () => Promise<void> }) {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [resent, setResent] = useState(false);
+  const [wait, setWait] = useState(PATIENCE);
+  const waiting = wait > 0;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => setWait((left) => left - 1), 1000);
+    return () => clearInterval(timer);
+  }, [waiting]);
   const run = async (what: string, work: () => Promise<void>) => {
     setBusy(what); setError('');
     try { await work(); } catch (reason) {
@@ -59,7 +69,7 @@ export function CheckOutlook({ email, onIn, onBack, again }: { email: string; on
   return (
     <div className={door.form}>
       <h1 className={door.title}>Check your Outlook</h1>
-      <p className={door.lead}>We sent a link to <b>{email}</b>. Tap it within 2 hours. If the inbox is dry, look in Junk.</p>
+      <p className={door.lead}>We sent a link to <b>{email}</b>. College mail is slow: give it up to 5 minutes, and peek in Junk too. The link works for 2 hours.</p>
       <a className={door.plain} href="https://outlook.office.com/mail/" target="_blank" rel="noreferrer">Open Outlook</a>
       <Problem text={error} />
       <form className={door.fieldset} onSubmit={(event) => { event.preventDefault(); void run('code', async () => onIn((await knock({ action: 'code', code })).to)); }}>
@@ -70,12 +80,12 @@ export function CheckOutlook({ email, onIn, onBack, again }: { email: string; on
         <Go busy={busy === 'code'}>Stamp my pass</Go>
       </form>
       <div className={door.row}>
-        <button type="button" className={door.link} disabled={Boolean(busy)} onClick={() => void run('again', async () => { await again(); setResent(true); setCode(''); })}>
-          {busy === 'again' ? 'Sending…' : 'Send it again'}
+        <button type="button" className={door.link} disabled={Boolean(busy) || waiting} onClick={() => void run('again', async () => { await again(); setResent(true); setCode(''); setWait(PATIENCE); })}>
+          {busy === 'again' ? 'Sending…' : waiting ? `Send it again in ${Math.floor(wait / 60)}:${String(wait % 60).padStart(2, '0')}` : 'Send it again'}
         </button>
         <button type="button" className={door.link} onClick={onBack}>Wrong email?</button>
       </div>
-      {resent && <p className={door.lead} role="status">Sent again. Use the newest mail, the code changed.</p>}
+      {resent && <p className={door.lead} role="status">Sent again. Whichever mail lands first, its code works.</p>}
     </div>
   );
 }
