@@ -124,14 +124,6 @@ export const DEFAULT_TIME_PER_QUESTION = 30; // seconds
 export const MAX_BATTLE_SCORE = 1000;
 export const POINTS_PER_CORRECT = 100;
 
-// --- XP Caps ---
-export const XP_PER_QUIZ_CORRECT = 10;
-export const XP_PER_BATTLE_WIN = 50;
-export const XP_PER_BATTLE_DRAW = 25;
-export const XP_PER_BATTLE_LOSS = 10;
-export const XP_PER_CONTRIBUTION = 20;
-export const MAX_DAILY_BATTLE_XP = 200;
-
 // --- File Upload ---
 export const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
 export const ALLOWED_FILE_TYPES = [

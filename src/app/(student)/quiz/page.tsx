@@ -15,13 +15,14 @@ import { PageShell } from '@/components/layout/PageShell';
 import { useAIAvailability } from '@/components/ai/use-ai-availability';
 import { learningRequest, useLearningCatalog } from '@/components/learning/use-learning';
 import { arenaLine } from '@/lib/arena-poster.mjs';
+import { DAILY_ANSWERS, QUIZ_XP } from '@/lib/xp/pot.mjs';
 import { Difficulty } from '@/types';
 
 type Selection = { subjectId: string; chapterId: string; difficulty: Difficulty; count: number; requestId: string };
 type QuizAccess = { paid: boolean; freeUsed: boolean; saved: Selection | null; resume: Selection | null };
 type ArenaQuestion = { question_text: string; options: string[]; difficulty: Difficulty };
 type Feedback = { choice: number; correctAnswer: number; explanation: string; source: { title: string; page: number | null } };
-type Completion = { score: number; total: number; xp: number };
+type Completion = { score: number; total: number; xp: number; /** The daily limit for right answers cut it short. */ capped?: boolean };
 
 export default function QuizArenaPage() {
   return <Suspense fallback={<Shimmer label="Loading Quiz Arena…" kind="cards" className="p-6" />}><QuizArena /></Suspense>;
@@ -187,6 +188,7 @@ function QuizArena() {
             <LockieSays mood={won ? 'smirk' : 'talking'} live={false}>
               {won ? 'Saved to your account. Go one level harder while you are still feeling dangerous.'
                 : 'Saved to your account. Ask me to explain this chapter in Guide, then come back for revenge.'}
+              {completion.capped && ` That is your ${DAILY_ANSWERS} XP for right answers today. More tomorrow, you menace.`}
             </LockieSays>
           </Below>
         </Arena>
@@ -278,7 +280,7 @@ function QuizArena() {
           />
           {course && chapters.length === 0 && <p className={arena.soft}>No chapters are published for this subject yet.</p>}
           <div className={arena.two}>
-            <LevelPicker value={difficulty} onChange={setDifficulty} disabled={generating} />
+            <LevelPicker value={difficulty} onChange={setDifficulty} disabled={generating} pays={QUIZ_XP} />
             <RoundPicker value={questionCount} onChange={setQuestionCount} disabled={generating}
               options={[5, 10, 15, ...(minimum > 15 && minimum <= 60 ? [minimum] : [])]} />
           </div>

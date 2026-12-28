@@ -8,7 +8,8 @@ import {
 } from 'lucide-react';
 import { FIXED_LINES, MAX_WRITTEN, questionAt } from '@/lib/tutor/lesson.mjs';
 import type { Marking } from '@/lib/guide/answer-marking.mjs';
-import type { Beat, Question, SessionState, Show, TopicProgress, TutorDoubt, TutorSession, TutorTopic } from '@/lib/tutor/types';
+import { TUTOR_CHAPTER_XP, TUTOR_TOPIC_XP } from '@/lib/xp/pot.mjs';
+import type { Beat, Earned, Question, SessionState, Show, TopicProgress, TutorDoubt, TutorSession, TutorTopic } from '@/lib/tutor/types';
 import { ThemeToggle } from '@/components/theme/ThemeProvider';
 import { askDoubt, markAnswer, pictureUrl, saveBoard, voiceUrl } from './api';
 import { Board, type Block, type BoardHandle } from './Board';
@@ -125,7 +126,7 @@ export function Player({ session, resumed, preview = false, onExit }: {
   const [essay, setEssay] = useState('');
   const [finished, setFinished] = useState(() => new Set(Object.entries(session.state.topics ?? {}).filter(([, value]) => value.done).map(([id]) => id)));
   /** Topics that paid XP and chapters that got ticked off while this board was open. */
-  const [earned, setEarned] = useState<{ topics: string[]; chapters: string[] }>({ topics: [], chapters: [] });
+  const [earned, setEarned] = useState<Omit<Earned, 'xp'>>({ topics: [], chapters: [], bonus: [] });
   const [bottom, setBottom] = useState(150);
 
   /** Every new action raises this, and whatever was running notices and stops. */
@@ -153,7 +154,7 @@ export function Player({ session, resumed, preview = false, onExit }: {
     if (saver.current) clearTimeout(saver.current);
     const save = async () => {
       const got = await saveBoard(session.id, { current: topicNow.current.id, topics: progress.current } satisfies SessionState);
-      if (got?.topics.length || got?.chapters.length) setEarned((before) => ({ topics: [...before.topics, ...got.topics], chapters: [...before.chapters, ...got.chapters] }));
+      if (got && (got.xp || got.chapters.length)) setEarned((before) => ({ topics: [...before.topics, ...got.topics], chapters: [...before.chapters, ...got.chapters], bonus: [...before.bonus, ...got.bonus] }));
     };
     if (now) void save();
     else saver.current = setTimeout(() => void save(), 1200);
@@ -669,7 +670,8 @@ export function Player({ session, resumed, preview = false, onExit }: {
             <h2>{next < 0 && finished.size >= session.topics.length ? 'Board cleared. You actually did it! 🎉' : 'Topic done! 🎉'}</h2>
             <p>{phase.right} of {phase.total} right on the first try{phase.outOf ? `, and ${points(phase.marks ?? 0)} of ${phase.outOf} marks for your written answer` : ''}.</p>
             <div role="status">
-              {earned.topics.includes(topic.id) && <p className={styles.xp}>+20 XP</p>}
+              {earned.topics.includes(topic.id) && <p className={styles.xp}>+{TUTOR_TOPIC_XP} XP</p>}
+              {earned.bonus.includes(topic.chapterId) && <p className={styles.xp}>+{TUTOR_CHAPTER_XP} XP for the whole chapter</p>}
               {earned.chapters.includes(topic.chapterId) && <p><b>{topic.chapter}</b> is now marked complete across your whole LOCKD.IN.</p>}
             </div>
             {topic.lesson.sources?.length ? (

@@ -6,10 +6,13 @@ import { studentDisplayName } from '@/lib/auth/display-name';
 import { LearningError, rateLimit, type StudentContext } from './server';
 import { logActivity } from './activity-log';
 import { getEffectiveStudentSemester } from './semester-scope';
+import { MIN_GROUP } from '@/lib/xp/pot.mjs';
+import { requireStake } from '@/lib/xp/server';
 import { buildBattleQuestionSet, criteria } from './battles';
 
 const GROUP_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const REVEAL_MS = 5000;
+const HERE_MS = 25000;
 
 export interface GroupBattleSummary {
   id: string;
@@ -38,7 +41,10 @@ export interface GroupBattleParticipantView {
   score: number;
   correctCount: number;
   finalRank: number | null;
+  /** The change to their XP: right answers and prize, minus what they put in. */
   xpAwarded: number;
+  stake: number;
+  answerXp: number;
   answeredCurrentRound: boolean;
   own: boolean;
 }
@@ -144,6 +150,8 @@ async function advanceGroupRoomClock(db: SupabaseClient, roomId: string) {
 
 export async function listGroupBattles(context: StudentContext): Promise<GroupBattleSummary[]> {
   const { db, profile } = context;
+  // Rooms everybody walked out of are settled here too, for servers without the database's own timer.
+  await db.rpc('close_stale_group_battles');
   const { data: parts, error } = await db
     .from('group_battle_participants')
     .select(
@@ -227,6 +235,10 @@ export async function getGroupBattleState(
   const me = participants.find((p) => p.user_id === profile.id);
   if (!me) {
     throw new LearningError(403, 'Join this room with its 6-character code first.');
+  }
+  // Only players who are really here when the bell rings put XP in the pot.
+  if (['waiting', 'preparing'].includes(room.status) && Date.now() - Date.parse(me.last_seen_at) > HERE_MS) {
+    await db.from('group_battle_participants').update({ last_seen_at: new Date().toISOString() }).eq('room_id', roomId).eq('user_id', profile.id);
   }
 
   const partIds = [...new Set(participants.map((p) => String(p.user_id)))];
@@ -333,6 +345,8 @@ export async function getGroupBattleState(
         correctCount: Number(p.correct_count ?? 0),
         finalRank: p.final_rank ?? null,
         xpAwarded: Number(p.xp_awarded ?? 0),
+        stake: Number(p.stake ?? 0),
+        answerXp: Number(p.answer_xp ?? 0),
         answeredCurrentRound: answeredSet.has(p.user_id),
         own: p.user_id === profile.id,
       };
@@ -364,9 +378,10 @@ export async function handleGroupBattleAction(
       throw new LearningError(400, 'Choose a subject from your active semester.');
     }
     const timer = [15, 20, 30, 45, 60].includes(Number(input.timer)) ? Number(input.timer) : 30;
-    const maxPlayers = Math.min(50, Math.max(2, Number(input.maxPlayers || 30)));
+    const maxPlayers = Math.min(50, Math.max(MIN_GROUP, Number(input.maxPlayers || 30)));
     const hostParticipates = input.hostParticipates !== false;
     const requestId = uuid(input.requestId, 'request');
+    if (hostParticipates) await requireStake(db, profile.id);
 
     await rateLimit(db, `group-battle-create:${profile.id}`, 20, 3600);
 
@@ -460,6 +475,7 @@ export async function handleGroupBattleAction(
       if ((count ?? 0) >= Number(room.max_players)) {
         throw new LearningError(409, 'This group room is full.');
       }
+      await requireStake(db, profile.id);
       const { error: joinErr } = await db.from('group_battle_participants').insert({
         room_id: room.id,
         user_id: profile.id,
@@ -497,8 +513,8 @@ export async function handleGroupBattleAction(
       .select('user_id', { count: 'exact', head: true })
       .eq('room_id', roomId)
       .eq('is_playing', true);
-    if ((playingCount ?? 0) < 1) {
-      throw new LearningError(409, 'Need at least 1 player before starting.');
+    if ((playingCount ?? 0) < MIN_GROUP) {
+      throw new LearningError(409, `A group battle needs at least ${MIN_GROUP} players. Share the code and wait for the rest.`);
     }
 
     const { error: claimErr } = await db
@@ -581,20 +597,24 @@ export async function handleGroupBattleAction(
     if (!room || room.host_id !== profile.id) {
       throw new LearningError(403, 'Only the host can advance early.');
     }
-    if (room.status === 'active' && room.current_round !== null) {
-      if (!room.reveal_until) {
-        await db
-          .from('group_battle_rooms')
-          .update({ reveal_until: new Date(Date.now() + REVEAL_MS).toISOString() })
-          .eq('id', roomId);
-      } else {
-        await db
-          .from('group_battle_rooms')
-          .update({ reveal_until: new Date(Date.now() - 1000).toISOString() })
-          .eq('id', roomId);
-      }
+    // XP is at stake, so the host can skip the wait after an answer, never the answering itself.
+    if (room.status === 'active' && room.current_round !== null && room.reveal_until) {
+      await db
+        .from('group_battle_rooms')
+        .update({ reveal_until: new Date(Date.now() - 1000).toISOString() })
+        .eq('id', roomId)
+        .eq('current_round', room.current_round);
     }
     return getGroupBattleState(context, roomId);
+  }
+
+  if (action === 'leave') {
+    const { data: room } = await db.from('group_battle_rooms').select('host_id, status').eq('id', roomId).maybeSingle();
+    if (!room || room.host_id === profile.id || room.status !== 'waiting') {
+      throw new LearningError(409, 'You can only leave a room before it starts.');
+    }
+    await db.from('group_battle_participants').delete().eq('room_id', roomId).eq('user_id', profile.id);
+    return { left: true };
   }
 
   if (action === 'cancel') {
@@ -605,11 +625,11 @@ export async function handleGroupBattleAction(
     if (room.status === 'waiting') {
       await db.from('group_battle_rooms').update({ status: 'cancelled', ended_at: new Date().toISOString() }).eq('id', roomId);
     } else if (room.status === 'active') {
-      await db.rpc('finalize_group_battle', { p_room_id: roomId });
+      throw new LearningError(409, 'The battle is running and everyone has XP in it. Finish it first.');
     }
     return getGroupBattleState(context, roomId);
   }
 
-  void oneOf(action, ['create', 'join', 'start', 'answer', 'next', 'cancel'], 'action');
+  void oneOf(action, ['create', 'join', 'leave', 'start', 'answer', 'next', 'cancel'], 'action');
   throw new LearningError(400, 'Unsupported action.');
 }

@@ -3,11 +3,13 @@
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
 import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
-import {Bell,Check,Link2,Loader2,Lock,Swords,Users} from 'lucide-react';
+import {Bell,Check,Coins,Link2,Loader2,Lock,Swords,Users} from 'lucide-react';
 import {KahootChoices} from '@/components/arena/KahootChoices';
 import {Arena,ArenaTabs,Below,ChipPicker,CopyCode,Face,LevelPicker,LockieSays,OpponentPicker,Panel,RoundDots,RoundPicker,Scoreboard,Shout,
   Stage,Stat,SureButton,Trouble,Verdict,Versus,arena,shortName,useMe,useTopOn,type Fighter,type Level} from '@/components/arena/FightNight';
 import {CodeJoin} from './CodeJoin';
+import {NeedXp,PotRules,Xp,XpReceipt} from './Pot';
+import {BATTLE_XP,STAKE,signed} from '@/lib/xp/pot.mjs';
 import {StudentAvatar} from '@/components/ui/StudentAvatar';
 import {useStudent} from '@/components/auth/StudentProvider';
 import {useLearningCatalog} from '@/components/learning/use-learning';
@@ -58,6 +60,8 @@ const rules=(item:{difficulty:string;question_count:number;timer:number})=>`${it
 
 export function BattleLobby(){
   const {data,error,reload,realtimeStatus}=useLobby();
+  const {xp}=useStudent();
+  const short=xp!==null&&xp<STAKE;
   const me=useMe();
   const [problem,setProblem]=useState('');
   const [joining,setJoining]=useState<string|null>(null);
@@ -85,7 +89,8 @@ export function BattleLobby(){
       <Trouble text={problem||error}/>
       <div className={arena.lobby}>
         <div className={arena.stack}>
-          {data&&!data.paid?<AccessCard/>:<div className={arena.pair}>
+          {short&&data?.paid!==false&&<NeedXp xp={xp}/>}
+          {data&&!data.paid?<AccessCard/>:!short&&<div className={arena.pair}>
             <Link className={arena.cta} href="/arena/create"><Swords size={34} strokeWidth={2.5} aria-hidden="true"/> Start a 1v1</Link>
             <Link className={arena.cta+' '+arena.plain} href="/arena/group"><Users size={34} strokeWidth={2.5} aria-hidden="true"/> Host group room</Link>
           </div>}
@@ -98,7 +103,7 @@ export function BattleLobby(){
               <div className={arena.who}><b>{item.own?'You':item.creator}</b><small>{item.status==='waiting'?(item.own?'waiting for someone':'wants a fight'):names[item.status]??item.status}</small></div>
               <div className={arena.what}><b>{item.subject}</b><small>{rules(item)}</small></div>
               {item.own?<Link className={arena.quiet} href={'/arena/'+item.id+(over(item.status)?'/results':'')}>Open</Link>:
-                item.status==='waiting'&&<button type="button" className={arena.cta+' '+arena.small} disabled={joining!==null} onClick={()=>void join(item.id)}
+                item.status==='waiting'&&<button type="button" className={arena.cta+' '+arena.small} disabled={joining!==null||short} onClick={()=>void join(item.id)}
                   aria-label={'Accept the fight with '+(item.creator??'this student')}>
                   {joining===item.id?<Loader2 className="animate-spin" size={22} aria-label="Joining"/>:'Accept'}</button>}
             </li>)}</ul>
@@ -106,13 +111,14 @@ export function BattleLobby(){
         </div>
         <div className={arena.stack}>
           <CodeJoin paid={data?.paid}/>
+          <PotRules kind="duel"/>
           {data&&<Panel title="Your last fights">
             {!data.history.length&&<p className={arena.soft}>No fights yet. Your record is spotless, technically.</p>}
             <ul className={arena.fights}>{data.history.slice(0,8).map(item=><PastFight key={item.id} item={item} paid={data.paid}/>)}</ul>
           </Panel>}
           {groupRooms.length>0&&<Panel title="Group Quiz Rooms">
             <ul className={arena.fights}>{groupRooms.slice(0,4).map(room=><li key={room.id}>
-              <div><b>{room.subjectName}</b><small>{room.status==='completed'?(room.myRank?`You came ${place(room.myRank)}`:'Finished'):`Code ${room.roomCode}`}, {room.participantCount} {room.participantCount===1?'player':'players'}{room.xpAwarded>0?`, +${room.xpAwarded} XP`:''}</small></div>
+              <div><b>{room.subjectName}</b><small>{room.status==='completed'?(room.myRank?`You came ${place(room.myRank)}`:'Finished'):`Code ${room.roomCode}`}, {room.participantCount} {room.participantCount===1?'player':'players'}{room.status==='completed'&&<>, <Xp value={room.xpAwarded}/></>}</small></div>
               <Link className={arena.quiet} href={'/arena/group/'+room.id}>{room.status==='completed'?'See it':'Open'}</Link>
             </li>)}</ul>
           </Panel>}
@@ -129,7 +135,7 @@ function PastFight({item,paid}:{item:BattleSummary;paid:boolean}){
     item.won===true?`Beat ${rival}`:item.won===false?`Lost to ${rival}`:item.status==='completed'?`Tied with ${rival}`:'Called off';
   return <li>
     <span className={arena.mark} data-won={item.won===true} aria-hidden="true">{!done?'?':item.won===true?'W':item.won===false?'L':item.status==='completed'?'T':'X'}</span>
-    <div><b>{title}</b><small>{item.subject}{done&&item.score!=null&&item.opponentScore!=null?`, ${item.score} to ${item.opponentScore}`:''}</small></div>
+    <div><b>{title}</b><small>{item.subject}{done&&item.score!=null&&item.opponentScore!=null?`, ${item.score/100} to ${item.opponentScore/100}`:''}{done&&item.xp!=null&&<>, <Xp value={item.xp}/></>}</small></div>
     {(done||paid)&&<Link className={arena.quiet} href={'/arena/'+item.id+(done?'/results':'')}>{done?'See it':'Open'}</Link>}
   </li>;
 }
@@ -138,7 +144,7 @@ export function CreateBattle({initialSubject='',initialChapter='',initialDifficu
   {initialSubject?:string;initialChapter?:string;initialDifficulty?:Level;initialCount?:string;initialTimer?:string}){
   const {data,error}=useLobby();
   const {data:course,error:courseError}=useLearningCatalog();
-  const {profile}=useStudent();
+  const {profile,xp}=useStudent();
   const me=useMe();
   const router=useRouter();
   const [chosen,setSubject]=useState(initialSubject);
@@ -182,15 +188,17 @@ export function CreateBattle({initialSubject='',initialChapter='',initialDifficu
       <Trouble text={problem||error||courseError}/>
       {!data&&!error&&<Loading text="Setting up the ring"/>}
       {data&&!data.paid&&<div className={arena.lobby}><AccessCard/><CodeJoin paid={false}/></div>}
-      {data?.paid&&<form className="grid gap-4" onSubmit={event=>void submit(event)}>
+      {data?.paid&&xp!==null&&xp<STAKE&&<NeedXp xp={xp}/>}
+      {data?.paid&&(xp===null||xp>=STAKE)&&<form className="grid gap-4" onSubmit={event=>void submit(event)}>
         <OpponentPicker title="What are you fighting over?" subjects={course?.subjects??[]} subject={subject} chapters={chapters} chapter={chapter}
           onSubject={id=>{setSubject(id);setChapter('');}} onChapter={setChapter} disabled={busy}/>
-        <div className={arena.two}><LevelPicker value={difficulty} onChange={setDifficulty} disabled={busy}/><RoundPicker value={count} onChange={setCount} disabled={busy}/></div>
+        <div className={arena.two}><LevelPicker value={difficulty} onChange={setDifficulty} disabled={busy} pays={BATTLE_XP}/><RoundPicker value={count} onChange={setCount} disabled={busy}/></div>
         <div className={arena.panel}><div className={arena.options}>
           <ChipPicker title="Time per round" value={timer} onChange={setTimer} options={['30','45','60'].map(value=>({value,label:value+' seconds'}))}/>
           <ChipPicker title="Who can walk in?" value={visibility} onChange={setVisibility}
             options={[{value:'public',label:'Anyone in the lobby'},{value:'private',label:'Only with my code'}]}/>
         </div></div>
+        <PotRules kind="duel" level={difficulty}/>
         <button className={arena.cta} disabled={busy||!subject} aria-busy={busy}>
           {busy?<Loader2 className="animate-spin" size={32} aria-hidden="true"/>:<Swords size={32} strokeWidth={2.6} aria-hidden="true"/>}
           <span aria-live="polite">{busy?'Opening the ring':'Open the ring'}</span></button>
@@ -356,13 +364,15 @@ export function BattleRoom({id,showResults=false}:{id:string;showResults?:boolea
     return <Arena>
       <Verdict letter={won?'W':state.winner?'L':quit?'Off':'Tie'} title={title} me={me} rival={rival} happy={won}
         stats={<><Stat value={`${score/100} of ${state.question_count}`} label="you"/>{rival&&<Stat value={`${rivalScore/100} of ${state.question_count}`} label={them}/>}
-          <Stat value={Math.round(score/state.question_count)+'%'} label="accuracy"/><Stat value={'+'+(state.xpEarned??0)} label="XP earned"/></>}>
+          <Stat value={Math.round(score/state.question_count)+'%'} label="accuracy"/><Stat value={signed(state.slip?.total??state.xpEarned??0)} label={(state.slip?.total??0)<0?'XP lost':'XP earned'}/></>}>
         <Link className={arena.cta+' '+arena.mid} href={again}>Run it back</Link>
         {showResults?<Link className={arena.cta+' '+arena.mid+' '+arena.plain} href="/arena">Back to the arena</Link>:
           <Link className={arena.cta+' '+arena.mid+' '+arena.plain} href={'/arena/'+id+'/results'}>See every answer</Link>}
       </Verdict>
       <Below narrow>
         <Trouble text={error}/>
+        {state.slip&&<XpReceipt slip={state.slip} note={!state.slip.stake?'This one was for fun: no pot. Either you two already fought three pots today, or one of you hit the daily loss limit.':
+          won?`You took the whole pot. ${them} is ${state.slip.stake} XP lighter because of you.`:state.winner?`Your ${state.slip.stake} XP now lives with ${them}. A solo quiz or an AI Tutor topic earns it back.`:'No winner, so everyone got their XP back.'}/>}
         {!showResults?<LockieSays mood={won?'smirk':'talking'} live={false}>{won?'Screenshot this before they ask for a rematch.':
           state.winner?'Losing to a classmate is just free revision with extra pain. See every answer, then run it back.':'Unfinished business. Run it back.'}</LockieSays>:
         <Panel title="Every answer">
@@ -402,6 +412,7 @@ export function BattleRoom({id,showResults=false}:{id:string;showResults?:boolea
       </Stage>
       <Below narrow><div className={arena.match}>
         <div className={arena.roundTop}><span className={arena.roundName}>Round {round+1} of {state.question_count}</span>
+          <span className={arena.potNow}><Coins size={18} aria-hidden="true"/> {state.stake?`${state.stake*2} XP in the pot`:'Just for fun'}</span>
           <RoundDots total={state.question_count} current={round} results={Array.from({length:state.question_count},(_,index)=>rounds[index])}/></div>
         <h2 className={arena.question}>{question.question}</h2>
         <KahootChoices
@@ -425,7 +436,7 @@ export function BattleRoom({id,showResults=false}:{id:string;showResults?:boolea
             {busy?<Loader2 className="animate-spin" size={26} aria-hidden="true"/>:<Lock size={26} strokeWidth={2.8} aria-hidden="true"/>} Lock it in</button>}
         </div>
         <div className={arena.top}>
-          <SureButton label="Forfeit" question={`Leave and hand ${them} the win?`} yes="Forfeit" disabled={busy} onYes={()=>void action({action:'forfeit'})}/>
+          <SureButton label="Forfeit" question={state.stake?`Leave and hand ${them} the whole ${state.stake*2} XP pot?`:`Leave and hand ${them} the win?`} yes="Forfeit" disabled={busy} onYes={()=>void action({action:'forfeit'})}/>
           <Live status={realtimeStatus}/>
         </div>
       </div></Below>
@@ -448,7 +459,7 @@ export function BattleRoom({id,showResults=false}:{id:string;showResults?:boolea
       <Panel title={state.subject} extra={<Live status={realtimeStatus}/>}>
         <p className={arena.soft}>{state.chapter?state.chapter+'. ':''}<span className="inline-block first-letter:uppercase">{rules(state)}</span></p>
       </Panel>
-      {state.status==='active'?<LockieSays mood="hyped">Gloves on. First question in a second.</LockieSays>:<>
+      {state.status==='active'?<LockieSays mood="hyped">{state.stake?`Your ${state.stake} XP is in. ${state.stake*2} XP on the table.`:'No pot this time, just pride.'} First question in a second.</LockieSays>:<>
         {state.mine&&state.joinRequests?.map(request=><div key={request.id} className={arena.panel+' '+arena.knock}>
           <b>{request.name} wants in</b>
           <button type="button" className={arena.cta+' '+arena.small} disabled={busy} onClick={()=>void action({action:'approve',student:request.id})}>Let them in</button>
@@ -476,9 +487,10 @@ export function BattleRoom({id,showResults=false}:{id:string;showResults?:boolea
             disabled={busy} onClick={()=>{setPrepareFailed(false);void action({action:'prepare',retry:true}).then(result=>setPrepareFailed(!result));}}>Try the questions again</button>:
           <button type="button" className={arena.cta} disabled={busy||!state.guest||ready} onClick={()=>void action({action:'ready'})}>
             {state.preparing?<Loader2 className="animate-spin" size={30} aria-hidden="true"/>:ready&&<Check size={32} strokeWidth={3} aria-hidden="true"/>}
-            {state.preparing?'Getting questions':ready?'You are ready':state.guest?'I’m ready':'Waiting for a rival'}</button>}
+            {state.preparing?'Getting questions':ready?'You are ready':state.guest?`Put ${STAKE} XP in`:'Waiting for a rival'}</button>}
           <SureButton label="Leave" question="Close this ring?" yes="Leave" disabled={busy} onYes={()=>void action({action:'forfeit'})}/>
         </div>
+        <PotRules kind="duel" level={state.difficulty}/>
       </>}</>}
     </Below>
   </Arena>;

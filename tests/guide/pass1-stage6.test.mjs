@@ -9,11 +9,11 @@ test('entitlement resolver logs exact primary RPC failure instead of silently ma
   assert.match(src, /ADMIN WARNING: Launch Pass fallback used/);
 });
 
-test('group battles permit solo-host start and replace window.confirm with inline alertdialog', () => {
+test('group battles need four players and replace window.confirm with inline alertdialog', () => {
   const server = readFileSync('src/lib/learning/group-battles.ts', 'utf8');
   const ui = readFileSync('src/components/battles/GroupBattles.tsx', 'utf8');
-  assert.match(server, /playingCount \?\? 0\) < 1/);
-  assert.match(ui, /Start Solo Quiz \(1 player\)/);
+  assert.match(server, /playingCount \?\? 0\) < MIN_GROUP/);
+  assert.match(ui, /state\.playingCount < MIN_GROUP/);
   assert.match(ui, /<SureButton label="Close room"/);
   assert.match(readFileSync('src/components/arena/FightNight.tsx', 'utf8'), /role="alertdialog"/);
   assert.doesNotMatch(ui, /window\.confirm/);

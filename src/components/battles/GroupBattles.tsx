@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Bell, Check, Loader2, Users } from 'lucide-react';
+import { Bell, Check, Coins, Loader2, Users } from 'lucide-react';
 import { KahootChoices } from '@/components/arena/KahootChoices';
 import {
   Arena, ArenaTabs, Below, ChipPicker, CopyCode, Face, LevelPicker, LockieSays, OpponentPicker, Panel, RoundDots, RoundPicker, Scoreboard,
@@ -17,6 +17,9 @@ import { arenaLine } from '@/lib/arena-poster.mjs';
 import type { GroupBattleParticipantView, GroupBattleRoomView } from '@/lib/learning/group-battles';
 import { place } from './Battles';
 import { CodeJoin } from './CodeJoin';
+import { NeedXp, PotRules, Xp, XpReceipt } from './Pot';
+import { useStudent } from '@/components/auth/StudentProvider';
+import { BATTLE_XP, MIN_GROUP, STAKE, signed } from '@/lib/xp/pot.mjs';
 
 const GROUP_API = '/api/student/group-battles';
 
@@ -34,6 +37,8 @@ const fighter = (who: GroupBattleParticipantView) => ({
 export function CreateOrJoinGroupBattle() {
   const { data: course, error: courseError } = useLearningCatalog();
   const me = useMe();
+  const { xp } = useStudent();
+  const short = xp !== null && xp < STAKE;
   const router = useRouter();
   const [chosen, setSubject] = useState('');
   const [chapter, setChapter] = useState('');
@@ -89,13 +94,10 @@ export function CreateOrJoinGroupBattle() {
       <Stage active="group"><Shout me={me} lines={['Bring the', 'whole class']} /></Stage>
       <Below>
         <Trouble text={error || courseError} />
+        {short && <NeedXp xp={xp} />}
         <div className={arena.pairWide}>
           <CodeJoin paid={course?.paid} title="Got a room code?" />
-          <Panel title="Top three get paid">
-            <div className={arena.prizes}>
-              {[['1st', 200], ['2nd', 100], ['3rd', 50]].map(([rank, xp]) => <p key={rank}><b>{xp} XP</b> {rank}</p>)}
-            </div>
-          </Panel>
+          <PotRules kind="group" level={course?.paid ? difficulty : undefined} />
         </div>
         {course && !course.paid ? (
           <Panel title="Hosting needs LOCKD+">
@@ -112,7 +114,7 @@ export function CreateOrJoinGroupBattle() {
               chapters={(course?.chapters ?? []).filter((item) => item.subject_id === subject)} chapter={chapter} onChapter={setChapter}
             />
             <div className={arena.two}>
-              <LevelPicker value={difficulty} onChange={setDifficulty} disabled={busy} />
+              <LevelPicker value={difficulty} onChange={setDifficulty} disabled={busy} pays={BATTLE_XP} />
               <RoundPicker value={count} onChange={setCount} disabled={busy} />
             </div>
             <div className={arena.panel}>
@@ -125,7 +127,7 @@ export function CreateOrJoinGroupBattle() {
                 I am only hosting, not playing
               </label>
             </div>
-            <button type="submit" disabled={busy || !subject} className={arena.cta} aria-busy={busy}>
+            <button type="submit" disabled={busy || !subject || (short && !hostModeratesOnly)} className={arena.cta} aria-busy={busy}>
               {busy ? <Loader2 className="animate-spin" size={32} aria-hidden="true" /> : <Users size={32} strokeWidth={2.6} aria-hidden="true" />}
               <span aria-live="polite">{busy ? 'Opening the room' : 'Open the room'}</span>
             </button>
@@ -145,6 +147,7 @@ export function GroupBattleRoom({ roomId }: { roomId: string }) {
   const [pickedChoice, setPickedChoice] = useState<number | null>(null);
   const [rounds, setRounds] = useState<Record<number, boolean>>({});
   const roundRef = useRef<number | null>(null);
+  const router = useRouter();
 
   const entered = useRef<{ round: number; score: number } | null>(null);
 
@@ -222,6 +225,17 @@ export function GroupBattleRoom({ roomId }: { roomId: string }) {
     }
   };
 
+  const leave = async () => {
+    setBusy(true);
+    try {
+      await hubFetch(GROUP_API, { roomId, action: 'leave' });
+      router.push('/arena/group');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not leave the room.');
+      setBusy(false);
+    }
+  };
+
   useTopOn(`${state?.status} ${state?.currentRound}`);
   const lost = (
     <Link className={`${arena.quiet} justify-self-start`} href="/arena/group">Back to group rooms</Link>
@@ -254,6 +268,7 @@ export function GroupBattleRoom({ roomId }: { roomId: string }) {
     .filter((p) => p.isPlaying)
     .sort((a, b) => (a.finalRank ?? 999) - (b.finalRank ?? 999) || b.score - a.score);
   const mine = playingRoster.find((p) => p.own);
+  const pot = playingRoster.reduce((sum, p) => sum + p.stake, 0);
   const rules = `${state.chapterName ? state.chapterName + ', ' : ''}${state.difficulty}, ${state.questionCount} rounds, ${state.timerSeconds}s each`;
 
   if (state.status === 'active' && state.question && state.currentRound !== null) {
@@ -287,6 +302,7 @@ export function GroupBattleRoom({ roomId }: { roomId: string }) {
             <div className={arena.match}>
               <div className={arena.roundTop}>
                 <span className={arena.roundName}>Round {round + 1} of {state.questionCount}</span>
+                <span className={arena.potNow}><Coins size={18} aria-hidden="true" /> {pot ? `${pot} XP in the pot` : 'Just for fun'}</span>
                 <RoundDots total={state.questionCount} current={round} results={Array.from({ length: state.questionCount }, (_, index) => rounds[index])} />
               </div>
               <h2 className={arena.question}>{state.question.questionText}</h2>
@@ -339,6 +355,9 @@ export function GroupBattleRoom({ roomId }: { roomId: string }) {
   if (state.status === 'completed') {
     const top = playingRoster.slice(0, 3);
     const myRank = mine?.finalRank ?? null;
+    const winners = playingRoster.map((p) => ({ name: p.own ? 'You' : shortName(p.displayName), won: p.xpAwarded - p.answerXp + p.stake })).filter((p) => p.won > 0);
+    const paidOut = playingRoster.some((p) => p.correctCount > 0 && p.stake > 0)
+      ? `It went to ${winners.map((p) => `${p.name} (${p.won})`).join(', ')}.` : 'Nobody got one right, so everyone got their XP back.';
     return (
       <Arena>
         <h1 className="sr-only">Group quiz results</h1>
@@ -348,16 +367,23 @@ export function GroupBattleRoom({ roomId }: { roomId: string }) {
               <div key={p.userId} data-place={top.indexOf(p) + 1}>
                 <Player who={p} className={p === top[0] ? arena.crowned : ''} />
                 <b>{p.own ? 'You' : shortName(p.displayName)}</b>
-                <p><strong>{p.finalRank ?? top.indexOf(p) + 1}</strong>{p.score} points<span>+{p.xpAwarded} XP</span></p>
+                <p><strong>{p.finalRank ?? top.indexOf(p) + 1}</strong>{p.score} points<span>{signed(p.xpAwarded)} XP</span></p>
               </div>
             ))}
           </div>
         </Stage>
         <Below narrow>
           <Trouble text={error} />
+          {mine && (
+            <XpReceipt
+              slip={{ stake: mine.stake, prize: mine.xpAwarded - mine.answerXp + mine.stake, answers: mine.answerXp, total: mine.xpAwarded }}
+              note={!pot ? 'There was no pot this time, so only right answers paid.'
+                : !mine.stake ? `Your XP was not in this pot of ${pot}: you were away when it started, or you hit the daily loss limit. So this one was for fun.`
+                : `${pot / STAKE} people put in ${STAKE} each, so the pot was ${pot} XP. ${paidOut}`}
+            />
+          )}
           <LockieSays mood={myRank === null ? 'happy' : myRank === 1 ? 'hyped' : myRank <= 3 ? 'smirk' : 'talking'} live={false}>
-            {myRank === null ? 'Good hosting. Nobody threw a chair.' : playingRoster.length === 1 ? 'First out of one. Still counts.'
-              : myRank === 1 ? 'You ate and left no crumbs. The whole room saw it.'
+            {myRank === null ? 'Good hosting. Nobody threw a chair.' : myRank === 1 ? 'You ate and left no crumbs. The whole room saw it.'
               : myRank <= 3 && playingRoster.length <= 3 ? `${place(myRank)} of ${playingRoster.length}. Technically a podium.`
               : myRank <= 3 ? `${place(myRank)} place. On the podium, which is more than the rest can say.` : `${place(myRank)} place. We do not talk about it, we run it back.`}
           </LockieSays>
@@ -376,7 +402,7 @@ export function GroupBattleRoom({ roomId }: { roomId: string }) {
                       <td>{p.own ? `${p.displayName} (you)` : p.displayName}</td>
                       <td>{p.correctCount} of {state.questionCount}</td>
                       <td>{p.score}</td>
-                      <td>+{p.xpAwarded}</td>
+                      <td><Xp value={p.xpAwarded} /></td>
                     </tr>
                   ))}
                 </tbody>
@@ -430,15 +456,19 @@ export function GroupBattleRoom({ roomId }: { roomId: string }) {
             </Panel>
             {state.isHost ? (
               <div className={arena.ready}>
-                <button type="button" disabled={busy || state.playingCount < 1} onClick={() => void runAction({ action: 'start' })} className={arena.cta}>
+                <button type="button" disabled={busy || state.playingCount < MIN_GROUP} onClick={() => void runAction({ action: 'start' })} className={arena.cta}>
                   {busy ? <Loader2 className="animate-spin" size={30} aria-hidden="true" /> : <Bell size={30} strokeWidth={2.6} aria-hidden="true" />}
-                  {busy ? 'Preparing questions' : state.playingCount < 1 ? 'Need at least 1 player' : state.playingCount === 1 ? 'Start Solo Quiz (1 player)' : `Ring the bell (${state.playingCount} players)`}
+                  {busy ? 'Preparing questions' : state.playingCount < MIN_GROUP ? `${MIN_GROUP - state.playingCount} more to start` : `Ring the bell (${state.playingCount} players)`}
                 </button>
                 <SureButton label="Close room" question="Close this room for everyone?" yes="Yes, close" disabled={busy} onYes={() => void runAction({ action: 'cancel' })} />
               </div>
             ) : (
-              <LockieSays mood="hyped">You are in. The host rings the bell when the class shows up.</LockieSays>
+              <>
+                <LockieSays mood="hyped">You are in. {state.playingCount < MIN_GROUP ? `We need ${MIN_GROUP - state.playingCount} more, so drag your friends here.` : `The host rings the bell, and your ${STAKE} XP goes in the pot. Stay on this page.`}</LockieSays>
+                <SureButton label="Leave room" question="Leave before it starts? Your XP stays with you." yes="Leave" disabled={busy} onYes={() => void leave()} />
+              </>
             )}
+            <PotRules kind="group" players={state.playingCount} level={state.difficulty} />
           </>
         )}
       </Below>

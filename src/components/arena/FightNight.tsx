@@ -195,7 +195,9 @@ export const Face = ({ mood, className }: { mood: string; className?: string }) 
   <img src={`/lockie/lockie-${mood}.webp`} alt="" className={className} decoding="async" />
 );
 
-export function LevelPicker({ value, onChange, disabled }: { value: Level; onChange: (value: Level) => void; disabled?: boolean }) {
+export function LevelPicker({ value, onChange, disabled, pays }: {
+  value: Level; onChange: (value: Level) => void; disabled?: boolean; /** XP for each right answer. */ pays?: Record<Level, number>;
+}) {
   const heading = useId();
   return (
     <section className={styles.panel}>
@@ -204,6 +206,7 @@ export function LevelPicker({ value, onChange, disabled }: { value: Level; onCha
         {LEVELS.map((level) => (
           <button key={level.id} type="button" aria-pressed={value === level.id} disabled={disabled} onClick={() => onChange(level.id)}>
             <b>{level.name}</b> <i>{level.note}</i>
+            {pays && <small>{pays[level.id]} XP<span> each</span></small>}
             <Face mood={level.face} />
           </button>
         ))}

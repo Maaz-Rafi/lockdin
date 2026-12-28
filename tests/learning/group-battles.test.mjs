@@ -2,38 +2,52 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
-  rankAndAwardGroupParticipants,
-  scoreAnswerPoints,
-} from '../../src/lib/learning/group-battle-scoring.mjs';
+  BATTLE_XP, DAILY_ANSWERS, DAILY_LOSS, MIN_GROUP, prizes, QUIZ_XP, signed, STAKE, topicTestXp,
+} from '../../src/lib/xp/pot.mjs';
 
-test('group battle scoring awards speed-weighted points only for correct answers', () => {
-  assert.equal(scoreAnswerPoints(false, 30, 500), 0);
-  assert.equal(scoreAnswerPoints(true, 30, 0), 150);
-  assert.equal(scoreAnswerPoints(true, 30, 15000), 125);
-  assert.equal(scoreAnswerPoints(true, 30, 30000), 100);
+test('the pot is split 70/30 for four players and 60/30/10 from five, and never makes or loses XP', () => {
+  assert.equal(STAKE, 25);
+  assert.equal(MIN_GROUP, 4);
+  assert.deepEqual(prizes(4), [70, 30]);
+  assert.deepEqual(prizes(5), [76, 37, 12]);
+  assert.deepEqual(prizes(10), [150, 75, 25]);
+  for (let players = 2; players <= 50; players++) {
+    const cut = prizes(players);
+    assert.equal(cut.reduce((a, b) => a + b), players * STAKE);
+    assert.equal(cut.length, players < 3 ? 1 : players < 5 ? 2 : 3);
+    assert.deepEqual(cut, [...cut].sort((a, b) => b - a));
+  }
+  assert.deepEqual([signed(12), signed(-25), signed(0)], ['+12', '\u221225', '0']);
 });
 
-test('group battle ranking applies standard competition tie-skipping (1, 1, 3) and exact XP tiers (200/100/50/10)', () => {
-  const ranked = rankAndAwardGroupParticipants([
-    { user_id: 'host-mod', is_playing: false, score: 0, correct_count: 0, answered_count: 0 },
-    { user_id: 'u1', is_playing: true, score: 420, correct_count: 3, total_response_ms: 9000, answered_count: 5 },
-    { user_id: 'u2', is_playing: true, score: 420, correct_count: 3, total_response_ms: 11000, answered_count: 5 },
-    { user_id: 'u3', is_playing: true, score: 310, correct_count: 2, total_response_ms: 14000, answered_count: 5 },
-    { user_id: 'u4', is_playing: true, score: 120, correct_count: 1, total_response_ms: 19000, answered_count: 5 },
-    { user_id: 'u5-afk', is_playing: true, score: 0, correct_count: 0, total_response_ms: 0, answered_count: 0 },
-  ]);
+test('a topic test pays by how hard it was', () => {
+  assert.equal(topicTestXp(['easy', 'easy', 'medium']), 15);
+  assert.equal(topicTestXp(['medium', 'hard', 'medium']), 25);
+  assert.equal(topicTestXp(['medium', 'hard', 'exam_killer']), 40);
+  assert.equal(topicTestXp([]), 25);
+  assert.equal(topicTestXp([undefined]), 25);
+});
 
-  assert.equal(ranked.some((r) => r.user_id === 'host-mod'), false);
-  const byId = Object.fromEntries(ranked.map((r) => [r.user_id, r]));
-  assert.equal(byId.u1.final_rank, 1);
-  assert.equal(byId.u1.xp_awarded, 200);
-  assert.equal(byId.u2.final_rank, 1);
-  assert.equal(byId.u2.xp_awarded, 200);
-  assert.equal(byId.u3.final_rank, 3);
-  assert.equal(byId.u3.xp_awarded, 50);
-  assert.equal(byId.u4.final_rank, 4);
-  assert.equal(byId.u4.xp_awarded, 10);
-  assert.equal(byId['u5-afk'].xp_awarded, 0);
+test('the numbers on screen are the numbers the database pays', () => {
+  const sql = readFileSync('supabase/migrations/20270102000001_xp_pots.sql', 'utf8');
+  assert.ok(sql.includes(`WHEN 'easy' THEN ${QUIZ_XP.easy} WHEN 'hard' THEN ${QUIZ_XP.hard} ELSE ${QUIZ_XP.medium} END;`));
+  assert.ok(sql.includes(`WHEN 'easy' THEN ${BATTLE_XP.easy} WHEN 'hard' THEN ${BATTLE_XP.hard} ELSE ${BATTLE_XP.medium} END`));
+  assert.ok(sql.includes(`greatest(0, ${DAILY_ANSWERS} - coalesce(sum(answers),0))`));
+  assert.ok(sql.includes(`<= ${DAILY_LOSS}\n`));
+  assert.ok(sql.includes(`cardinality(players),0)<${MIN_GROUP} THEN`));
+  assert.ok(sql.includes(`SET stake=${STAKE} WHERE`) && sql.includes(`NEW.stake := ${STAKE};`));
+  // The rule that broke "mark as solved": this must name the same kinds as the index does.
+  assert.ok(sql.includes("ON CONFLICT(kind,source_id) WHERE kind NOT IN ('quiz','battle','mission','group_battle')"));
+  for (const name of ['award_answer_xp(uuid,uuid,integer)', 'close_stale_group_battles()'])
+    assert.ok(new RegExp(`REVOKE ALL[^;]*${name.replace(/[()]/g, '\\$&')}[^;]*FROM PUBLIC, anon, authenticated;`).test(sql), name);
+});
+
+test('XP in a pot is safe from the host: no early end, no skipped answers, and four players to start', () => {
+  const server = readFileSync('src/lib/learning/group-battles.ts', 'utf8');
+  assert.match(server, /room\.current_round !== null && room\.reveal_until\)/);
+  assert.match(server, /everyone has XP in it/);
+  assert.match(server, /playingCount \?\? 0\) < MIN_GROUP/);
+  assert.match(readFileSync('src/lib/learning/battles.ts', 'utf8'), /action==='join'\|\|action==='ready'\) await requireStake/);
 });
 
 test('group battles SQL enforces service-role RLS, private Realtime guards, and idempotent global XP awards', () => {

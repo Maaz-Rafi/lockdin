@@ -1,6 +1,8 @@
 export type BattleSummary={id:string;subject:string;creator?:string;status:string;difficulty:string;question_count:number;timer:number;
   visibility?:string;score?:number|null;won?:boolean|null;created_at:string;
-  own?:boolean;creatorSeed?:string;creatorAvatar?:BattleAvatar|null;opponent?:string|null;opponentScore?:number|null};
+  own?:boolean;creatorSeed?:string;creatorAvatar?:BattleAvatar|null;opponent?:string|null;opponentScore?:number|null;
+  /** What the fight did to your XP. */ xp?:number|null};
+export type XpSlip={stake:number;prize:number;answers:number;total:number};
 export type BattleListing={paid:boolean;studentId:string;lobby:BattleSummary[];history:BattleSummary[]};
 export type BattleQuestion={question:string;options:string[];correct?:number;explanation?:string};
 export type BattleResult=Required<BattleQuestion>&{round:number;choice:number|null;reported:boolean;
@@ -15,5 +17,5 @@ export type BattleState={id:string;host:string;guest:string|null;subject:string;
   starts_at:string|null;serverNow:string;round:number|null;deadline:string|null;revealsUntil:string|null;
   question:BattleQuestion|null;choice:number|null;results:BattleResult[]|null;winner:string|null;mine:boolean;opponent:string|null;invite?:string;
   arena_v2?:boolean;chapter?:string|null;hostName?:string;guestName?:string|null;hostAvatar?:BattleAvatar;guestAvatar?:BattleAvatar|null;opponentConnected?:boolean;
-  opponentLocked?:boolean;preparing?:boolean;preparation_error?:string|null;roomCode?:string|null;xpEarned?:number;
+  opponentLocked?:boolean;preparing?:boolean;preparation_error?:string|null;/** XP each player put in. 0 means the fight is for fun. */stake?:number;slip?:XpSlip|null;rivalSlip?:XpSlip|null;roomCode?:string|null;xpEarned?:number;
   joinRequests?:{id:string;name:string}[]};

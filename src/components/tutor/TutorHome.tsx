@@ -115,7 +115,7 @@ export function TutorHome({ fontClass }: { fontClass: string }) {
         {chosen && (
           <>
             <h1>{chosen.name}. Bet.</h1>
-            <p className={styles.hint}>{!free ? 'Tick one chapter or a few. Every topic you finish is 20 XP.' : freeUnit ? 'You have used your one free lesson. Premium opens the rest.' : 'You get the first topic of one chapter free. Just one, so choose wisely.'}</p>
+            <p className={styles.hint}>{!free ? 'Tick one chapter or a few. Every topic you finish is 20 XP, and a whole chapter is 50 more.' : freeUnit ? 'You have used your one free lesson. Premium opens the rest.' : 'You get the first topic of one chapter free. Just one, so choose wisely.'}</p>
             <div className={styles.chapters} role="group" aria-label="Chapters">
               {chosen.chapters.map((chapter) => {
                 const on = picked.includes(chapter.id);

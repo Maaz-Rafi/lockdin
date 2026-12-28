@@ -11,7 +11,8 @@ import {LearningError,rateLimit,type StudentContext} from './server';
 import { getEffectiveStudentSemester } from './semester-scope';
 import { logActivity } from './activity-log';
 import type {Catalog,LearningResource} from './types';
-import type {BattleSummary} from '@/lib/battle-types';
+import type {BattleState,BattleSummary} from '@/lib/battle-types';
+import {battleSlips,requireStake} from '@/lib/xp/server';
 
 export const battleFields='id,subject_id,chapter_id,topic_id,difficulty,question,options,correct,explanation,source,evidence_excerpt,status,reviewed_at,created_at';
 function exact<T extends number>(input:unknown,allowed:readonly T[],label:string):T {
@@ -99,6 +100,7 @@ const roomCodeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 async function createBattle(context: StudentContext, input: Record<string, unknown>) {
   const {db, profile} = context;
+  await requireStake(db, profile.id);
   const {subject, chapter, difficulty, count} = criteria({...input, topic: null});
   const effective = await getEffectiveStudentSemester(db, profile);
   if (!effective.allowedSubjectIds.has(subject)) {
@@ -153,6 +155,8 @@ export async function battleListing({db, profile}: StudentContext) {
   const {data: profiles} = people.length
     ? await db.from('profiles').select('id,nickname,full_name,email,avatar_key,avatar_url,avatar_status').in('id', people) : {data: []};
   const room = new Map((rooms ?? []).map((row) => [String(row.id), row]));
+  const done = listing.history.filter((item) => ['completed', 'forfeited'].includes(item.status)).map((item) => item.id);
+  const slips = await battleSlips(db, done, new Map());
   const person = new Map((profiles ?? []).map((row) => [String(row.id), row]));
   return {
     lobby: listing.lobby.map((item) => {
@@ -165,9 +169,17 @@ export async function battleListing({db, profile}: StudentContext) {
       if (!saved?.guest) return item;
       const hosting = saved.host === profile.id;
       return {...item, opponent: publicName(person.get(String(hosting ? saved.guest : saved.host))),
-        opponentScore: hosting ? saved.guest_score : saved.host_score};
+        opponentScore: hosting ? saved.guest_score : saved.host_score, xp: slips.get(`${item.id}:${profile.id}`)?.total ?? null};
     }),
   };
+}
+
+/** Shows both players what the pot did to their XP once it is over. */
+async function withSlips(db: StudentContext['db'], state: BattleState | null) {
+  if (!state || !state.guest || !['completed', 'forfeited'].includes(state.status)) return state;
+  const slips = await battleSlips(db, [state.id], new Map([[state.id, state.stake ?? 0]]));
+  const slip = (id: string) => slips.get(`${state.id}:${id}`) ?? null;
+  return {...state, slip: slip(state.mine ? state.host : state.guest), rivalSlip: slip(state.mine ? state.guest : state.host)};
 }
 
 export async function battleState(context: StudentContext, room: string) {
@@ -190,7 +202,7 @@ export async function battleState(context: StudentContext, room: string) {
     }
   }
   const enrichedState = {
-    ...state,
+    ...await withSlips(db, state),
     hostAvatar: state?.host ? avatarMap.get(String(state.host)) ?? null : null,
     guestAvatar: state?.guest ? avatarMap.get(String(state.guest)) ?? null : null,
   };
@@ -354,6 +366,7 @@ export async function battleChange(context:StudentContext,input:Record<string,un
   if (action==='request-seat' || action==='seat-status') {
     const code = action==='request-seat' ? plain(input.code,5,'room code',true).toUpperCase() : null;
     if (code !== null) {
+      await requireStake(db, profile.id);
       await rateLimit(db,'battle-code:'+profile.id,8,60);
       if (!/^[A-HJ-NP-Z2-9]{5}$/.test(code)) throw new LearningError(400,'Enter a five-character room code.');
     } else if (!room) throw new LearningError(400,'Choose a battle room.');
@@ -363,6 +376,7 @@ export async function battleChange(context:StudentContext,input:Record<string,un
     if (!room) throw new LearningError(400,'Choose a battle room.');
     return prepareBattle(context,room,signal,input.retry===true);
   }
+  if (action==='join'||action==='ready') await requireStake(db,profile.id);
   const details:Record<string,unknown>={};
   if (action==='approve'||action==='decline') details.student=uuid(input.student,'student');
   if(action==='join'&&!room){
@@ -393,5 +407,5 @@ export async function battleChange(context:StudentContext,input:Record<string,un
       metadata: { roomId: room ?? data?.id },
     });
   }
-  return invite?{...data,invite}:data;
+  return invite?{...data,invite}:withSlips(db,data);
 }

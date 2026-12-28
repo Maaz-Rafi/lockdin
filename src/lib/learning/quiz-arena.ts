@@ -46,12 +46,12 @@ function feedback(result: Result, index: number, choice: number) {
     source: result.sources[question.citation] };
 }
 
-function response(requestId: string, result: Result, difficulty: string, answers: Record<string, number> = {}, score: number | null = null) {
+function response(requestId: string, result: Result, difficulty: string, answers: Record<string, number> = {}, score: number | null = null, xp = 0) {
   return { requestId, questions: result.questions.map(question => ({
     question_text: question.question, options: question.options, difficulty, chapterId: result.sources[question.citation]?.chapter,
   })), feedback: Object.fromEntries(Object.entries(answers).map(([index, choice]) =>
     [index, feedback(result, Number(index), choice)])),
-    completed: score === null ? null : { score, total: result.questions.length, xp: score * 10 },
+    completed: score === null ? null : { score, total: result.questions.length, xp },
   };
 }
 
@@ -153,7 +153,9 @@ export async function quizArena(context: Context, raw: Record<string, unknown>, 
     const progress = await context.db.from('quiz_arena_requests').select('submitted_answers,completed_score')
       .eq('student_id', context.profile.id).eq('request_id', requestId).single();
     if (progress.error) throw progress.error;
-    return response(requestId, saved, difficulty, progress.data.submitted_answers, progress.data.completed_score);
+    const paid = progress.data.completed_score === null ? null : await context.db.from('student_xp_awards').select('points')
+      .eq('kind', 'quiz').eq('source_id', requestId).eq('student_id', context.profile.id).maybeSingle();
+    return response(requestId, saved, difficulty, progress.data.submitted_answers, progress.data.completed_score, paid?.data?.points ?? 0);
   }
   try {
     await rateLimit(context.db, `quiz-arena:${context.profile.id}`, 6, 3600);

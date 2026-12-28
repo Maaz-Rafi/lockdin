@@ -29,8 +29,8 @@ export type SessionState = {
   /** Finished topics whose XP is dealt with. Written by the server only. */
   credited?: string[];
 };
-/** What finishing a topic gave: XP, and chapters that are now complete on the whole site. */
-export type Earned = { xp: number; topics: string[]; chapters: string[] };
+/** What finishing a topic gave: XP, and chapters that are now complete on the whole site. `bonus` are the chapters that just paid extra. */
+export type Earned = { xp: number; topics: string[]; chapters: string[]; bonus: string[] };
 
 /** What a student sees of a written question. The marking points stay on the server until they answer. */
 export type StudentLesson = Omit<Lesson, 'write'> & { write?: Array<{ q: string; marks: number }> };

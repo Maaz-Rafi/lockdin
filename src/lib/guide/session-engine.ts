@@ -10,6 +10,7 @@ import { getEffectiveStudentSemester } from '@/lib/learning/semester-scope';
 import { BOARD_NOTES } from '@/lib/tutor/as-notes.mjs';
 import { boardNotes } from '@/lib/tutor/board-notes';
 import { stableUuid } from '@/lib/learning/stable-uuid';
+import { QUIZ_XP, topicTestXp } from '@/lib/xp/pot.mjs';
 import { getCanonicalChapterProgress } from '@/lib/learning/progress-server';
 import { recordLastActivityBestEffort } from '@/lib/learning/last-activity';
 import { LearningError, rateLimit } from '@/lib/learning/server';
@@ -724,7 +725,7 @@ interface ActiveCheck {
   correctCount: number;
   answeredCount: number;
   /** points is 0 to 1, so a half-right written answer earns half. */
-  results?: Array<{ topicId: string; title: string; correct: boolean; points?: number; prompt: string }>;
+  results?: Array<{ topicId: string; title: string; correct: boolean; points?: number; level?: string; prompt: string }>;
   hintStepByIndex?: Record<string, number>;
 }
 
@@ -3022,7 +3023,7 @@ export async function respondLockieSession(
     const questionTopicTitle = currentQ.topicTitle || activeCheck.topicTitle;
     const results = [
       ...(activeCheck.results ?? []),
-      { topicId: questionTopicId, title: questionTopicTitle, correct: graded.correct, points, prompt: currentQ.prompt.slice(0, 300) },
+      { topicId: questionTopicId, title: questionTopicTitle, correct: graded.correct, points, level: String(currentQ.difficulty || 'medium'), prompt: currentQ.prompt.slice(0, 300) },
     ];
     const streakCorrect = graded.correct ? Number(nextState.streakCorrect || 0) + 1 : 0;
     const streakWrong = graded.correct ? 0 : Number(nextState.streakWrong || 0) + 1;
@@ -3076,7 +3077,7 @@ export async function respondLockieSession(
     let perAnswerXp = 0;
     // A rough estimate counts for the score, but only real marking earns XP.
     if (graded.correct && !marking?.estimated) {
-      const diffScale: Record<string, number> = { easy: 5, medium: 10, hard: 15, exam_killer: 20 };
+      const diffScale: Record<string, number> = { ...QUIZ_XP, exam_killer: 20 };
       const xpAmt = diffScale[String(currentQ.difficulty || nextState.difficultyLevel || 'medium')] ?? 10;
       perAnswerXp = await awardAnswerXp(db, profile.id, currentQ.questionId, xpAmt);
     }
@@ -3186,7 +3187,7 @@ export async function respondLockieSession(
         .eq('user_id', profile.id)
         .eq('topic_id', row.topicId)
         .neq('status', 'completed');
-      xpEarned += (await awardTopicXpOnce(db, profile.id, row.topicId, 25)).points;
+      xpEarned += (await awardTopicXpOnce(db, profile.id, row.topicId, topicTestXp(results.filter((r) => r.topicId === row.topicId).map((r) => r.level)))).points;
     }
 
     const misses = results.filter((r) => !r.correct);
@@ -3439,24 +3440,14 @@ const rescueCard = (topicTitle: string): LockieSessionCard => ({
   },
 });
 
-/** A daily cap on answer XP keeps the leaderboard about learning, not about grinding quizzes. */
-const DAILY_ANSWER_XP_SLOTS = 15;
-
+/** The database keeps right answers to 300 XP a day, quizzes and battles included, and pays each question once. */
 async function awardAnswerXp(db: SupabaseClient, studentId: string, questionId: string, points: number) {
   // The last-resort written question is marked by keywords, so it earns no XP.
   if (questionId.startsWith('synth-')) return 0;
-  const day = istDateKey();
-  const slots = Array.from({ length: DAILY_ANSWER_XP_SLOTS }, (_, i) => stableUuid(`guide-answer:${studentId}:${day}:${i}`));
-  const { data, error } = await db
-    .from('student_xp_awards')
-    .select('source_id')
-    .eq('kind', 'mission')
-    .eq('student_id', studentId)
-    .in('source_id', slots);
-  if (error) return 0;
-  const used = new Set((data ?? []).map((r) => String(r.source_id)));
-  const free = slots.find((s) => !used.has(s));
-  return free ? (await awardTopicXpOnce(db, studentId, free, points)).points : 0;
+  const { data, error } = await db.rpc('award_answer_xp', {
+    p_student: studentId, p_source: stableUuid(`guide-question:${studentId}:${questionId}`), p_points: points,
+  });
+  return error ? 0 : Number(data ?? 0);
 }
 
 const FINAL_QUIZ_CHIPS: LockieSessionChip[] = [
