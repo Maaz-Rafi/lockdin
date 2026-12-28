@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { cleanName, codeFingerprint, fingerprint, hideEmail, isToken, nameFrom, newCode, newToken, passwordProblem, readCollegeEmail, seal, unseal } from '../../src/lib/auth/college.mjs';
 import { doorMail, mailProblem, mailStory } from '../../src/lib/auth/mail-text.mjs';
 
@@ -75,4 +75,17 @@ test('the log of a mail is told in plain words, newest mail first', () => {
   assert.match(mailStory(log('requests', 'deferred', 'hardBounces')).note, /refused.*the reason.*Blocked contacts/);
   assert.match(mailStory(log('requests', 'deferred', 'delivered')).note, /took it.*quarantine/);
   assert.equal(mailStory(log('requests', 'delivered', 'opened')).ok, true);
+});
+
+test('no database function updates or deletes a whole table, because Supabase refuses that', () => {
+  const folder = new URL('../../supabase/migrations/', import.meta.url);
+  // Repaired by 20270105000001_switches_work.sql.
+  const repaired = { '20261114221640_premium_memberships.sql': 2, '20270103000001_college_login.sql': 1,
+    // The text it searches for and repairs.
+    '20270105000001_switches_work.sql': 1 };
+  for (const name of readdirSync(folder).filter((file) => file.endsWith('.sql'))) {
+    const sql = readFileSync(new URL(name, folder), 'utf8').replace(/--[^\n]*/g, '');
+    const bare = [...sql.matchAll(/\b(?:UPDATE\s+[\w."]+(?:\s+(?:AS\s+)?\w+)?\s+SET\b|DELETE\s+FROM\s+[\w."]+)[^;]*;/gi)].filter(([text]) => !/\bWHERE\b/i.test(text));
+    assert.equal(bare.length, repaired[name] ?? 0, `${name}: ${bare.map(([text]) => text.slice(0, 120)).join(' | ')}`);
+  }
 });

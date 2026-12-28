@@ -72,7 +72,10 @@ export async function POST(request: Request) {
       if (input.on && !mailReady()) throw new LearningError(409, 'Save the Brevo key first, or nobody could get in.');
       const { data, error } = await db.rpc('set_college_only', { p_on: input.on });
       if (error?.code === '22023') throw new LearningError(409, 'First sign up yourself with your own college email. That proves the mails arrive.');
-      if (error) throw new LearningError(503, 'The switch could not be changed. Please try again.');
+      if (error) {
+        console.warn('College-only switch failed', { code: error.code, message: error.message });
+        throw new LearningError(503, 'The switch could not be changed. Run the newest SQL in Supabase, then try again.');
+      }
       await audit(db, actor, input.on ? 'college_only_on' : 'college_only_off', 'student_login', 'switch');
       return json({ ok: true, note: input.on ? `On. ${data} old accounts now have to verify their college email.` : `Off. ${data} Gmail accounts work again.` });
     }
