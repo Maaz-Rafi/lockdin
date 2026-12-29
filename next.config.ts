@@ -18,6 +18,10 @@ const reportOnlyCsp = [
   "frame-ancestors 'none'",
 ].join('; ');
 
+// The cloned voice (Admin, AI Tutor) runs WebAssembly inside a worker. A worker follows the rules sent with its
+// own script, so only the script files carry this permission and the pages stay as strict as before.
+const scriptFileCsp = reportOnlyCsp.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'");
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   images: {
@@ -44,6 +48,14 @@ const nextConfig = {
         { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
         { key: 'Content-Security-Policy', value: reportOnlyCsp },
       ],
+    },
+    {
+      source: '/_next/static/:path*',
+      headers: [{ key: 'Content-Security-Policy', value: scriptFileCsp }],
+    },
+    {
+      source: '/admin/:path*',
+      headers: [{ key: 'Permissions-Policy', value: 'camera=(), microphone=(self), geolocation=()' }],
     },
     {
       source: '/community/:path*',

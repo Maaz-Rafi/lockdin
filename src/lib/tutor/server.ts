@@ -10,6 +10,7 @@ import { parseModelJson } from '@/lib/guide/model-json.mjs';
 import { estimateMarking, isNonAnswer, MARKING_INSTRUCTIONS, readMarking, type Marking } from '@/lib/guide/answer-marking.mjs';
 import { askTutorAI, FLASH_LITE, LUNA, searchWeb } from './ai';
 import { readCached, writeCached } from './cache';
+import { cloneLine, cloneOf } from './clone';
 import { cleanBeats, doubtKey, doubtOverlap, FIXED_LINES, lineText, looksPersonal, mapShows, MAX_WRITTEN, questionAt, QUICK_ASKS, speakable } from './lesson.mjs';
 import { DOUBT_PROMPT, DOUBT_WEB } from './prompts.mjs';
 import { doubtVoice, voiceFor, type Voice } from './voice';
@@ -159,7 +160,8 @@ export async function readSession(db: SupabaseClient, studentId: string, session
     const about = { id, title: topic.title as string, chapterId: topic.unit_id as string, chapter: String(unit?.name ?? '') };
     // A locked topic shows its name only. Its lesson never leaves the server.
     if (!canOpen(access, topic as { unit_id: string; position: number })) return [{ ...about, lesson: { beats: [], quiz: [] }, locked: true }];
-    return [{ ...about, lesson: publicLesson(topic.lesson as Lesson), ...(topic.voice ? { voice: topic.voice as string } : {}) }];
+    const voice = cloneOf(topic.lesson as Lesson) ?? (topic.voice as string | null);
+    return [{ ...about, lesson: publicLesson(topic.lesson as Lesson), ...(voice ? { voice } : {}) }];
   });
   if (!list.length) throw new LearningError(410, 'This lesson was replaced by a newer one. Start a fresh board from the picker.');
   const open = new Set(list.filter((topic) => !topic.locked).map((topic) => topic.id));
@@ -253,8 +255,8 @@ export async function voiceForRef(
     const line = Object.hasOwn(FIXED_LINES, query.say) ? FIXED_LINES[query.say as keyof typeof FIXED_LINES] : null;
     if (!line) throw new LearningError(404, 'No such line.');
     // Small talk between lines uses the same voice as the chapter around it.
-    const voice = isId(query.topic) ? (await readTopic(db, query.topic, access)).voice : null;
-    return voiceFor(db, line, { payer: shared, use: 'chapter', voice });
+    const around = isId(query.topic) ? await readTopic(db, query.topic, access) : null;
+    return (around && (await cloneLine(around.lesson, line))) || voiceFor(db, line, { payer: shared, use: 'chapter', voice: around?.voice });
   }
   if (query.doubt) {
     if (!isId(query.doubt)) throw new LearningError(404, 'No such line.');
@@ -269,7 +271,7 @@ export async function voiceForRef(
   const topic = await readTopic(db, query.topic, access);
   const line = lineText(topic.lesson, query.ref);
   if (!line) throw new LearningError(404, 'No such line.');
-  return voiceFor(db, line, { payer: shared, use: 'chapter', voice: topic.voice });
+  return (await cloneLine(topic.lesson, line)) ?? voiceFor(db, line, { payer: shared, use: 'chapter', voice: topic.voice });
 }
 
 /** Bytes of an AI picture or a professor's slide that a lesson really uses. */

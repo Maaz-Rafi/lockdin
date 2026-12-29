@@ -2,6 +2,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { readCached, writeCached } from './cache';
+import { cloneOn } from './clone-state';
 import { googleRefusal, keyProblem, readKey } from './google-key.mjs';
 import { googleKey, keepGoogleKey } from './google-key-store';
 import { openCharge, type Payer } from './ledger';
@@ -13,6 +14,7 @@ import { speakable } from './lesson.mjs';
  *    database counts BEFORE anything is sent, so the free amount is never passed.
  *  - puck: the open Kokoro model on DeepInfra, paid per character from prepaid credit.
  * If neither can speak, the board carries on with captions.
+ * A voice cloned by Admin (clone.ts) goes before both. While it is on, the paid one is never used for new lines.
  */
 export type Voice = 'google' | 'puck';
 /** Chapters and doubts have separate shares of Google's free characters, and doubt files are cleaned up. */
@@ -30,7 +32,9 @@ const configured: Record<Voice, () => boolean> = {
   puck: () => Boolean(env('DEEPINFRA_API_KEY') || env('TUTOR_VOICE_URL')),
 };
 export const voiceReady = (voice?: Voice) => (voice ? configured[voice]() : configured.google() || configured.puck());
-export const readyVoices = () => (['google', 'puck'] as const).filter((voice) => configured[voice]());
+/** With a cloned voice, Google's free characters are the only helper: nobody expects a DeepInfra bill then. */
+const usable = (voice: Voice) => configured[voice]() && !(voice === 'puck' && cloneOn() && !env('TUTOR_VOICE_URL'));
+export const readyVoices = () => (['google', 'puck'] as const).filter(usable);
 export const otherVoice = (voice: Voice): Voice => (voice === 'google' ? 'puck' : 'google');
 
 /** A voice that just refused rests for a moment, so students do not wait for it on every line. */
@@ -183,7 +187,7 @@ export async function voiceFor(
     if (saved) return saved;
   }
   for (const voice of order) {
-    if (!configured[voice]() || resting(voice)) continue;
+    if (!usable(voice) || resting(voice)) continue;
     const { audio } = await makeLine(db, words, voice, options);
     if (audio) return audio;
   }
@@ -192,12 +196,12 @@ export async function voiceFor(
 
 /** One voice for a whole new doubt: the chapter's own voice while Google has room, else DeepInfra. */
 export async function doubtVoice(db: SupabaseClient, chapter: Voice | null, lines: string[]): Promise<Voice | null> {
-  if (chapter === 'puck' && configured.puck()) return 'puck';
+  if (chapter === 'puck' && usable('puck')) return 'puck';
   if (configured.google() && !resting('google')) {
     const { data, error } = await db.rpc('tutor_google_doubt_room');
     if (!error && Number(data) >= lines.reduce((sum, line) => sum + spoken(line).length, 0)) return 'google';
   }
-  return configured.puck() ? 'puck' : configured.google() ? 'google' : null;
+  return usable('puck') ? 'puck' : configured.google() ? 'google' : null;
 }
 
 const TEST_LINE = 'Hey, Lockie here. If you can hear this, my voice works. Now go publish something.';

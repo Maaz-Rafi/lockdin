@@ -111,6 +111,9 @@ export default function PrivacyPolicyPage() {
           <p>
             When you submit questions in AI Study Companion, Quiz Arena, or Rescue Kit, only your prompt and relevant selected source excerpts are transmitted securely over TLS to our configured AI providers (Google Gemini and OpenAI) to generate your answer. Private notes and uploads are never visible to other students.
           </p>
+          <p>
+            Lockie’s voice is made by a computer. It comes from Google Cloud Text-to-Speech, or from <a href="https://github.com/kyutai-labs/pocket-tts" className="text-[var(--accent-text)] hover:underline">Pocket TTS by Kyutai</a> (<a href="https://creativecommons.org/licenses/by/4.0/" className="text-[var(--accent-text)] hover:underline">CC BY 4.0</a>, adjusted).
+          </p>
         </section>
 
         <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 space-y-3 text-sm text-[var(--text-2)] leading-relaxed">

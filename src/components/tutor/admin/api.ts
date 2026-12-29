@@ -10,12 +10,12 @@ export type VoiceUsage = {
   chapterChars: number; doubtChars: number; limit: number; doubtLimit: number; resetAt: string; puckInr: number;
 };
 export type Overview = {
-  writer: boolean; voices: { google: VoiceState; puck: VoiceState; usage: VoiceUsage }; tutorInr: number;
+  writer: boolean; voices: { own: boolean; google: VoiceState; puck: VoiceState; usage: VoiceUsage }; tutorInr: number;
   subjects: Array<{ id: string; name: string; semester: number | null; chapters: ChapterRow[] }>;
 };
 /** One thing the chapter contains. taught is null for topics nobody has checked. */
 export type CoveredPoint = { text: string; /** Every small thing that is taught as part of it. */ parts: string[]; taught: boolean | null; syllabus: boolean; web: boolean };
-export type AdminTopic = { id: string; position: number; title: string; lesson: Lesson | null; points: CoveredPoint[]; voice: 'google' | 'puck' | null; edited_at: string | null };
+export type AdminTopic = { id: string; position: number; title: string; lesson: Lesson | null; points: CoveredPoint[]; voice: 'google' | 'puck' | null; /** Set when it plays in the cloned voice. */ own: string | null; edited_at: string | null };
 export type SavedDoubt = { id: string; topic_id: string; question: string; used: number; answer: { beats: Beat[] } };
 export type ChapterDetail = {
   unitId: string; name: string; status: ChapterRow['status']; step: string; error: string; live: boolean; everLive: boolean; writeInr: number; voiceInr: number; voiceChars: number;

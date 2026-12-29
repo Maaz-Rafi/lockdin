@@ -4,6 +4,8 @@ import { LearningError } from '@/lib/learning/server';
 import { lunaReady } from './ai';
 import { drawPicture, REWRITING } from './generate';
 import { cleanLesson, lessonLines } from './lesson.mjs';
+import { cloneOf } from './clone';
+import { cloneOn } from './clone-state';
 import { MAX_TOPICS, type Point } from './generate-helpers.mjs';
 import { allRows, isId } from './server';
 import type { Lesson } from './types';
@@ -39,7 +41,7 @@ export type VoiceUsage = {
 async function voiceState(db: SupabaseClient) {
   const { data, error } = await db.rpc('tutor_voice_usage');
   const state = (voice: Voice) => ({ ready: voiceReady(voice), note: voiceNote(voice) });
-  return { google: state('google'), puck: state('puck'), usage: error ? null : (data as VoiceUsage) };
+  return { google: state('google'), puck: state('puck'), own: cloneOn(), usage: error ? null : (data as VoiceUsage) };
 }
 
 export async function adminOverview(db: SupabaseClient) {
@@ -122,6 +124,7 @@ export async function adminChapter(db: SupabaseClient, unitId: string) {
     voiceInr: (chars / 1e6) * Number(price?.input_rate ?? 0.99) * Number(config?.settings?.fx ?? 90),
     topics: (topics ?? []).map(({ brief, ...topic }) => ({
       ...topic,
+      own: cloneOf(topic.lesson as Lesson | null),
       points: ((brief as { points?: Point[] } | null)?.points ?? []).map((point) => ({
         text: point.text, parts: point.parts ?? [], taught: point.taught ?? null, syllabus: point.syllabus === true, web: Boolean(point.gaps) || !point.from.length,
       })),

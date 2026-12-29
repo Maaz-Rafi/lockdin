@@ -51,3 +51,4 @@ next-env.d.ts
 
 # AI Tutor voice and pictures, made on demand
 /.tutor-cache/
+/.lockie-voice/

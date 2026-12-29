@@ -188,7 +188,7 @@ export function ChapterEditor({ unitId, fontClass, onBack }: { unitId: string; f
                       : draft;
                     setDraft({ ...draft, lesson });
                     setDirty(false);
-                    setPreview({ id: 'preview', title: data.name, subject: '', state: { current: picked }, doubts: {}, topics: [{ id: picked, title: draft.title, chapterId: unitId, chapter: data.name, lesson, voice: data.topics.find((topic) => topic.id === picked)?.voice ?? undefined }] });
+                    setPreview({ id: 'preview', title: data.name, subject: '', state: { current: picked }, doubts: {}, topics: [{ id: picked, title: draft.title, chapterId: unitId, chapter: data.name, lesson, voice: current?.own ?? current?.voice ?? undefined }] });
                     return '';
                   });
                 }}><Play size={16} aria-hidden="true" /> {dirty ? 'Save and watch' : 'Watch'}</button>

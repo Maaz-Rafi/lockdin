@@ -43,15 +43,16 @@ export function VoiceBox({ voices }: { voices: Overview['voices'] }) {
 
   const warnings = [
     !google.ready && !puck.ready && 'Lockie has no voice yet, so students see captions only. Add GOOGLE_TTS_API_KEY or DEEPINFRA_API_KEY to the server settings file.',
-    google.ready && share >= 0.7 && (puck.ready
+    google.ready && share >= 0.7 && (puck.ready && !voices.own
       ? `Google is ${Math.min(100, Math.round(share * 100))}% used. DeepInfra takes over when it runs out, so make sure it has credit.`
-      : `Google is ${Math.min(100, Math.round(share * 100))}% used. After that, new lines are captions only until ${day(usage.resetAt)}. Add DeepInfra to keep the voice on.`),
+      : `Google is ${Math.min(100, Math.round(share * 100))}% used. After that, new lines are captions only until ${day(usage.resetAt)}.${voices.own ? ' Chapters in your own voice are not affected.' : ' Add DeepInfra to keep the voice on.'}`),
     puck.note && `DeepInfra voice: ${puck.note}`,
   ].filter(Boolean) as string[];
 
   return (
     <section className={`${box} space-y-3`} aria-labelledby="voice-title">
-      <h2 id="voice-title" className="text-lg font-semibold">Lockie’s voice</h2>
+      <h2 id="voice-title" className="text-lg font-semibold">{voices.own ? 'Backup voices' : 'Lockie’s voice'}</h2>
+      {voices.own && <p className="text-sm text-[var(--text-2)]">Your own voice is on, so these only read doubts and lessons that are not made in your voice yet. DeepInfra is not used for anything new, so it costs nothing.</p>}
       {warnings.map((text) => <p key={text} className="rounded-lg bg-[var(--accent-soft)] p-3 text-sm text-[var(--on-accent-soft)]">{text}</p>)}
       {!fixed && (google.note || !google.ready) && (
         <div className="space-y-3 rounded-lg bg-[var(--danger-soft)] p-3 text-sm text-[var(--danger-text)]">

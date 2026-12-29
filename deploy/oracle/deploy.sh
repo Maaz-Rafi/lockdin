@@ -39,3 +39,6 @@ pm2 save
 echo "==> Verifying local health..."
 curl -fsS -o /dev/null -w "HTTP %{http_code}\n" http://127.0.0.1:3000/login
 pm2 status
+
+echo "==> Checking the voice model for Lockie..."
+bash deploy/oracle/voice-model.sh || echo "WARNING: the voice model could not be fetched. The site works without it. Run deploy/oracle/voice-model.sh again later."

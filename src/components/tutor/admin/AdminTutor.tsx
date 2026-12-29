@@ -5,6 +5,7 @@ import { Shimmer } from '@/components/ui/Shimmer';
 import { LoaderCircle, PenLine, Sparkles } from 'lucide-react';
 import { useAdminSemester } from '@/components/admin/AdminSemesterContext';
 import { ChapterEditor } from './ChapterEditor';
+import { CloneBox } from './CloneBox';
 import { VoiceBox } from './VoiceBox';
 import { adminTutor, box, button, FILE_NAMES, primary, problem, rupees, type ChapterRow, type Overview } from './api';
 
@@ -70,6 +71,7 @@ export function AdminTutor({ fontClass }: { fontClass: string }) {
       {error && <p role="alert" className="rounded-lg bg-[var(--danger-soft)] p-3 text-sm text-[var(--danger-text)]">{error}</p>}
       {!data && !error && <Shimmer label="Loading chapters…" rows={5} />}
       {data && !data.writer && <p className={`${box} text-sm`}>OpenAI is not switched on for this server, so new lessons cannot be written yet.</p>}
+      {data && <CloneBox shown={new Set(shown.flatMap((subject) => subject.chapters.map((chapter) => chapter.id)))} onChange={() => void load()} />}
       {data && <VoiceBox voices={data.voices} />}
       {data && !shown.length && (
         <p className={`${box} text-sm`}>
@@ -112,7 +114,7 @@ export function AdminTutor({ fontClass }: { fontClass: string }) {
                     {!running && written && chapter.old && !chapter.tooMany && !chapter.recording && <p className="mt-1 text-sm text-[var(--accent-text)]">Short, older lesson. Open it and press Write whole chapter again to get the deeper kind.</p>}
                     {!running && written && (
                       <p className="mt-1 text-sm">
-                        {chapter.live ? <span className="text-[var(--success-text)]">Live, {chapter.liveTopics} topics{chapter.voice ? `, ${chapter.voice === 'google' ? 'Google' : 'DeepInfra'} voice` : ''}</span> : null}
+                        {chapter.live ? <span className="text-[var(--success-text)]">Live, {chapter.liveTopics} topics{chapter.voice ? `, ${chapter.voice === 'google' ? 'Google' : 'DeepInfra'}${data?.voices.own ? ' as the backup voice' : ' voice'}` : ''}</span> : null}
                         {chapter.live && chapter.draft ? '. ' : ''}
                         {chapter.draft && !chapter.recording && chapter.status === 'ready' ? 'New version waiting for your check' : ''}
                         {chapter.cost ? <span className="text-[var(--text-2)]"> · writing cost so far {rupees(chapter.cost)}</span> : null}
