@@ -37,7 +37,8 @@ pm2 start deploy/oracle/ecosystem.config.cjs
 pm2 save
 
 echo "==> Verifying local health..."
-curl -fsS -o /dev/null -w "HTTP %{http_code}\n" http://127.0.0.1:3000/login
+# The site needs a few seconds to start, so it is asked again until it answers.
+curl -fsS --retry 20 --retry-delay 2 --retry-all-errors --max-time 20 -o /dev/null -w "HTTP %{http_code}\n" http://127.0.0.1:3000/login
 pm2 status
 
 echo "==> Checking the voice model for Lockie..."
