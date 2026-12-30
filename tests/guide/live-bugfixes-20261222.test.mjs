@@ -27,15 +27,15 @@ test('Bug 1c: legacy-teaching-normalize unwraps string {content} JSON while keep
   assert.match(out, /\\text\{Loss\}/);
 });
 
-test('Bug 1d: session-engine loads full chapter PPTs, targets 1000+ words, enables web search when thin, 8000 tokens', () => {
+test('Bug 1d: session-engine loads full chapter PPTs, targets 2000+ words with no maximum, enables web search when thin', () => {
   const src = readFileSync('src/lib/guide/session-engine.ts', 'utf8');
   assert.match(src, /\.limit\(25\)/);
   assert.match(src, /\.limit\(250\)/);
   assert.match(src, /\.slice\(0, 24\)/);
-  assert.match(src, /minimum 1,000 words/i);
+  assert.match(src, /minimum 2,000 words\*\*, and no maximum/i);
   assert.match(src, /enableWebSearch:\s*notesAreThin/);
-  assert.match(src, /maxOutputTokens:\s*8000/);
-  assert.match(src, /timeoutMs:\s*90000/);
+  assert.match(src, /maxOutputTokens:\s*14000/);
+  assert.match(src, /timeoutMs:\s*150000/);
 });
 
 test('Bug 2: duplicate Topic Graph removed from AdminSidebar and route redirects cleanly', () => {

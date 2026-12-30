@@ -1,6 +1,7 @@
 import 'server-only';
 import OpenAI from 'openai';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { LearningError } from '@/lib/learning/server';
 import { openAIAllowedEnvironment } from '@/lib/ai/provider';
 import { estimateReserveInput } from '@/lib/ai/openai-budget.mjs';
 import { streamStudyContent } from '@/lib/gemini/stream-study.mjs';
@@ -238,6 +239,10 @@ export async function askTutorAI<T>(ask: Ask, order: TutorModel[], accept: (data
       kind: tried ? 'fallback' : 'primary',
       // The first model has to be quick. A later one gets more time, in case the doubt itself is what takes long.
       ...(ask.firstMs && tried ? { firstMs: Math.round(ask.firstMs * 1.6) } : {}),
+    }).catch((error: unknown) => {
+      // The dearer model may not fit what is left of the month. That is not the same as having used it all up.
+      if (tried && error instanceof LearningError) return '';
+      throw error;
     });
     tried += 1;
     const data = parseModelJson(text);

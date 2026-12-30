@@ -104,7 +104,7 @@ export function StudyWorkspace({ sources, chat, studio, selectedCount, sourceAct
         </button>
       </div>
       <header className={styles.panelHeader}>
-        <div className={styles.panelTitle}><Icon size={16} /><h2>{titles[name]}</h2></div>
+        <div className={styles.panelTitle}><Icon size={16} /><h2>{name === 'sources' ? 'Sources' : titles[name]}</h2></div>
         <div className={styles.headerActions}>
           {actions}
           {name === 'chat' && <button aria-label={focus ? 'Exit focus mode' : 'Enter focus mode'} aria-pressed={focus}

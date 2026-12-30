@@ -27,6 +27,7 @@ type Step = {
   point?: Beat['point'];
   tone?: 'doubt' | 'again';
   label?: string;
+  words?: string;
   /** The lesson line this step is, or comes after. */
   at: number;
   lesson?: boolean;
@@ -61,7 +62,9 @@ const lessonSteps = (topic: TutorTopic, preview: boolean): Step[] =>
 const doubtSteps = (doubt: TutorDoubt): Step[] =>
   doubt.beats.map((beat, i) => ({
     key: `d-${doubt.id || 'now'}-${i}-${doubt.after}`, say: beat.say, mood: beat.mood, at: doubt.after, tone: 'doubt',
-    show: beat.show ?? (i === 0 ? { t: 'note', text: beat.say } : undefined),
+    show: beat.show ?? { t: 'note', text: beat.say },
+    // The whole explanation stays readable on the board, not only its key words.
+    words: beat.show ? beat.say : undefined,
     label: i === 0 ? `You asked: ${doubt.question.length > 160 ? `${doubt.question.slice(0, 157)}…` : doubt.question}` : undefined,
     url: doubt.id ? voiceUrl({ doubt: doubt.id, ref: `d${i}` }, beat.say) : null,
   }));
@@ -100,6 +103,7 @@ export function Player({ session, resumed, preview = false, onExit }: {
   const voice = useVoice();
   const board = useRef<BoardHandle>(null);
   const dock = useRef<HTMLDivElement>(null);
+  const caption = useRef<HTMLParagraphElement>(null);
   const progress = useRef<Record<string, TopicProgress>>({ ...session.state.topics });
   const answers = useRef<Record<string, TutorDoubt[]>>({ ...session.doubts });
   const [first] = useState(() => {
@@ -612,7 +616,7 @@ export function Player({ session, resumed, preview = false, onExit }: {
     return visible.flatMap((step) =>
       step.show
         ? [{
-            key: step.key, show: step.show, picture: step.picture, tone: step.tone, label: step.label,
+            key: step.key, show: step.show, picture: step.picture, tone: step.tone, label: step.label, words: step.words,
             rings: step.lesson
               ? visible.filter((item) => item.lesson && item.point?.beat === step.at).map((item) => ({ key: `${item.key}-ring`, style: item.point!.style }))
               : undefined,
@@ -627,6 +631,11 @@ export function Player({ session, resumed, preview = false, onExit }: {
   const open = phase.name === 'write' ? topic.lesson.write?.[0] : null;
   const cut = Math.round(line.text.length * heard);
   const edge = heard >= 1 ? line.text.length : line.text.lastIndexOf(' ', cut);
+  // On a phone a long line is taller than its box, so the box follows the voice.
+  useEffect(() => {
+    const box = caption.current;
+    if (box) box.scrollTop = (box.scrollHeight - box.clientHeight) * Math.max(0, heard * 1.2 - 0.15);
+  }, [heard, line.text]);
   const teaching = phase.name === 'lesson' || phase.name === 'answered' || phase.name === 'thinking';
 
   return (
@@ -648,7 +657,7 @@ export function Player({ session, resumed, preview = false, onExit }: {
       <div className={styles.dock} ref={dock}>
         <div className={styles.speech}>
           <Image src={`/lockie/lockie-${waiting && phase.name !== 'quiz' ? 'thinking' : line.mood}.webp`} alt="" width={76} height={76} className={`${styles.lockie} ${heard > 0 && heard < 1 && !paused ? styles.talk : ''}`} unoptimized priority />
-          <p aria-live="polite" className={styles.caption}>
+          <p ref={caption} aria-live="polite" className={styles.caption}>
             {line.text ? <><span>{line.text.slice(0, Math.max(0, edge))}</span><em>{line.text.slice(Math.max(0, edge))}</em></> : <em>Lockie is getting the marker ready…</em>}
           </p>
         </div>

@@ -498,7 +498,7 @@ export async function generate(
       sourceOnlyAI() ? 'the supplied course material' : subject
     }.
 Return valid JSON only: {"insufficient":false,"questions":[{"question":"...","options":["...","...","...","..."],"correctIndex":0,"explanation":"...","citation":"[S1]","general":false,"evidenceQuote":"verbatim quote from cited evidence"}]}.
-Always generate all ${expected} distinct high-quality questions with 4 distinct options (250 chars max each), zero-based correctIndex, clear original explanation, and general=false.
+Always generate all ${expected} distinct high-quality questions with 4 distinct options (250 chars max each), zero-based correctIndex, an original explanation, and general=false. Each explanation is 4 to 6 full sentences: why the right answer is right step by step, why the tempting wrong ones are wrong, and a small example.
 Use the supplied PPT/notes/syllabus evidence as your primary baseline; when a subtopic needs extra depth to reach ${expected} questions, draw sound academic concepts tied directly to that chapter's syllabus scope and cite the closest matching [S...] source label. Do NOT set insufficient=true unless zero valid material exists.
 Use different concepts, balance correct option positions (0-3), and avoid reproducing protected passages verbatim. For easy use recall, for medium use interpretation, for hard use application.
 ${
@@ -550,7 +550,7 @@ ${evidencePool.map((source) => `${source.label} ${source.text}`).join('\n')}`;
         task,
         {
           prompt,
-          maxOutputTokens: 6500,
+          maxOutputTokens: 12000,
           repair,
           fallback: repair ? false : undefined,
           ...(openai

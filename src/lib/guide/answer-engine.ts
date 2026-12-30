@@ -4,6 +4,7 @@ import OpenAI from 'openai';
 import { openAIModels, openAIRequest } from '@/lib/ai/openai-responses.mjs';
 import { getEffectiveStudentSemester } from '@/lib/learning/semester-scope';
 import { catalog, type StudentContext } from '@/lib/learning/server';
+import { draftView, fieldSoFar, keepWhole } from './draft-view.mjs';
 import { runHybridGuideJson } from './hybrid-ai';
 
 export interface CompleteChapterOutline {
@@ -233,6 +234,8 @@ export async function generateGroundedAnswer(params: {
   question: string;
   outline: CompleteChapterOutline | null;
   signal: AbortSignal;
+  /** Gets the answer so far while it is being written. */
+  onText?: (text: string) => void;
 }) {
   type GroundedParsed = {
     answer?: string;
@@ -247,6 +250,7 @@ export async function generateGroundedAnswer(params: {
     }>;
   };
   let parsed: GroundedParsed | null = null;
+  let written = '';
 
   if (params.db && params.studentId && !params.webSearchEnabled) {
     try {
@@ -259,8 +263,12 @@ export async function generateGroundedAnswer(params: {
         instructions:
           'You are Lockie, the site-wide personal tutor on LOCKD.IN. Return ONLY valid JSON with keys: answer (string), usedBeyondNotes (boolean), usedWebSearch (boolean), suggestedActions (array of {type,label,href,resourceId,pageNumber}).',
         input: params.prompt,
-        maxOutputTokens: 4500,
-        timeoutMs: 40000,
+        maxOutputTokens: 9000,
+        timeoutMs: 90000,
+        onText: (text: string) => {
+          written = text;
+          params.onText?.(draftView(fieldSoFar(text, 'answer')));
+        },
         signal: params.signal,
       });
       if (hybrid?.data?.answer) {
@@ -269,6 +277,9 @@ export async function generateGroundedAnswer(params: {
     } catch {
       // Fallback to OpenAI below
     }
+    // Cut off near the end: the student was already reading it, so it stays.
+    const kept = parsed ? '' : keepWhole(fieldSoFar(written, 'answer'));
+    if (kept) parsed = { answer: kept };
   }
 
   if (!parsed) {
@@ -276,7 +287,7 @@ export async function generateGroundedAnswer(params: {
       model: openAIModels[0],
       prompt: params.prompt,
       schema: params.schema,
-      maxOutput: 4500,
+      maxOutput: 9000,
       effort: 'medium',
     }) as Record<string, unknown>;
 
@@ -286,7 +297,7 @@ export async function generateGroundedAnswer(params: {
 
     const res = await params.client.responses.create(
       basePayload as unknown as Parameters<typeof params.client.responses.create>[0],
-      { signal: AbortSignal.any([params.signal, AbortSignal.timeout(40000)]) },
+      { signal: AbortSignal.any([params.signal, AbortSignal.timeout(90000)]) },
     );
 
     const rawText = String((res as { output_text?: string }).output_text ?? '').trim();
@@ -313,10 +324,10 @@ export async function generateGroundedAnswer(params: {
         model: openAIModels[0],
         prompt: continuationPrompt,
         schema: contSchema,
-        maxOutput: 2500,
+        maxOutput: 6000,
         effort: 'low',
       }) as Parameters<typeof params.client.responses.create>[0],
-      { signal: AbortSignal.any([params.signal, AbortSignal.timeout(25000)]) },
+      { signal: AbortSignal.any([params.signal, AbortSignal.timeout(60000)]) },
     );
     const extraRaw = String((contRes as { output_text?: string }).output_text ?? '').trim();
     if (extraRaw) {

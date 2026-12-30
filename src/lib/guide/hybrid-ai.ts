@@ -145,7 +145,7 @@ async function tryGeminiCascade(params: {
           signal: baseSignal,
           limits: {
             // Long lessons may think longer before the first word. Everything else moves on to the next model.
-            first: Math.min(params.timeoutMs > 45000 ? 18000 : 12000, params.timeoutMs),
+            first: Math.min(params.timeoutMs > 100000 ? 18000 : 12000, params.timeoutMs),
             primary: params.timeoutMs,
             combined: params.timeoutMs + 15000,
           },
@@ -333,6 +333,8 @@ export async function runHybridGuideJson<T = Record<string, unknown>>(params: {
   signal?: AbortSignal;
   /** Name of the array that matters: complete items are kept even when the reply was cut off. */
   salvageKey?: string;
+  /** Gets the raw JSON written so far, every time a bit more arrives. */
+  onText?: (text: string) => void;
 }): Promise<{ data: T; rawText: string; provider: 'gemini' | 'openai'; model: string; totalTokens: number } | null> {
   const maxOutputTokens = params.maxOutputTokens ?? 1800;
   const timeoutMs = params.timeoutMs ?? 28000;
@@ -349,6 +351,7 @@ export async function runHybridGuideJson<T = Record<string, unknown>>(params: {
     timeoutMs,
     signal: params.signal,
     expectJson: true,
+    onText: params.onText,
   });
 
   if (geminiHit) {
@@ -378,7 +381,7 @@ export async function runHybridGuideJson<T = Record<string, unknown>>(params: {
     reasoning: { effort: 'low' },
     store: false,
     text: { format: { type: 'json_object' } },
-  }, sig);
+  }, sig, params.onText);
   if (!response) return null;
 
   const rawText = String(response.output_text || '').trim();

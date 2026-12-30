@@ -1,4 +1,5 @@
 import 'server-only';
+import { FULL_ANSWER } from '@/lib/ai/full-answer.mjs';
 import { SHORT_VOICE } from './lockie-voice.mjs';
 import OpenAI from 'openai';
 import { sha256 } from '@/lib/hub/server';
@@ -481,7 +482,6 @@ export async function generateSlideExplanation(
   const modeMeta = EXPLAIN_MODE_META[mode];
 
   try {
-    const [maxOutput] = openAITaskLimits('source-guide', openAIModels[0]);
     const prompt = [
       `You are Lockie, a grounded academic tutor for TAPMI BBA students.`,
       SHORT_VOICE,
@@ -490,7 +490,8 @@ export async function generateSlideExplanation(
       `- Ground every claim strictly in the provided slide text and nearby course context.`,
       `- Never invent facts, formulas, or professor commentary not present in the slide.`,
       `- For TAPMI case style, only connect to a business/management case if the provided text supports it; otherwise state that no specific case is in this slide and give a brief grounded business application.`,
-      `- Keep it concise (120-240 words), structured, and include "${citationRef.citation}" at the end.`,
+      `- End with "${citationRef.citation}".`,
+      FULL_ANSWER,
       ``,
       `Resource: ${resource.title} (Page/Slide ${pageNumber})`,
       `Slide Text:\n${evidence.pageText}`,
@@ -505,8 +506,8 @@ export async function generateSlideExplanation(
       preferredTier: 'flash',
       instructions: `You are Lockie, a top-tier TAPMI BBA personal tutor. Explain ONLY the visible slide/page thoroughly in "${modeMeta.label}" mode (${modeMeta.description}). Use clean Markdown headings (Core Intuition, Key Definitions & Formulas using KaTeX $...$/$$...$$, Step-by-Step Walkthrough / Example, Common Exam Traps), aim for deep clarity and completeness with no artificial brevity cap, and end with "${citationRef.citation}".`,
       input: prompt,
-      maxOutputTokens: Math.max(2400, Math.min(maxOutput, 4500)),
-      timeoutMs: 60000,
+      maxOutputTokens: 9000,
+      timeoutMs: 90000,
       signal,
     });
 
@@ -1013,9 +1014,9 @@ export async function advanceDocumentExplainJob(
 
       const batchPrompt = [
         `You are Lockie, a senior BBA tutor explaining pages ${startPage}–${endPage} of "${resourceTitle}" (${totalPages} total pages).`,
-        `Create clear, concise teaching entries strictly for these pages:`,
-        `- batchSummary: 2 sentences summarizing pages ${startPage}–${endPage}.`,
-        `- walkthrough: entry per slide/page with pageNumber, title, complete teaching summary, keyConcept.`,
+        `Create full, detailed teaching entries strictly for these pages:`,
+        `- batchSummary: a clear summary, 5 to 8 full sentences, of pages ${startPage}–${endPage}.`,
+        `- walkthrough: entry per slide/page with pageNumber, title, summary and keyConcept. Each summary teaches that page fully in 120 to 250 words: what it says, every term explained, why it is so, and a small everyday example. Never one-line bullets.`,
         `- keyTerms, formulas (KaTeX $...$/$$...$$), workedExamples, practiceQuestions grounded ONLY in pages ${startPage}–${endPage}.`,
         `- beyondNotes: leave empty unless external clarification is genuinely needed.`,
         `Return ONLY valid JSON matching keys: batchSummary, walkthrough, keyTerms, formulas, workedExamples, examFocus, practiceQuestions, beyondNotes.`,
@@ -1032,27 +1033,27 @@ export async function advanceDocumentExplainJob(
           preferredTier: 'lite',
           instructions: 'Return thorough, deeply clear batch explanation JSON grounded strictly in the provided pages, with clean Markdown formatting, KaTeX math, worked examples, and zero artificial truncation.',
           input: batchPrompt,
-          maxOutputTokens: 4500,
-          timeoutMs: 65000,
+          maxOutputTokens: 9000,
+          timeoutMs: 100000,
           signal,
         });
         if (hybridBatch?.data) parsed = hybridBatch.data;
       }
       if (!parsed) {
-        const resp = await booked(batchPrompt, 2800, () => client.responses.create(
+        const resp = await booked(batchPrompt, 9000, () => client.responses.create(
           {
             ...openAIRequest({
               model: openAIModels[0],
               prompt: batchPrompt,
               schema: batchExplainSchema,
-              maxOutput: 2800,
+              maxOutput: 9000,
               effort: 'low',
             }),
           } as Parameters<typeof client.responses.create>[0],
           {
             signal: signal
-              ? AbortSignal.any([signal, AbortSignal.timeout(42000)])
-              : AbortSignal.timeout(42000),
+              ? AbortSignal.any([signal, AbortSignal.timeout(90000)])
+              : AbortSignal.timeout(90000),
           },
         ));
         const raw = String((resp as { output_text?: string }).output_text ?? '').trim();
@@ -1147,7 +1148,7 @@ export async function advanceDocumentExplainJob(
       let examFocus = merged.examFocus;
       try {
         const reducePrompt = [
-          `Synthesize a concise 3-4 sentence overview and 4-6 crisp examFocus takeaways for "${resourceTitle}" (${totalPages} pages) from these section summaries:`,
+          `Write a clear overview of 6-10 sentences that shows how the ideas build on each other, and 6-10 examFocus takeaways with a sentence each on why they matter, for "${resourceTitle}" (${totalPages} pages) from these section summaries:`,
           nextSummaries.map((s, idx) => `Section ${idx + 1}: ${s}`).join('\n'),
         ].join('\n\n');
         let reduced: { overview?: string; examFocus?: string[] } | null = null;
@@ -1158,7 +1159,7 @@ export async function advanceDocumentExplainJob(
             feature: 'guide_mode',
             task: 'study-pack',
             preferredTier: 'frontier',
-            instructions: 'Return ONLY JSON with keys: overview (detailed 4-6 sentence synthesis), examFocus (6-8 high-yield exam takeaways).',
+            instructions: 'Return ONLY JSON with keys: overview (detailed 6-10 sentence synthesis), examFocus (6-10 high-yield exam takeaways, each explained).',
             input: reducePrompt,
             maxOutputTokens: 2400,
             timeoutMs: 40000,
@@ -1166,17 +1167,17 @@ export async function advanceDocumentExplainJob(
           if (hybridRed?.data) reduced = hybridRed.data;
         }
         if (!reduced) {
-          const reduceResp = await booked(reducePrompt, 1200, () => client.responses.create(
+          const reduceResp = await booked(reducePrompt, 3000, () => client.responses.create(
             {
               ...openAIRequest({
                 model: openAIModels[0],
                 prompt: reducePrompt,
                 schema: reduceOverviewSchema,
-                maxOutput: 1200,
+                maxOutput: 3000,
                 effort: 'low',
               }),
             } as Parameters<typeof client.responses.create>[0],
-            { signal: AbortSignal.timeout(25000) },
+            { signal: AbortSignal.timeout(45000) },
           ));
           const reduceRaw = String((reduceResp as { output_text?: string }).output_text ?? '').trim();
           if (reduceRaw) reduced = JSON.parse(reduceRaw) as { overview?: string; examFocus?: string[] };
@@ -1426,13 +1427,14 @@ export async function generateFullDocumentExplanation(
         input: [
           `You are Lockie teaching from "${resource.title}" (${evidence.pageCount} pages).`,
           SHORT_VOICE,
-          `Student follow-up question: ${followUpQuestion.trim().slice(0, 600)}`,
+          FULL_ANSWER,
+          `Student follow-up question: ${followUpQuestion.trim().slice(0, 3000)}`,
           approvedGuideContext
             ? `Admin-approved official document guide (primary source):\n${approvedGuideContext}\n\nCompact raw slide reference (for exact wording verification):\n${evidence.combinedText.slice(0, 14000)}`
             : `Source document text:\n${evidence.combinedText.slice(0, 48000)}`,
         ].join('\n\n'),
-        maxOutputTokens: 3500,
-        timeoutMs: 60000,
+        maxOutputTokens: 9000,
+        timeoutMs: 90000,
         signal,
       });
       const ans = String(hybridAns?.text ?? '').trim();
@@ -1677,13 +1679,13 @@ export async function generateFullDocumentExplanation(
     const docPrompt = [
       `You are Lockie, a senior BBA tutor teaching from "${resource.title}" (${evidence.pageCount} pages).`,
       `Create a complete, high-clarity structured teaching breakdown covering ALL slides/pages provided:`,
-      `- overview: 3-4 clear sentences summarizing the whole document and how concepts build.`,
-      `- walkthrough: slide/section-by-slide teaching entries with accurate pageNumber, crisp title, complete explanation summary, and keyConcept.`,
+      `- overview: 6-10 clear sentences on the whole document and how the ideas build on each other.`,
+      `- walkthrough: slide/section-by-slide teaching entries with accurate pageNumber, title, summary and keyConcept. Each summary teaches that part fully in 120 to 250 words: what it says, every term explained, why it is so, and a small everyday example. Never one-line bullets.`,
       `- keyTerms: essential definitions grounded in the document with pageNumber.`,
       `- formulas: mathematical formulas/rules using KaTeX notation ($...$ or $$...$$) where relevant (or empty array if purely conceptual).`,
       `- workedExamples: full step-by-step solved numerical/case examples grounded in the slides.`,
       `- examFocus: common traps, exam angles, and must-remember takeaways.`,
-      `- practiceQuestions: 3-4 self-test questions with crisp answers and pageNumber.`,
+      `- practiceQuestions: 4-6 self-test questions with full answers that explain the reasoning, and pageNumber.`,
       `- beyondNotes: ONLY external clarifications clearly beyond the slides (keep empty if slides cover everything).`,
       `Never invent slide numbers or fake professor hints.`,
       `Return ONLY valid JSON matching keys: overview, walkthrough, keyTerms, formulas, workedExamples, examFocus, practiceQuestions, beyondNotes.`,
@@ -1699,8 +1701,8 @@ export async function generateFullDocumentExplanation(
       preferredTier: 'frontier',
       instructions: 'Return a thorough, richly formatted full-document teaching breakdown JSON grounded strictly in the slides, with clear headings, KaTeX formulas, worked examples, and exam traps.',
       input: docPrompt,
-      maxOutputTokens: 7000,
-      timeoutMs: 75000,
+      maxOutputTokens: 14000,
+      timeoutMs: 120000,
       signal,
     });
     if (hybridDoc?.data) {
@@ -1713,11 +1715,11 @@ export async function generateFullDocumentExplanation(
             model: openAIModels[0],
             prompt: docPrompt,
             schema: docSchema,
-            maxOutput: 4500,
+            maxOutput: 14000,
             effort: 'low',
           }),
         } as Parameters<typeof client.responses.create>[0],
-        { signal: AbortSignal.any([signal, AbortSignal.timeout(50000)]) },
+        { signal: AbortSignal.any([signal, AbortSignal.timeout(110000)]) },
       );
       const rawText = String((response as { output_text?: string }).output_text ?? '').trim();
       if (!rawText) {
@@ -1855,7 +1857,7 @@ export async function generateAdminDocumentExplanation({
     `- workedExamples: Thorough step-by-step solved numerical or business case examples grounded in the slides, with explicit steps, final answer, and pageNumber.`,
     `- examFocus: High-yield exam angles, common mistakes/traps, and must-remember takeaways.`,
     `- practiceQuestions: 5-8 medium-to-hard exam-style practice questions with complete answers and pageNumber.`,
-    `- beyondNotes: Optional concise external context clearly separated from the slides.`,
+    `- beyondNotes: Optional extra context, explained fully and clearly separated from the slides.`,
     `Never invent slide numbers or fake professor hints.`,
     `Return ONLY valid JSON with keys: overview, walkthrough, keyTerms, formulas, workedExamples, examFocus, practiceQuestions, beyondNotes.`,
     `\nExtracted Document Content:\n${evidence.combinedText.slice(0, 64000)}`,

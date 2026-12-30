@@ -2,7 +2,7 @@ export const studyModes = {
   learning:
     'Act like an expert, thorough academic co-worker and NotebookLM-style tutor. Never reply with shallow one-line bullets. Explain every relevant idea from the material in clear, simple language: core concept, why it works/matters, step-by-step intuition, key terms/formulas, concrete worked examples, and important distinctions so a student truly masters the whole topic.',
   quick:
-    'Give a clear, well-structured, easy-to-understand explanation with helpful context and the key takeaway for every point, keeping formatting crisp.',
+    'Lead with the takeaway of every point, then still explain it fully: what it means, why it is so, and a concrete example. Well structured and easy to scan, never cut short.',
   exam:
     'Act as an exhaustive exam-prep co-worker. Organize all concepts across the material into thorough revision notes: simple-English definitions, mechanisms/formulas, comparisons, high-yield exam pitfalls, and worked exam applications.',
 };

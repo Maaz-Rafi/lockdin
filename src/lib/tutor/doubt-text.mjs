@@ -2,8 +2,15 @@ import { doubtKey } from './lesson.mjs';
 import { parseModelJson, salvageJsonArray } from '../guide/model-json.mjs';
 
 /** A long doubt is welcome. Only the first 600 characters are kept with the answer. */
-export const MAX_DOUBT = 1500;
-export const MAX_DOUBT_BEATS = 6;
+export const MAX_DOUBT = 3000;
+/** Far more than an answer needs. It only stops a model that never stops. */
+export const MAX_DOUBT_BEATS = 24;
+/** One spoken line of an answer may hold a whole thought, unlike a line of a lesson. */
+export const MAX_DOUBT_SAY = 900;
+
+/** Short answers from before are not handed out again: the next student who asks gets a full one. */
+export const isFullAnswer = (beats) =>
+  (Array.isArray(beats) ? beats : []).reduce((words, beat) => words + String(beat?.say ?? '').split(/\s+/).filter(Boolean).length, 0) >= 150;
 
 /**
  * Reads a doubt's answer, also while it is still being written or when it was cut off part-way.

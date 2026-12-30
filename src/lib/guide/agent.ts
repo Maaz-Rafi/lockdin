@@ -202,7 +202,7 @@ export async function handleGuideChatRequest(request: Request) {
     `Nearest exam: ${cal.nearestExam ? JSON.stringify(cal.nearestExam) : 'None scheduled'}`,
     `Days remaining: ${cal.daysRemaining ?? 'Unknown'}`,
     `Plan readiness: ${prog.readiness ? JSON.stringify(prog.readiness) : 'Not started'}`,
-    `Structured response requirement: Always return a single valid JSON object matching {"reply": "<2-4 helpful sentences>", "lockieState": "talking|pointing|thinking|thumbsup|concerned|focused", "citations": [{"resourceId": "...", "title": "...", "label": "Session X, p. Y", "pageNumber": 1, "excerpt": "..."}], "cards": [{"type": "mission|roadmap|mindmap|resource|quiz|upgrade", "title": "...", "subtitle": "...", "resourceId": "...", "href": "...", "actionLabel": "..."}]}.`,
+    `Structured response requirement: Always return a single valid JSON object matching {"reply": "<the full explanation in Markdown>", "lockieState": "talking|pointing|thinking|thumbsup|concerned|focused", "citations": [{"resourceId": "...", "title": "...", "label": "Session X, p. Y", "pageNumber": 1, "excerpt": "..."}], "cards": [{"type": "mission|roadmap|mindmap|resource|quiz|upgrade", "title": "...", "subtitle": "...", "resourceId": "...", "href": "...", "actionLabel": "..."}]}.`,
   ].join('\n');
 
   const questionsAsked = conversation.questions_asked_first_session ?? 0;
@@ -216,7 +216,7 @@ export async function handleGuideChatRequest(request: Request) {
 
   const priorTurns = [...(historyRes.data ?? [])]
     .reverse()
-    .map((m) => ({ role: m.role as 'user' | 'assistant', content: String(m.content || '').slice(0, 1500) }));
+    .map((m) => ({ role: m.role as 'user' | 'assistant', content: String(m.content || '').slice(0, 4000) }));
 
   const model = resolveGuideModel();
   const encoder = new TextEncoder();
@@ -239,7 +239,7 @@ export async function handleGuideChatRequest(request: Request) {
         const totalUsageTokens = { input: 0, output: 0 };
 
         for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
-          const roundSignal = AbortSignal.any([request.signal, AbortSignal.timeout(20000)]);
+          const roundSignal = AbortSignal.any([request.signal, AbortSignal.timeout(75000)]);
           const responseStream = await client.responses.create(
             {
               model,
@@ -248,7 +248,7 @@ export async function handleGuideChatRequest(request: Request) {
               tools: CAPABILITY_OPENAI_TOOLS,
               stream: true,
               store: false,
-              max_output_tokens: 4096,
+              max_output_tokens: 8000,
             },
             { signal: roundSignal, maxRetries: 0 },
           );

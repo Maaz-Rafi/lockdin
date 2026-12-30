@@ -46,7 +46,7 @@ const resting = (voice: Voice) => (trouble[voice]?.until ?? 0) > Date.now();
 export const voiceNote = (voice: Voice) => trouble[voice]?.note || (voice === 'google' && !shared.lockieGoogleWorked ? keyProblem(googleKey()) : '');
 
 export const spoken = (text: string) => {
-  const words = speakable(text).slice(0, 600);
+  const words = speakable(text).slice(0, 1000);
   return /[\p{L}\p{N}]/u.test(words) ? words : '';
 };
 const fileName = (words: string, voice: Voice, use: Use) =>

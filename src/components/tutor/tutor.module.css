@@ -94,6 +94,8 @@
 .doubt, .again { padding: 14px 0 4px 20px; border-left: 4px dashed var(--blue); }
 .again { border-color: var(--accent); }
 .again .label { background: var(--accent-soft); color: var(--on-accent-soft); }
+.words { margin: 10px 0 0 !important; font: 400 16px/1.55 var(--font-sans); color: var(--text-2); opacity: 0; transition: opacity 0.4s; }
+.words[data-on] { opacity: 1; }
 .ring, .underline { position: absolute; pointer-events: none; overflow: visible; fill: none; stroke: var(--danger); stroke-width: 3.5; stroke-linecap: round; }
 .ring { left: -34px; top: -20px; width: calc(100% + 60px); height: calc(100% + 40px); }
 .underline { left: 0; bottom: -13px; width: 70%; height: 14px; }

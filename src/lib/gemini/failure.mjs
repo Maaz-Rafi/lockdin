@@ -13,9 +13,9 @@ export function geminiFailure(error) {
   if (error?.kind === 'INVALID_RESPONSE')
     return result(503, 'AI_RESPONSE_INVALID', 'Gemini returned an unreadable response. Please retry shortly.');
   if (error?.kind === 'OUTPUT_LIMIT')
-    return result(422, 'AI_OUTPUT_LIMIT', 'Gemini reached its response limit. Ask for a shorter explanation or fewer study items.');
+    return result(422, 'AI_OUTPUT_LIMIT', 'This answer was longer than Gemini could finish. Ask about one part at a time, or for fewer study items.');
   if (error?.kind === 'EMPTY_RESPONSE')
-    return result(503, 'AI_EMPTY_RESPONSE', 'Gemini returned no answer. Try a shorter study question.');
+    return result(503, 'AI_EMPTY_RESPONSE', 'Gemini returned no answer. Please ask again.');
   if (reasons.some(reason => ['API_KEY_INVALID','API_KEY_EXPIRED','API_KEY_NOT_FOUND'].includes(reason)) || status === 401)
     return result(503, 'AI_KEY_REJECTED', 'Gemini rejected the configured API key. The administrator must check the key in Vercel and redeploy.');
   if (status === 429)

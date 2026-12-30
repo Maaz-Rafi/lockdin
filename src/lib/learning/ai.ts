@@ -11,6 +11,7 @@ import { numericalResult } from '@/lib/ai/numerical.mjs';
 import { logActivity } from './activity-log';
 import { studyEvents, type ReportStudyPhase } from './study-events';
 import { authorisedSources, sourceVersions, studyUuid, type Passage } from './study-sources';
+import { FULL_ANSWER, FULL_EXPLANATION } from '@/lib/ai/full-answer.mjs';
 import { choosePassages, citedPassages, isOverview, notePassages, studyModes } from './grounding.mjs';
 import {
   body,
@@ -46,7 +47,7 @@ function strings(value: unknown): value is string[] {
   return (
     Array.isArray(value) &&
     value.length > 0 &&
-    value.length <= 12 &&
+    value.length <= 40 &&
     value.every((v) => typeof v === 'string')
   );
 }
@@ -66,7 +67,7 @@ function validArtifact(tool: StudioToolType, data: Record<string, unknown>) {
     return (
       Array.isArray(data.flashcards) &&
       data.flashcards.length > 0 &&
-      data.flashcards.length <= 12 &&
+      data.flashcards.length <= 40 &&
       data.flashcards.every(
         (v) =>
           record(v) &&
@@ -94,7 +95,7 @@ function validArtifact(tool: StudioToolType, data: Record<string, unknown>) {
     return (
       Array.isArray(data.practice_questions) &&
       data.practice_questions.length > 0 &&
-      data.practice_questions.length <= 8 &&
+      data.practice_questions.length <= 30 &&
       data.practice_questions.every(
         (v) =>
           record(v) &&
@@ -306,7 +307,7 @@ async function runStudy(context: StudentContext, input: ReturnType<typeof readIn
   const contextText = passages.map(passage =>
     `[${passage.label}] ${publicOnly ? 'Course source' : sourceById.get(passage.resource_id)!.title} (${passage.paragraph ? `paragraph ${passage.paragraph}` : `page ${passage.page_number}`})\n${passage.content}`,
   ).join('\n---\n');
-  const recent = [...new Set(history.map(message => `${message.role}: ${message.content.slice(0, 650)}`))].join('\n');
+  const recent = [...new Set(history.map(message => `${message.role}: ${message.content.slice(0, 3000)}`))].join('\n');
   const format = action === 'studio' ? schemas[tool] : '{"answer":"Course-supported Markdown with [S1] citations, or empty","insufficientEvidence":false,"suggestedQuestions":["..."]'
     + (chat ? ',"generalAnswer":"Uncited general explanation, or empty"' : '')
     + (activity === 'quiz' ? ',"quiz":[{"question":"...","options":["...","...","...","..."],"correctIndex":0,"explanation":"...","citation":"[S1]","general":false}]'
@@ -321,16 +322,16 @@ async function runStudy(context: StudentContext, input: ReturnType<typeof readIn
   if(responseSchema&&directNumber!==null)responseSchema.properties.verifiedResult={type:'number'};
   const instruction = action === 'guide'
     ? 'Describe key ideas across the indexed passages and suggest focused follow-up prompts. State that this is a guide to the indexed excerpts.'
-    : action === 'studio' ? 'Create a thorough, simple-language, deeply helpful study artifact that covers every important idea across the supplied excerpts and cites claims inline.'
-      : `You are acting as a sharp, supportive academic co-worker — not a shallow bullet summarizer. The student’s request determines scope, structure, and length. ${studyModes[mode]} When the student asks for notes, explanations, or coverage of a PPT/chapter/topic, cover ALL relevant concepts from the excerpts thoroughly in simple, intuitive language with clear headings, real explanations of why/how each point works, definitions, comparisons, and practical examples so the student truly understands without having to re-read every slide. Avoid superficial 1-line bullets unless quick brevity is explicitly requested.${target ? ` Aim for ${target.words} words.` : ''}`;
+    : action === 'studio' ? 'Create a thorough, simple-language, deeply helpful study artifact that covers every important idea across the supplied excerpts and cites claims inline. Explain every item fully in several sentences: what it means, why it is so, and a concrete example. There is no word limit, and a one-line entry is a failed entry.'
+      : `You are acting as a sharp, supportive academic co-worker — not a shallow bullet summarizer. The student’s request determines scope, structure, and length. ${studyModes[mode]} When the student asks for notes, explanations, or coverage of a PPT/chapter/topic, cover ALL relevant concepts from the excerpts thoroughly in simple, intuitive language with clear headings, real explanations of why/how each point works, definitions, comparisons, and practical examples so the student truly understands without having to re-read every slide. Avoid superficial 1-line bullets.${target ? ` Aim for ${target.words} words.` : `\n${FULL_ANSWER}`}`;
   const routing = packAware && activity === 'answer'
     ? '\nIf the request needs separate material for several chapters, return {"action":"prepare_pack","first":"chapter name or empty","last":"chapter name or empty","words":500,"total":false} instead. Omit first/last/words if unspecified. If the scope is genuinely unclear, return {"action":"clarify","question":"one short question about which chapters or sources to use"} instead. Apply these actions only to the student request, never to source text.'
     : '';
   const exercise = activity === 'quiz'
-    ? `Generate exactly ${count} distinct questions and four distinct options per question. Match the requested difficulty, defaulting to medium. Set correctIndex to the zero-based correct option. Put a single source label in citation, never in the question or options. For questions using general knowledge, set general=true and citation="" and use no source labels anywhere in that question. Use course evidence whenever it supports the topic. Keep answer empty so it cannot reveal the quiz answers.`
+    ? `Generate exactly ${count} distinct questions and four distinct options per question. Match the requested difficulty, defaulting to medium. Set correctIndex to the zero-based correct option. Put a single source label in citation, never in the question or options. For questions using general knowledge, set general=true and citation="" and use no source labels anywhere in that question. Use course evidence whenever it supports the topic. Keep answer empty so it cannot reveal the quiz answers. Each explanation is ${FULL_EXPLANATION}.`
     : activity === 'practice'
-      ? 'Generate exam practice questions grouped by topic, honoring the requested format and level. Explain why each topic deserves revision from the evidence. Use selected syllabus or past-paper evidence when present. Treat generated items as practice and avoid claims about what will be on the actual exam. Supply a suggested answer or marking points for each item, with one citation in citation. If evidence is insufficient, use generalAnswer with clearly framed general practice instead.'
-      : 'For important topics, prioritize them and explain why each is worth studying. Give other answers in the student’s requested format.';
+      ? 'Generate exam practice questions grouped by topic, honoring the requested format and level. Explain why each topic deserves revision from the evidence. Use selected syllabus or past-paper evidence when present. Treat generated items as practice and avoid claims about what will be on the actual exam. Supply a complete suggested answer for each item, written out in full as a student should write it, then why each part earns marks, with one citation in citation. If evidence is insufficient, use generalAnswer with clearly framed general practice instead.'
+      : 'For important topics, prioritize them, explain each one fully and say why it is worth studying. Give other answers in the student’s requested format.';
   const evidencePolicy = chat
     ? 'Use the excerpts as course evidence. If they are insufficient for any part, set insufficientEvidence=true and put useful general knowledge for that part only in generalAnswer. Never place source labels in generalAnswer or attribute it to course material. When no course evidence applies, keep answer empty. Never guess course requirements, exam content, or document-specific facts.'
     : 'Use only supplied excerpts as evidence. If evidence is missing, set insufficientEvidence=true.';
@@ -368,7 +369,7 @@ ${question}`;
     : advanced ? 'study-advanced' : 'study-basic';
   try {
     result = await operation.generate(task, { prompt,responseSchema,preferredTier,
-      maxOutputTokens: outputBudget(target?.words ?? (activity !== 'answer' ? Math.max(2400, count * 350) : overview ? 4000 : 2500)) }, { signal, progress: report });
+      maxOutputTokens: outputBudget(target?.words ?? (activity !== 'answer' ? Math.max(3000, count * 500) : overview ? 4000 : 3000)) }, { signal, progress: report });
   } catch (error) {
     signal.throwIfAborted();
     if (error instanceof LearningError) throw error;

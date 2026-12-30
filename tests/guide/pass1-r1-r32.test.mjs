@@ -93,7 +93,7 @@ test('R15: Dashboard resume card records Chapter N + topic position', () => {
 test('R16: all 8 always-available functional chips exist on learn step', () => {
   for (const label of [
     'Still foggy',
-    'Short notes',
+    'Revision notes',
     'Revision mode',
     'Another example',
     'Memory trick',

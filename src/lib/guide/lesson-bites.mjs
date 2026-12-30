@@ -13,7 +13,7 @@ A) option
 B) option
 C) option
 ANSWER: B
-WHY: one sentence saying why
+WHY: two or three sentences saying why it is right and why the others are not
 === BITE: next title
 ...`;
 
@@ -43,7 +43,7 @@ function splitCheck(raw) {
  * @param {string} fallbackTitle
  * @returns {LessonBite[]}
  */
-export function parseLessonBites(raw, fallbackTitle = 'The idea', max = 6) {
+export function parseLessonBites(raw, fallbackTitle = 'The idea', max = 10) {
   const text = String(raw || '').replace(/\r/g, '').trim();
   if (!text) return [];
   const pieces = text.split(/^\s*={2,}\s*BITE\s*(?:\d+)?\s*:\s*/im);

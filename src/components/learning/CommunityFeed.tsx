@@ -7,6 +7,7 @@ import { useSearchParams } from 'next/navigation';
 import { PageShell } from '@/components/layout/PageShell';
 import { useAIAvailability } from '@/components/ai/use-ai-availability';
 import { StudentAvatar } from '@/components/ui/StudentAvatar';
+import { LazyGuideMarkdown as GuideMarkdown } from '@/components/guide/LazyGuideMarkdown';
 import { learningRequest, useLearningCatalog } from './use-learning';
 
 type Post = { id: string; title: string; content: string; subject_id: string | null; display_name: string;
@@ -208,17 +209,17 @@ function CommunityFeedView({ kind, linkedId }: { kind: 'topper' | 'doubt'; linke
           }}>{topper ? 'Comments' : 'Answers'}</button>
           {!topper && post.own && <button className={action} disabled={busy}
             onClick={() => void mutate({ action:'resolve', id:post.id, resolved:!post.resolved })}>{post.resolved ? 'Reopen doubt' : 'Mark resolved'}</button>}
-          {!topper && <button className={action} disabled={busy || aiBlocked} title={aiBlocked ? (aiAvailability.message ?? 'AI hint is temporarily unavailable.') : undefined} onClick={async () => {
+          {!topper && <button className={action} disabled={busy || aiBlocked} title={aiBlocked ? (aiAvailability.message ?? 'Lockie’s explanations are temporarily unavailable.') : undefined} onClick={async () => {
             setBusy(true); setError('');
             try {
               const res = await learningRequest(api, { method: 'POST', body: JSON.stringify({ action: 'aiHint', id: post.id }) });
               setHints(prev => ({ ...prev, [post.id]: res.hint }));
-            } catch (err) { setError(err instanceof Error ? err.message : 'AI hint unavailable.'); }
+            } catch (err) { setError(err instanceof Error ? err.message : 'Lockie could not answer. Please try again.'); }
             finally { setBusy(false); }
-          }}>{aiBlocked ? 'AI Hint Unavailable' : 'AI Study Hint'}</button>}
+          }}>{aiBlocked ? 'Lockie is unavailable' : 'Let Lockie explain'}</button>}
         </div>
-        {!topper && aiBlocked && <p className="text-xs text-[var(--warning-text)]">{aiAvailability.message ?? 'AI Study Hint is temporarily unavailable.'}</p>}
-        {!topper && hints[post.id] && <p className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)] p-3 text-xs text-[var(--text)]"><strong>AI Study Hint:</strong> {hints[post.id]}</p>}
+        {!topper && aiBlocked && <p className="text-xs text-[var(--warning-text)]">{aiAvailability.message ?? 'Lockie’s explanations are temporarily unavailable.'}</p>}
+        {!topper && hints[post.id] && <div className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)] p-3 text-sm text-[var(--text)]"><strong className="mb-1 block">Lockie explains:</strong><GuideMarkdown content={hints[post.id]} /></div>}
         {!topper && post.own && <div className="flex gap-2">
           <button type="button" className={action} disabled={busy || !catalog} onClick={() => {
             setEditing(post); setWriting(true);

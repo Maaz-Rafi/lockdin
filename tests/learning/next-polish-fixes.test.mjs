@@ -28,7 +28,7 @@ test('Explain This avoids partial-index upsert (42P10) and activity_log handles 
   const explain = fs.readFileSync(path.join(ROOT, 'src/lib/guide/explain-server.ts'), 'utf8');
   assert.doesNotMatch(explain, /\.upsert\(/);
   assert.match(explain, /upsertPrivateDocumentExplanation/);
-  assert.match(explain, /maxOutputTokens:\s*7000/);
+  assert.match(explain, /maxOutputTokens:\s*14000/);
 
   const actLog = fs.readFileSync(path.join(ROOT, 'src/lib/learning/activity-log.ts'), 'utf8');
   assert.doesNotMatch(actLog, /onConflict:\s*'correlation_id'/);

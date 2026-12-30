@@ -15,7 +15,8 @@
 .panel[data-mobile-active=true] { display: flex; }
 .panelHeader { height: 54px; display: flex; justify-content: space-between; align-items: center; gap: 4px; padding: 0 12px; border-bottom: 1px solid var(--line); flex-shrink: 0; }
 .panelTitle { display: flex; gap: 8px; align-items: center; min-width: 0; color: var(--accent); }
-.panelTitle h2 { color: var(--text); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.panelTitle svg { flex-shrink: 0; }
+.panelTitle h2 { overflow: hidden; text-overflow: ellipsis; color: var(--text); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .panel[data-panel=studio] .panelTitle, .panel[data-panel=studio] .rail { color: var(--accent); }
 .headerActions { display: flex; align-items: center; gap: 2px; }
 .headerActions button { display: flex; gap: 5px; align-items: center; justify-content: center; min-width: 36px; min-height: 36px; border-radius: 8px; color: var(--text-2); cursor: pointer; }

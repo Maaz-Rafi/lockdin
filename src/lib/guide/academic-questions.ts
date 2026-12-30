@@ -1,6 +1,7 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { FULL_EXPLANATION } from '@/lib/ai/full-answer.mjs';
 import { getStudentAIAvailability } from '@/lib/ai/gateway';
 import { logActivity } from '@/lib/learning/activity-log';
 import {
@@ -496,7 +497,7 @@ async function generateChapterExamQuestions(params: {
         : '';
 
       const schemaInstruction = `Generate ${params.count} rigorous examination-grade question(s) (mix ~60% medium, ~40% hard — NO trivial warm-ups) STRICTLY for subject "${params.subjectName}" and chapter/topic "${scopeTitle}". NEVER borrow questions from any other chapter or topic!${topicClause}${avoidClause}
-${params.profile === 'written' ? 'About half "short_answer", the rest "mcq".' : params.profile === 'mixed' ? 'Mostly "mcq", plus one or two "short_answer".' : 'Mostly "mcq" and "numeric". At most one "short_answer".'} Every mcq has exactly one correct option. Keep each question under 60 words and each worked solution to 2-4 short lines.
+${params.profile === 'written' ? 'About half "short_answer", the rest "mcq".' : params.profile === 'mixed' ? 'Mostly "mcq", plus one or two "short_answer".' : 'Mostly "mcq" and "numeric". At most one "short_answer".'} Every mcq has exactly one correct option. Keep each question under 60 words. The worked solution shows every step on its own line with the reason for it, however many steps that takes.
 Return ONLY valid JSON:
 {
   "questions": [
@@ -512,7 +513,7 @@ Return ONLY valid JSON:
       "keywords": ["..."] (if short_answer),
       "hintLadder": ["Specific Hint 1 tailored to the numbers/terms in this exact problem", "Specific Hint 2 naming the next step without giving away the answer"],
       "workedSolution": ["Step 1: ...", "Step 2: ...", "Final takeaway: ..."],
-      "explanation": "Concise exam takeaway",
+      "explanation": "${FULL_EXPLANATION}",
       "sourceLabel": "${params.citations[0] ? `${params.citations[0].title}${params.citations[0].pageNumber ? `, slide ${params.citations[0].pageNumber}` : ''}` : hasPassages ? 'Chapter course materials' : 'Beyond your notes'}",
       "beyondNotes": ${!hasPassages}
     }
@@ -528,8 +529,8 @@ Return ONLY valid JSON:
         instructions:
           'You are an academic BBA examination setter and strict mathematical critic. Double-check every arithmetic step, determinant, derivative, or case logic against your worked solution before emitting JSON. Never leak unrelated chapters or generic placeholder hints.',
         input: `${params.scope ? `${params.scope}\n\n` : ''}${contextText}\n\n${schemaInstruction}`,
-        maxOutputTokens: Math.min(6500, 1200 + params.count * 650),
-        timeoutMs: 45000,
+        maxOutputTokens: Math.min(14000, 1600 + params.count * 1200),
+        timeoutMs: 90000,
         salvageKey: 'questions',
       });
       if (generated) {
@@ -713,8 +714,8 @@ export async function markWrittenAnswer(params: {
       ]
         .filter(Boolean)
         .join('\n\n'),
-      maxOutputTokens: 1800,
-      timeoutMs: 30000,
+      maxOutputTokens: 5000,
+      timeoutMs: 60000,
     });
     return readMarking(reply?.data, { outOf, answer: studentText }) ?? estimate();
   } catch {

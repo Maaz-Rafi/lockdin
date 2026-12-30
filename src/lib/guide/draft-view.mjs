@@ -1,3 +1,5 @@
+import { repairLatexEscapes } from './model-json.mjs';
+
 /**
  * The part of a half-written reply that is ready to be read. Lessons come in bites with a quick question
  * after each one: only the first bite is shown early, and never its question or answer.
@@ -39,3 +41,24 @@ const draftless = (text) => {
   const fences = text.split('```');
   return fences.length % 2 === 0 ? fences.slice(0, -1).join('```') : text;
 };
+
+/**
+ * The text of one field in JSON that is still being written: `{"answer":"Demand is wh` gives `Demand is wh`.
+ * @param {string} raw
+ * @param {string} key
+ */
+export function fieldSoFar(raw, key) {
+  // A code like \u20b9 may have arrived only in part. It waits for the rest.
+  const text = repairLatexEscapes(String(raw ?? '').replace(/(?<!\\)((?:\\\\)*)\\(?:u[0-9a-f]{0,3})?$/i, '$1'));
+  const open = new RegExp(`"${key}"\\s*:\\s*"`).exec(text);
+  if (!open) return '';
+  const from = open.index + open[0].length;
+  let end = from;
+  while (end < text.length && text[end] !== '"') end += text[end] === '\\' ? 2 : 1;
+  const value = text.slice(from, end);
+  try {
+    return JSON.parse(`"${value.replace(/\n/g, '\\n').replace(/\r/g, '')}"`);
+  } catch {
+    return '';
+  }
+}

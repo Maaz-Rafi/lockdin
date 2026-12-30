@@ -10,6 +10,7 @@ import { LearningError } from '@/lib/learning/server';
 import { streamStudyContent } from '@/lib/gemini/stream-study.mjs';
 import { members, geminiModels as models, openAIModels, type Feature, type GatewayConfig, type Model, type Task } from './config';
 import { AI_BUSY_WAIT_MS, aiBusyError, sleep } from './budgeted-openai';
+import { nextOutputReservation } from './openai-budget.mjs';
 import { normalizeUsage } from './usage.mjs';
 import { generateOpenAI, openAIRequest, openAITaskLimits } from './openai-responses.mjs';
 import { openAIStagingProject, provider, providerStatus } from './provider';
@@ -98,6 +99,8 @@ export async function getStudentAIAvailability(db: SupabaseClient, studentId: st
   return { enabled: true, pathway, code: 'AVAILABLE', message: null };
 }
 
+/** How long one answer may take to write. */
+const WRITING_MS = 100000;
 type AIProviderOverride = { provider: 'openai'; canaryRun: string };
 
 export function aiOperation(db: SupabaseClient, student: string | null, feature: Feature | 'evaluation', id: string, actor?: string, override?: AIProviderOverride) {
@@ -214,8 +217,9 @@ export function aiOperation(db: SupabaseClient, student: string | null, feature:
           const cap = route?.timeoutMs;
           const limits = {
             first: Math.min(cap ?? 20000, controls.limits?.first ?? 20000, 15000),
-            primary: Math.min(cap ?? 45000, controls.limits?.primary ?? 45000, 45000),
-            combined: Math.min(cap ?? 65000, controls.limits?.combined ?? 65000, 65000),
+            // A full explanation takes a while to write. The first words still have to come quickly.
+            primary: Math.min(cap ?? WRITING_MS, controls.limits?.primary ?? WRITING_MS, WRITING_MS),
+            combined: Math.min(cap ?? WRITING_MS, controls.limits?.combined ?? WRITING_MS, WRITING_MS),
           };
           for (let idx = 0; idx < geminiChain.length; idx += 1) {
             controls.signal.throwIfAborted();
@@ -289,30 +293,48 @@ export function aiOperation(db: SupabaseClient, student: string | null, feature:
         console.warn('OpenAI gateway FX rate not configured', { feature, task, code: 'AI_NOT_CONFIGURED' });
         throw new LearningError(503, 'Live AI FX configuration is missing for this environment.', 'AI_NOT_CONFIGURED');
       }
-      const model=(feature==='evaluation'&&student===null?options.evaluationModel:undefined) ??
+      let model=(feature==='evaluation'&&student===null?options.evaluationModel:undefined) ??
         (members(openAIModels,route?.model)?route.model:task==='study-advanced'||task==='rescue-grading'?openAIModels[1]:openAIModels[0]);
       if(!members(openAIModels,model)||cfg.disabledModels.includes(model))
         throw new LearningError(503,'This AI model is temporarily unavailable.','AI_DISABLED');
-      const [inputCap,outputCap]=openAITaskLimits(task,model);
-      const output=Math.min(outputCap,cfg.maxOutput,route?.maxOutput??Infinity,options.maxOutputTokens??8192);
-      const payload=openAIRequest({model,prompt:promptText,schema:options.responseSchema,maxOutput:output,
-        effort:route?.thinking?.toLowerCase()??(model===openAIModels[1]?'low':'none')});
-      const input=Buffer.byteLength(JSON.stringify(payload),'utf8')+384;
-      if(input>Math.min(inputCap,cfg.maxInput))
+      const plan=(name:string)=>{
+        const [inputCap,outputCap]=openAITaskLimits(task,name);
+        const output=Math.min(outputCap,cfg.maxOutput,route?.maxOutput??Infinity,options.maxOutputTokens??8192);
+        const payload=openAIRequest({model:name,prompt:promptText,schema:options.responseSchema,maxOutput:output,
+          effort:route?.thinking?.toLowerCase()??(name===openAIModels[1]?'low':'none')});
+        const input=Buffer.byteLength(JSON.stringify(payload),'utf8')+384;
+        return {output,payload,input,fits:input<=Math.min(inputCap,cfg.maxInput)};
+      };
+      let {output,payload,input,fits}=plan(model);
+      // Luna reads and writes ten times as much for the same money.
+      const canSwitch=!canary&&feature!=='evaluation'&&model===openAIModels[1]&&!cfg.disabledModels.includes(openAIModels[0]);
+      const takeLuna=()=>{ model=openAIModels[0]; ({output,payload,input,fits}=plan(model)); };
+      if(!fits&&canSwitch) takeLuna();
+      if(!fits)
         throw new LearningError(422,'This request is too large for its AI budget. Choose a smaller section or fewer questions.','AI_INPUT_LIMIT');
       controls.signal.throwIfAborted();
       const openAIRequestId = triedGeminiCascade ? stableAIId(`${id}:openai-fallback`) : id;
       activeRequestId = openAIRequestId;
       const client=new OpenAI({apiKey:process.env.OPENAI_API_KEY,baseURL:'https://api.openai.com/v1',maxRetries:0,logLevel:'off'});
       const reserve=()=>db.rpc('ai_openai_reserve',{
-        p_student:student,p_owner:owner,p_request:openAIRequestId,p_feature:feature,p_task:task,p_model:model,
+        p_student:student,p_owner:owner,p_request:openAIRequestId,p_feature:feature,p_task:model===openAIModels[0]&&['study-advanced','rescue-grading'].includes(task)?'study-basic':task,p_model:model,
         p_kind:options.repair?'repair':'primary',p_input:input,p_output:output,
       });
+      const wanted=output;
       let {data,error}=await reserve();
-      for(const wait of AI_BUSY_WAIT_MS){
-        if(data?.error!=='busy')break;
-        await sleep(wait);
-        controls.signal.throwIfAborted();
+      let waited=0;
+      for(let guard=0;guard<24&&!error;guard+=1){
+        if(data?.error==='busy'&&waited<AI_BUSY_WAIT_MS.length){
+          await sleep(AI_BUSY_WAIT_MS[waited]);
+          waited+=1;
+          controls.signal.throwIfAborted();
+        }else if(data?.error==='size'){
+          // One answer may only cost so much. Better a full answer from Luna than half of one from the dearer model.
+          const smaller=nextOutputReservation(output);
+          if(canSwitch&&model===openAIModels[1]&&(!smaller||smaller<Math.min(wanted,5000)))takeLuna();
+          else if(smaller){output=smaller;payload.max_output_tokens=smaller;}
+          else break;
+        }else break;
         ({data,error}=await reserve());
       }
       if(error||!data) throw new LearningError(503,'AI usage could not be verified.','AI_DISABLED');
@@ -340,7 +362,7 @@ export function aiOperation(db: SupabaseClient, student: string | null, feature:
         throw error;
       }
       return generateOpenAI({client,payload,signal:controls.signal,progress:controls.progress,
-        timeout:Math.min(route?.timeoutMs??65000,controls.limits?.primary??65000,controls.limits?.combined??65000),
+        timeout:Math.min(route?.timeoutMs??WRITING_MS,controls.limits?.primary??WRITING_MS,controls.limits?.combined??WRITING_MS),
         onFinish:(outcome:{ usage?: unknown; status: string; http: number|null; latency: number })=>finish('openai', attempt,outcome)});
     }
     if(selectedProvider!=='gemini') throw new LearningError(503,'AI is paused.','AI_DISABLED');

@@ -232,6 +232,7 @@ export async function respondTeachBackTurn(
     `Rules:`,
     `- Acknowledge what the student explained accurately according to the approved notes.`,
     `- Never shame or grade their intelligence or English style; simple English is great.`,
+    `- If something they said is wrong or incomplete, explain the right idea fully and kindly: what it is, why it is so, and a small everyday example. No word limit.`,
     `- Ask AT MOST ONE helpful follow-up question about a missing or unclear point.`,
     `- If studentTurnCount + 1 >= ${MAX_TEACHBACK_STUDENT_TURNS}, set ready_to_complete = true and keep followup_question empty.`,
     ``,
@@ -244,10 +245,10 @@ export async function respondTeachBackTurn(
       model: openAIModels[0],
       prompt,
       schema,
-      maxOutput: Math.min(maxOutput, 900),
+      maxOutput: Math.min(maxOutput, 4000),
       effort: 'low',
     }) as Parameters<typeof client.responses.create>[0],
-    { signal: AbortSignal.any([signal, AbortSignal.timeout(35000)]) },
+    { signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]) },
   );
 
   await operation.complete();
@@ -335,6 +336,7 @@ export async function completeTeachBackSession(
   const prompt = [
     `Assess a student's Teach-Back explanation of "${topic.name}" strictly against the approved notes.`,
     `Be kind, clear, and encouraging. Simple English is valid if conceptually accurate.`,
+    `Write every text field in full detail: whatUnderstoodWell and whatNeedsImprovement name the exact ideas and explain why, missingPoint explains the missing idea from zero with a small example, modelAnswer is a complete exam answer, recommendedNextAction says what to do and how.`,
     `Never mark coreConceptUnderstood = true unless supported by the student's actual explanation and the sources.`,
     ``,
     `Approved Notes:\n${passages.join('\n\n') || topic.description || topic.name}`,
@@ -346,10 +348,10 @@ export async function completeTeachBackSession(
       model: openAIModels[0],
       prompt,
       schema,
-      maxOutput: Math.min(maxOutput, 1400),
+      maxOutput: Math.min(maxOutput, 5000),
       effort: 'low',
     }) as Parameters<typeof client.responses.create>[0],
-    { signal: AbortSignal.any([signal, AbortSignal.timeout(40000)]) },
+    { signal: AbortSignal.any([signal, AbortSignal.timeout(75000)]) },
   );
 
   await operation.complete();

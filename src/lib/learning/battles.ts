@@ -1,4 +1,5 @@
 import 'server-only';
+import { keepWhole } from '@/lib/guide/draft-view.mjs';
 import {createHmac,randomInt,randomUUID} from 'node:crypto';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {oneOf,plain,sha256,uuid,value} from '@/lib/hub/server';
@@ -14,6 +15,8 @@ import type {Catalog,LearningResource} from './types';
 import type {BattleState,BattleSummary} from '@/lib/battle-types';
 import {battleSlips,requireStake} from '@/lib/xp/server';
 
+/** The bank's own table holds 1,200 characters, so a longer explanation ends at its last whole sentence there. */
+const bankExplanation=(text:string)=>text.length<=1200?text:keepWhole(text.slice(0,1200),1)||text.slice(0,1200);
 export const battleFields='id,subject_id,chapter_id,topic_id,difficulty,question,options,correct,explanation,source,evidence_excerpt,status,reviewed_at,created_at';
 function exact<T extends number>(input:unknown,allowed:readonly T[],label:string):T {
   const result=allowed.find(item=>item===input);
@@ -76,7 +79,7 @@ export async function proposeBattleQuestions(db:SupabaseClient,input:Criteria,ac
     const candidates=result.questions.map((question,index)=>{
       const source=result.sources[question.citation];
       return {subject_id:input.subject,chapter_id:source.chapter,topic_id:input.topic,difficulty:input.difficulty,
-        question:question.question,options:question.options,correct:question.correctIndex,explanation:question.explanation,source,evidence_excerpt:result.evidenceQuotes?.[index]??'',
+        question:question.question,options:question.options,correct:question.correctIndex,explanation:bankExplanation(question.explanation),source,evidence_excerpt:result.evidenceQuotes?.[index]??'',
         fingerprint:sha256(question.question.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim())};
     });
     const saved=value(await db.from('battle_bank').upsert(candidates,{onConflict:'subject_id,difficulty,fingerprint',ignoreDuplicates:true}).select('id'));
@@ -291,7 +294,7 @@ export async function buildBattleQuestionSet(
         const drafts = generated.questions.map((question, index) => {
           const source = generated.sources[question.citation];
           return {subject_id: config.subject, chapter_id: source.chapter, topic_id: null, difficulty,
-            question: question.question, options: question.options, correct: question.correctIndex, explanation: question.explanation,
+            question: question.question, options: question.options, correct: question.correctIndex, explanation: bankExplanation(question.explanation),
             source, evidence_excerpt: generated.evidenceQuotes?.[index] ?? '',
             fingerprint: sha256(question.question.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim())};
         });

@@ -125,10 +125,10 @@ export async function generatePersonalMemoryAid(params: {
       task: 'flashcards',
       preferredTier: 'lite',
       instructions:
-        'You create sticky, accurate memory tricks (acronyms, rhymes, visual hooks) for first-year TAPMI BBA students. Return ONLY JSON: {"mnemonic": string, "explanation": string, "formulaCue": string}. Never sacrifice accuracy.',
+        'You create sticky, accurate memory tricks (acronyms, rhymes, visual hooks) for first-year TAPMI BBA students. Return ONLY JSON: {"mnemonic": string, "explanation": string, "formulaCue": string}. "mnemonic" is the trick itself. "explanation" explains it fully in 5 to 10 sentences: what each part of the trick stands for, what each of those ideas means in simple words, and how to use it in an exam answer. "formulaCue" says when and how to use the formula, with every symbol named, or is empty. Never sacrifice accuracy.',
       input: `Subject: ${params.subjectName}\nConcept: ${params.topicTitle}\nContext: ${params.conceptSummary || 'Core syllabus concept'}`,
-      maxOutputTokens: 450,
-      timeoutMs: 18000,
+      maxOutputTokens: 2500,
+      timeoutMs: 40000,
     });
     if (!res?.data?.mnemonic) return fallback;
 
@@ -143,8 +143,8 @@ export async function generatePersonalMemoryAid(params: {
 
     return {
       mnemonic: String(res.data.mnemonic).slice(0, 500),
-      explanation: String(res.data.explanation || fallback.explanation).slice(0, 900),
-      formulaCue: String(res.data.formulaCue || '').slice(0, 260),
+      explanation: String(res.data.explanation || fallback.explanation).slice(0, 5000),
+      formulaCue: String(res.data.formulaCue || '').slice(0, 1200),
       aiUsed: true,
     };
   } catch {

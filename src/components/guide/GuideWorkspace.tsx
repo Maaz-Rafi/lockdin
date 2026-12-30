@@ -236,7 +236,7 @@ export function GuideWorkspace() {
     ]);
 
     const chatAbort = new AbortController();
-    const timeoutTimer = window.setTimeout(() => chatAbort.abort('timeout'), 25000);
+    const timeoutTimer = window.setTimeout(() => chatAbort.abort('timeout'), 110000);
     try {
       const res = await fetch('/api/guide/chat', {
         method: 'POST',

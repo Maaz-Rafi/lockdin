@@ -14,6 +14,8 @@ export type Block = {
   /** A typed doubt or a second explanation gets its own look, so the lesson stays readable. */
   tone?: 'doubt' | 'again';
   label?: string;
+  /** Everything Lockie says here, in small writing under the drawing. */
+  words?: string;
   rings?: Array<{ key: string; style: 'circle' | 'underline' }>;
 };
 
@@ -213,6 +215,7 @@ export function Board({ ref, blocks, inked, bottom }: {
               {block.label && <p className={styles.label}><Hand text={block.label} /></p>}
               <BoardItem show={block.show} picture={block.picture ?? null} />
             </div>
+            {block.words && <p className={styles.words} data-on={inked.has(block.key) || undefined}>{block.words.replace(/\*\*/g, '')}</p>}
             {block.rings?.map((ring) => (
               <div key={ring.key} data-write={ring.key} className={inked.has(ring.key) ? styles.inked : styles.blank} aria-hidden="true">
                 <svg data-ink="x" data-n="10" className={ring.style === 'circle' ? styles.ring : styles.underline} viewBox="0 0 100 100" preserveAspectRatio="none">

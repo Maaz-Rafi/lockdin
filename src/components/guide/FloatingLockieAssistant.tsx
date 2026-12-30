@@ -52,6 +52,9 @@ export function FloatingLockieAssistant() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [history, setHistory] = useState<Array<{ q: string; reply: AssistantReply }>>([]);
+  /** The question being answered, with what Lockie has written so far. */
+  const [draft, setDraft] = useState<{ q: string; text: string } | null>(null);
+  const latest = useRef<HTMLDivElement>(null);
   const [quickChips, setQuickChips] = useState<Array<{ label: string; prompt: string }>>(DEFAULT_CHIPS);
   const [viewerDoc, setViewerDoc] = useState<{ resourceId: string; pageNumber: number } | null>(null);
 
@@ -75,6 +78,12 @@ export function FloatingLockieAssistant() {
       .catch(() => {});
     return () => ctrl.abort();
   }, [open, pathname]);
+
+  // A new question goes to the top of the chat, so its answer is read from its first line.
+  const asking = draft !== null;
+  useEffect(() => {
+    if (asking) latest.current?.scrollIntoView({ block: 'start' });
+  }, [asking]);
 
   const hidden =
     pathname.startsWith('/guide') ||
@@ -140,24 +149,22 @@ export function FloatingLockieAssistant() {
     setBusy(true);
     setError('');
     setInput('');
+    setDraft({ q: clean, text: '' });
     try {
-      const res = await fetch('/api/guide/assistant', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: clean,
-          currentPath: pathname,
-          requestId: crypto.randomUUID(),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not reach Lockie right now.');
-      setHistory((prev) => [...prev, { q: clean, reply: data as AssistantReply }]);
+      const { askLockie } = await import('./live-reply');
+      const reply = (await askLockie(
+        '/api/guide/assistant',
+        { message: clean, currentPath: pathname, requestId: crypto.randomUUID() },
+        'Could not reach Lockie right now.',
+        (text) => setDraft({ q: clean, text }),
+      )) as AssistantReply;
+      setHistory((prev) => [...prev, { q: clean, reply }]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something slipped. Try again.');
       // What they typed is never lost.
       setInput((typed) => typed || clean);
     } finally {
+      setDraft(null);
       setBusy(false);
     }
   };
@@ -201,7 +208,7 @@ export function FloatingLockieAssistant() {
       {open && (
         <section
           aria-label="Lockie Site Assistant"
-          className="fixed inset-x-0 bottom-0 z-50 flex max-h-[82dvh] flex-col rounded-t-2xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl md:inset-x-auto md:bottom-5 md:right-5 md:h-[560px] md:w-[400px] md:rounded-2xl"
+          className="fixed inset-x-0 bottom-0 z-50 flex max-h-[88dvh] flex-col rounded-t-2xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl md:inset-x-auto md:bottom-5 md:right-5 md:h-[min(720px,calc(100dvh-6rem))] md:w-[min(480px,calc(100vw-2.5rem))] md:rounded-2xl"
         >
           <header className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-3">
             <div className="flex items-center gap-2.5">
@@ -304,10 +311,18 @@ export function FloatingLockieAssistant() {
               </div>
             ))}
 
-            {busy && (
-              <div className="flex items-center gap-2 text-xs text-[var(--text-2)]">
-                <RefreshCw size={14} className="animate-spin text-[var(--accent-text)]" />
-                <span>Lockie is checking your notes &amp; workspace...</span>
+            {draft && (
+              <div ref={latest} className="min-h-[300px] space-y-2">
+                <div className="flex justify-end">
+                  <span className="max-w-[85%] rounded-2xl bg-[#4F7391] px-3 py-2 text-xs font-medium text-white shadow-xs">
+                    {draft.q}
+                  </span>
+                </div>
+                {draft.text && <AcademicPaperCard variant="bubble" content={draft.text} />}
+                <div className="flex items-center gap-2 text-xs text-[var(--text-2)]">
+                  <RefreshCw size={14} className="animate-spin text-[var(--accent-text)]" />
+                  <span>{draft.text ? 'Lockie is still writing...' : 'Lockie is checking your notes & workspace...'}</span>
+                </div>
               </div>
             )}
 

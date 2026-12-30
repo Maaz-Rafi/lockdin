@@ -117,8 +117,8 @@ export function cleanShow(raw) {
   }
 }
 
-function cleanBeat(raw, index) {
-  const say = str(raw?.say, MAX_SAY);
+function cleanBeat(raw, index, longest) {
+  const say = str(raw?.say, longest);
   if (!say) return null;
   const show = cleanShow(raw.show);
   const at = Number(raw?.point?.beat);
@@ -129,10 +129,10 @@ function cleanBeat(raw, index) {
   return { say, mood: MOODS.includes(raw.mood) ? raw.mood : 'talking', ...(show ? { show } : {}), ...(point ? { point } : {}), ...(check ? { check } : {}) };
 }
 
-export function cleanBeats(raw, max = MAX_BEATS) {
+export function cleanBeats(raw, max = MAX_BEATS, longest = MAX_SAY) {
   const out = [];
   for (const item of (Array.isArray(raw) ? raw : []).slice(0, max)) {
-    const beat = cleanBeat(item, out.length);
+    const beat = cleanBeat(item, out.length, longest);
     if (beat) out.push(beat);
   }
   return out;
@@ -359,7 +359,7 @@ export function looksPersonal(text) {
 }
 
 export const QUICK_ASKS = {
-  simpler: 'I did not get this. Explain this exact point again in a much simpler way, with a tiny everyday picture.',
-  example: 'Give me one fresh real-life example of this exact point, ideally Indian and relatable for a college student.',
-  exam: 'How do I write this exact point in the exam? Give the line that gets the marks and one mistake to avoid.',
+  simpler: 'I did not get this. Explain this exact point again from zero in a much simpler way, one small step at a time, with an everyday picture.',
+  example: 'Give me a fresh real-life example of this exact point, ideally Indian and relatable for a college student. Tell the whole story and show where each part of the idea is in it.',
+  exam: 'How do I write this exact point in the exam? Show me the full answer that gets all the marks, why each part earns them, and the mistakes to avoid.',
 };

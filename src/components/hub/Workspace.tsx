@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePrivateSignal } from '@/components/updates/realtime';
 import { useAIAvailability } from '@/components/ai/use-ai-availability';
 import type { Discussion, Message, Overview, Person, Space } from '@/lib/hub/shared';
+import { LazyGuideMarkdown as GuideMarkdown } from '@/components/guide/LazyGuideMarkdown';
 import { Composer } from './Composer';
 import { ChatMessage } from './Messages';
 import { Rooms, RoomControls, type Change } from './Rooms';
@@ -397,7 +398,7 @@ function DiscussionAISummary({ spaceId }: { spaceId: string }) {
     }}>{busy ? 'Summarizing…' : blocked ? 'AI Summary Unavailable' : 'Summarize Discussion (AI)'}</button>
     {blocked && <p className="text-xs text-[var(--warning-text)]">{ai.message ?? 'AI summary is temporarily unavailable.'}</p>}
     {error && <p role="alert" className="text-xs text-[var(--danger-text)]">{error}</p>}
-    {summary && <p className="whitespace-pre-wrap rounded-lg border border-[var(--line)] bg-[var(--surface-2)] p-2.5 text-xs text-[var(--text)]">{summary}</p>}
+    {summary && <div className="max-h-[50dvh] overflow-y-auto rounded-lg border border-[var(--line)] bg-[var(--surface-2)] p-3 text-sm text-[var(--text)]"><GuideMarkdown content={summary} /></div>}
   </div>;
 }
 

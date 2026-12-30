@@ -12,7 +12,7 @@ import { readCached, writeCached } from './cache';
 import { cloneLine, cloneOf } from './clone';
 import { cleanBeats, doubtKey, doubtOverlap, FIXED_LINES, lineText, looksPersonal, mapShows, MAX_WRITTEN, questionAt, QUICK_ASKS, speakable } from './lesson.mjs';
 import { DOUBT_PROMPT, DOUBT_WEB } from './prompts.mjs';
-import { closestLines, MAX_DOUBT, MAX_DOUBT_BEATS, readDoubtText } from './doubt-text.mjs';
+import { closestLines, isFullAnswer, MAX_DOUBT, MAX_DOUBT_BEATS, MAX_DOUBT_SAY, readDoubtText } from './doubt-text.mjs';
 import { doubtVoice, voiceFor, type Voice } from './voice';
 import { creditTopics, finishedTopics } from './progress';
 import type { Beat, Earned, Lesson, SessionState, Show, StudentLesson, TutorDoubt, TutorSession, TutorTopic } from './types';
@@ -399,7 +399,8 @@ export async function answerDoubt(
   const key = quick ? `quick ${quick}` : doubtKey(question);
   // Only the start of a long doubt is saved, so a long one is never matched with another.
   const long = question.length > 500;
-  const saved = long ? [] : ((rows ?? []) as Array<SavedDoubt & { scope: string }>).filter((row) => row.scope === 'topic' || row.scope === line);
+  const saved = long ? [] : ((rows ?? []) as Array<SavedDoubt & { scope: string }>).filter((row) =>
+    (row.scope === 'topic' || row.scope === line) && isFullAnswer(row.answer?.beats));
   const reuse = (hit: SavedDoubt) => {
     void Promise.resolve(db.rpc('tutor_doubt_used', { p_doubt: hit.id })).catch(() => {});
     return { id: hit.id, beats: hit.answer.beats, reused: true };
@@ -421,12 +422,12 @@ export async function answerDoubt(
   const read = (text: string): Reply | null => {
     const raw = readDoubtText(text);
     const pick = near[raw.sameAs - 1]?.row ?? null;
-    const beats = withoutPictures(cleanBeats(raw.beats, MAX_DOUBT_BEATS) as Beat[]);
+    const beats = withoutPictures(cleanBeats(raw.beats, MAX_DOUBT_BEATS, MAX_DOUBT_SAY) as Beat[]);
     return pick || beats.length ? { ...raw, same: pick, beats } : null;
   };
 
   const [voice, chapter] = await Promise.all([
-    doubtVoice(db, topic.voice, 1200),
+    doubtVoice(db, topic.voice, 3500),
     readChapterLines(db, topic.unit_id, topic.version),
   ]);
   const elsewhere = closestLines(question, chapter.filter((item) => item.topic !== topic.id).map((item) => `${item.title}: ${item.say}`), 6);
@@ -469,8 +470,8 @@ export async function answerDoubt(
   const second = first === LUNA ? FLASH_LITE : LUNA;
   let reply = await askTutorAI<Reply>(
     {
-      db, payer: { student: profile.id }, task: 'tutor-doubt', instructions: DOUBT_PROMPT, maxOutput: 4000,
-      timeoutMs: 45000, firstMs: 9000, giveUpAt: Date.now() + 26000,
+      db, payer: { student: profile.id }, task: 'tutor-doubt', instructions: DOUBT_PROMPT, maxOutput: 6000,
+      timeoutMs: 90000, firstMs: 9000, giveUpAt: Date.now() + 26000,
       input: [about, near.length ? `DOUBTS ALREADY ANSWERED:\n${near.map((item, i) => `${i + 1}. ${item.row.question}`).join('\n')}` : '', asked].filter(Boolean).join('\n\n'),
       onText: (text) => {
         // A line can only be finished when another bracket closed.
@@ -505,7 +506,7 @@ export async function answerDoubt(
   if (looksUp(reply) && !shown) {
     emit({ type: 'look' });
     const found = await searchWeb({
-      db, payer: { student: profile.id }, task: 'tutor-doubt-web', instructions: DOUBT_PROMPT + DOUBT_WEB, maxOutput: 4000, timeoutMs: 30000,
+      db, payer: { student: profile.id }, task: 'tutor-doubt-web', instructions: DOUBT_PROMPT + DOUBT_WEB, maxOutput: 6000, timeoutMs: 75000,
       input: `${about}\n\n${asked}`,
     // A search costs more than an answer. When it no longer fits the student's limit, the first answer stands.
     }, 1).catch((error) => { if (error instanceof LearningError) return null; throw error; });
@@ -538,7 +539,7 @@ export async function markWritten(
     const marking = await askTutorAI<Marking>(
       {
         db, payer: 'student' in who ? { student: who.student } : { shared: `admin:tutor:${topic.unit_id}` },
-        task: 'tutor-mark', instructions: MARKING_INSTRUCTIONS, maxOutput: 3000, timeoutMs: 28000,
+        task: 'tutor-mark', instructions: MARKING_INSTRUCTIONS, maxOutput: 5000, timeoutMs: 60000,
         input: [
           `QUESTION (${item.marks} marks): ${item.q}`,
           `WHAT EARNS THE MARKS:\n${item.points.map((point) => `- ${point}`).join('\n')}`,

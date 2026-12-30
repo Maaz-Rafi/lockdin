@@ -178,13 +178,14 @@ export async function generateTopicConceptNotesDraft(
     const client = budgetedOpenAI({ db: context.db, studentId: context.profile.id, task: 'study-pack' });
     const [maxOutput] = openAITaskLimits('study-pack', openAIModels[0]);
     const prompt = [
-      `Create concise, structured BBA revision Concept Notes for "${topic.name}" (${subject?.name ?? 'TAPMI BBA'}).`,
+      `Create complete, detailed BBA revision Concept Notes for "${topic.name}" (${subject?.name ?? 'TAPMI BBA'}).`,
       `Use ONLY the provided course excerpts. Include:`,
       `1. Core Definition & Key Terms`,
       `2. Step-by-step Concept Breakdown`,
       `3. Grounded Application / Example from the notes`,
       `4. Citations referencing the exact slide/page numbers provided.`,
-      `Keep it crisp (220-420 words). Do not invent external facts.`,
+      `4b. Common mix-ups, exam traps and a model exam answer, where the excerpts support them`,
+      `Explain every idea fully in simple words: what it means, why it is so, and what it looks like in practice. There is no word limit, and a one-line bullet is not an explanation. Do not invent external facts.`,
       ``,
       `Sources:\n${passages.join('\n\n')}`,
     ].join('\n');
@@ -195,7 +196,7 @@ export async function generateTopicConceptNotesDraft(
           model: openAIModels[0],
           prompt,
           schema: null,
-          maxOutput: Math.min(maxOutput, 2200),
+          maxOutput: Math.min(maxOutput, 9000),
           effort: 'low',
         }),
         text: { format: { type: 'text' } },

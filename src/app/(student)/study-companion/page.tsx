@@ -242,7 +242,10 @@ function StudyCompanionContent() {
   // Auto-scroll chat
   useEffect(() => {
     const viewport = messagesEndRef.current?.closest('[data-chat-scroll]');
-    if (viewport) viewport.scrollTop = viewport.scrollHeight;
+    if (!viewport) return;
+    // A finished answer is read from its first line, so the question goes to the top, not the end of the answer.
+    const asked = [...viewport.querySelectorAll('[data-role="user"]')].pop();
+    viewport.scrollTop = asked ? viewport.scrollTop + asked.getBoundingClientRect().top - viewport.getBoundingClientRect().top - 12 : viewport.scrollHeight;
   }, [messages, isLoading, chatStatus]);
 
   // Source selections

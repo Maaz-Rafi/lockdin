@@ -43,7 +43,7 @@ export function readQuiz(value: unknown, count: number): StudyQuizItem[] | null 
   const items: StudyQuizItem[] = [];
   const questions = new Set<string>();
   for (const row of value) {
-    if (!isRecord(row) || !shortText(row.question, 1500) || !shortText(row.explanation, 3000)
+    if (!isRecord(row) || !shortText(row.question, 1500) || !shortText(row.explanation, 12000)
         || !Array.isArray(row.options) || row.options.length !== 4 || !row.options.every(option => shortText(option, 800))
         || new Set(row.options.map(option => option.trim().toLowerCase())).size !== 4
         || !Number.isInteger(row.correctIndex) || Number(row.correctIndex) < 0 || Number(row.correctIndex) > 3
@@ -64,8 +64,8 @@ export function readPractice(value: unknown): StudyPracticeItem[] | null {
   if (!Array.isArray(value) || !value.length || value.length > 30) return null;
   const items: StudyPracticeItem[] = [];
   for (const row of value) {
-    if (!isRecord(row) || !shortText(row.topic, 300) || !shortText(row.reason, 1500)
-        || !shortText(row.question, 2500) || !shortText(row.answer, 8000)
+    if (!isRecord(row) || !shortText(row.topic, 300) || !shortText(row.reason, 6000)
+        || !shortText(row.question, 2500) || !shortText(row.answer, 30000)
         || typeof row.citation !== 'string' || (row.citation !== '' && !sourceLabel.test(row.citation))) return null;
     items.push({ topic: row.topic, reason: row.reason, question: row.question, answer: row.answer, citation: row.citation });
   }

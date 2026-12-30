@@ -3,9 +3,10 @@ import { body, failure, json, mutationOrigin, rateLimit, studentContext } from '
 import { checkEntitlement } from '@/lib/guide/entitlements-server';
 import { buildContextualSuggestionChips } from '@/lib/guide/answer-engine';
 import { planChips } from '@/lib/billing/help.mjs';
+import { liveReply } from '@/lib/guide/live-draft';
 import { runSiteAssistant } from '@/lib/guide/site-assistant';
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 export async function GET(request: Request) {
   try {
@@ -38,7 +39,7 @@ export async function POST(request: Request) {
     const context = await studentContext();
     await rateLimit(context.db, `site-assistant:${context.profile.id}`, 24, 300);
 
-    const input = (await body(request, 8192)) as {
+    const input = (await body(request, 16384)) as {
       message?: string;
       currentPath?: string;
       requestId?: string;
@@ -50,7 +51,8 @@ export async function POST(request: Request) {
         ? input.requestId.trim()
         : randomUUID();
 
-    const reply = await runSiteAssistant(
+    // Lockie's words show up while he writes them, so a long explanation is never a long wait.
+    return await liveReply(request, () => runSiteAssistant(
       context,
       {
         message: typeof input.message === 'string' ? input.message : '',
@@ -59,9 +61,7 @@ export async function POST(request: Request) {
         reportProblem: input.reportProblem ?? null,
       },
       request.signal,
-    );
-
-    return json(reply);
+    ));
   } catch (error) {
     return failure(error);
   }

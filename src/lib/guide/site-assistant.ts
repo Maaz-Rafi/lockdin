@@ -3,7 +3,9 @@ import 'server-only';
 import { boardNotes } from '@/lib/tutor/board-notes';
 import { budgetedOpenAI } from '@/lib/ai/budgeted-openai';
 import { SHORT_VOICE } from './lockie-voice.mjs';
+import { draftListener } from './live-draft';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { FULL_ANSWER } from '@/lib/ai/full-answer.mjs';
 import { getStudentAIAvailability } from '@/lib/ai/gateway';
 import { logActivity } from '@/lib/learning/activity-log';
 import { getCanonicalChapterProgress } from '@/lib/learning/progress-server';
@@ -199,7 +201,7 @@ export async function runSiteAssistant(
   },
   signal: AbortSignal,
 ): Promise<SiteAssistantResponse> {
-  const cleanMessage = input.message.trim().slice(0, 1200);
+  const cleanMessage = input.message.trim().slice(0, 3000);
   if (!cleanMessage && !input.reportProblem) {
     throw new Error('Ask a question or pick a quick chip first.');
   }
@@ -369,6 +371,7 @@ export async function runSiteAssistant(
   const prompt = [
     `You are Lockie, the site-wide personal tutor and campus guide on LOCKD.IN for TAPMI BBA students.`,
     SHORT_VOICE,
+    FULL_ANSWER,
     `Student page: ${input.currentPath || '/dashboard'} · Active semester: ${ctxData.effectiveSem.semesterName || `Semester ${ctxData.effectiveSem.semesterNumber}`}.`,
     `Student Question: ${cleanMessage}`,
     ``,
@@ -404,6 +407,7 @@ export async function runSiteAssistant(
     question: cleanMessage,
     outline: ctxData.chapterOutline,
     signal,
+    onText: draftListener(),
   });
 
   if (!generated.answer) {
