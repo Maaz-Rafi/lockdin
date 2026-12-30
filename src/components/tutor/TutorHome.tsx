@@ -9,13 +9,15 @@ import { ThemeToggle } from '@/components/theme/ThemeProvider';
 import { deleteBoard, loadCatalog, openBoard, startBoard, type Catalog, type PastBoard } from './api';
 import { Player } from './Player';
 import { unlockVoice } from './useVoice';
+import { peek, readKept } from '@/lib/client-cache';
 import styles from './tutor.module.css';
 
+const CATALOG = 'tutor-catalog';
 const message = (error: unknown) => (error instanceof Error ? error.message : 'That did not work. Please try again.');
 const when = (date: string) => new Date(date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 
 export function TutorHome({ fontClass }: { fontClass: string }) {
-  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [catalog, setCatalog] = useState<Catalog | null>(() => peek<Catalog>(CATALOG));
   const [subject, setSubject] = useState<string | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const [open, setOpen] = useState<{ session: TutorSession; resumed: boolean } | null>(null);
@@ -26,8 +28,9 @@ export function TutorHome({ fontClass }: { fontClass: string }) {
 
   useEffect(() => {
     let active = true;
-    loadCatalog()
-      .then((data) => active && setCatalog(data))
+    // The first look can use what was fetched while the pointer was on the link. Later ones always ask again.
+    readKept(CATALOG, attempt ? 0 : 5000, loadCatalog)
+      .then((data) => { if (active) setCatalog(data); })
       .catch((reason) => active && setError(message(reason)));
     return () => { active = false; };
   }, [attempt]);

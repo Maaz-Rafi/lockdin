@@ -36,21 +36,34 @@ type Ask = {
   timeoutMs: number;
   effort?: 'low' | 'medium';
   kind?: 'primary' | 'fallback';
+  /** Gets everything written so far, every time a bit more arrives. A cut answer then still counts for what is there. */
+  onText?: (text: string) => void;
+  /** Moves on to the next model when nothing was written by then. */
+  firstMs?: number;
+  /** No further model is tried after this moment. */
+  giveUpAt?: number;
   /** PDFs the model should read itself. Luna only. */
   files?: Array<{ name: string; data: Buffer }>;
 };
 
+type LunaUsage = { input_tokens?: number; output_tokens?: number; input_tokens_details?: { cached_tokens?: number } };
+type LunaReply = { output_text?: string; usage?: LunaUsage };
+type LunaEvent = { type?: string; delta?: string; response?: LunaReply };
+
 const count = (value: unknown) => (Number.isSafeInteger(value) && Number(value) >= 0 ? Number(value) : 0);
 
-async function askLuna(ask: Ask): Promise<unknown> {
+async function askLuna(ask: Ask): Promise<string> {
   const estimate = estimateReserveInput(ask.instructions + ask.input) + (ask.files?.length ?? 0) * 25000;
   const settle = await openCharge(ask.db, ask.payer, {
     task: ask.task, model: LUNA, input: Math.min(estimate, 60000), output: ask.maxOutput, kind: ask.kind,
   });
-  if (!settle) return null;
+  if (!settle) return '';
+  let written = '';
+  const late = new AbortController();
+  const first = ask.firstMs ? setTimeout(() => late.abort(), ask.firstMs) : undefined;
   try {
     const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, maxRetries: 0 });
-    const reply = await client.responses.create(
+    let reply = await client.responses.create(
       {
         model: LUNA,
         instructions: `${ask.instructions}\nReturn ONLY valid JSON.`,
@@ -64,21 +77,36 @@ async function askLuna(ask: Ask): Promise<unknown> {
         reasoning: { effort: ask.effort ?? 'low' },
         store: false,
         text: { format: { type: 'json_object' } },
+        ...(ask.onText ? { stream: true } : {}),
       } as unknown as Parameters<typeof client.responses.create>[0],
-      { signal: AbortSignal.timeout(ask.timeoutMs) },
-    ) as { output_text?: string; usage?: { input_tokens?: number; output_tokens?: number; input_tokens_details?: { cached_tokens?: number } } };
+      { signal: AbortSignal.any([AbortSignal.timeout(ask.timeoutMs), late.signal]) },
+    ) as LunaReply;
+    if (ask.onText) {
+      let end: LunaReply | undefined;
+      for await (const event of reply as unknown as AsyncIterable<LunaEvent>) {
+        if (event.type === 'response.output_text.delta' && event.delta) {
+          clearTimeout(first);
+          written += event.delta;
+          ask.onText(written);
+        } else if (event.type === 'response.completed' || event.type === 'response.incomplete' || event.type === 'response.failed') end = event.response;
+      }
+      if (!end) throw new Error('The answer stopped half-way.');
+      reply = { output_text: written, usage: end.usage };
+    }
     await settle('success', {
       input: count(reply.usage?.input_tokens),
       visible: count(reply.usage?.output_tokens),
       cached: Math.min(count(reply.usage?.input_tokens_details?.cached_tokens), count(reply.usage?.input_tokens)),
     }, 200);
-    return parseModelJson(reply.output_text ?? '');
+    return reply.output_text ?? '';
   } catch (error) {
     const http = Number((error as { status?: number })?.status) || null;
     // A refused request (4xx) was never billed. A timeout may have been, so its estimate stays booked.
     await settle(http ? 'failed' : 'timeout', http ? { input: 0 } : undefined, http);
-    console.warn('AI Tutor: Luna call failed', { task: ask.task, http });
-    return null;
+    console.warn('AI Tutor: Luna call failed', { task: ask.task, http, late: late.signal.aborted });
+    return written;
+  } finally {
+    clearTimeout(first);
   }
 }
 
@@ -154,17 +182,19 @@ export async function searchWeb(ask: Ask, maxSearches = 2): Promise<{ text: stri
   }
 }
 
-async function askGemini(ask: Ask): Promise<unknown> {
+async function askGemini(ask: Ask): Promise<string> {
   const prompt = `${ask.instructions}\nReturn ONLY valid JSON.\n\n${ask.input}`;
   const settle = await openCharge(ask.db, ask.payer, {
     task: ask.task, model: FLASH_LITE, input: Math.min(estimateReserveInput(prompt), 60000), output: ask.maxOutput, kind: ask.kind,
   });
-  if (!settle) return null;
+  if (!settle) return '';
+  let written = '';
   try {
     const result = await streamStudyContent(
       {
         prompt, fallbackPrompt: undefined, responseSchema: undefined, repair: false,
         apiKey: geminiKey(), model: FLASH_LITE, fallback: false, maxOutputTokens: ask.maxOutput, studio: true,
+        onText: (text: string) => { written = text; ask.onText?.(text); },
         startAttempt: async () =>
           async (outcome: { usage?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number; cachedContentTokenCount?: number }; status: string; http: number | null }) =>
             settle(outcome.status === 'success' ? 'success' : 'failed', {
@@ -176,29 +206,43 @@ async function askGemini(ask: Ask): Promise<unknown> {
       },
       {
         signal: AbortSignal.timeout(ask.timeoutMs),
-        limits: { first: Math.min(12000, ask.timeoutMs), primary: ask.timeoutMs, combined: ask.timeoutMs },
+        limits: { first: Math.min(ask.firstMs ?? 12000, ask.timeoutMs), primary: ask.timeoutMs, combined: ask.timeoutMs },
       },
     );
-    return parseModelJson(String(result.text ?? ''));
+    return String(result.text ?? '');
   } catch (error) {
     await settle('failed', { input: 0 });
     console.warn('AI Tutor: Gemini call failed', { task: ask.task, name: error instanceof Error ? error.name : 'unknown' });
-    return null;
+    return written;
   }
+}
+
+/** The models that can be used right now, best first, with one more go for the first one when all of them stumble. */
+export function tryOrder(first: TutorModel, second: TutorModel, forStudent = true): TutorModel[] {
+  const ready = [first, second].filter((model) => (model === FLASH_LITE ? geminiReady(forStudent) : lunaReady()));
+  return ready.length ? [...ready, ready[0]] : [];
 }
 
 /**
  * Tries the given models in order until one gives an answer the caller accepts.
  * A student's own limit is never skipped: that error goes straight back to them.
  */
-export async function askTutorAI<T>(ask: Ask, order: TutorModel[], accept: (data: unknown) => T | null): Promise<T | null> {
+export async function askTutorAI<T>(ask: Ask, order: TutorModel[], accept: (data: unknown, text: string) => T | null): Promise<T | null> {
   const forStudent = 'student' in ask.payer;
   let tried = 0;
   for (const model of order) {
     if (model === FLASH_LITE ? ask.files?.length || !geminiReady(forStudent) : !lunaReady()) continue;
-    const data = await (model === FLASH_LITE ? askGemini : askLuna)({ ...ask, kind: tried ? 'fallback' : 'primary' });
+    if (tried && ask.giveUpAt && Date.now() > ask.giveUpAt) break;
+    const text = await (model === FLASH_LITE ? askGemini : askLuna)({
+      ...ask,
+      kind: tried ? 'fallback' : 'primary',
+      // The first model has to be quick. A later one gets more time, in case the doubt itself is what takes long.
+      ...(ask.firstMs && tried ? { firstMs: Math.round(ask.firstMs * 1.6) } : {}),
+    });
     tried += 1;
-    const good = data ? accept(data) : null;
+    const data = parseModelJson(text);
+    // Only a caller that reads along knows what to do with an answer that was cut off.
+    const good = data || (ask.onText && text) ? accept(data, text) : null;
     if (good) return good;
   }
   return null;

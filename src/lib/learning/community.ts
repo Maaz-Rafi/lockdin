@@ -56,13 +56,14 @@ export async function community(request: Request, kind: Kind) {
       const data = result.data as unknown as PostRow[];
       if (target && !data.length) throw new LearningError(404, 'Discussion not found.');
       const ids = data.slice(0,25).map(post => post.id);
-      const likes = ids.length ? await db.from('community_likes').select('post_id')
-        .eq('student_id', profile.id).in('post_id', ids) : { data: [], error: null };
-      if (likes.error) throw likes.error;
-      const replies = target ? await db.from('community_replies')
-        .select('id,parent_id,author_id,display_name,content,created_at').eq('post_id', target)
-        .order('created_at').order('id').range(0,499) : { data: [], error: null };
-      if (replies.error) throw replies.error;
+      const [likes, replies] = await Promise.all([
+        ids.length ? db.from('community_likes').select('post_id')
+          .eq('student_id', profile.id).in('post_id', ids) : { data: [], error: null },
+        target ? db.from('community_replies')
+          .select('id,parent_id,author_id,display_name,content,created_at').eq('post_id', target)
+          .order('created_at').order('id').range(0,499) : { data: [], error: null },
+      ]);
+      if (likes.error || replies.error) throw likes.error || replies.error;
       const authorIds = [...new Set([
         ...data.slice(0, 25).map((p) => p.author_id).filter(Boolean),
         ...(replies.data ?? []).map((r) => r.author_id).filter(Boolean),

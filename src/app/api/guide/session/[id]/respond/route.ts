@@ -1,12 +1,13 @@
-import { failure, json, mutationOrigin } from '@/lib/learning/server';
+import { failure, mutationOrigin } from '@/lib/learning/server';
 import {
   requireGuideSessionContext,
   respondLockieSession,
   withSessionAccess,
 } from '@/lib/guide/session-engine';
+import { liveReply } from '@/lib/guide/live-draft';
 import { publicSessionPayload } from '@/lib/guide/session-public.mjs';
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 export async function POST(
   request: Request,
@@ -25,7 +26,8 @@ export async function POST(
       requestId?: string | null;
     };
 
-    return json(publicSessionPayload(await withSessionAccess(ctx.db, ctx.profile.id, id, () => respondLockieSession(ctx.db, ctx.profile, id, body))));
+    return await liveReply(request, async () =>
+      publicSessionPayload(await withSessionAccess(ctx.db, ctx.profile.id, id, () => respondLockieSession(ctx.db, ctx.profile, id, body))));
   } catch (error) {
     return failure(error);
   }

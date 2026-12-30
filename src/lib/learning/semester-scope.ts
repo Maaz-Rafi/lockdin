@@ -1,5 +1,6 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { sharedRead } from './shared-read';
 import { isUuid, sortSemesters } from './semesters.mjs';
 
 export interface BatchRecord {
@@ -28,68 +29,45 @@ export interface EffectiveSemesterResult {
   } | null;
 }
 
+type BatchHints = { batch_id?: string | null; current_semester_id?: string | null; academic_semester_id?: string | null };
+
 /**
- * Resolves the authoritative student batch from profiles.batch_id (with safe fallback to
- * single active batch or current_semester's batch_id). Never synthesizes fake batches.
+ * The student's batch: the one on their profile, else the one their semester belongs to, else the only
+ * active one. Never makes one up.
  */
-export async function getStudentBatch(
-  db: SupabaseClient,
-  profile: {
-    id: string;
-    batch_id?: string | null;
-    current_semester_id?: string | null;
-    academic_semester_id?: string | null;
-  },
-): Promise<BatchRecord | null> {
+function pickBatch(
+  batches: BatchRecord[],
+  semesters: Array<Record<string, unknown>>,
+  profile: BatchHints,
+  fresh: BatchHints | null,
+): BatchRecord | null {
+  const byId = (id: unknown) => (id ? batches.find((batch) => batch.id === id) : undefined);
+  const hint = fresh?.current_semester_id || fresh?.academic_semester_id;
+  return byId(profile.batch_id) ?? byId(fresh?.batch_id)
+    ?? byId(hint && semesters.find((semester) => semester.id === hint)?.batch_id)
+    ?? (batches.length === 1 ? batches[0] : null);
+}
+
+export async function getStudentBatch(db: SupabaseClient, profile: BatchHints & { id: string }): Promise<BatchRecord | null> {
   try {
-    const { data: batches, error } = await db
-      .from('batches')
-      .select('id, name, slug, status, current_semester_id, sort_order')
-      .eq('status', 'active')
-      .order('sort_order', { ascending: true });
-    if (error || !batches || batches.length === 0) return null;
-
-    const directId = profile.batch_id ?? null;
-    if (directId) {
-      const hit = batches.find((b) => b.id === directId);
-      if (hit) return hit as BatchRecord;
-    }
-
-    // Check fresh profile row + semester relation
-    const { data: freshProfile } = await db
-      .from('profiles')
-      .select('batch_id, current_semester_id, academic_semester_id')
-      .eq('id', profile.id)
-      .maybeSingle();
-
-    if (freshProfile?.batch_id) {
-      const hit = batches.find((b) => b.id === freshProfile.batch_id);
-      if (hit) return hit as BatchRecord;
-    }
-
-    const semHint = freshProfile?.current_semester_id || freshProfile?.academic_semester_id;
-    if (semHint) {
-      const { data: semRow } = await db
-        .from('academic_semesters')
-        .select('batch_id')
-        .eq('id', semHint)
-        .maybeSingle();
-      if (semRow?.batch_id) {
-        const hit = batches.find((b) => b.id === semRow.batch_id);
-        if (hit) return hit as BatchRecord;
-      }
-    }
-
-    if (batches.length === 1) {
-      return batches[0] as BatchRecord;
-    }
-    return null;
+    const [catalog, fresh] = await Promise.all([
+      readSemesterCatalog(db),
+      db.from('profiles').select('batch_id, current_semester_id, academic_semester_id').eq('id', profile.id).maybeSingle(),
+    ]);
+    return pickBatch(catalog.batches, catalog.semesters, profile, fresh.data);
   } catch {
     return null;
   }
 }
 
+const TICK_EVERY = 30_000;
+let nextTick = 0;
+
+/** Moves batches whose new semester has started. One request in thirty seconds looks; the rest do not wait for it. */
 async function tickScheduledRollouts(db: SupabaseClient) {
+  const now = Date.now();
+  if (now < nextTick) return;
+  nextTick = now + TICK_EVERY;
   try {
     await db.rpc('tick_batch_semester_rollouts');
   } catch {
@@ -169,23 +147,39 @@ function computeAllowedSubjects(
 /**
  * Resolves "My Semester" (the student's authoritative saved semester within their batch).
  */
-export async function getMySemester(
-  db: SupabaseClient,
-  profile: {
-    id: string;
-    semester: number;
-    batch_id?: string | null;
-    current_semester_id?: string | null;
-    academic_semester_id?: string | null;
-  },
-): Promise<EffectiveSemesterResult> {
-  await tickScheduledRollouts(db);
+type SemesterProfile = {
+  id: string;
+  semester: number;
+  batch_id?: string | null;
+  current_semester_id?: string | null;
+  academic_semester_id?: string | null;
+};
 
-  const [batch, semRes, linksRes, subjectsRes, freshProfileRes, noticeRes] = await Promise.all([
-    getStudentBatch(db, profile),
-    db.from('academic_semesters').select('*').eq('status', 'published'),
-    db.from('semester_subjects').select('semester_id, subject_id'),
-    db.from('subjects').select('id, semester, status').eq('status', 'published'),
+/** The same for every student, so requests that arrive together read it once. */
+const readSemesterCatalog = (db: SupabaseClient) =>
+  sharedRead('semester-catalog', async () => {
+    const [batches, semesters, links, subjects] = await Promise.all([
+      db.from('batches').select('id, name, slug, status, current_semester_id, sort_order').eq('status', 'active').order('sort_order', { ascending: true }),
+      db.from('academic_semesters').select('*'),
+      db.from('semester_subjects').select('semester_id, subject_id'),
+      db.from('subjects').select('id, semester, status').eq('status', 'published'),
+    ]);
+    return {
+      batches: (batches.data ?? []) as BatchRecord[],
+      semesters: (semesters.data ?? []) as Array<Record<string, unknown>>,
+      links: (links.data ?? []) as Array<{ semester_id: string; subject_id: string }>,
+      subjects: (subjects.data ?? []) as Array<{ id: string; semester: number }>,
+    };
+  });
+
+export async function getMySemester(db: SupabaseClient, profile: SemesterProfile): Promise<EffectiveSemesterResult> {
+  await tickScheduledRollouts(db);
+  return sharedRead(`semester:${profile.id}`, () => readMySemester(db, profile));
+}
+
+async function readMySemester(db: SupabaseClient, profile: SemesterProfile): Promise<EffectiveSemesterResult> {
+  const [catalog, freshProfileRes, noticeRes] = await Promise.all([
+    readSemesterCatalog(db),
     db
       .from('profiles')
       .select('semester, batch_id, current_semester_id, academic_semester_id')
@@ -200,8 +194,9 @@ export async function getMySemester(
       .limit(1)
       .maybeSingle(),
   ]);
+  const batch = pickBatch(catalog.batches, catalog.semesters, profile, freshProfileRes.data);
 
-  const allPublished = sortSemesters((semRes.data ?? []) as Array<Record<string, unknown>>);
+  const allPublished = sortSemesters(catalog.semesters.filter((s) => s.status === 'published'));
   const batchPublishedSemesters = batch
     ? allPublished.filter(
         (s) =>
@@ -236,9 +231,7 @@ export async function getMySemester(
     ? Number(resolvedSemester.semester_number || fallbackSemNumber)
     : fallbackSemNumber;
 
-  const linkRows = (linksRes.data ?? []) as Array<{ semester_id: string; subject_id: string }>;
-  const subRows = (subjectsRes.data ?? []) as Array<{ id: string; semester: number }>;
-  const allowedSubjectIds = computeAllowedSubjects(resolvedId, resolvedNumber, linkRows, subRows);
+  const allowedSubjectIds = computeAllowedSubjects(resolvedId, resolvedNumber, catalog.links, catalog.subjects);
 
   const notice = noticeRes.data
     ? {
@@ -281,12 +274,7 @@ export async function getViewingSemester(
   const clean = typeof requestedViewingParam === 'string' ? requestedViewingParam.trim() : '';
   if (!clean) return mine;
 
-  const [linksRes, subjectsRes] = await Promise.all([
-    db.from('semester_subjects').select('semester_id, subject_id'),
-    db.from('subjects').select('id, semester, status').eq('status', 'published'),
-  ]);
-  const linkRows = (linksRes.data ?? []) as Array<{ semester_id: string; subject_id: string }>;
-  const subRows = (subjectsRes.data ?? []) as Array<{ id: string; semester: number }>;
+  const { links: linkRows, subjects: subRows } = await readSemesterCatalog(db);
 
   if (clean === 'all') {
     const batchSemIds = new Set(mine.publishedSemesters.map((s) => String(s.id)));

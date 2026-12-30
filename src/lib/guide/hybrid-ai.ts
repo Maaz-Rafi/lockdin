@@ -8,6 +8,7 @@ import { isHybridGeminiEnabled, resolveStudentHybridChain } from '@/lib/ai/stude
 import { streamStudyContent } from '@/lib/gemini/stream-study.mjs';
 import { normalizeUsage } from '@/lib/ai/usage.mjs';
 import { LearningError } from '@/lib/learning/server';
+import { keepWhole } from './draft-view.mjs';
 import { parseModelJson, salvageJsonArray } from './model-json.mjs';
 
 export type HybridTier = 'lite' | 'flash' | 'frontier' | 'openai';
@@ -28,6 +29,7 @@ async function tryGeminiCascade(params: {
   timeoutMs: number;
   signal?: AbortSignal;
   expectJson?: boolean;
+  onText?: (text: string) => void;
 }): Promise<{ text: string; model: string; totalTokens: number } | null> {
   const geminiKey = process.env.GEMINI_API_KEY?.trim() || '';
   const enabled = isHybridGeminiEnabled({
@@ -38,6 +40,7 @@ async function tryGeminiCascade(params: {
   });
   if (!enabled || params.preferredTier === 'openai') return null;
 
+  const today = Promise.resolve(params.db.rpc('ai_gemini_student_usage', { p_student: params.studentId })).then((reply) => reply, () => null);
   let disabledModels: string[] = [];
   let maxOut = params.maxOutputTokens;
   try {
@@ -56,9 +59,7 @@ async function tryGeminiCascade(params: {
 
   let usageByModel: Record<string, number> = {};
   try {
-    const { data: usageData, error } = await params.db.rpc('ai_gemini_student_usage', {
-      p_student: params.studentId,
-    });
+    const { data: usageData, error } = (await today) ?? { data: null, error: true };
     if (!error && usageData && typeof usageData === 'object' && !Array.isArray(usageData)) {
       usageByModel = usageData as Record<string, number>;
     }
@@ -82,6 +83,7 @@ async function tryGeminiCascade(params: {
     const modelId = chain[idx];
     const geminiReqId = stableId(`${baseReqId}:guide:${modelId}`);
     let capturedUsage: unknown;
+    let written = '';
     try {
       const result = await streamStudyContent(
         {
@@ -94,6 +96,7 @@ async function tryGeminiCascade(params: {
           fallback: false,
           maxOutputTokens: maxOut,
           studio: Boolean(params.expectJson),
+          onText: (text: string) => { written = text; params.onText?.(text); },
           startAttempt: async (draft: { model: string; kind: string; body: string; signal: AbortSignal }) => {
             const estimateInput = Buffer.byteLength(draft.body, 'utf8') + 128;
             const { data, error } = await params.db.rpc('ai_student_reserve', {
@@ -141,7 +144,8 @@ async function tryGeminiCascade(params: {
         {
           signal: baseSignal,
           limits: {
-            first: Math.min(18000, params.timeoutMs),
+            // Long lessons may think longer before the first word. Everything else moves on to the next model.
+            first: Math.min(params.timeoutMs > 45000 ? 18000 : 12000, params.timeoutMs),
             primary: params.timeoutMs,
             combined: params.timeoutMs + 15000,
           },
@@ -168,6 +172,9 @@ async function tryGeminiCascade(params: {
         model: modelId,
         err: err instanceof Error ? err.message.slice(0, 80) : 'unknown',
       });
+      // Cut off near the end: what is there is a real answer, and starting over would double the wait.
+      const kept = params.expectJson ? '' : keepWhole(written);
+      if (kept) return { text: kept, model: modelId, totalTokens: Number(normalizeUsage(capturedUsage).total ?? 0) };
     }
   }
 
@@ -201,6 +208,8 @@ export async function runHybridGuideText(params: {
   signal?: AbortSignal;
   openAIModelOverride?: string;
   enableWebSearch?: boolean;
+  /** Gets everything written so far, every time a bit more arrives. */
+  onText?: (text: string) => void;
 }): Promise<{ text: string; provider: 'gemini' | 'openai'; model: string; totalTokens: number } | null> {
   const maxOutputTokens = params.maxOutputTokens ?? 1800;
   const timeoutMs = params.timeoutMs ?? 28000;
@@ -219,6 +228,7 @@ export async function runHybridGuideText(params: {
       timeoutMs,
       signal: params.signal,
       expectJson: false,
+      onText: params.onText,
     });
 
     if (geminiHit) {
@@ -241,6 +251,7 @@ export async function runHybridGuideText(params: {
         timeoutMs,
         signal: params.signal,
         expectJson: false,
+        onText: params.onText,
       });
       if (fallbackGem) {
         return { ...fallbackGem, text: unwrapAccidentalJsonContent(fallbackGem.text), provider: 'gemini' };
@@ -260,7 +271,7 @@ export async function runHybridGuideText(params: {
     reasoning: { effort: 'low' },
     store: false,
     ...(params.enableWebSearch ? { tools: [{ type: 'web_search' as const }] } : {}),
-  }, sig);
+  }, sig, params.onText);
   if (!response) return null;
 
   const outputText = unwrapAccidentalJsonContent(String(response.output_text || ''));
@@ -283,14 +294,27 @@ async function openAIOrBudgetStop(
   task: string,
   payload: Record<string, unknown>,
   signal: AbortSignal,
+  onText?: (text: string) => void,
 ): Promise<OpenAIReply | null> {
   const client = budgetedOpenAI({ db, studentId, task });
+  let written = '';
   try {
-    return (await client.responses.create(
-      payload as unknown as Parameters<typeof client.responses.create>[0],
+    const reply = await client.responses.create(
+      { ...payload, ...(onText ? { stream: true } : {}) } as unknown as Parameters<typeof client.responses.create>[0],
       { signal },
-    )) as OpenAIReply;
+    );
+    if (!onText) return reply as OpenAIReply;
+    let usage: unknown;
+    for await (const event of reply as unknown as AsyncIterable<{ type: string; delta?: string; response?: { usage?: unknown } }>) {
+      if (event.type === 'response.output_text.delta' && event.delta) {
+        written += event.delta;
+        onText(written);
+      } else if (event.response?.usage) usage = event.response.usage;
+    }
+    return { output_text: written, usage };
   } catch (error) {
+    const kept = keepWhole(written);
+    if (kept) return { output_text: kept };
     if (error instanceof LearningError && ['AI_QUOTA_EXCEEDED', 'AI_BUSY'].includes(error.code ?? '')) return null;
     throw error;
   }

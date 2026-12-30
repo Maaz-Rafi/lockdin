@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { keep, peek } from '@/lib/client-cache';
 
 export type AIAvailability = {
   loaded: boolean;
@@ -10,7 +11,7 @@ export type AIAvailability = {
 };
 
 export function useAIAvailability(): AIAvailability {
-  const [state, setState] = useState<AIAvailability>({
+  const [state, setState] = useState<AIAvailability>(() => peek<AIAvailability>('ai-availability') ?? {
     loaded: false,
     enabled: true,
     code: 'AVAILABLE',
@@ -23,12 +24,14 @@ export function useAIAvailability(): AIAvailability {
       .then((response) => (response.ok ? response.json() : null))
       .then((data) => {
         if (!data?.availability || controller.signal.aborted) return;
-        setState({
+        const next: AIAvailability = {
           loaded: true,
           enabled: Boolean(data.availability.enabled),
           code: String(data.availability.code ?? 'AVAILABLE'),
           message: typeof data.availability.message === 'string' ? data.availability.message : null,
-        });
+        };
+        keep('ai-availability', next);
+        setState(next);
       })
       .catch(() => {});
     return () => controller.abort();

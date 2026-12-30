@@ -152,11 +152,13 @@ export async function battleListing({db, profile}: StudentContext) {
   // Extra dressing only: if either lookup fails the plain list still shows.
   const {data: rooms} = await db.from('ranked_battles').select('id,host,guest,host_score,guest_score').in('id', ids);
   const people = [...new Set((rooms ?? []).flatMap((room) => [room.host, room.guest]).filter(Boolean))];
-  const {data: profiles} = people.length
-    ? await db.from('profiles').select('id,nickname,full_name,email,avatar_key,avatar_url,avatar_status').in('id', people) : {data: []};
   const room = new Map((rooms ?? []).map((row) => [String(row.id), row]));
   const done = listing.history.filter((item) => ['completed', 'forfeited'].includes(item.status)).map((item) => item.id);
-  const slips = await battleSlips(db, done, new Map());
+  const [{data: profiles}, slips] = await Promise.all([
+    people.length
+      ? db.from('profiles').select('id,nickname,full_name,email,avatar_key,avatar_url,avatar_status').in('id', people) : {data: []},
+    battleSlips(db, done, new Map()),
+  ]);
   const person = new Map((profiles ?? []).map((row) => [String(row.id), row]));
   return {
     lobby: listing.lobby.map((item) => {

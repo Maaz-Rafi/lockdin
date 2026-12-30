@@ -102,12 +102,12 @@ test('ten students at the same new line make one request', async () => {
 });
 
 test('a doubt keeps one voice: the chapter’s own while there is room for all of it', async () => {
-  const lines = ['x'.repeat(300), 'y'.repeat(300)];
-  assert.equal(await doubtVoice(db, 'google', lines), 'google');
+  const chars = 600;
+  assert.equal(await doubtVoice(db, 'google', chars), 'google');
   room = 500;
-  assert.equal(await doubtVoice(db, 'google', lines), 'puck');
+  assert.equal(await doubtVoice(db, 'google', chars), 'puck');
   room = 10000;
-  assert.equal(await doubtVoice(db, 'puck', lines), 'puck');
+  assert.equal(await doubtVoice(db, 'puck', chars), 'puck');
 });
 
 test('only old doubt voices are cleaned up, never chapters', async () => {

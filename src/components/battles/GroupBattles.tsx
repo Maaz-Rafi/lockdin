@@ -186,7 +186,7 @@ export function GroupBattleRoom({ roomId }: { roomId: string }) {
 
   const realtimeStatus = usePrivateSignal(
     state && ['waiting', 'preparing', 'active'].includes(state.status) ? `group_battle:${roomId}` : null,
-    loadRoom,
+    () => void loadRoom(),
   );
 
   useEffect(() => {

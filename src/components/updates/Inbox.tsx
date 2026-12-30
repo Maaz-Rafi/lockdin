@@ -51,7 +51,8 @@ export function InboxProvider({children,owner}:{children:ReactNode;owner:string}
       if(unseen.length){setQueue(items=>[...items,...unseen.reverse()].slice(-8));window.dispatchEvent(new Event('inbox-data-changed'));}
     }catch(problem){if(request===version.current){setError(problem instanceof Error?problem.message:'Notifications unavailable.');setState({items:[],unread:0});setQueue([]);setToast(null);}}
   },[]);
-  usePrivateSignal('inbox:'+owner,refresh);
+  // The list was just read when the live line opens, so it is not read twice on every page load.
+  usePrivateSignal('inbox:'+owner,reason=>{if(reason==='changed'||Date.now()-lastFetchAt.current>8000)void refresh();});
   useEffect(()=>{
     const run=()=>void refresh();
     const passive=()=>{if(Date.now()-lastFetchAt.current>=15000)void refresh();};

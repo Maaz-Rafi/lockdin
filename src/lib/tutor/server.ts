@@ -6,13 +6,13 @@ import { soundsInCrisis } from '@/lib/guide/lockie-voice.mjs';
 import { getEffectiveStudentSemester } from '@/lib/learning/semester-scope';
 import { LearningError, type StudentContext } from '@/lib/learning/server';
 import { canOpen, claimFreeLesson, premiumOnly, type TutorAccess } from './access';
-import { parseModelJson } from '@/lib/guide/model-json.mjs';
 import { estimateMarking, isNonAnswer, MARKING_INSTRUCTIONS, readMarking, type Marking } from '@/lib/guide/answer-marking.mjs';
-import { askTutorAI, FLASH_LITE, LUNA, searchWeb } from './ai';
+import { askTutorAI, tryOrder, FLASH_LITE, LUNA, searchWeb } from './ai';
 import { readCached, writeCached } from './cache';
 import { cloneLine, cloneOf } from './clone';
 import { cleanBeats, doubtKey, doubtOverlap, FIXED_LINES, lineText, looksPersonal, mapShows, MAX_WRITTEN, questionAt, QUICK_ASKS, speakable } from './lesson.mjs';
 import { DOUBT_PROMPT, DOUBT_WEB } from './prompts.mjs';
+import { closestLines, MAX_DOUBT, MAX_DOUBT_BEATS, readDoubtText } from './doubt-text.mjs';
 import { doubtVoice, voiceFor, type Voice } from './voice';
 import { creditTopics, finishedTopics } from './progress';
 import type { Beat, Earned, Lesson, SessionState, Show, StudentLesson, TutorDoubt, TutorSession, TutorTopic } from './types';
@@ -84,10 +84,12 @@ export async function tutorCatalog(db: SupabaseClient, profile: Profile, access:
 
 export async function listSessions(db: SupabaseClient, studentId: string) {
   // Old boards leave on their own: 90 days after they were last opened.
-  await db.from('tutor_sessions').delete().eq('student_id', studentId).lt('expires_at', new Date().toISOString());
-  const { data } = await db
-    .from('tutor_sessions').select('id, title, topic_ids, state, updated_at, subject_id, subjects(name)')
-    .eq('student_id', studentId).order('updated_at', { ascending: false }).limit(60);
+  const now = new Date().toISOString();
+  const [{ data }] = await Promise.all([
+    db.from('tutor_sessions').select('id, title, topic_ids, state, updated_at, subject_id, subjects(name)')
+      .eq('student_id', studentId).gte('expires_at', now).order('updated_at', { ascending: false }).limit(60),
+    db.from('tutor_sessions').delete().eq('student_id', studentId).lt('expires_at', now),
+  ]);
   return (data ?? []).map((row) => ({
     id: row.id as string,
     title: row.title as string,
@@ -321,8 +323,26 @@ const HELP: Beat = {
 /** The uploaded notes and the web text both get a fair share of what a doubt may read. */
 const doubtNotes = (notes: string) => {
   const [own, web] = notes.split('\n\nFROM THE WEB:\n');
-  return web ? `${own.slice(0, 7000)}\n\nFROM THE WEB:\n${web.slice(0, 4000)}` : own.slice(0, 11000);
+  return web ? `${own.slice(0, 11000)}\n\nFROM THE WEB:\n${web.slice(0, 4000)}` : own.slice(0, 14000);
 };
+
+type ChapterLine = { topic: string; title: string; say: string };
+const chapterLines = new Map<string, { until: number; lines: Promise<ChapterLine[]> }>();
+/** Every spoken line of a chapter, kept for a few minutes. A doubt is often answered in the topic next door. */
+function readChapterLines(db: SupabaseClient, unitId: string, version: number): Promise<ChapterLine[]> {
+  const key = `${unitId}:${version}`;
+  const kept = chapterLines.get(key);
+  if (kept && kept.until > Date.now()) return kept.lines;
+  const lines = (async () => {
+    const { data, error } = await db.from('tutor_topics').select('id, title, beats:lesson->beats').eq('unit_id', unitId).eq('version', version).order('position');
+    if (error) chapterLines.delete(key);
+    return (data ?? []).flatMap((row) =>
+      ((row.beats as unknown as Beat[] | null) ?? []).map((beat) => ({ topic: row.id as string, title: row.title as string, say: beat.say })));
+  })().catch(() => { chapterLines.delete(key); return []; });
+  if (chapterLines.size > 12) chapterLines.delete(chapterLines.keys().next().value!);
+  chapterLines.set(key, { until: Date.now() + 300_000, lines });
+  return lines;
+}
 
 /** Whether this student may use the AI at all, and whether this text may go to it. */
 async function allowText(db: SupabaseClient, studentId: string, text: string) {
@@ -336,96 +356,164 @@ async function allowText(db: SupabaseClient, studentId: string, text: string) {
 
 type SavedDoubt = { id: string; question: string; match_key: string; answer: { beats: Beat[] } };
 
+export type DoubtEvent =
+  | { type: 'beat'; id: string; i: number; beat: Beat }
+  /** The answer needs a fact that has to be looked up, so it takes a little longer. */
+  | { type: 'look' };
+type DoubtReply = {
+  id: string; beats: Beat[]; reused: boolean;
+  /** No AI could answer: these are lines of the lesson, and the doubt is worth asking again. */
+  again?: boolean;
+};
+
 /**
  * Answers a typed doubt. In order: the same doubt already answered for this topic (free and instant),
  * then the AI, which may still say "this is the same as saved doubt 2" instead of writing a new answer.
+ * Every finished line goes to `emit` at once, so Lockie starts talking while the rest is being written.
  */
 export async function answerDoubt(
   db: SupabaseClient,
   profile: Profile,
   input: { topicId: unknown; after: unknown; question: unknown; quick: unknown },
   plan: TutorAccess,
-): Promise<{ id: string; beats: Beat[]; reused: boolean }> {
-  const topic = await readTopic(db, input.topicId, plan);
-  const after = Math.min(whole(input.after, 40), topic.lesson.beats.length - 1);
+  emit: (event: DoubtEvent) => void = () => {},
+): Promise<DoubtReply> {
   const quick = typeof input.quick === 'string' && Object.hasOwn(QUICK_ASKS, input.quick) ? (input.quick as keyof typeof QUICK_ASKS) : null;
-  const question = quick ? QUICK_ASKS[quick] : String(input.question ?? '').replace(/\s+/g, ' ').trim().slice(0, 500);
+  const question = quick ? QUICK_ASKS[quick] : String(input.question ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_DOUBT);
   if (question.length < 2) throw new LearningError(400, 'Type your doubt first.');
-
   if (soundsInCrisis(question)) return { id: '', reused: false, beats: [HELP] };
+  if (!isId(input.topicId)) throw new LearningError(404, 'That topic is not available.');
 
+  const reads = Promise.all([
+    readTopic(db, input.topicId, plan),
+    db.from('tutor_doubts').select('id, scope, question, match_key, answer')
+      .eq('topic_id', input.topicId).eq('shared', true).order('used', { ascending: false }).limit(400),
+    db.rpc('ai_tutor_usage', { p_student: profile.id }),
+  ]);
+  // Checked now, but only matters when the AI is really needed.
+  const allowed = allowText(db, profile.id, question).then(() => null, (error: unknown) => error);
+  const [topic, { data: rows, error }, { data: usage }] = await reads;
+  if (error) throw retry();
+  const after = Math.min(whole(input.after, 40), topic.lesson.beats.length - 1);
   const line = `beat:${after}`;
   const key = quick ? `quick ${quick}` : doubtKey(question);
-  const { data: rows, error } = await db
-    .from('tutor_doubts').select('id, question, match_key, answer')
-    .eq('topic_id', topic.id).eq('shared', true).in('scope', ['topic', line]).order('used', { ascending: false }).limit(300);
-  if (error) throw retry();
-  const saved = (rows ?? []) as SavedDoubt[];
-  const reuse = async (hit: SavedDoubt) => {
-    await db.rpc('tutor_doubt_used', { p_doubt: hit.id });
+  // Only the start of a long doubt is saved, so a long one is never matched with another.
+  const long = question.length > 500;
+  const saved = long ? [] : ((rows ?? []) as Array<SavedDoubt & { scope: string }>).filter((row) => row.scope === 'topic' || row.scope === line);
+  const reuse = (hit: SavedDoubt) => {
+    void Promise.resolve(db.rpc('tutor_doubt_used', { p_doubt: hit.id })).catch(() => {});
     return { id: hit.id, beats: hit.answer.beats, reused: true };
   };
   const same = saved.find((row) => row.match_key === key);
   if (same) return reuse(same);
 
-  await allowText(db, profile.id, question);
+  const refused = await allowed;
+  if (refused) throw refused;
 
   const near = quick ? [] : saved
     .map((row) => ({ row, score: doubtOverlap(key, row.match_key) }))
     .filter((item) => item.score >= 0.34)
     .sort((a, b) => b.score - a.score)
     .slice(0, 6);
-  const { data: usage } = await db.rpc('ai_tutor_usage', { p_student: profile.id });
+  const personal = looksPersonal(question);
   const beat = topic.lesson.beats[after];
-  type Reply = { same: SavedDoubt | null; beats: Beat[]; standalone: boolean; onTopic: boolean; needsWeb: boolean };
-  const read = (data: unknown): Reply | null => {
-    const raw = (data ?? {}) as { same_as?: unknown; standalone?: unknown; on_topic?: unknown; needs_web?: unknown; beats?: unknown };
-    const pick = near[Number(raw.same_as) - 1]?.row ?? null;
-    const beats = withoutPictures(cleanBeats(raw.beats, 4) as Beat[]);
-    return pick || beats.length ? { same: pick, beats, standalone: raw.standalone === true, onTopic: raw.on_topic !== false, needsWeb: raw.needs_web === true } : null;
+  type Reply = { same: SavedDoubt | null; beats: Beat[]; standalone: boolean; onTopic: boolean; needsWeb: boolean; ready: boolean };
+  const read = (text: string): Reply | null => {
+    const raw = readDoubtText(text);
+    const pick = near[raw.sameAs - 1]?.row ?? null;
+    const beats = withoutPictures(cleanBeats(raw.beats, MAX_DOUBT_BEATS) as Beat[]);
+    return pick || beats.length ? { ...raw, same: pick, beats } : null;
   };
+
+  const [voice, chapter] = await Promise.all([
+    doubtVoice(db, topic.voice, 1200),
+    readChapterLines(db, topic.unit_id, topic.version),
+  ]);
+  const elsewhere = closestLines(question, chapter.filter((item) => item.topic !== topic.id).map((item) => `${item.title}: ${item.say}`), 6);
+  // What stays the same for a whole topic comes first: the AI reads a start it has seen before faster and cheaper.
   const about = [
     `TOPIC: ${topic.title}`,
     `NOTES:\n${doubtNotes(topic.notes)}`,
-    `THE LESSON SO FAR:\n${topic.lesson.beats.slice(0, after + 1).map((item) => item.say).join('\n').slice(-2600)}`,
-    `THE LINE THEY JUST HEARD: ${beat.say}`,
-    beat.show ? `ON THE BOARD: ${JSON.stringify(beat.show).slice(0, 500)}` : '',
+    `THE WHOLE LESSON:\n${topic.lesson.beats.map((item, i) => `${i + 1}. ${item.say}`).join('\n')}`,
+    elsewhere.length ? `FROM OTHER TOPICS OF THIS CHAPTER:\n${elsewhere.map((item) => item.line).join('\n')}` : '',
+    `THE LINE THEY JUST HEARD: line ${after + 1}. ${beat.say}`,
+    beat.show ? `ON THE BOARD: ${JSON.stringify(beat.show).slice(0, 700)}` : '',
   ].filter(Boolean).join('\n\n');
   const asked = `THE STUDENT'S DOUBT:\n"""${question.replace(/"""/g, '"')}"""`;
+
+  let id = '';
+  let shown = 0;
+  let saving: Promise<void> = Promise.resolve();
+  /** Saves the lines that are finished, then shows them. When saving fails the student still gets the answer, without a voice. */
+  const show = (beats: Beat[], last?: Reply) => {
+    saving = saving.then(async () => {
+      const answer = { answer: { beats }, ...(last ? { scope: !quick && last.standalone ? 'topic' : line, shared: !long && (Boolean(quick) || (last.onTopic && !personal)) } : {}) };
+      if (id) await db.from('tutor_doubts').update(answer).eq('id', id);
+      else if (!shown) {
+        const { data } = await db.from('tutor_doubts').insert({
+          topic_id: topic.id, scope: line, shared: false, question: question.slice(0, 600), match_key: key, asked_by: profile.id, voice, ...answer,
+        }).select('id').single();
+        id = (data?.id as string | undefined) ?? '';
+        // Start the voice now, so it is ready by the time the browser asks for it.
+        if (id && speakable(beats[0].say)) void voiceFor(db, beats[0].say, { payer: { student: profile.id }, use: 'doubt', voice }).catch(() => null);
+      }
+      for (; shown < beats.length; shown += 1) emit({ type: 'beat', id, i: shown, beat: beats[shown] });
+    });
+    return saving;
+  };
+  const looksUp = (reply: Reply) => reply.needsWeb && reply.onTopic && !personal;
+
+  let queued = 0;
+  let closed = -1;
+  const first = usage?.geminiFree ? FLASH_LITE : LUNA;
+  const second = first === LUNA ? FLASH_LITE : LUNA;
   let reply = await askTutorAI<Reply>(
     {
-      db, payer: { student: profile.id }, task: 'tutor-doubt', instructions: DOUBT_PROMPT, maxOutput: 2200, timeoutMs: 16000,
+      db, payer: { student: profile.id }, task: 'tutor-doubt', instructions: DOUBT_PROMPT, maxOutput: 4000,
+      timeoutMs: 45000, firstMs: 9000, giveUpAt: Date.now() + 26000,
       input: [about, near.length ? `DOUBTS ALREADY ANSWERED:\n${near.map((item, i) => `${i + 1}. ${item.row.question}`).join('\n')}` : '', asked].filter(Boolean).join('\n\n'),
+      onText: (text) => {
+        // A line can only be finished when another bracket closed.
+        const now = text.lastIndexOf('}');
+        if (now === closed) return;
+        closed = now;
+        const soFar = read(text);
+        if (!soFar?.ready || soFar.same || looksUp(soFar) || soFar.beats.length <= queued) return;
+        queued = soFar.beats.length;
+        void show(soFar.beats).catch(() => {});
+      },
     },
     // Cheapest first: a free Gemini key costs nothing. On a paid key, Luna is the cheaper of the two.
-    usage?.geminiFree ? [FLASH_LITE, LUNA] : [LUNA, FLASH_LITE],
-    read,
+    // When both stumble at once, the first one gets another go.
+    tryOrder(first, second),
+    (_, text) => read(text),
   );
-  if (!reply) throw new LearningError(502, 'Lockie lost the thread there. Ask again in a few seconds.', 'AI_UNAVAILABLE');
+  await saving.catch(() => {});
+  if (!reply) {
+    const lines = closestLines(question, topic.lesson.beats.map((item) => item.say), 2);
+    if (!lines.length) throw new LearningError(502, 'Lockie lost the thread there. Your doubt is still in the box, so just send it again.', 'AI_UNAVAILABLE');
+    return {
+      id: '', reused: false, again: true,
+      beats: [
+        { say: 'My brain is stuck in traffic right now, so here is the closest bit of your lesson. Your doubt is still in the box. Send it again in a minute for a proper answer.', mood: 'concerned' },
+        ...withoutPictures(lines.map((item) => topic.lesson.beats[item.i])),
+      ],
+    };
+  }
+  if (reply.same && !shown) return reuse(reply.same);
   // Only what nobody can know for sure is looked up, and nothing personal is ever sent to a search.
-  if (!reply.same && reply.needsWeb && reply.onTopic && !looksPersonal(question)) {
+  if (looksUp(reply) && !shown) {
+    emit({ type: 'look' });
     const found = await searchWeb({
-      db, payer: { student: profile.id }, task: 'tutor-doubt-web', instructions: DOUBT_PROMPT + DOUBT_WEB, maxOutput: 2600, timeoutMs: 24000,
+      db, payer: { student: profile.id }, task: 'tutor-doubt-web', instructions: DOUBT_PROMPT + DOUBT_WEB, maxOutput: 4000, timeoutMs: 30000,
       input: `${about}\n\n${asked}`,
     // A search costs more than an answer. When it no longer fits the student's limit, the first answer stands.
     }, 1).catch((error) => { if (error instanceof LearningError) return null; throw error; });
-    const better = found ? read(parseModelJson(found.text)) : null;
+    const better = found ? read(found.text) : null;
     if (better?.beats.length) reply = { ...better, same: null, standalone: reply.standalone, onTopic: true };
   }
-  if (reply.same) return reuse(reply.same);
-
-  const voice = await doubtVoice(db, topic.voice, reply.beats.map((item) => item.say));
-  const { data: row, error: saveError } = await db.from('tutor_doubts').insert({
-    topic_id: topic.id,
-    scope: !quick && reply.standalone ? 'topic' : line,
-    question, match_key: key, answer: { beats: reply.beats },
-    shared: Boolean(quick) || (reply.onTopic && !looksPersonal(question)),
-    asked_by: profile.id, voice,
-  }).select('id').single();
-  if (saveError) throw retry('The answer could not be saved. Please ask again.');
-  // Start the voice now, so it is ready by the time the browser asks for it.
-  if (speakable(reply.beats[0].say)) void voiceFor(db, reply.beats[0].say, { payer: { student: profile.id }, use: 'doubt', voice }).catch(() => null);
-  return { id: row.id, beats: reply.beats, reused: false };
+  await show(reply.beats, reply).catch(() => {});
+  return { id, beats: reply.beats, reused: false };
 }
 
 /**
@@ -450,11 +538,11 @@ export async function markWritten(
     const marking = await askTutorAI<Marking>(
       {
         db, payer: 'student' in who ? { student: who.student } : { shared: `admin:tutor:${topic.unit_id}` },
-        task: 'tutor-mark', instructions: MARKING_INSTRUCTIONS, maxOutput: 2200, timeoutMs: 22000,
+        task: 'tutor-mark', instructions: MARKING_INSTRUCTIONS, maxOutput: 3000, timeoutMs: 28000,
         input: [
           `QUESTION (${item.marks} marks): ${item.q}`,
           `WHAT EARNS THE MARKS:\n${item.points.map((point) => `- ${point}`).join('\n')}`,
-          `FULL-MARKS ANSWER (copy it into "idealAnswer"):\n${item.model}`,
+          `FULL-MARKS ANSWER (already shown to the student, so "idealAnswer" is only the word "above"):\n${item.model}`,
           `COURSE NOTES:\n${doubtNotes(topic.notes).slice(0, 5000)}`,
           `<student_answer>\n${answer.replace(/<\/?student_answer>/gi, '')}\n</student_answer>`,
         ].join('\n\n'),

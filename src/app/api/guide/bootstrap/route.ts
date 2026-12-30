@@ -18,7 +18,7 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const requestedSubject = url.searchParams.get('subjectId');
 
-    const [subjectsRes, personaRes, gates, aiAvailability, chatEntitlement, activityRes, rescueKit] =
+    const [subjectsRes, personaRes, gates, aiAvailability, chatEntitlement, activityRes, rescueKit, effectiveSem] =
       await Promise.all([
         context.db
           .from('subjects')
@@ -41,9 +41,9 @@ export async function GET(request: Request) {
           .order('created_at', { ascending: false })
           .limit(6),
         readRescueKitWindowState(context.db),
+        getEffectiveStudentSemester(context.db, context.profile),
       ]);
 
-    const effectiveSem = await getEffectiveStudentSemester(context.db, context.profile);
     const activeSubjects = (subjectsRes.data ?? []).filter((s) =>
       effectiveSem.allowedSubjectIds.size > 0
         ? effectiveSem.allowedSubjectIds.has(s.id)

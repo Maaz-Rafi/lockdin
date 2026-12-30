@@ -32,6 +32,7 @@ import { defaultTTSProvider } from '@/lib/guide/tts';
 import { Lockie, type LockieState } from './Lockie';
 import { TypewriterText } from './TypewriterText';
 import { GuideMarkdown } from './GuideMarkdown';
+import { askLockie } from './live-reply';
 import { AcademicPaperCard } from './AcademicPaperCard';
 import {
   BiteCard,
@@ -305,6 +306,9 @@ export function LockieSessionChat({
   const [lockieState, setLockieState] = useState<LockieState>('greeting');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  /** What the student just sent, and what Lockie has written so far, until the finished turn arrives. */
+  const [mine, setMine] = useState('');
+  const [draft, setDraft] = useState('');
   const [errorBanner, setErrorBanner] = useState('');
 
   const [composer, setComposer] = useState('');
@@ -672,17 +676,12 @@ export function LockieSessionChat({
           ? { ...payload, chapterIds: selectedChapters }
           : payload;
 
-      const res = await fetch(`/api/guide/session/${encodeURIComponent(session.id)}/action`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action,
-          payload: mergedPayload,
-          requestId: makeRequestId('act'),
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Action could not complete. Try again.');
+      const json = await askLockie(
+        `/api/guide/session/${encodeURIComponent(session.id)}/action`,
+        { action, payload: mergedPayload, requestId: makeRequestId('act') },
+        'Action could not complete. Try again.',
+        setDraft,
+      );
       if (json.session) setSession(json.session);
       if (json.turn) {
         setTurns((prev) => [...prev, ...(json.studentTurn ? [json.studentTurn] : []), json.turn]);
@@ -696,8 +695,9 @@ export function LockieSessionChat({
       }
     } catch (err) {
       setLockieState('concerned');
-      setErrorBanner(err instanceof Error ? err.message : 'Lockie hit a snag — please tap retry.');
+      setErrorBanner(err instanceof Error ? err.message : 'Lockie hit a snag. Please tap retry.');
     } finally {
+      setDraft('');
       setBusy(false);
     }
   }, [busy, selectedChapters, session]);
@@ -780,17 +780,14 @@ export function LockieSessionChat({
     setBusy(true);
     setErrorBanner('');
     setLockieState('thinking');
+    setMine(message);
     try {
-      const res = await fetch(`/api/guide/session/${encodeURIComponent(sessionId)}/respond`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message,
-          requestId: makeRequestId('msg'),
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Could not reach Lockie right now.');
+      const json = await askLockie(
+        `/api/guide/session/${encodeURIComponent(sessionId)}/respond`,
+        { message, requestId: makeRequestId('msg') },
+        'Could not reach Lockie right now.',
+        setDraft,
+      );
       if (json.session) setSession(json.session);
       setTurns((prev) => [
         ...prev,
@@ -800,8 +797,12 @@ export function LockieSessionChat({
       setLockieState((json.lockieTurn?.lockie_state as LockieState) || 'talking');
     } catch (err) {
       setLockieState('concerned');
-      setErrorBanner(err instanceof Error ? err.message : 'Request timed out — tap Send to retry.');
+      setErrorBanner(err instanceof Error ? err.message : 'That took too long. Tap Send to try again.');
+      // What they typed is never lost.
+      setComposer((typed) => typed || message);
     } finally {
+      setMine('');
+      setDraft('');
       setBusy(false);
     }
   };
@@ -1680,9 +1681,17 @@ export function LockieSessionChat({
                   );
                 })}
 
-                {busy && (
-                  <WaitingLine />
+                {busy && mine && (
+                  <div className="flex flex-col items-end">
+                    <p className="max-w-[85%] whitespace-pre-line rounded-2xl rounded-br-md bg-[var(--accent)] px-4 py-3 text-[15px] font-medium leading-relaxed text-[var(--on-accent)]">{mine}</p>
+                  </div>
                 )}
+                {busy && draft && (
+                  <div className="w-full rounded-2xl rounded-tl-md border border-[var(--border)] bg-[var(--surface-3)] px-4 py-3 text-[15px] leading-relaxed text-[var(--text)] sm:max-w-[92%]" aria-hidden="true" data-testid="lockie-draft">
+                    <GuideMarkdown content={draft} />
+                  </div>
+                )}
+                {busy && <WaitingLine />}
               </div>
             )}
             <div ref={endRef} />

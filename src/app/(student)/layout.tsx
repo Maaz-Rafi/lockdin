@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { requireApprovedStudent } from '@/lib/auth/student';
 import { StudentProvider } from '@/components/auth/StudentProvider';
+import { WarmLinks } from '@/components/layout/WarmLinks';
 import { readGuideSettings } from '@/lib/guide/server';
 
 export const metadata: Metadata = {
@@ -21,6 +22,7 @@ export default async function StudentLayout({ children }: { children: React.Reac
         motionDefault: guideSettings.motion_default,
       }}
     >
+      <WarmLinks />
       {children}
     </StudentProvider>
   );

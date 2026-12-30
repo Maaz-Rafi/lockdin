@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { unstable_cache } from 'next/cache';
 import { getAdminAccess } from '@/lib/auth/admin';
 import { getStudentAccess } from '@/lib/auth/student';
+import { sharedRead } from './shared-read';
 import { sameOrigin } from '@/lib/auth/password.mjs';
 import { canPreview } from './policy.mjs';
 import { canDownloadResource } from './materials.mjs';
@@ -61,8 +62,11 @@ export class LearningError extends Error {
     super(message);
   }
 }
+let privileged: SupabaseClient | null = null;
 // This factory is private. Only verified admin/student/worker contexts below can obtain it.
-function privilegedClient() {
+// The client holds no login, so the whole process shares one.
+function privilegedClient(): SupabaseClient {
+  if (privileged) return privileged;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL,
     key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key)
@@ -70,7 +74,7 @@ function privilegedClient() {
       503,
       'Learning management is not configured. Contact the administrator.',
     );
-  return createClient(url, key, {
+  return (privileged = createClient(url, key, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
@@ -85,7 +89,7 @@ function privilegedClient() {
           signal: init?.signal || AbortSignal.timeout(15000),
         }),
     },
-  });
+  }));
 }
 export interface StudentContext {
   db: SupabaseClient;
@@ -95,14 +99,20 @@ export interface StudentContext {
   membership: Membership;
 }
 export async function studentContext(paid = false): Promise<StudentContext> {
-  const access = await getStudentAccess();
+  const db = privilegedClient();
+  const readMembership = (id: string) =>
+    sharedRead(`membership:${id}`, async () => db.rpc('membership_for_student', { p_student: id }));
+  // The membership is looked up while the login is still being checked. It is only used for the student who passed that check.
+  let early: { id: string; answer: ReturnType<typeof readMembership> } | null = null;
+  const access = await getStudentAccess((id) => { early ??= { id, answer: readMembership(id) }; early.answer.catch(() => {}); });
   if (!access.authorized || !access.profile)
     throw new LearningError(
       access.status || 403,
       'Approved student sign-in required.',
     );
-  const db = privilegedClient();
-  const { data, error } = await db.rpc('membership_for_student', { p_student: access.profile.id });
+  const student = access.profile.id;
+  const started = early as { id: string; answer: ReturnType<typeof readMembership> } | null;
+  const { data, error } = await (started?.id === student ? started.answer : readMembership(student));
   if (error) {
     console.error('studentContext membership_for_student failed', { code: error.code ?? null });
     throw new LearningError(

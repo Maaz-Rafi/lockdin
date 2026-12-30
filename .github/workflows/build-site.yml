@@ -1,0 +1,76 @@
+name: Build the site for Oracle
+
+# The Oracle server is small: building the site there takes over an hour and makes the live site slow.
+# GitHub builds it here in a few minutes, and deploy/oracle/deploy.sh only downloads the finished build.
+# No keys are used. deploy/oracle/fill-build.mjs puts the server's own public settings in afterwards.
+
+on:
+  push:
+    branches: [master, 'claude/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-site-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.repository == 'Maaz-Rafi/lockdin'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - name: Use the same folder as the server
+        run: |
+          sudo mkdir -p /var/www
+          sudo chown "$USER" /var/www
+          cp -a "$GITHUB_WORKSPACE" /var/www/lockdin
+      - name: Build
+        working-directory: /var/www/lockdin
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: |
+          node --version
+          npm ci --no-audit --no-fund
+          node deploy/oracle/fill-build.mjs build
+          tar -C .next --exclude=./cache --exclude=./dev --exclude=./trace --exclude=./trace-build --exclude=./types --exclude=./diagnostics -czf "$RUNNER_TEMP/site-$GITHUB_SHA.tar.gz" .
+          ls -lh "$RUNNER_TEMP"/site-*.tar.gz
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: site
+          path: ${{ runner.temp }}/site-*.tar.gz
+          retention-days: 3
+          compression-level: 0
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: site
+      - name: Offer it to the server
+        run: |
+          gh release view site-build >/dev/null 2>&1 || gh release create site-build --prerelease --latest=false \
+            --target "$GITHUB_SHA" --title "Site builds for the server" \
+            --notes "Made automatically. The server downloads the newest one when it is updated."
+          gh release upload site-build "site-$GITHUB_SHA.tar.gz" --clobber
+          # The last five are kept, so going back one version is quick too.
+          gh release view site-build --json assets --jq '.assets | sort_by(.createdAt) | reverse | .[5:][].name' \
+            | while read -r name; do gh release delete-asset site-build "$name" --yes; done

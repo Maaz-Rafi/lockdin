@@ -11,6 +11,7 @@ import { PageShell } from '@/components/layout/PageShell';
 import { useStudent } from '@/components/auth/StudentProvider';
 import { useMembershipTier } from '@/components/billing/MembershipIdentity';
 import { learningRequest } from '@/components/learning/use-learning';
+import { keep, peek } from '@/lib/client-cache';
 
 type Ranking = {
   rank: number;
@@ -26,7 +27,7 @@ type Ranking = {
 export default function LeaderboardPage() {
   const { profile, xp } = useStudent();
   const { tier } = useMembershipTier();
-  const [rows, setRows] = useState<Ranking[] | null>(null);
+  const [rows, setRows] = useState<Ranking[] | null>(() => peek<Ranking[]>('leaderboard:' + profile.id));
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -39,6 +40,7 @@ export default function LeaderboardPage() {
       void learningRequest('/api/student/xp?leaderboard=1', { signal: controller.signal })
         .then((data) => {
           if (!controller.signal.aborted) {
+            keep('leaderboard:' + profile.id, data.ranking);
             setRows(data.ranking);
             setError('');
           }

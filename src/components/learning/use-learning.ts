@@ -42,6 +42,12 @@ function fetchDeduped(url: string, force = false): Promise<unknown> {
   return request;
 }
 
+/** Starts a read before the page that needs it opens, unless there is a fresh one. */
+export async function prefetchLearning(url: string) {
+  const last = catalogCache.get(url);
+  if (!last || Date.now() - last.fetchedAt >= CACHE_TTL_MS) await fetchDeduped(url);
+}
+
 export function useLearningCatalog(view?: 'vault', viewingSemesterId?: string | null) {
   const params = new URLSearchParams();
   if (view) params.set('view', view);
@@ -85,22 +91,20 @@ function useLearningRead<T>(url: string) {
     let active = true;
     const entry = catalogCache.get(url);
     const isFresh = Boolean(entry && Date.now() - entry.fetchedAt < CACHE_TTL_MS);
-    if (!isFresh) {
-      void fetchDeduped(url)
-        .then((value) => {
-          if (!active) return;
-          setState({ url, data: value as T, error: '', loading: false });
-        })
-        .catch((error) => {
-          if (!active) return;
-          setState({
-            url,
-            data: (catalogCache.get(url)?.data as T) ?? null,
-            error: error instanceof Error ? error.message : 'Content unavailable.',
-            loading: false,
-          });
+    // An answer can also have arrived between drawing the page and this moment. It has to be shown then too.
+    void (isFresh ? Promise.resolve(entry?.data) : fetchDeduped(url))
+      .then((value) => {
+        if (active) setState((prev) => (prev.url === url && prev.data === value ? prev : { url, data: value as T, error: '', loading: false }));
+      })
+      .catch((error) => {
+        if (!active) return;
+        setState({
+          url,
+          data: (catalogCache.get(url)?.data as T) ?? null,
+          error: error instanceof Error ? error.message : 'Content unavailable.',
+          loading: false,
         });
-    }
+      });
     const listener = () => {
       const current = catalogCache.get(url);
       if (current && Date.now() - current.fetchedAt < FOCUS_COOLDOWN_MS) return;

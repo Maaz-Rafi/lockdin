@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUp, Check, ChevronRight, CirclePlay, ListTree, LoaderCircle, Lock, LogOut, Pause, Play, RotateCcw, SkipForward, Volume2, VolumeX, X,
 } from 'lucide-react';
+import { MAX_DOUBT } from '@/lib/tutor/doubt-text.mjs';
 import { FIXED_LINES, MAX_WRITTEN, questionAt } from '@/lib/tutor/lesson.mjs';
 import type { Marking } from '@/lib/guide/answer-marking.mjs';
 import { TUTOR_CHAPTER_XP, TUTOR_TOPIC_XP } from '@/lib/xp/pot.mjs';
@@ -57,15 +58,15 @@ const lessonSteps = (topic: TutorTopic, preview: boolean): Step[] =>
     picture: pictureUrl(beat.show, topic.id, `b${i}`, preview),
   }));
 
-const doubtSteps = (doubt: TutorDoubt): Step[] => {
-  const drawn = doubt.beats.some((beat) => beat.show);
-  return doubt.beats.map((beat, i) => ({
+const doubtSteps = (doubt: TutorDoubt): Step[] =>
+  doubt.beats.map((beat, i) => ({
     key: `d-${doubt.id || 'now'}-${i}-${doubt.after}`, say: beat.say, mood: beat.mood, at: doubt.after, tone: 'doubt',
-    show: beat.show ?? (!drawn && i === 0 ? { t: 'note', text: beat.say } : undefined),
-    label: i === 0 ? `You asked: ${doubt.question}` : undefined,
+    show: beat.show ?? (i === 0 ? { t: 'note', text: beat.say } : undefined),
+    label: i === 0 ? `You asked: ${doubt.question.length > 160 ? `${doubt.question.slice(0, 157)}…` : doubt.question}` : undefined,
     url: doubt.id ? voiceUrl({ doubt: doubt.id, ref: `d${i}` }, beat.say) : null,
   }));
-};
+/** An answer that is still being written: `end` is the step after its last line so far. */
+type Growing = { end: number; more: (from: number) => Promise<boolean> };
 
 const withDoubts = (steps: Step[], doubts: TutorDoubt[]) => {
   const out = [...steps];
@@ -233,12 +234,19 @@ export function Player({ session, resumed, preview = false, onExit }: {
     if (await sayFixed('quiz', 'smirk', mine)) await readQuestion('q', 0, mine);
   }, [readQuestion, sayFixed, voice]);
 
-  /** Plays from a step to the end of the lesson, or to the end of a doubt's answer. */
-  const play = useCallback(async (from: number, until?: number) => {
+  /** Plays from a step to the end of the lesson, or to the end of a doubt's answer, also while it is being written. */
+  const play = useCallback(async (from: number, until?: Growing) => {
     const mine = ++turn.current;
     voice.stop();
     setPhase({ name: 'lesson' });
-    for (let i = from; i < (until ?? stepsNow.current.length); i++) {
+    for (let i = from; ; i++) {
+      if (until && i >= until.end) {
+        setWaiting(true);
+        const more = await until.more(i);
+        if (mine !== turn.current) return;
+        setWaiting(false);
+        if (!more) break;
+      } else if (i >= stepsNow.current.length) break;
       const step = stepsNow.current[i];
       // A doubt that was already answered is not explained again when the lesson moves on.
       if (i > from && !until && step.tone && inkedNow.current.has(step.key)) continue;
@@ -343,31 +351,79 @@ export function Player({ session, resumed, preview = false, onExit }: {
     setQuestion('');
     setDrawer(false);
     setPhase({ name: 'thinking' });
-    const filler = sayFixed((['think0', 'think1', 'think2'] as const)[(text.length + after) % 3], 'thinking', mine);
+    setLine({ text: 'Thinking…', mood: 'thinking' });
+    setHeard(1);
+    // An answer that is there at once needs no "let me think".
+    let filler: Promise<unknown> | null = null;
+    const thinking = setTimeout(() => {
+      if (mine === turn.current) filler = sayFixed((['think0', 'think1', 'think2'] as const)[(text.length + after) % 3], 'thinking', mine);
+    }, 500);
+
+    const id = topicNow.current.id;
+    const doubt: TutorDoubt = { id: '', after, question: quick ? CHIPS.find(([key]) => key === quick)![1] : text, beats: [] };
+    let writing = true;
+    let wake = () => {};
+    const growing: Growing = {
+      end: 0,
+      async more(from) {
+        while (from >= growing.end && writing) await new Promise<void>((resolve) => { wake = resolve; });
+        return from < growing.end;
+      },
+    };
+    let at = -1;
     try {
-      const reply = await askDoubt({ topicId: topicNow.current.id, after, ...(quick ? { quick } : { question: text }) });
-      if (mine !== turn.current) return;
-      const doubt: TutorDoubt = { id: reply.id, after, question: quick ? CHIPS.find(([id]) => id === quick)![1] : text, beats: reply.beats };
-      const added = doubtSteps(doubt);
-      void voice.load(added[0].url);
-      const list = stepsNow.current.filter((step) => !added.some((item) => item.key === step.key));
-      const at = list.findLastIndex((step) => step.at <= after) + 1;
-      list.splice(at, 0, ...added);
-      setList(list);
-      if (reply.id) {
-        const id = topicNow.current.id;
-        answers.current[id] = [...(answers.current[id] ?? []).filter((item) => item.id !== reply.id), doubt];
-        store({ doubts: [...(progress.current[id]?.doubts ?? []).filter((item) => item.id !== reply.id), { id: reply.id, after, q: doubt.question }] });
+      const { again } = await askDoubt(
+        { topicId: id, after, ...(quick ? { quick } : { question: text }) },
+        ({ id: saved, beat }) => {
+          doubt.id = saved;
+          doubt.beats = [...doubt.beats, beat];
+          if (topicNow.current.id !== id) return;
+          const added = doubtSteps(doubt);
+          const step = added[added.length - 1];
+          void voice.load(step.url);
+          // The same doubt asked twice stays on the board once.
+          const list = at < 0 ? stepsNow.current.filter((item) => !item.tone || !item.key.startsWith(`d-${saved || 'now'}-`) || item.at !== after) : [...stepsNow.current];
+          if (at < 0) {
+            at = list.findLastIndex((item) => item.at <= after) + 1;
+            cursorNow.current = Math.min(cursorNow.current, at - 1);
+          }
+          const spot = at + added.length - 1;
+          // They already went on with the lesson: the rest waits for the next time this board is opened.
+          if (added.length > 1 && cursorNow.current >= spot) return;
+          list.splice(spot, 0, step);
+          setList(list);
+          growing.end = spot + 1;
+          wake();
+          if (added.length > 1) return;
+          clearTimeout(thinking);
+          void (async () => {
+            await filler;
+            if (mine === turn.current) void play(at, growing);
+          })();
+        },
+        () => { if (mine === turn.current) setLine({ text: 'This one needs a fact check. Looking it up…', mood: 'thinking' }); },
+      );
+      if (doubt.id) {
+        answers.current[id] = [...(answers.current[id] ?? []).filter((item) => item.id !== doubt.id), doubt];
+        const kept = [...(progress.current[id]?.doubts ?? []).filter((item) => item.id !== doubt.id), { id: doubt.id, after, q: doubt.question.slice(0, 600) }];
+        if (topicNow.current.id === id) store({ doubts: kept });
+        else if (progress.current[id]) progress.current[id].doubts = kept;
       }
-      await filler;
-      if (mine === turn.current) void play(at, at + added.length);
+      if (again && !quick) setQuestion((typed) => typed || text);
     } catch (error) {
+      clearTimeout(thinking);
       await filler;
+      // What they typed is never lost.
+      if (!quick) setQuestion((typed) => typed || text);
       if (mine !== turn.current) return;
       const message = error instanceof Error ? error.message : 'That did not work. Please try again.';
       setLine({ text: message, mood: 'concerned' });
       setHeard(1);
       setPhase({ name: 'answered', error: message });
+    } finally {
+      clearTimeout(thinking);
+      writing = false;
+      wake();
     }
   };
 
@@ -712,13 +768,20 @@ export function Player({ session, resumed, preview = false, onExit }: {
               )}
               {!preview && (
                 <form className={styles.ask} onSubmit={(event) => { event.preventDefault(); void ask(); }}>
-                  <input
+                  <textarea
                     value={question}
-                    maxLength={500}
+                    rows={1}
+                    maxLength={MAX_DOUBT}
                     onChange={(event) => setQuestion(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+                      event.preventDefault();
+                      void ask();
+                    }}
                     onFocus={() => { if (phase.name === 'lesson' && !paused) toggle(); }}
                     placeholder="Got a doubt? Type it, no judgement"
                     aria-label="Type your doubt"
+                    enterKeyHint="send"
                     disabled={phase.name === 'thinking'}
                   />
                   <button type="submit" aria-label="Ask Lockie" disabled={phase.name === 'thinking' || question.trim().length < 2}>

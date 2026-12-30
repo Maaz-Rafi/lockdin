@@ -1,13 +1,16 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { usePathname, useRouter } from 'next/navigation';
 import { ExternalLink, RefreshCw, Send, X } from 'lucide-react';
 import { Lockie } from '@/components/guide/Lockie';
-import { AcademicPaperCard } from '@/components/guide/AcademicPaperCard';
 import { SourcesExpander } from '@/components/guide/SourcesExpander';
 import { DocumentViewer } from '@/components/learning/LazyDocumentViewer';
 import { hasMathContent } from '@/lib/markdown/math-normalize';
+
+// This button is on every page. What draws an answer (formulas, tables) is only loaded once there is one.
+const AcademicPaperCard = dynamic(() => import('@/components/guide/AcademicPaperCard').then((module) => module.AcademicPaperCard), { ssr: false });
 
 interface ActionLink {
   type: 'navigate' | 'open_document' | 'start_guide_session' | 'start_quiz';
@@ -151,7 +154,9 @@ export function FloatingLockieAssistant() {
       if (!res.ok) throw new Error(data.error || 'Could not reach Lockie right now.');
       setHistory((prev) => [...prev, { q: clean, reply: data as AssistantReply }]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something slipped — try again.');
+      setError(err instanceof Error ? err.message : 'Something slipped. Try again.');
+      // What they typed is never lost.
+      setInput((typed) => typed || clean);
     } finally {
       setBusy(false);
     }

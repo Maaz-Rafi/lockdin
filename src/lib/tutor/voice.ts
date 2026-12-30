@@ -194,12 +194,12 @@ export async function voiceFor(
   return null;
 }
 
-/** One voice for a whole new doubt: the chapter's own voice while Google has room, else DeepInfra. */
-export async function doubtVoice(db: SupabaseClient, chapter: Voice | null, lines: string[]): Promise<Voice | null> {
+/** One voice for a whole new doubt of about this many characters: the chapter's own voice while Google has room, else DeepInfra. */
+export async function doubtVoice(db: SupabaseClient, chapter: Voice | null, chars: number): Promise<Voice | null> {
   if (chapter === 'puck' && usable('puck')) return 'puck';
   if (configured.google() && !resting('google')) {
     const { data, error } = await db.rpc('tutor_google_doubt_room');
-    if (!error && Number(data) >= lines.reduce((sum, line) => sum + spoken(line).length, 0)) return 'google';
+    if (!error && Number(data) >= chars) return 'google';
   }
   return usable('puck') ? 'puck' : configured.google() ? 'google' : null;
 }

@@ -51,6 +51,8 @@ import {
   startComeback,
   type PrepState,
 } from './exam-scope.mjs';
+import { draftView } from './draft-view.mjs';
+import { draftListener } from './live-draft';
 import { lessonCacheKey, readLessonCache, writeLessonCache } from './lesson-cache';
 import {
   applyEmojiLevel,
@@ -67,7 +69,7 @@ import { cleanCards } from './study-cards.mjs';
 import { buildSafeYouTubeLinks, extractYouTubeVideoId } from './video-utils.mjs';
 import { buildSubjectHierarchicalMindmap } from './mindmap-builder';
 import { ensureOrReadStudentPlan } from './plans-server';
-import { guideContext, guideDisabledResponse } from './server';
+import { guideClient, guideContext, guideDisabledResponse } from './server';
 import {
   DEFAULT_CONCEPT_QUIZ_COUNT,
   evaluateSessionMasteryOutcome,
@@ -241,9 +243,9 @@ async function computeCanonicalSubjectProgress(
   };
 }
 
-async function readSessionSettings(db: SupabaseClient): Promise<GuideSessionSettingsRow> {
+async function readSessionSettings(db?: SupabaseClient): Promise<GuideSessionSettingsRow> {
   try {
-    const { data, error } = await db
+    const { data, error } = await (db ?? guideClient())!
       .from('guide_session_settings')
       .select('mastery_threshold, break_interval_minutes, kill_switch_sessions')
       .eq('singleton', true)
@@ -1049,17 +1051,17 @@ async function generateGroundedTutorText(params: {
     .join('\n');
 
   const cacheKey = params.shareAs ? lessonCacheKey([params.shareAs, params.topicId, instructions, input]) : null;
-  if (cacheKey) {
-    const cached = await readLessonCache(params.db, cacheKey);
-    if (cached) return { text: cached, aiUsed: true };
-  }
-
-  const aiStatus = await getStudentAIAvailability(params.db, params.studentId);
+  const [cached, aiStatus, preferredTier] = await Promise.all([
+    cacheKey ? readLessonCache(params.db, cacheKey) : null,
+    getStudentAIAvailability(params.db, params.studentId),
+    affordableTier(params.db, params.studentId, params.preferredTier ?? 'flash'),
+  ]);
+  if (cached) return { text: cached, aiUsed: true };
   const hasAnyKey = Boolean(process.env.OPENAI_API_KEY?.trim() || process.env.GEMINI_API_KEY?.trim());
   if (!aiStatus.enabled || !hasAnyKey) return fallback;
 
   try {
-    const preferredTier = await affordableTier(params.db, params.studentId, params.preferredTier ?? 'flash');
+    const watching = style === 'picture' ? undefined : draftListener();
     const ask = (extra: string) =>
       runHybridGuideText({
         db: params.db,
@@ -1069,6 +1071,7 @@ async function generateGroundedTutorText(params: {
         preferredTier,
         instructions,
         input: `${input}${extra}`,
+        onText: watching && ((text: string) => watching(polish(draftView(text)))),
         ...(style === 'deep'
           ? { maxOutputTokens: 8000, timeoutMs: 90000, enableWebSearch: notesAreThin }
           : { maxOutputTokens: style === 'bites' ? 3600 : 2400, timeoutMs: 45000, enableWebSearch: params.webSearch }),
@@ -1387,6 +1390,7 @@ export async function bootstrapLockieSession(
     dueMistakesRes,
     rescueKit,
     settings,
+    effectiveSem,
   ] = await Promise.all([
     db
       .from('subjects')
@@ -1446,9 +1450,9 @@ export async function bootstrapLockieSession(
       .lte('next_review_at', new Date().toISOString()),
     readRescueKitWindowState(db),
     readSessionSettings(db),
+    getEffectiveStudentSemester(db, profile),
   ]);
 
-  const effectiveSem = await getEffectiveStudentSemester(db, profile);
   const allSubjects = (subjectsRes.data ?? []) as Array<{
     id: string;
     name: string;
@@ -1508,7 +1512,6 @@ export async function bootstrapLockieSession(
     foundSession && (requestedSessionId || !foundSession.subject_id || subjectIds.includes(foundSession.subject_id))
       ? foundSession
       : null;
-  const freeSession = isFreeOnly(sessionEntitlement) ? await findFreeSession(db, profile.id) : null;
   const chosenSubject =
     subjects.find((s) => s.id === (requestedSubjectId || activeSession?.subject_id)) ??
     subjects[0] ??
@@ -1522,21 +1525,20 @@ export async function bootstrapLockieSession(
       )?.name ?? null;
   }
 
-  let turns: LockieSessionTurnRecord[] = [];
-  if (activeSession) {
-    const { data: turnRows } = await db
-      .from('guide_session_turns')
-      .select('*')
-      .eq('session_id', activeSession.id)
-      .eq('user_id', profile.id)
-      .order('turn_index', { ascending: true })
-      .limit(80);
-    turns = (turnRows ?? []) as LockieSessionTurnRecord[];
-  }
-
-  const subjectProgress = chosenSubject
-    ? await computeCanonicalSubjectProgress(db, profile.id, chosenSubject.id)
-    : null;
+  const [freeSession, turnsRes, subjectProgress] = await Promise.all([
+    isFreeOnly(sessionEntitlement) ? findFreeSession(db, profile.id) : null,
+    activeSession
+      ? db
+          .from('guide_session_turns')
+          .select('*')
+          .eq('session_id', activeSession.id)
+          .eq('user_id', profile.id)
+          .order('turn_index', { ascending: true })
+          .limit(80)
+      : null,
+    chosenSubject ? computeCanonicalSubjectProgress(db, profile.id, chosenSubject.id) : null,
+  ]);
+  const turns = (turnsRes?.data ?? []) as LockieSessionTurnRecord[];
 
   const exams = (examsRes.data ?? []).filter((e) => isExamForSemester(e, effectiveSem));
   const nearestExam = exams.find((e) => e.featured) ?? exams[0] ?? null;
@@ -4850,11 +4852,10 @@ export async function deleteLockieSession(db: SupabaseClient, studentId: string,
 }
 
 export async function requireGuideSessionContext() {
-  const ctx = await guideContext();
+  const [ctx, sessionSettings] = await Promise.all([guideContext(), readSessionSettings()]);
   if (!ctx.guideSettings.enabled) {
     return { ctx: null, disabledResponse: guideDisabledResponse() };
   }
-  const sessionSettings = await readSessionSettings(ctx.db);
   if (sessionSettings.kill_switch_sessions) {
     return {
       ctx: null,

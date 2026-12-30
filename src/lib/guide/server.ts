@@ -4,14 +4,16 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { studentContext } from '@/lib/learning/server';
 import { resolveStudentMode } from './mode.mjs';
 
-function privateGuideClient(): SupabaseClient | null {
+let client: SupabaseClient | null = null;
+/** One private client for the whole process. It holds no login, so every request can use it. */
+export function guideClient(): SupabaseClient | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return null;
-  return createClient(url, key, {
+  return (client ??= createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, debug: false },
     global: { fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }) },
-  });
+  }));
 }
 
 export interface GuideSettings {
@@ -24,7 +26,7 @@ export interface GuideSettings {
 
 export async function readGuideSettings(db?: SupabaseClient): Promise<GuideSettings> {
   try {
-    const client = db ?? privateGuideClient();
+    const client = db ?? guideClient();
     if (!client) {
       return { enabled: false, rollout_at: new Date().toISOString(), motion_default: 'full' };
     }
@@ -62,8 +64,7 @@ export async function readGuideSettings(db?: SupabaseClient): Promise<GuideSetti
 }
 
 export async function guideContext() {
-  const base = await studentContext();
-  const guideSettings = await readGuideSettings(base.db);
+  const [base, guideSettings] = await Promise.all([studentContext(), readGuideSettings()]);
   const modeState = resolveStudentMode({
     profile: base.profile,
     guideSettings,

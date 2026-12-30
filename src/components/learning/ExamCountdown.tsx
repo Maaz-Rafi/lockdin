@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import { CalendarClock } from 'lucide-react';
 import { examCountdown } from '@/lib/learning/policy.mjs';
 import type { ExamEvent } from '@/lib/learning/types';
-import { createClient } from '@/lib/supabase/client';
 
 type CountdownParts = {
   days: string;
@@ -118,12 +117,12 @@ export function ExamCountdown({
     window.addEventListener('focus', focus);
     document.addEventListener('visibilitychange', focus);
 
-    let db: ReturnType<typeof createClient> | null = null;
-    let channel: ReturnType<ReturnType<typeof createClient>['channel']> | null =
-      null;
-    try {
-      db = createClient();
-      channel = db
+    let close = () => {};
+    // The countdown is on the page first. The live line is loaded after that.
+    void import('@/lib/supabase/client').then(({ createClient }) => {
+      if (!live) return;
+      const db = createClient();
+      const channel = db
         .channel('exam-calendar')
         .on(
           'postgres_changes',
@@ -131,9 +130,10 @@ export function ExamCountdown({
           () => void load(),
         )
         .subscribe();
-    } catch {
+      close = () => void db.removeChannel(channel);
+    }).catch(() => {
       /* Polling remains available if Realtime is unconfigured. */
-    }
+    });
 
     return () => {
       live = false;
@@ -142,7 +142,7 @@ export function ExamCountdown({
       clearInterval(poll);
       window.removeEventListener('focus', focus);
       document.removeEventListener('visibilitychange', focus);
-      if (db && channel) void db.removeChannel(channel);
+      close();
     };
   }, []);
 

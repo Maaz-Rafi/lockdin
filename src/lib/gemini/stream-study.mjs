@@ -76,6 +76,7 @@ async function attempt(options, model, signal, firstLimit, finishLimit, fetcher,
         progress('answering');
       }
       answer += text;
+      if (text) options.onText?.(answer);
       if (answer.length > 120000 || finishReason === 'MAX_TOKENS') throw new GeminiRequestError('OUTPUT_LIMIT');
     }
     if (finishReason !== 'STOP') throw new GeminiRequestError('NETWORK');

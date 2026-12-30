@@ -67,6 +67,8 @@ export async function getStudentAIAvailability(db: SupabaseClient, studentId: st
         : 'AI is paused pending provider and eligibility approval.',
     };
   }
+  // Asked for together: this check is in front of every AI answer.
+  const settings = readGatewayConfig(db).then((cfg) => cfg, () => null);
   const eligibility = await readStudentAIEligibility(db, studentId, {
     minorPolicyApproved: process.env.LOCKDIN_OPENAI_MINOR_POLICY_APPROVED === 'true',
     zdrConfirmed: process.env.LOCKDIN_OPENAI_ZDR_CONFIRMED === 'true',
@@ -81,7 +83,8 @@ export async function getStudentAIAvailability(db: SupabaseClient, studentId: st
     return { enabled: false, pathway, code: eligibility.code, message: eligibility.reason };
   }
   try {
-    const cfg = await readGatewayConfig(db);
+    const cfg = await settings;
+    if (!cfg) throw new Error('AI controls are temporarily unavailable.');
     if (cfg.pause) return { enabled: false, pathway, code: 'AI_DISABLED', message: 'This AI tool is temporarily paused.' };
     if (selectedProvider === 'openai' && (typeof cfg.fx !== 'number' || !Number.isFinite(cfg.fx) || cfg.fx <= 0)) {
       return { enabled: false, pathway, code: 'AI_NOT_CONFIGURED', message: 'Live AI FX configuration is missing for this environment.' };

@@ -15,6 +15,7 @@ import { PageShell } from '@/components/layout/PageShell';
 import { useAIAvailability } from '@/components/ai/use-ai-availability';
 import { learningRequest, useLearningCatalog } from '@/components/learning/use-learning';
 import { arenaLine } from '@/lib/arena-poster.mjs';
+import { keep, peek } from '@/lib/client-cache';
 import { DAILY_ANSWERS, QUIZ_XP } from '@/lib/xp/pot.mjs';
 import { Difficulty } from '@/types';
 
@@ -35,7 +36,7 @@ function QuizArena() {
   const [selectedSubject, setSelectedSubject] = useState('');
   const [chapterId, setChapterId] = useState(search.get('chapter') || 'all');
   const [activeQuestions, setActiveQuestions] = useState<ArenaQuestion[]>([]);
-  const [access, setAccess] = useState<QuizAccess | null>(null);
+  const [access, setAccess] = useState<QuizAccess | null>(() => peek<QuizAccess>('quiz-access'));
   const aiAvailability = useAIAvailability();
   const [generating, setGenerating] = useState(false);
   const [quizError, setQuizError] = useState('');
@@ -45,7 +46,7 @@ function QuizArena() {
   useEffect(() => {
     const status = new AbortController();
     void learningRequest('/api/student/quiz-arena', { signal: status.signal })
-      .then(data => { if (!status.signal.aborted) setAccess(data); })
+      .then(data => { keep('quiz-access', data); if (!status.signal.aborted) setAccess(data); })
       .catch(error => { if (!status.signal.aborted) setQuizError(error.message); });
     return () => status.abort();
   }, [accessRefresh]);

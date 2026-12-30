@@ -24,7 +24,11 @@ const scriptFileCsp = reportOnlyCsp.replace("script-src 'self'", "script-src 'se
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // A page that was open a moment ago comes back at once. What is on it is still asked for again by the page itself.
+  experimental: { staleTimes: { dynamic: 30 } },
   images: {
+    // Resized pictures are kept for a month instead of being made again.
+    minimumCacheTTL: 2678400,
     remotePatterns: [
       {
         protocol: 'https',
@@ -53,6 +57,11 @@ const nextConfig = {
       source: '/_next/static/:path*',
       headers: [{ key: 'Content-Security-Policy', value: scriptFileCsp }],
     },
+    // Lockie, the avatars and the logo hardly ever change, so a browser keeps them for a week.
+    ...['/lockie/:file(.*\\.webp)', '/avatars/:path*'].map((source) => ({
+      source,
+      headers: [{ key: 'Cache-Control', value: 'public, max-age=604800, stale-while-revalidate=2592000' }],
+    })),
     {
       source: '/admin/:path*',
       headers: [{ key: 'Permissions-Policy', value: 'camera=(), microphone=(self), geolocation=()' }],

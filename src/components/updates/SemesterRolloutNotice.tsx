@@ -3,19 +3,23 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Sparkles, X } from 'lucide-react';
+import { keep, peek, readKept } from '@/lib/client-cache';
+
+type Notice = { rolloutSeq: number; message: string } | null;
+const KEY = 'semester-notice';
 
 export function SemesterRolloutNotice() {
-  const [notice, setNotice] = useState<{ rolloutSeq: number; message: string } | null>(null);
+  const [notice, setNotice] = useState<Notice>(() => peek<{ notice: Notice }>(KEY)?.notice ?? null);
 
   useEffect(() => {
     let active = true;
-    fetch('/api/student/semester', { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (active && data?.pendingNotice) {
-          setNotice(data.pendingNotice);
-        }
-      })
+    // This sits on every page. Once a minute is plenty for news that comes twice a year.
+    readKept<{ notice: Notice }>(KEY, 60_000, async () => {
+      const response = await fetch('/api/student/semester', { cache: 'no-store' });
+      if (!response.ok) throw new Error('Semester unavailable.');
+      return { notice: (await response.json()).pendingNotice ?? null };
+    })
+      .then((data) => { if (active) setNotice(data.notice); })
       .catch(() => undefined);
     return () => {
       active = false;
@@ -27,6 +31,7 @@ export function SemesterRolloutNotice() {
   const dismiss = async () => {
     const seq = notice.rolloutSeq;
     setNotice(null);
+    keep(KEY, { notice: null });
     try {
       await fetch('/api/student/semester', {
         method: 'POST',

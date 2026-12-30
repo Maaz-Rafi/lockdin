@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { createClient } from '@/lib/supabase/client';
 import { learningRequest } from '@/components/learning/use-learning';
 
 export type PrivateDocument = {
@@ -63,6 +62,7 @@ export function usePrivateDocuments() {
         method: 'POST', body: JSON.stringify({ name: file.name, size: file.size }),
       });
       ticketId = ticket.id;
+      const { createClient } = await import('@/lib/supabase/client');
       const { error } = await createClient().storage.from('study-private-originals')
         .uploadToSignedUrl(ticket.path, ticket.token, file.slice(0, file.size, ticket.mime), { contentType: ticket.mime });
       if (error) throw new Error('The file could not be uploaded. Check your connection and try again.');

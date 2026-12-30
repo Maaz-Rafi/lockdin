@@ -5,6 +5,7 @@ import { Check, LockOpen, X } from 'lucide-react';
 import { useReducedMotion } from 'framer-motion';
 import { useStudent } from '@/components/auth/StudentProvider';
 import { formatDate, type Membership } from '@/lib/billing/types';
+import { membershipSnapshot, noMembership, refreshMembership, subscribeMembership } from './membership-store';
 
 export type MembershipTier = 'free' | 'launch' | 'premium';
 
@@ -20,61 +21,14 @@ const MembershipIdentityContext = createContext<MembershipIdentityValue>({
   loaded: false,
 });
 
-const STATE_CACHE_KEY = 'lockdin-membership-tier-cache';
-
-const noSubscription = () => () => {};
-const readCache = () => {
-  try {
-    return sessionStorage.getItem(STATE_CACHE_KEY);
-  } catch {
-    return null;
-  }
-};
-
-function fromCache(raw: string | null): MembershipIdentityValue {
-  try {
-    const parsed = raw ? JSON.parse(raw) : null;
-    if (!parsed) return { tier: 'free', trial: null, loaded: false };
-    const tier: MembershipTier = parsed.trial ? 'launch' : parsed.premium ? 'premium' : 'free';
-    return { tier, trial: parsed.trial ?? null, loaded: true };
-  } catch {
-    return { tier: 'free', trial: null, loaded: false };
-  }
-}
-
 export function MembershipIdentityProvider({ children }: { children: React.ReactNode }) {
-  const [fetched, setState] = useState<MembershipIdentityValue | null>(null);
-  // The server cannot see the browser's cache, so it is only used once the page has hydrated.
-  const cached = useSyncExternalStore(noSubscription, readCache, () => null);
-  const state = useMemo(() => fetched ?? fromCache(cached), [fetched, cached]);
-
-  useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-    void fetch('/api/student/membership/state', {
-      cache: 'no-store',
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
-    })
-      .then(async (res) => {
-        if (!res.ok || !active) return;
-        const data = await res.json();
-        if (!active) return;
-        try {
-          sessionStorage.setItem(STATE_CACHE_KEY, JSON.stringify({ trial: data.trial ?? null, premium: Boolean(data.premium) }));
-        } catch {
-          // Ignore storage errors.
-        }
-        const tier: MembershipTier = data.trial ? 'launch' : data.premium ? 'premium' : 'free';
-        setState({ tier, trial: data.trial ?? null, loaded: true });
-      })
-      .catch(() => {
-        // Authoritative entitlement checks remain enforced on the server.
-      });
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, []);
+  // The server cannot see what this browser remembers, so it is only used once the page has hydrated.
+  const known = useSyncExternalStore(subscribeMembership, membershipSnapshot, noMembership);
+  const state = useMemo<MembershipIdentityValue>(
+    () => ({ tier: known?.trial ? 'launch' : known?.premium ? 'premium' : 'free', trial: known?.trial ?? null, loaded: Boolean(known) }),
+    [known],
+  );
+  useEffect(() => { void refreshMembership(); }, []);
 
   return (
     <MembershipIdentityContext.Provider value={state}>

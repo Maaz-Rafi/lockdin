@@ -15,6 +15,7 @@ import {useStudent} from '@/components/auth/StudentProvider';
 import {useLearningCatalog} from '@/components/learning/use-learning';
 import {asText,button,field,hubFetch,Label,primary} from '@/components/hub/ui';
 import {usePrivateSignal} from '@/components/updates/realtime';
+import {keep,peek} from '@/lib/client-cache';
 import {arenaLine} from '@/lib/arena-poster.mjs';
 import type {BattleListing,BattleState,BattleSummary} from '@/lib/battle-types';
 import type {GroupBattleSummary} from '@/lib/learning/group-battles';
@@ -26,20 +27,25 @@ const tokenKey=(student:string,room:string)=>'lockdin-battle-invite:'+student+':
 const saveInvite=(student:string,room:string,token:string)=>{try{sessionStorage.setItem(tokenKey(student,room),token);}catch{}};
 
 function useLobby(){
-  const [data,setData]=useState<BattleListing|null>(null);
+  const [data,setData]=useState<BattleListing|null>(()=>peek<BattleListing>(api));
   const [error,setError]=useState('');
   const revision=useRef(0);
+  const askedAt=useRef(0);
   const reload=useCallback(async()=>{
     if(document.hidden)return;
+    askedAt.current=Date.now();
     const version=++revision.current;
     try{
       const response=await hubFetch<BattleListing>(api);
+      keep(api,response);
       if(version===revision.current){setData(response);setError('');}
     }catch(problem){
       if(version===revision.current){setData(null);setError(problem instanceof Error?problem.message:'Battle lobby unavailable.');}
     }
   },[]);
-  const realtimeStatus=usePrivateSignal(data?.paid?'battle:lobby':null,reload);
+  const realtimeStatus=usePrivateSignal(data?.paid?'battle:lobby':null,
+    // The list was just read when the live line opens.
+    reason=>{if(reason==='changed'||Date.now()-askedAt.current>5000)void reload();});
   useEffect(()=>{
     const update=()=>void reload();
     const initial=window.setTimeout(update,0),timer=window.setInterval(update,12000);

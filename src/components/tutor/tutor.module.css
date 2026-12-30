@@ -136,9 +136,9 @@
 .chip:disabled, .primary:disabled { opacity: 0.5; cursor: not-allowed; }
 .controls { display: flex; align-items: center; gap: 8px; }
 .speed { font: 700 12.5px var(--font-sans); }
-.ask { flex: 1; display: flex; min-width: 0; border: 1.5px solid var(--line); border-radius: 13px; background: var(--surface); }
+.ask { flex: 1; display: flex; align-items: flex-end; min-width: 0; border: 1.5px solid var(--line); border-radius: 13px; background: var(--surface); }
 .ask:focus-within { border-color: var(--accent); }
-.ask input { flex: 1; min-width: 0; padding: 9px 14px; border: 0; outline: 0; background: none; color: var(--text); font-size: 16px; }
+.ask textarea { flex: 1; min-width: 0; max-height: 132px; padding: 9px 14px; border: 0; outline: 0; resize: none; field-sizing: content; background: none; color: var(--text); font: inherit; font-size: 16px; line-height: 1.4; }
 .ask button { display: grid; place-items: center; width: 34px; height: 34px; margin: 3px; border: 0; border-radius: 10px; background: var(--accent); color: var(--on-accent); cursor: pointer; }
 .ask button:disabled { background: var(--surface-3); color: var(--text-2); }
 .spin { animation: spin 0.9s linear infinite; }
