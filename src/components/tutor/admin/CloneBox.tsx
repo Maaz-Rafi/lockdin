@@ -5,7 +5,7 @@ import { LoaderCircle, Mic, Square, Upload, Volume2 } from 'lucide-react';
 import { fromInt16, listeningPart, toInt16 } from '@/lib/tutor/recording.mjs';
 import { RATE } from '@/lib/tutor/pocket.mjs';
 import { box, button, field, primary, problem } from './api';
-import { idleJob, makeChapters, onJob, readJob, stopMaking, trySaying } from './clone-job';
+import { idleJob, makeChapters, mostHands, onJob, readJob, setHands, stopMaking, timeFor, trySaying } from './clone-job';
 
 type Chapter = { id: string; name: string; number: number; subject: string; total: number; have: number; letters: number };
 type State = { model: boolean; voice: { id: string; on: boolean; savedAt: string } | null; chapters: Chapter[] };
@@ -142,7 +142,7 @@ export function CloneBox({ shown, onChange }: { shown: Set<string>; onChange: ()
   const chapterRun = working && (job.phase === 'loading' ? busy !== 'hear' : Boolean(job.chapter));
   const open = !voice || fresh;
   const missing = chapters.filter((chapter) => chapter.have < chapter.total);
-  const needs = (list: Chapter[]) => list.reduce((sum, chapter) => sum + chapter.letters * (1 - chapter.have / chapter.total), 0) * job.pace;
+  const needs = (list: Chapter[]) => timeFor(list.reduce((sum, chapter) => sum + chapter.letters * (1 - chapter.have / chapter.total), 0), job);
   const make = (list: Chapter[]) => { setMessage(null); void makeChapters(list.map(({ id, name }) => ({ id, name })), saved); };
   const getting = `Getting ready: loading the voice model and listening to your recording, ${Math.round(job.loaded * 100)}%. The first time takes a few minutes, later about 20 seconds.`;
   const spin = <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />;
@@ -212,12 +212,20 @@ export function CloneBox({ shown, onChange }: { shown: Set<string>; onChange: ()
           {chapterRun && (
             <div className="space-y-2 rounded-lg bg-[var(--accent-soft)] p-3 text-sm text-[var(--on-accent-soft)]" role="status">
               <p>{job.phase === 'loading' ? getting
-                : `${job.chapter}: ${job.done} of ${job.total} lines, ${minutes(job.left * job.pace)} left.`} Keep this tab open and the laptop plugged in. You can use other tabs.</p>
+                : `${job.chapter}: ${job.done} of ${job.total} lines, ${minutes(timeFor(job.left, job))} left.`} Keep this tab open and the laptop plugged in. It is fastest in a window of its own that stays visible.</p>
               <div className="h-1.5 overflow-hidden rounded-full bg-[var(--surface)]"><div className="h-full bg-[var(--accent)] transition-[width]" style={{ width: `${job.phase === 'loading' ? job.loaded * 100 : job.total ? (job.done / job.total) * 100 : 100}%` }} /></div>
               <button type="button" className={button} onClick={stopMaking}><Square size={16} aria-hidden="true" /> Stop. Finished lines are kept</button>
             </div>
           )}
           {job.error && <p role="alert" className="text-sm text-[var(--danger-text)]">{job.error}</p>}
+          {mostHands() > 1 && missing.length > 0 && (
+            <label className="grid w-fit gap-1 text-sm">How hard may this computer work?
+              <select className={field} value={job.hands} disabled={working} onChange={(event) => setHands(Number(event.target.value))}>
+                {['Light: 1 line at a time', 'Fast: 2 lines at a time', 'Faster: 3 lines at a time', 'Fastest: 4 lines at a time'].slice(0, mostHands()).map((name, i) => <option key={name} value={i + 1}>{name}</option>)}
+              </select>
+              <span className="text-[var(--text-2)]">Each line uses about 0.7 GB of memory. Pick a lower one if the laptop gets slow or hot.</span>
+            </label>
+          )}
           <ul className="divide-y divide-[var(--line)]">
             {chapters.map((chapter) => (
               <li key={chapter.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
