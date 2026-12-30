@@ -20,7 +20,7 @@ export default function AdminBattles(){
     void refresh(controller.signal);
     return()=>controller.abort();
   },[]);
-  return <section className="grid gap-3">
+  return <section className="grid grid-cols-[minmax(0,1fr)] gap-3">
     <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-bold">Battle rooms</h1>
       <div className="flex gap-2"><button className={button} onClick={()=>void refresh()}>Refresh</button>
         <Link className={button} href="/admin/questions">Review questions</Link></div></div>

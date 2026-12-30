@@ -28,6 +28,28 @@ export const MOTION_INTENSITY_KEY = 'lockdin-motion-intensity';
 let cachedManifest: typeof LOCKIE_DEFAULT_MANIFEST | null = null;
 let cachedEnabled = true;
 let cachedServerMotion: MotionIntensity | null = null;
+let configLoaded = false;
+let configRequest: Promise<void> | null = null;
+
+/** Asked once per visit, even when several Lockies are on the page. */
+async function loadConfig() {
+  const cfg = await fetch('/api/guide/avatar/config')
+    .then((res) => (res.ok ? res.json() : null))
+    .catch(() => null);
+  if (cfg && typeof cfg === 'object') {
+    cachedEnabled = cfg.enabled !== false;
+    cachedServerMotion =
+      cfg.motion_intensity === 'off' ? 'off' : cfg.motion_intensity === 'low' ? 'reduced' : 'full';
+    if (cfg.manifest?.states) cachedManifest = cfg.manifest;
+  }
+  if (!cachedManifest) {
+    const data = await fetch('/lockie/manifest.json')
+      .then((res) => (res.ok ? res.json() : null))
+      .catch(() => null);
+    if (data && typeof data === 'object' && data.states) cachedManifest = data;
+  }
+  configLoaded = Boolean(cfg && cachedManifest);
+}
 
 function subscribeReducedMotion(cb: () => void) {
   if (typeof window === 'undefined' || !window.matchMedia) return () => {};
@@ -115,46 +137,15 @@ export function Lockie({
   const motionIntensity = useLockieMotionIntensity(serverMotion ?? 'full');
 
   useEffect(() => {
-    if (cachedManifest) return;
+    if (configLoaded) return;
     let active = true;
-    fetch('/api/guide/avatar/config')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((cfg) => {
-        if (!active || !cfg || typeof cfg !== 'object') return;
-        cachedEnabled = cfg.enabled !== false;
-        cachedServerMotion =
-          cfg.motion_intensity === 'off'
-            ? 'off'
-            : cfg.motion_intensity === 'low'
-              ? 'reduced'
-              : 'full';
-        setAvatarEnabled(cachedEnabled);
-        setServerMotion(cachedServerMotion);
-        if (cfg.manifest?.states) {
-          cachedManifest = cfg.manifest;
-          setManifest(cfg.manifest);
-          return;
-        }
-        return fetch('/lockie/manifest.json')
-          .then((r) => (r.ok ? r.json() : null))
-          .then((data) => {
-            if (active && data && typeof data === 'object' && data.states) {
-              cachedManifest = data;
-              setManifest(data);
-            }
-          });
-      })
-      .catch(() => {
-        fetch('/lockie/manifest.json')
-          .then((r) => (r.ok ? r.json() : null))
-          .then((data) => {
-            if (active && data && typeof data === 'object' && data.states) {
-              cachedManifest = data;
-              setManifest(data);
-            }
-          })
-          .catch(() => {});
-      });
+    configRequest ??= loadConfig().finally(() => { configRequest = null; });
+    void configRequest.then(() => {
+      if (!active) return;
+      setAvatarEnabled(cachedEnabled);
+      setServerMotion(cachedServerMotion);
+      if (cachedManifest) setManifest(cachedManifest);
+    });
     return () => {
       active = false;
     };
